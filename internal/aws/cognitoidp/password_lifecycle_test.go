@@ -6,6 +6,8 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +20,25 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
+
+// Close an actual HTTP/1 connection when the committed handler first tries to
+// publish status. No response bytes reach the calling client in this case.
+type lostPasswordReply struct {
+	http.ResponseWriter
+	observed chan error
+}
+
+func (w lostPasswordReply) WriteHeader(status int) {
+	conn, _, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err == nil {
+		err = conn.Close()
+	}
+	if err == nil && status != http.StatusOK {
+		err = errors.New("the application did not attempt a success response")
+	}
+	w.observed <- err
+}
+func (w lostPasswordReply) Write(_ []byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "directory.db")
@@ -73,7 +94,14 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 		t.Fatal("incorrect public client")
 	}
 	other := admin("CreateUserPoolClient", clientFields(), 200, "")["UserPoolClient"].(map[string]any)["ClientId"].(string)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { owner.Load().ServePasswordPublic(w, r, scope.Account) }))
+	var loseNext atomic.Bool
+	lost := make(chan error, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loseNext.CompareAndSwap(true, false) {
+			w = lostPasswordReply{w, lost}
+		}
+		owner.Load().ServePasswordPublic(w, r, scope.Account)
+	}))
 	defer srv.Close()
 	public := func(op string, f map[string]any, status int, code string) map[string]any {
 		t.Helper()
@@ -101,6 +129,31 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 			t.Fatal("invalid result for", op)
 		}
 		return v
+	}
+	loseResponse := func(op string, fields map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := http.NewRequest("POST", srv.URL+"/", bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("X-Amz-Target", TargetPrefix+op)
+		r.Header.Set("Content-Type", JSONMediaType)
+		loseNext.Store(true)
+		resp, err := srv.Client().Do(r)
+		if resp != nil {
+			resp.Body.Close()
+			t.Fatal("lost response reached the caller")
+		}
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("unexpected result of discarded response: %v", err)
+		}
+		if err := <-lost; err != nil {
+			t.Fatal(err)
+		}
 	}
 	pw := "Synthetic-Group-Password7"
 	signup := map[string]any{"ClientId": id, "Username": "learner", "Password": pw}
@@ -186,6 +239,28 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 		t.Fatal("GetUser result disagrees with verified subject")
 	}
 	get(first["IdToken"].(string), 400, "NotAuthorizedException")
+	familyCount := func() int {
+		t.Helper()
+		var count int
+		if err := db.Database().QueryRow("SELECT count(*) FROM aws_cognito_password_families WHERE client_id=? AND sub=?", id, sub).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	beforeLoss := familyCount()
+	loseResponse("InitiateAuth", map[string]any{"ClientId": id, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": "learner", "PASSWORD": pw}})
+	if familyCount() != beforeLoss+1 {
+		t.Fatal("committed login was lost with its HTTP response")
+	}
+	deliberate := login("learner", pw, 200, "")["AuthenticationResult"].(map[string]any)
+	if familyCount() != beforeLoss+2 {
+		t.Fatal("a new login did not create an independent family")
+	}
+	get(access(deliberate), 200, "")
+	loseResponse("RevokeToken", map[string]any{"ClientId": id, "Token": refresh(deliberate)})
+	get(access(deliberate), 400, "NotAuthorizedException")
+	get(access(first), 200, "")
+	public("RevokeToken", map[string]any{"ClientId": id, "Token": refresh(deliberate)}, 200, "")
 	renew := func(client, token string, status int, code string) map[string]any {
 		return public("InitiateAuth", map[string]any{"ClientId": client, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": map[string]string{"REFRESH_TOKEN": token}}, status, code)
 	}
