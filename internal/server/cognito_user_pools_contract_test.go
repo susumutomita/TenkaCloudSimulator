@@ -38,7 +38,7 @@ func TestCognitoUserPoolsCapabilitiesAndExactSDKAdmission(t *testing.T) {
 			PoolLimitPerAccountRegion int
 		}
 	}
-	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool"}
+	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups"}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &manifest) != nil {
 		t.Fatal("could not read real simulator capabilities")
 	}
@@ -47,7 +47,7 @@ func TestCognitoUserPoolsCapabilitiesAndExactSDKAdmission(t *testing.T) {
 		capability.PoolLimitPerAccountRegion != cognitoidp.PoolLimit || !strings.Contains(capability.Protocol, "JSON 1.1") ||
 		capability.Console == nil || *capability.Console || capability.Scalar == nil || *capability.Scalar ||
 		capability.SignIn == nil || *capability.SignIn {
-		t.Fatal("published capability must describe only the bounded four-action SDK surface")
+		t.Fatal("published capability must describe only the bounded pool and group metadata SDK surface")
 	}
 	for _, tc := range []struct {
 		name, body, mediaType string

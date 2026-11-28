@@ -47,8 +47,9 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 			return
 		}
 		op, matches := strings.CutPrefix(r.Header.Get("X-Amz-Target"), TargetPrefix)
+		groupOp := isGroupOperation(op)
 		federation := store.nativeFederation && localFederationOperation(op)
-		if !matches || (!supportedOperation(op) && !federation) {
+		if !matches || (!supportedOperation(op) && !groupOp && !federation) {
 			writeError(w, http.StatusBadRequest, "UnknownOperationException", "This service only implements local pool metadata operations.")
 			return
 		}
@@ -60,6 +61,10 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimit))
 		if err != nil {
 			operationError(w, errInvalid)
+			return
+		}
+		if groupOp {
+			serveGroup(w, ctx, store, scope, actor, authorize, op, raw)
 			return
 		}
 		if federation {

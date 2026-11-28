@@ -148,7 +148,7 @@ console, CloudFormation adapter or Challenge integration.
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).
 - **Cognito User Pools:** [Local metadata by default](docs/design/cognito-user-pools.md). Verified local SigV4
-  supports Create, Describe, List, and DeleteUserPool. Explicit
+  supports pool creation, description, listing and deletion, plus five operations that manage empty groups inside those pools. Group descriptions and precedence persist in the team database. Explicit
   [local configuration opt-in](docs/design/cognito-federation-configuration.md) adds Create/Describe for
   synthetic SAML providers and public clients; that mode does not enable sign-in,
   issuance, Console or Scalar support. The separate [local SSO sample](docs/local-sso.md)
