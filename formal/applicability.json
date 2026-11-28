@@ -343,6 +343,51 @@
       "models": []
     },
     {
+      "path": "test/battle/rehearsal.py",
+      "sha256": "29dcd498d1ea2282b12183d7effced4f58d9ae5a39eb4adb64f69306008a5408",
+      "disposition": "modeled",
+      "reason": "Runs the optional inventory witness after an actual initialized managed node and uses the existing protected shutdown path.",
+      "models": [
+        {
+          "id": "BattleDisruptionRoleCleanup",
+          "properties": [
+            "ForeignStatePreserved",
+            "NoUnconfirmedCleanupReport",
+            "NoFailedGradeReport"
+          ],
+          "limits": "The existing game cleanup/report obligations remain. The optional inventory pair creates a separate temporary role per team and requires physical cleanup at execution."
+        }
+      ]
+    },
+    {
+      "path": "test/battle/ssm_command_session_probe.py",
+      "sha256": "f15c6ef90e62e66c9a1a90822defb55a2b2d66fca3006a67892a9ba627ccc3e0",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_browser.py",
+      "sha256": "4725dc2f6babc229edfe1d67cb1af05804aa64d05b4140bb3b0917085f110aa2",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_pair.py",
+      "sha256": "918e868fa4c838a07089eb9b324b26b6952f235c0b5197ab0666c878de339177",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_probe.py",
+      "sha256": "70b2adfcdd61cb6a80d92255ddedc6c73dfa5ad708c2ec837fc0c1be921e3d68",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
       "path": "test/e2e/ssm_batch_delete.py",
       "sha256": "bebfb09c7f6722379a76398d3cbcdc847572d4fd33c5ffa2b9e68b7308f7fbe4",
       "disposition": "test-support",
