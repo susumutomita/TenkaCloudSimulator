@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "20aa1e62e21a47ef166f3ffca31f2b372df59696",
+  "base_sha": "83b83e63cf770f6840c92dc6231431749e5ce6e4",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
@@ -11,7 +11,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "72e436737887610e92013e7659baf2f7c81690d6615c5b8f12746b3062194028",
+      "sha256": "fc1677c4fd5ef574fb5c4bb106443ca107e2ee3ab414424fc0b36987b5ec6b8a",
       "disposition": "formal-infrastructure",
       "reason": "Verification-only manual stock SDK and actual sandboxed Console run on immutable reviewed PCS tagged-create candidate. Preserves original real CLI initialization, historical producer, loopback namespace, inherited guards, normal SDK serialization, exact exit enforcement and safe receipts. Adds no readiness or full-gate claim.",
       "models": []
