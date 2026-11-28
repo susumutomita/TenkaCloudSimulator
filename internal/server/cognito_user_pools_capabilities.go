@@ -3,6 +3,7 @@ package server
 import (
 	"net"
 	"net/http"
+	"net/netip"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
@@ -10,9 +11,11 @@ import (
 
 func cognitoPasswordPresentation(w http.ResponseWriter, r *http.Request) bool {
 	_, actor := provider.ActorFromContext(r.Context())
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	return actor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil &&
-		ok && addr != nil && addr.IP.IsLoopback() && r.Host == addr.String()
+		err == nil && peer.Addr().IsLoopback() && peer.Port() != 0 &&
+		ok && addr != nil && addr.IP.IsLoopback() && addr.Port > 0 && addr.Port <= 65535 && r.Host == addr.String()
 }
 
 func cognitoUserPoolCapabilities(localFederation, participantUI bool) map[string]any {
