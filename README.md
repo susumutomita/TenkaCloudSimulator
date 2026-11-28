@@ -55,6 +55,12 @@ With this source's built binary, run `./dist/tenkacloud-simulator local-sso`
 to try one synthetic sign-in through the built-in Entra SAML and Cognito
 components. An isolated browser trust store is required. It does not replace
 ordinary Simulator sign-in. See the [local SSO guide](docs/local-sso.md).
+The IdP creates one synthetic account per run. Every successful SAML
+assertion to its one enrolled SP carries a synthetic `.invalid` email.
+A configured Cognito client receives it in the ID token only with an
+explicit mapping and `email` scope; the sample still uses `openid` only.
+There is no verification claim, and a restart creates a different address.
+See [local SAML mapping](docs/azure-entra-local-saml.md#using-the-synthetic-email-in-a-local-cognito-client).
 
 ## Try it: run a Python Lambda and read its output
 
@@ -150,8 +156,8 @@ console, CloudFormation adapter or Challenge integration.
   [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).
-- **Cognito User Pools:** [Local metadata by default](docs/design/cognito-user-pools.md). Verified local SigV4
-  supports Create, Describe, List, and DeleteUserPool. Explicit
+- **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4
+  supports pool creation, description, listing and deletion, plus groups, administrator-created users and group membership. The team database retains immutable user subjects and both membership views across restart. A public app client supports registration, administrator confirmation, password login, refresh and revocation. Each pool publishes its signing keys at its local issuer. Explicit
   [local configuration opt-in](docs/design/cognito-federation-configuration.md) adds Create/Describe for
   synthetic SAML providers and public clients; that mode does not enable sign-in,
   issuance, Console or Scalar support. The separate [local SSO sample](docs/local-sso.md)
