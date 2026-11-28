@@ -270,7 +270,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/directory_test.go",
-      "sha256": "0a656cd9ba1f511111a058b061e865be6558ff96462d77eb0c5cbcc5bc2e5dca",
+      "sha256": "f0f3a3a6794f4f2d4bb520dd023303ee3afdf6a22674b89890a6d8f1cdf95a66",
       "disposition": "test-support",
       "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
       "models": []
@@ -506,7 +506,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/password_transaction_test.go",
-      "sha256": "f7eba79f4eb2e8517bd27d9cfd863711dd7a834cd70eecfeefb1640f93fc75c3",
+      "sha256": "fdcd2724b203f2ee26b6a344ea6ebd6476e54cf972df4f9126cc4e9b80000139",
       "disposition": "test-support",
       "reason": "Verify bounded native Cognito client, account and session lifecycle and retained family authority.",
       "models": []
