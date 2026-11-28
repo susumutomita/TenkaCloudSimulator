@@ -38910,6 +38910,623 @@
           "expect_invariant": "StoreFrame"
         }
       ]
+    },
+    {
+      "id": "SSMInventorySnapshots",
+      "model": "formal/SSMInventorySnapshots.tla",
+      "config": "formal/SSMInventorySnapshots.cfg",
+      "bounds": "Forty-eight explicit bounded histories across two private teams, two regions and two node identifiers, including three like-named physical nodes in different scopes. One outstanding request, two lease generations, three custom type names, at most two live regional types in this abstraction. Snapshots contain up to three ordered symbolic values, including duplicates, one schema identifier, one of three captured times, a freshly distinguished version and a one- or two-entry page.",
+      "properties": [
+        "TypeOK",
+        "NoLeak",
+        "OwnedNode",
+        "PrivateStage",
+        "StagedExact",
+        "SchemaGate",
+        "StageOutcome",
+        "AbortFrame",
+        "CommitSnapshot",
+        "Delivery",
+        "PostWriteFence",
+        "DurableSchema",
+        "Lifetime",
+        "ScopedRead",
+        "ReadProjection",
+        "ReadFrame"
+      ],
+      "limits": "Models authenticated PutInventory and ListInventoryEntries for one customer-supplied item, live regional attribute schema shared across eligible nodes, stored incarnation and per-snapshot continuation. Reopen retains storage while a node remains eligible; withdrawal/reacquisition are separate inputs. Short symbolic versions distinguish native fresh private nonces. Authorization is the categorized signed role/current policy at admission, including the bounded second lookup before transaction. Explicit clear and eligible unseen type return identical empty reads; durable change and lost acknowledgement are separate. Assumes real owner resolution/storage isolation and categorized cancellation or write faults. Two separate transaction-local staged operations withdraw the previously ready runtime or remove the authoritative owner link after proposing a new schema row. These are rolled back with the write, distinct from an independently committed withdrawal. The binding source is restricted to normal signed caller and live-lease resolution. The model does not prove SigV4, HMAC, parser or Unicode rules, SQL/driver isolation, browser-cookie minting or redemption, actual runtime readiness or OS agents, timing, arbitrary concurrency, AWS quotas, UI or SDK.",
+      "source_scope": [
+        "internal/aws/ssm_inventory.go",
+        "internal/aws/ssm_inventory_store.go",
+        "internal/aws/ssm_inventory_binding.go",
+        "internal/aws/ssm.go",
+        "internal/aws/ssm_commands_native_state.go"
+      ],
+      "mutants": [
+        {
+          "id": "PermitUnsignedIdentity",
+          "edits": [
+            {
+              "old": "op.person \\in {\"role\",\"secondRole\"}",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLeak"
+        },
+        {
+          "id": "AllowInstanceArnForWrite",
+          "edits": [
+            {
+              "old": "THEN op.right=\"put*\" ELSE",
+              "new": "THEN op.right\\in{\"put*\",\"instanceArn\"} ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLeak"
+        },
+        {
+          "id": "AllowPutGrantForList",
+          "edits": [
+            {
+              "old": "ELSE op.right=\"list*\"",
+              "new": "ELSE op.right\\in{\"list*\",\"put*\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLeak"
+        },
+        {
+          "id": "RevealMissingNodeBeforeDenial",
+          "edits": [
+            {
+              "old": "IF ~Can(op) \\/ ~v.live THEN \"denied\"\n               ELSE IF v.gen[op.site]=0 THEN \"node\"",
+              "new": "IF v.gen[op.site]=0 THEN \"node\"\n               ELSE IF ~Can(op) \\/ ~v.live THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLeak"
+        },
+        {
+          "id": "TreatUnheldNodeAsEligible",
+          "edits": [
+            {
+              "old": "ELSE IF v.gen[op.site]=0 THEN \"node\" ELSE \"ok\"",
+              "new": "ELSE \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnedNode"
+        },
+        {
+          "id": "IgnorePostPreflightRevocation",
+          "edits": [
+            {
+              "old": "IF ~v.live THEN \"denied\"",
+              "new": "IF FALSE THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageOutcome"
+        },
+        {
+          "id": "AcceptCurrentDifferentLeaseAfterPutPreflight",
+          "edits": [
+            {
+              "old": "v.gen[r.op.site]=0 \\/ v.gen[r.op.site]#r.gen",
+              "new": "v.gen[r.op.site]=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnedNode"
+        },
+        {
+          "id": "UseReplacementLeaseForPendingRead",
+          "edits": [
+            {
+              "old": "IF v.gen[Primary]#v.req.gen THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnedNode"
+        },
+        {
+          "id": "AcceptTwoItemBatch",
+          "edits": [
+            {
+              "old": "!.out=Bare(\"validation\")",
+              "new": "!.out=Bare(\"ok\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateStage"
+        },
+        {
+          "id": "PublishDuringPreparation",
+          "edits": [
+            {
+              "old": "!.plan=Proposed(v,r)],!.out=Bare(\"staged\")",
+              "new": "!.plan=Proposed(v,r)],!.db=Replace(v.db,r.op.key,Proposed(v,r)),!.out=Bare(\"staged\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateStage"
+        },
+        {
+          "id": "StageDifferentCaptureTime",
+          "edits": [
+            {
+              "old": "ELSE Row(p.gen,Epoch(v,v.db[p.op.key],p.op.body),p.op.body)",
+              "new": "ELSE Row(p.gen,Epoch(v,v.db[p.op.key],p.op.body),[p.op.body EXCEPT !.at=99])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedExact"
+        },
+        {
+          "id": "AcceptChangedSpelling",
+          "edits": [
+            {
+              "old": "/\\ Mismatch(v.db,r.op.site,r.op.key[2],r.op.body.attrs)",
+              "new": "/\\ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SchemaGate"
+        },
+        {
+          "id": "ForgetOtherNodeSchema",
+          "edits": [
+            {
+              "old": "/\\ Mismatch(v.db,r.op.site,r.op.key[2],r.op.body.attrs)",
+              "new": "/\\ v.db[r.op.key]#None /\\ Mismatch(v.db,r.op.site,r.op.key[2],r.op.body.attrs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SchemaGate"
+        },
+        {
+          "id": "TreatOtherTeamSchemaAsRegional",
+          "edits": [
+            {
+              "old": "\\E n \\in Bucket(s): db[K(n,k)]#None /\\ db[K(n,k)].body.attrs#attrs",
+              "new": "\\E n \\in {x \\in Sites: x[2]=s[2]}: db[K(n,k)]#None /\\ db[K(n,k)].body.attrs#attrs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageOutcome"
+        },
+        {
+          "id": "TreatOtherRegionSchemaAsLocal",
+          "edits": [
+            {
+              "old": "\\E n \\in Bucket(s): db[K(n,k)]#None /\\ db[K(n,k)].body.attrs#attrs",
+              "new": "\\E n \\in {x \\in Sites: x[1]=s[1]}: db[K(n,k)]#None /\\ db[K(n,k)].body.attrs#attrs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageOutcome"
+        },
+        {
+          "id": "AdmitThirdLiveType",
+          "edits": [
+            {
+              "old": "Cardinality(Names(v.db,r.op.site))>=2",
+              "new": "Cardinality(Names(v.db,r.op.site))>2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SchemaGate"
+        },
+        {
+          "id": "PublishStagedCancel",
+          "edits": [
+            {
+              "old": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd)]",
+              "new": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd),!.db=IF cmd=\"cancel\" THEN Replace(v.db,r.op.key,r.plan) ELSE v.db]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AbortFrame"
+        },
+        {
+          "id": "PublishStagedDeadline",
+          "edits": [
+            {
+              "old": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd)]",
+              "new": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd),!.db=IF cmd=\"deadline\" THEN Replace(v.db,r.op.key,r.plan) ELSE v.db]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AbortFrame"
+        },
+        {
+          "id": "PublishStagedFault",
+          "edits": [
+            {
+              "old": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd)]",
+              "new": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd),!.db=IF cmd=\"fault\" THEN Replace(v.db,r.op.key,r.plan) ELSE v.db]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AbortFrame"
+        },
+        {
+          "id": "RetainNewSchemaOnlyAfterAbort",
+          "edits": [
+            {
+              "old": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd)]",
+              "new": "THEN [v EXCEPT !.req=Idle,!.out=Bare(cmd),!.db=IF v.db[r.op.key]=None /\\ r.plan#None THEN Replace(v.db,r.op.key,r.plan) ELSE v.db]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AbortFrame"
+        },
+        {
+          "id": "AcknowledgeLostDelivery",
+          "edits": [
+            {
+              "old": "deliver == IF cmd=\"lost\" THEN \"unknown\" ELSE \"ok\"",
+              "new": "deliver == \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Delivery"
+        },
+        {
+          "id": "UndoCommittedWriteOnLostDelivery",
+          "edits": [
+            {
+              "old": "!.db=Replace(v.db,r.op.key,r.plan),!.serial",
+              "new": "!.db=IF cmd=\"lost\" THEN v.db ELSE Replace(v.db,r.op.key,r.plan),!.serial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommitSnapshot"
+        },
+        {
+          "id": "WriteDifferentTargetOnCommit",
+          "edits": [
+            {
+              "old": "!.db=Replace(v.db,r.op.key,r.plan),!.serial",
+              "new": "!.db=Replace(v.db,PeerKey,r.plan),!.serial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommitSnapshot"
+        },
+        {
+          "id": "CopyChangedContentIntoSibling",
+          "edits": [
+            {
+              "old": "!.db=Replace(v.db,r.op.key,r.plan),!.serial",
+              "new": "!.db=Replace(Replace(v.db,r.op.key,r.plan),SiblingKey,r.plan),!.serial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommitSnapshot"
+        },
+        {
+          "id": "KeepEmptySnapshotAfterClear",
+          "edits": [
+            {
+              "old": "IF p.op.body=Empty THEN None",
+              "new": "IF p.op.body=Empty THEN v.db[p.op.key]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedExact"
+        },
+        {
+          "id": "KeepEpochWhenOnlyCaptureChanges",
+          "edits": [
+            {
+              "old": "row#None /\\ row.body=body THEN row.epoch",
+              "new": "row#None /\\ row.body.entries=body.entries THEN row.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommitSnapshot"
+        },
+        {
+          "id": "ReplaceEpochForIdenticalContent",
+          "edits": [
+            {
+              "old": "row#None /\\ row.body=body THEN row.epoch",
+              "new": "FALSE THEN row.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommitSnapshot"
+        },
+        {
+          "id": "DestroySiblingOnRetirement",
+          "edits": [
+            {
+              "old": "!.db=RemoveNode(v.db,op.site)",
+              "new": "!.db=RemoveNode(RemoveNode(v.db,op.site),Sibling)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "LoseInventoryOnStorageReopen",
+          "edits": [
+            {
+              "old": "op.cmd=\"restart\" -> [v EXCEPT !.req=Idle,",
+              "new": "op.cmd=\"restart\" -> [v EXCEPT !.db=EmptyDB,!.req=Idle,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "AcknowledgePartialRetirementFault",
+          "edits": [
+            {
+              "old": "op.cmd=\"retireFault\" -> [v EXCEPT !.out=Bare(\"fault\")]",
+              "new": "op.cmd=\"retireFault\" -> [v EXCEPT !.db=RemoveNode(v.db,Primary),!.out=Bare(\"fault\")]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Lifetime"
+        },
+        {
+          "id": "AllowStaleRevision",
+          "edits": [
+            {
+              "old": "t.epoch=row.epoch\n    /\\ t.actor",
+              "new": "TRUE\n    /\\ t.actor",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "IgnoreTokenActor",
+          "edits": [
+            {
+              "old": "t.actor=op.person /\\ t.limit=op.limit /\\ t.pos>0",
+              "new": "TRUE /\\ t.limit=op.limit /\\ t.pos>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "IgnoreTokenPageSize",
+          "edits": [
+            {
+              "old": "t.actor=op.person /\\ t.limit=op.limit /\\ t.pos>0",
+              "new": "t.actor=op.person /\\ TRUE /\\ t.pos>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "AllowBeyondEndCursor",
+          "edits": [
+            {
+              "old": "t.pos>0 /\\ t.pos<Len(row.body.entries)",
+              "new": "t.pos>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "UseIssuedCursorAcrossTeam",
+          "edits": [
+            {
+              "old": "LET t == v.saved IN\n    /\\ row#None",
+              "new": "LET t == v.saved IN IF row#None /\\ t.pos>0 /\\ t.key[1][1]#op.key[1][1] THEN TRUE ELSE\n    /\\ row#None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "UseIssuedCursorAcrossRegion",
+          "edits": [
+            {
+              "old": "LET t == v.saved IN\n    /\\ row#None",
+              "new": "LET t == v.saved IN IF row#None /\\ t.pos>0 /\\ t.key[1][2]#op.key[1][2] THEN TRUE ELSE\n    /\\ row#None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "UseIssuedCursorAcrossNode",
+          "edits": [
+            {
+              "old": "LET t == v.saved IN\n    /\\ row#None",
+              "new": "LET t == v.saved IN IF row#None /\\ t.pos>0 /\\ t.key[1][3]#op.key[1][3] THEN TRUE ELSE\n    /\\ row#None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "UseIssuedCursorAcrossType",
+          "edits": [
+            {
+              "old": "LET t == v.saved IN\n    /\\ row#None",
+              "new": "LET t == v.saved IN IF row#None /\\ t.pos>0 /\\ t.key[2]#op.key[2] THEN TRUE ELSE\n    /\\ row#None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "AcceptCursorFromRetiredIncarnation",
+          "edits": [
+            {
+              "old": "LET t == v.saved IN\n    /\\ row#None",
+              "new": "LET t == v.saved IN IF row#None /\\ t.pos>0 /\\ t.key=op.key /\\ t.gen#v.gen[op.site] THEN TRUE ELSE\n    /\\ row#None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRead"
+        },
+        {
+          "id": "SkipFirstEntryOnResume",
+          "edits": [
+            {
+              "old": "IF op.using THEN v.saved.pos+1 ELSE 1",
+              "new": "IF op.using THEN v.saved.pos+2 ELSE 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "DropRepeatedValueOnLastPage",
+          "edits": [
+            {
+              "old": "Result(\"page\",SubSeq(row.body.entries,start,stop),row.body.at",
+              "new": "Result(\"page\",IF start>1 /\\ start<=stop /\\ row.body.entries[start]=row.body.entries[start-1] THEN <<>> ELSE SubSeq(row.body.entries,start,stop),row.body.at",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "FabricateCaptureForMissingType",
+          "edits": [
+            {
+              "old": "row=None THEN [v EXCEPT !.out=Bare(\"page\")]",
+              "new": "row=None THEN [v EXCEPT !.out=Result(\"page\",<<>>,1,\"1.0\",NoToken)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "IgnoreCapturedTimeWhenReading",
+          "edits": [
+            {
+              "old": "SubSeq(row.body.entries,start,stop),row.body.at",
+              "new": "SubSeq(row.body.entries,start,stop),99",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "OmitFollowingPage",
+          "edits": [
+            {
+              "old": "next == IF stop<Len(row.body.entries)",
+              "new": "next == IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "ReturnCursorAtEnd",
+          "edits": [
+            {
+              "old": "next == IF stop<Len(row.body.entries)",
+              "new": "next == IF stop<=Len(row.body.entries)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadProjection"
+        },
+        {
+          "id": "ClearPeerDuringRead",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.out=Result(\"page\",SubSeq",
+              "new": "ELSE [v EXCEPT !.db=Replace(v.db,PeerKey,None),!.out=Result(\"page\",SubSeq",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadFrame"
+        },
+        {
+          "id": "ReturnCachedDataAfterReadFault",
+          "edits": [
+            {
+              "old": "op.cmd=\"readFault\" -> [v EXCEPT !.out=Bare(\"fault\")]",
+              "new": "op.cmd=\"readFault\" -> v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadFrame"
+        },
+        {
+          "id": "CompleteReadAfterPolicyLoss",
+          "edits": [
+            {
+              "old": "ELSE [Page(v,First) EXCEPT !.req=Idle]",
+              "new": "ELSE [Page([v EXCEPT !.live=TRUE],First) EXCEPT !.req=Idle]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadFrame"
+        },
+        {
+          "id": "IgnoreRuntimeWithdrawnAfterStaging",
+          "edits": [
+            {
+              "old": "IF ~r.ready \\/ ~r.owned THEN",
+              "new": "IF ~r.owned THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostWriteFence"
+        },
+        {
+          "id": "IgnoreOwnershipLostAfterStaging",
+          "edits": [
+            {
+              "old": "IF ~r.ready \\/ ~r.owned THEN",
+              "new": "IF ~r.ready THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostWriteFence"
+        },
+        {
+          "id": "KeepProvisionalSnapshotAfterLateUndo",
+          "edits": [
+            {
+              "old": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.req=Idle,!.out=Bare(\"node\")]",
+              "new": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.db=Replace(v.db,r.op.key,r.plan),!.req=Idle,!.out=Bare(\"node\")]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostWriteFence"
+        },
+        {
+          "id": "PersistTransactionLocalRuntimeDrop",
+          "edits": [
+            {
+              "old": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.req=Idle,!.out=Bare(\"node\")]",
+              "new": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.ready[r.op.site]=r.ready,!.req=Idle,!.out=Bare(\"node\")]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostWriteFence"
+        },
+        {
+          "id": "PersistTransactionLocalOwnershipLoss",
+          "edits": [
+            {
+              "old": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.req=Idle,!.out=Bare(\"node\")]",
+              "new": "IF ~r.ready \\/ ~r.owned THEN [v EXCEPT !.owned[r.op.site]=r.owned,!.req=Idle,!.out=Bare(\"node\")]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostWriteFence"
+        }
+      ]
     }
   ]
 }
