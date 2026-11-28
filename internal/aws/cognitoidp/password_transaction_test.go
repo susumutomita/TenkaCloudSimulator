@@ -287,7 +287,7 @@ func (f *passwordRecoveryFixture) call(t *testing.T, op string, fields map[strin
 	r.Header.Set("X-Amz-Target", TargetPrefix+op)
 	w := httptest.NewRecorder()
 	switch op {
-	case "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp":
+	case "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "AdminGetUser":
 		NewHTTPHandler(f.store, passwordRecoveryScope, Actor{"fixture", "owner"}, func(context.Context, string, string) bool { return true }).ServeHTTP(w, r)
 	default:
 		f.store.ServePasswordPublic(w, r, passwordRecoveryScope.Account)
@@ -302,8 +302,11 @@ func (f *passwordRecoveryFixture) call(t *testing.T, op string, fields map[strin
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal("invalid native JSON response")
 	}
-	if status != 200 && (strings.Contains(w.Body.String(), "AuthenticationResult") || strings.Contains(w.Body.String(), "RefreshToken") || strings.Contains(w.Body.String(), "UserPoolClient")) {
-		t.Fatal("failed write disclosed a success response")
+	if status != 200 {
+		message, ok := out["message"].(string)
+		if len(out) != 2 || out["__type"] != code || !ok || message == "" {
+			t.Fatal("native failure did not return only the typed error and message")
+		}
 	}
 	return out
 }
@@ -455,10 +458,22 @@ func TestPasswordStorageFailuresRetainClientsSubjectsAndSessions(t *testing.T) {
 				owner.call(t, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool, "ClientId": id}, 200, "")
 			case "DeleteUserPoolClient":
 				owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 400, "NotAuthorizedException")
+				owner.call(t, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool, "ClientId": client}, 400, "ResourceNotFoundException")
 			case "SignUp":
-				if result["UserConfirmed"] != false {
-					t.Fatal("retry did not save a pending subject")
+				sub, ok := result["UserSub"].(string)
+				if result["UserConfirmed"] != false || !ok || !subPattern.MatchString(sub) {
+					t.Fatal("retry did not return a valid pending subject")
 				}
+				saved := owner.call(t, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": "new-subject"}, 200, "")
+				attrs, ok := saved["UserAttributes"].([]any)
+				if !ok || len(attrs) != 1 || saved["Username"] != "new-subject" || saved["UserStatus"] != "UNCONFIRMED" || saved["Enabled"] != true {
+					t.Fatal("saved pending native subject differs")
+				}
+				attr, ok := attrs[0].(map[string]any)
+				if !ok || attr["Name"] != "sub" || attr["Value"] != sub {
+					t.Fatal("saved native subject does not match signup receipt")
+				}
+
 			case "InitiateAuth":
 				owner.call(t, "GetUser", map[string]any{"AccessToken": result["AuthenticationResult"].(map[string]any)["AccessToken"]}, 200, "")
 			case "RevokeToken":
