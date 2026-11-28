@@ -36914,7 +36914,7 @@
       "format": "esm"
     },
     "src/cognito-password.jsx": {
-      "bytes": 9187,
+      "bytes": 9233,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40913,7 +40913,7 @@
           "bytesInOutput": 14263
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 7664
+          "bytesInOutput": 7673
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18938
@@ -40928,7 +40928,7 @@
           "bytesInOutput": 10107
         }
       },
-      "bytes": 2990457
+      "bytes": 2990466
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -103,6 +103,7 @@ export default function CognitoPasswordConsole() {
         setUncertain(false);
         feedback('error','The simulator session requires authentication.','シミュレーターへの再認証が必要です。');
       } else if (action==='check' || acknowledged) {
+        if (acknowledged) setUncertain(true);
         feedback('warning','The current user could not be verified. You can check again or discard this local session.',
           '現在の利用者を確認できませんでした。再確認するか、この画面のセッションを破棄してください。');
       } else if (err.definitive) {

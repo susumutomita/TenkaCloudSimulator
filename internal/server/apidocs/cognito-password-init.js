@@ -34,7 +34,7 @@
     return value && typeof value === "object" && !Array.isArray(value) &&
       Object.keys(value).sort().join(",") === expected.sort().join(",");
   }
-  function nativeBody(op, value) {
+  function nativeBody(op, value, enteredPassword) {
     requireInput(client.value && username.value);
     if (op === "GetUser") {
       requireInput(keys(value, ["AccessToken"]) && value.AccessToken === "@current-access" && session);
@@ -50,15 +50,15 @@
         keys(value.AuthParameters, ["REFRESH_TOKEN"]) && value.AuthParameters.REFRESH_TOKEN === "@current-refresh" && session && !uncertain);
       return {ClientId:client.value, AuthFlow:value.AuthFlow, AuthParameters:{REFRESH_TOKEN:session.refresh}};
     }
-    requireInput(!session && !uncertain && password.value);
+    requireInput(!session && !uncertain && enteredPassword);
     if (op === "SignUp") {
       requireInput(keys(value, ["ClientId","Username","Password"]) && value.Username === "@selected-user" && value.Password === "@entered-password");
-      return {ClientId:client.value, Username:username.value, Password:password.value};
+      return {ClientId:client.value, Username:username.value, Password:enteredPassword};
     }
     requireInput(op === "InitiateAuth" && keys(value, ["ClientId","AuthFlow","AuthParameters"]) &&
       value.AuthFlow === "USER_PASSWORD_AUTH" && keys(value.AuthParameters, ["USERNAME","PASSWORD"]) &&
       value.AuthParameters.USERNAME === "@selected-user" && value.AuthParameters.PASSWORD === "@entered-password");
-    return {ClientId:client.value, AuthFlow:value.AuthFlow, AuthParameters:{USERNAME:username.value, PASSWORD:password.value}};
+    return {ClientId:client.value, AuthFlow:value.AuthFlow, AuthParameters:{USERNAME:username.value, PASSWORD:enteredPassword}};
   }
 
   function presented(response, data) {
@@ -76,17 +76,21 @@
     const op = target.slice(prefix.length);
     if (request.method !== "POST" || url.pathname !== "/" || !target.startsWith(prefix) || !operations.includes(op))
       throw Error("Choose a supported participant operation.");
-    let value;
-    try { value = await request.json(); } catch { throw Error("Choose a valid JSON request example."); }
     if (active) throw Error("Another request is in progress.");
-    const body = nativeBody(op, value);
-    const chosenClient = client.value, chosenUser = username.value;
-    if (body.Password || body.AuthParameters?.PASSWORD) password.value = "";
     const controller = new AbortController();
-    active = controller;
     const signal = AbortSignal.any([request.signal, controller.signal]);
-    if (op === "GetUser") status.textContent = "Checking the selected user.";
+    const chosenClient = client.value, chosenUser = username.value, enteredPassword = password.value;
+    active = controller;
+    let sent = false;
     try {
+      let value;
+      try { value = await request.json(); } catch { throw Error("Choose a valid JSON request example."); }
+      if (active !== controller || signal.aborted || chosenClient !== client.value || chosenUser !== username.value)
+        throw Error("The selected session changed.");
+      const body = nativeBody(op, value, enteredPassword);
+      if ((body.Password || body.AuthParameters?.PASSWORD) && password.value === enteredPassword) password.value = "";
+      if (op === "GetUser") status.textContent = "Checking the selected user.";
+      sent = true;
       const response = await fetch(url, {method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store",
         headers:{"Content-Type":"application/x-amz-json-1.1", "X-Amz-Target":target}, body:JSON.stringify(body), signal});
       const raw = await response.text();
@@ -133,7 +137,8 @@
         status.textContent = "Cognito acknowledged revocation. Send GetUser to check the previous access token.";
       }
       return emptyRevoke ? new Response(null,{status:response.status, headers:response.headers}) : presented(response, data);
-    } catch {
+    } catch (error) {
+      if (!sent) throw error;
       if (active === controller && op === "GetUser") status.textContent = "The current user could not be verified.";
       if (active === controller && op !== "GetUser") {
         uncertain = true;
