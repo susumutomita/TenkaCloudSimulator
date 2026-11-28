@@ -288,9 +288,9 @@
     },
     {
       "path": "internal/aws/catalog/kinesisvideo_transport_test.go",
-      "sha256": "dc34af00cba05ddf4cd85a2c3caa0d8aac29dade0166e316da0d94dd059d5c32",
+      "sha256": "0fb52385f72a34263a4cd82f1d80477d5fc21ba5959cc7e9cb807a02ddf3ed73",
       "disposition": "test-support",
-      "reason": "Exercise the local native media endpoint, supported producer clocks, input and authorization errors and persisted readback.",
+      "reason": "Exercise the local native media endpoint, producer clocks, cancellation, stale stream selection, and readback after an interrupted acknowledgement.",
       "models": []
     },
     {

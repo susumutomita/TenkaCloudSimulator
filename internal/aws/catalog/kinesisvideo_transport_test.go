@@ -182,3 +182,104 @@ func TestKinesisVideoUploadClockAndHeaders(t *testing.T) {
 		t.Fatalf("peer count %d: %v", preserved, err)
 	}
 }
+
+// The client accepted headers, then stopped receiving the response body.
+// The server still uses its normal handler and storage transactions.
+type stoppedVideoClient struct {
+	*httptest.ResponseRecorder
+	attempts int
+}
+
+func (w *stoppedVideoClient) Write(_ []byte) (int, error) {
+	w.attempts++
+	return 0, io.ErrClosedPipe
+}
+
+func TestKinesisVideoCommittedUploadAfterLostResponse(t *testing.T) {
+	h := newHarness(t, kinesisVideo)
+	owner := videoStream(t, h, "lost-reply", 24)
+	peer := videoStream(t, h, "other-producer", 24)
+	clip := videoClip(t)
+	firstPeer := videoSaved(t, h, peer, clip, 123)
+	request := httptest.NewRequest("POST", "/putMedia", bytes.NewReader(clip))
+	sign(request, "kinesisvideo", "us-east-1")
+	request.Header.Set("X-Amzn-Stream-Arn", owner.ARN)
+	request.Header.Set("X-Amzn-Producer-Start-Timestamp", "1.001")
+	request.Header.Set("X-Amzn-Fragment-Timecode-Type", "RELATIVE")
+	stop := &stoppedVideoClient{ResponseRecorder: httptest.NewRecorder()}
+	h.engine.ServeHTTP(stop, request)
+	if stop.Code != 200 || stop.attempts != 1 || stop.Body.Len() != 0 {
+		t.Fatal("client did not lose its acknowledgement", stop.Code, stop.attempts, stop.Body.Len())
+	}
+	var count int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_kinesisvideo_fragments WHERE stream_arn=?", owner.ARN).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("retained uploads %d, %v", count, err)
+	}
+	videoReopen(t, h)
+	play := func() *http.Request {
+		r := httptest.NewRequest("POST", "/getMedia", strings.NewReader(`{"StreamARN":"`+owner.ARN+`","StartSelector":{"StartSelectorType":"EARLIEST"}}`))
+		sign(r, "kinesisvideo", "us-east-1")
+		return r
+	}
+	before := videoFrame(t, h.db)
+	stop = &stoppedVideoClient{ResponseRecorder: httptest.NewRecorder()}
+	h.engine.ServeHTTP(stop, play())
+	if stop.Code != 200 || stop.attempts != 1 || stop.Body.Len() != 0 {
+		t.Fatal("playback did not hit a closed reader")
+	}
+	out := h.do(play())
+	back, err := kinesisvideo.ParseFragment([]byte(out.raw))
+	if out.status != 200 || err != nil || back.Frames != 2 || !strings.Contains(out.raw, "1.001") {
+		t.Fatalf("lost-ack recovery %d, %d frames, %v", out.status, back.Frames, err)
+	}
+	var same []byte
+	if err := h.db.QueryRow("SELECT media FROM aws_kinesisvideo_fragments WHERE stream_arn=? AND number=? AND cursor=?", peer.ARN, firstPeer.number, firstPeer.cursor).Scan(&same); err != nil || !bytes.Equal(same, clip) {
+		t.Fatalf("separate producer readback %v", err)
+	}
+	if !reflect.DeepEqual(before, videoFrame(t, h.db)) {
+		t.Fatal("readback or downstream cancellation changed stored data")
+	}
+}
+
+func TestKinesisVideoDiscoveryRequiresCurrentStream(t *testing.T) {
+	for _, tc := range []struct {
+		event  string
+		status int
+		code   string
+	}{
+		{"cancel", 500, "InternalFailure"},
+		{"delete", 404, "ResourceNotFoundException"},
+		{"mismatched region", 400, "InvalidArgumentException"},
+	} {
+		t.Run(tc.event, func(t *testing.T) {
+			h := newHarness(t, kinesisVideo)
+			owner := videoStream(t, h, "current-stream", 24)
+			original := h.engine.cfg.Authorize
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var observed bool
+			h.engine.cfg.Authorize = func(rctx context.Context, principal, action, resource string) (string, error) {
+				decision, err := original(rctx, principal, action, resource)
+				if action == "kinesisvideo:GetDataEndpoint" && resource == owner.ARN && err == nil && decision == "allowed" {
+					observed = true
+					if tc.event == "cancel" {
+						cancel()
+					}
+					if tc.event == "delete" {
+						expect(t, h.rest("kinesisvideo", "POST", "/deleteStream", map[string]any{"StreamARN": owner.ARN}), 200, "")
+					}
+				}
+				return decision, err
+			}
+			r := httptest.NewRequest("POST", "/getDataEndpoint", strings.NewReader(`{"StreamARN":"`+owner.ARN+`","APIName":"GET_MEDIA"}`)).WithContext(ctx)
+			sign(r, "kinesisvideo", "us-east-1")
+			if tc.event == "mismatched region" {
+				r.Header.Set("X-Simulator-Region", "us-west-2")
+			}
+			out := h.do(r)
+			if out.status != tc.status || out.header.Get("X-Amzn-ErrorType") != tc.code || strings.Contains(out.raw, "DataEndpoint") || observed != (tc.event != "mismatched region") {
+				t.Fatalf("request result %d, %s, policy reached %t", out.status, out.raw, observed)
+			}
+		})
+	}
+}
