@@ -75,6 +75,46 @@ func TestPasswordClientDeletionPreservesFederationClient(t *testing.T) {
 	}
 }
 
+func passwordPublicCall(t *testing.T, srv *httptest.Server, op string, f map[string]any, status int, code string) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.NewRequest("POST", srv.URL+"/", bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("X-Amz-Target", TargetPrefix+op)
+	r.Header.Set("Content-Type", JSONMediaType)
+	resp, err := srv.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	actual := resp.Header.Get("X-Amzn-Errortype")
+	if resp.StatusCode != status || actual != code {
+		t.Fatalf("%s returned %d/%s; expected %d/%s", op, resp.StatusCode, actual, status, code)
+	}
+	if resp.ContentLength == 0 {
+		if code != "" {
+			t.Fatal("missing native error body for", op)
+		}
+		return nil
+	}
+	var v map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatal("invalid result for", op)
+	}
+	if code != "" {
+		message, ok := v["message"].(string)
+		if len(v) != 2 || v["__type"] != code || !ok || message == "" {
+			t.Fatal("invalid native error body for", op)
+		}
+	}
+	return v
+}
+
 func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "directory.db")
 	var owner atomic.Pointer[Store]
@@ -140,30 +180,7 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	defer srv.Close()
 	public := func(op string, f map[string]any, status int, code string) map[string]any {
 		t.Helper()
-		b, err := json.Marshal(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, _ := http.NewRequest("POST", srv.URL+"/", bytes.NewReader(b))
-		r.Header.Set("X-Amz-Target", TargetPrefix+op)
-		r.Header.Set("Content-Type", JSONMediaType)
-		resp, err := srv.Client().Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		actual := resp.Header.Get("X-Amzn-Errortype")
-		if resp.StatusCode != status || actual != code {
-			t.Fatalf("%s returned %d/%s; expected %d/%s", op, resp.StatusCode, actual, status, code)
-		}
-		if resp.ContentLength == 0 {
-			return nil
-		}
-		var v map[string]any
-		if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
-			t.Fatal("invalid result for", op)
-		}
-		return v
+		return passwordPublicCall(t, srv, op, f, status, code)
 	}
 	loseResponse := func(op string, fields map[string]any) {
 		t.Helper()
@@ -222,17 +239,15 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	second := login("learner", pw, 200, "")["AuthenticationResult"].(map[string]any)
 	third := login("learner", pw, 200, "")["AuthenticationResult"].(map[string]any)
 	issuer := srv.URL + PasswordIssuerPath + p.ID
-	response, err := srv.Client().Get(issuer + "/.well-known/jwks.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	var ks struct{ Keys []map[string]string }
-	if response.StatusCode != 200 || json.NewDecoder(response.Body).Decode(&ks) != nil || len(ks.Keys) != 2 {
-		t.Fatal("invalid JWKS")
+	keys := passwordPublicKeys(t, srv, p.ID, http.StatusOK)
+	checkKeys := func() {
+		t.Helper()
+		if !reflect.DeepEqual(keys, passwordPublicKeys(t, srv, p.ID, http.StatusOK)) {
+			t.Fatal("published pool keys changed during the session lifecycle")
+		}
 	}
 	publicKeys := map[string]*rsa.PublicKey{}
-	for _, k := range ks.Keys {
+	for _, k := range keys {
 		if len(k) != 6 || k["kty"] != "RSA" || k["alg"] != "RS256" || k["use"] != "sig" || k["e"] != "AQAB" {
 			t.Fatal("invalid public signing key")
 		}
@@ -310,6 +325,7 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	open()
+	checkKeys()
 	get(access(first), 200, "")
 	revoke := func(client string, token string, status int, code string) {
 		public("RevokeToken", map[string]any{"ClientId": client, "Token": token}, status, code)
@@ -325,6 +341,7 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	get(access(newTokens), 400, "NotAuthorizedException")
 	renew(id, refresh(first), 400, "NotAuthorizedException")
 	verify(access(first), "access")
+	checkKeys()
 	get(access(second), 200, "")
 	clock.Add(passwordSessionSeconds)
 	get(access(second), 400, "NotAuthorizedException")
@@ -347,6 +364,7 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	get(access(lastSecond), 200, "")
 	clock.Add(1)
 	get(access(lastSecond), 400, "NotAuthorizedException")
+	checkKeys()
 	final := login("learner", pw, 200, "")["AuthenticationResult"].(map[string]any)
 	admin("AdminDeleteUser", map[string]any{"Username": "learner"}, 200, "")
 	get(access(final), 400, "NotAuthorizedException")
@@ -361,17 +379,11 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	get(access(last), 400, "NotAuthorizedException")
 	renew(id, refresh(last), 400, "ResourceNotFoundException")
 	admin("DeleteUserPoolClient", map[string]any{"ClientId": other}, 200, "")
+	checkKeys()
 	if err = owner.Load().delete(t.Context(), scope, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	res, err := srv.Client().Get(issuer + "/.well-known/jwks.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 404 {
-		t.Fatal("retired pool keys still visible")
-	}
+	passwordPublicKeys(t, srv, p.ID, http.StatusNotFound)
 }
 
 func TestPasswordPublicRejectsUntrustedOrigin(t *testing.T) {
@@ -383,4 +395,187 @@ func TestPasswordPublicRejectsUntrustedOrigin(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatal("untrusted issuer accepted")
 	}
+}
+
+func passwordPublicKeys(t *testing.T, srv *httptest.Server, pool string, status int) map[string]map[string]string {
+	t.Helper()
+	resp, err := srv.Client().Get(srv.URL + PasswordIssuerPath + pool + "/.well-known/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != status {
+		t.Fatalf("public keys returned HTTP %d, expected %d", resp.StatusCode, status)
+	}
+	if status == http.StatusNotFound {
+		return nil
+	}
+	var document map[string][]map[string]string
+	if resp.Header.Get("Content-Type") != "application/json" || json.NewDecoder(resp.Body).Decode(&document) != nil ||
+		len(document) != 1 || len(document["keys"]) != 2 {
+		t.Fatal("invalid public key document")
+	}
+	byID := make(map[string]map[string]string)
+	for _, key := range document["keys"] {
+		id := key["kid"]
+		if id == "" || byID[id] != nil {
+			t.Fatal("missing or duplicate public key identity")
+		}
+		byID[id] = key
+	}
+	return byID
+}
+
+func TestPasswordClientAndPublicInputContracts(t *testing.T) {
+	s, db := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	pool, err := s.create(t.Context(), scope, "participant directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sibling, err := s.create(t.Context(), scope, "separate directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, err := s.create(t.Context(), scope, "retired directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.delete(t.Context(), scope, retired.ID); err != nil {
+		t.Fatal(err)
+	}
+	admin := NewHTTPHandler(s, scope, Actor{"admin", "fixture"}, federationAllow)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.ServePasswordPublic(w, r, scope.Account)
+	}))
+	defer srv.Close()
+	passwordPublicKeys(t, srv, pool.ID, http.StatusNotFound)
+
+	const password = "Local-Participant-Password7"
+	flows := []string{refreshAuthFlow, passwordAuthFlow}
+	client := groupWire(t, admin, "CreateUserPoolClient", map[string]any{
+		"UserPoolId": pool.ID, "ClientName": "default client", "ExplicitAuthFlows": flows,
+	}, 200, "")["UserPoolClient"].(map[string]any)
+	id := client["ClientId"].(string)
+	if client["PreventUserExistenceErrors"] != "LEGACY" || client["EnableTokenRevocation"] != true ||
+		client["ClientSecret"] != nil || !reflect.DeepEqual(client["ExplicitAuthFlows"], []any{passwordAuthFlow, refreshAuthFlow}) ||
+		client["AccessTokenValidity"] != float64(1) || client["IdTokenValidity"] != float64(1) || client["RefreshTokenValidity"] != float64(30) ||
+		!reflect.DeepEqual(client["TokenValidityUnits"], map[string]any{"AccessToken": "hours", "IdToken": "hours", "RefreshToken": "days"}) {
+		t.Fatal("incorrect defaults for the public password client")
+	}
+	keys := passwordPublicKeys(t, srv, pool.ID, http.StatusOK)
+	siblingBefore := passwordRowsDigest(t, db.Database())
+	passwordPublicKeys(t, srv, sibling.ID, http.StatusNotFound)
+	if siblingBefore != passwordRowsDigest(t, db.Database()) {
+		t.Fatal("reading an unprovisioned key document changed the directory")
+	}
+	enabled := groupWire(t, admin, "CreateUserPoolClient", map[string]any{
+		"UserPoolId": pool.ID, "ClientName": "private errors", "ExplicitAuthFlows": flows, "PreventUserExistenceErrors": "ENABLED",
+	}, 200, "")["UserPoolClient"].(map[string]any)["ClientId"].(string)
+	if !reflect.DeepEqual(keys, passwordPublicKeys(t, srv, pool.ID, http.StatusOK)) {
+		t.Fatal("a second app client replaced its pool's public keys")
+	}
+	signup := passwordPublicCall(t, srv, "SignUp", map[string]any{
+		"ClientId": id, "Username": "registered", "Password": password, "UserAttributes": []any{},
+	}, 200, "")
+	sub := signup["UserSub"].(string)
+	groupWire(t, admin, "AdminConfirmSignUp", map[string]any{"UserPoolId": pool.ID, "Username": "registered"}, 200, "")
+	groupWire(t, admin, "AdminCreateUser", map[string]any{
+		"UserPoolId": pool.ID, "Username": "invited", "MessageAction": "SUPPRESS", "TemporaryPassword": password,
+	}, 200, "")
+
+	login := func(client, user string) map[string]any {
+		return map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": user, "PASSWORD": password}}
+	}
+	session := passwordPublicCall(t, srv, "InitiateAuth", login(id, "registered"), 200, "")["AuthenticationResult"].(map[string]any)
+	token := session["AccessToken"].(string)
+	wantUser := map[string]any{"Username": "registered", "UserAttributes": []any{map[string]any{"Name": "sub", "Value": sub}}}
+	readUser := func(t *testing.T) {
+		t.Helper()
+		actual := passwordPublicCall(t, srv, "GetUser", map[string]any{"AccessToken": token}, 200, "")
+		if !reflect.DeepEqual(actual, wantUser) {
+			t.Fatal("GetUser lost or replaced the registered user")
+		}
+	}
+	readUser(t)
+
+	for _, tc := range []struct {
+		name, operation, code string
+		input                 map[string]any
+	}{
+		{"missing pool", "CreateUserPoolClient", "InvalidParameterException", map[string]any{"ClientName": "other", "ExplicitAuthFlows": flows}},
+		{"retired pool", "CreateUserPoolClient", "ResourceNotFoundException", map[string]any{"UserPoolId": retired.ID, "ClientName": "other", "ExplicitAuthFlows": flows}},
+		{"missing flow", "CreateUserPoolClient", "InvalidParameterException", map[string]any{"UserPoolId": pool.ID, "ClientName": "other", "ExplicitAuthFlows": []string{passwordAuthFlow}}},
+		{"duplicate flow", "CreateUserPoolClient", "InvalidParameterException", map[string]any{"UserPoolId": pool.ID, "ClientName": "other", "ExplicitAuthFlows": []string{refreshAuthFlow, refreshAuthFlow}}},
+		{"unknown error policy", "CreateUserPoolClient", "InvalidParameterException", map[string]any{"UserPoolId": pool.ID, "ClientName": "other", "ExplicitAuthFlows": flows, "PreventUserExistenceErrors": "DEFAULT"}},
+		{"unsupported callback URLs", "CreateUserPoolClient", "InvalidParameterException", map[string]any{"UserPoolId": pool.ID, "ClientName": "other", "ExplicitAuthFlows": flows, "CallbackURLs": []string{"https://example.invalid"}}},
+		{"describe sibling client", "DescribeUserPoolClient", "ResourceNotFoundException", map[string]any{"UserPoolId": sibling.ID, "ClientId": id}},
+		{"delete sibling client", "DeleteUserPoolClient", "ResourceNotFoundException", map[string]any{"UserPoolId": sibling.ID, "ClientId": id}},
+		{"confirm absent user", "AdminConfirmSignUp", "UserNotFoundException", map[string]any{"UserPoolId": sibling.ID, "Username": "registered"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := passwordRowsDigest(t, db.Database())
+			groupWire(t, admin, tc.operation, tc.input, 400, tc.code)
+			if before != passwordRowsDigest(t, db.Database()) {
+				t.Fatal("rejected client or confirmation request changed saved state")
+			}
+			readUser(t)
+		})
+	}
+	gotClient := groupWire(t, admin, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool.ID, "ClientId": id}, 200, "")
+	if !reflect.DeepEqual(gotClient["UserPoolClient"], client) {
+		t.Fatal("client registration changed after refused management calls")
+	}
+
+	for _, tc := range []struct {
+		name, operation, code string
+		input                 map[string]any
+	}{
+		{"signup requires name", "SignUp", "InvalidParameterException", map[string]any{"ClientId": id, "Password": password}},
+		{"signup password policy", "SignUp", "InvalidPasswordException", map[string]any{"ClientId": id, "Username": "new", "Password": "short"}},
+		{"unsupported signup attributes", "SignUp", "InvalidParameterException", map[string]any{"ClientId": id, "Username": "new", "Password": password, "UserAttributes": []any{map[string]string{"Name": "email", "Value": "test@example.invalid"}}}},
+		{"unknown signup client", "SignUp", "ResourceNotFoundException", map[string]any{"ClientId": "unknown", "Username": "new", "Password": password}},
+		{"missing auth parameters", "InitiateAuth", "InvalidParameterException", map[string]any{"ClientId": id, "AuthFlow": "USER_PASSWORD_AUTH"}},
+		{"missing password", "InitiateAuth", "InvalidParameterException", map[string]any{"ClientId": id, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": "registered"}}},
+		{"unsupported auth flow", "InitiateAuth", "InvalidParameterException", map[string]any{"ClientId": id, "AuthFlow": "USER_SRP_AUTH", "AuthParameters": map[string]string{"USERNAME": "registered"}}},
+		{"legacy missing user", "InitiateAuth", "UserNotFoundException", login(id, "absent")},
+		{"enabled missing user", "InitiateAuth", "NotAuthorizedException", login(enabled, "absent")},
+		{"invited user needs password change", "InitiateAuth", "NotAuthorizedException", login(id, "invited")},
+		{"refresh missing grant", "InitiateAuth", "NotAuthorizedException", map[string]any{"ClientId": id, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": map[string]string{}}},
+		{"refresh using login parameters", "InitiateAuth", "InvalidParameterException", map[string]any{"ClientId": id, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": map[string]string{"USERNAME": "registered"}}},
+		{"read without access token", "GetUser", "NotAuthorizedException", map[string]any{}},
+		{"read using refresh token", "GetUser", "NotAuthorizedException", map[string]any{"AccessToken": session["RefreshToken"]}},
+		{"read with unexpected client selector", "GetUser", "InvalidParameterException", map[string]any{"AccessToken": token, "ClientId": id}},
+		{"revoke requires token", "RevokeToken", "InvalidParameterException", map[string]any{"ClientId": id}},
+		{"revoke with wrong client", "RevokeToken", "UnauthorizedException", map[string]any{"ClientId": enabled, "Token": session["RefreshToken"]}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := passwordRowsDigest(t, db.Database())
+			passwordPublicCall(t, srv, tc.operation, tc.input, 400, tc.code)
+			if before != passwordRowsDigest(t, db.Database()) {
+				t.Fatal("rejected participant operation changed saved state")
+			}
+			readUser(t)
+		})
+	}
+	// Corrected requests use the same previously rejected name and grant.
+	signup = passwordPublicCall(t, srv, "SignUp", map[string]any{"ClientId": id, "Username": "new", "Password": password}, 200, "")
+	if signup["UserConfirmed"] != false || !subPattern.MatchString(signup["UserSub"].(string)) || signup["UserSub"] == sub {
+		t.Fatal("corrected registration did not create its own unconfirmed subject")
+	}
+	renewed := passwordPublicCall(t, srv, "InitiateAuth", map[string]any{
+		"ClientId": id, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": map[string]any{"REFRESH_TOKEN": session["RefreshToken"]},
+	}, 200, "")["AuthenticationResult"].(map[string]any)
+	if _, returned := renewed["RefreshToken"]; returned {
+		t.Fatal("refresh returned a replacement opaque grant")
+	}
+	refreshedUser := passwordPublicCall(t, srv, "GetUser", map[string]any{"AccessToken": renewed["AccessToken"]}, 200, "")
+	if !reflect.DeepEqual(refreshedUser, wantUser) {
+		t.Fatal("corrected refresh did not preserve its registered user")
+	}
+	if result := passwordPublicCall(t, srv, "RevokeToken", map[string]any{"ClientId": id, "Token": session["RefreshToken"]}, 200, ""); result != nil {
+		t.Fatal("revocation should have an empty success response")
+	}
+	passwordPublicCall(t, srv, "GetUser", map[string]any{"AccessToken": renewed["AccessToken"]}, 400, "NotAuthorizedException")
+
 }
