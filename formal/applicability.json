@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/cognito-user-pools.md",
-      "sha256": "3ff55fccfa0c085f4ea99ef4e3adb775fdfcf1eef9a4bab0baed2172971d1280",
+      "sha256": "49fc961557b22b37d912e0e0d515080239536dd1ac605b68ce24e97a8547c09a",
       "disposition": "documentation",
       "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries.",
       "models": []
@@ -404,7 +404,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/password_clients.go",
-      "sha256": "5ecba1edce83d388a3c193926d8a76adfdef71ced28618540104c55ce70d5a3f",
+      "sha256": "b6eb7e990fb62f4d3c88fda6f9fe5f7be495f2639a62609fbe38b336ad57aec3",
       "disposition": "modeled",
       "reason": "Bind the local Cognito public-client and family transitions, separate management gate and current scope. Native SQLite, SDK and cryptographic behavior have independent tests.",
       "models": [
@@ -423,7 +423,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/password_lifecycle_test.go",
-      "sha256": "11687b39e5a35f115983ffa9be605aea80712f5be3b76aeb19d12d24d417eef4",
+      "sha256": "5f5f3c862856ee0ecd59600e81d48941490431b6764dc8d300646e5c6e5a24d0",
       "disposition": "test-support",
       "reason": "Verify bounded native Cognito client, account and session lifecycle and retained family authority.",
       "models": []

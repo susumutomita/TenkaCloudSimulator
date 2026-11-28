@@ -106,9 +106,9 @@ func passwordManagementRequest(op string, fields map[string]json.RawMessage) boo
 	switch op {
 	case "CreateUserPoolClient":
 		return fields["ExplicitAuthFlows"] != nil
-	case "DescribeUserPoolClient":
+	case "DescribeUserPoolClient", "DeleteUserPoolClient":
 		return strings.HasPrefix(clientString(fields["ClientId"]), "cpw")
-	case "DeleteUserPoolClient", "AdminConfirmSignUp":
+	case "AdminConfirmSignUp":
 		return true
 	default:
 		return false
