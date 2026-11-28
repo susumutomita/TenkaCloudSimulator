@@ -313,7 +313,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e8faffe32d513d9e9bbec90952a0f2d6085eb2581c48d4b51a5e03598d7fd54d",
+      "sha256": "968b12b23016556e5c4e996897fb3e414efe2ed20fed58b75ead3639e8f66433",
       "disposition": "modeled",
       "reason": "Embeds the same scoped Cloudscape view into the standalone binary.",
       "models": [
@@ -361,7 +361,7 @@
     },
     {
       "path": "test/battle/ssm_command_session_probe.py",
-      "sha256": "f15c6ef90e62e66c9a1a90822defb55a2b2d66fca3006a67892a9ba627ccc3e0",
+      "sha256": "10f4b36accd865df444f9fb635090448a88750c57ef3ac350aeec75d3fb9b8ea",
       "disposition": "test-support",
       "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
       "models": []
@@ -382,7 +382,7 @@
     },
     {
       "path": "test/battle/ssm_inventory_probe.py",
-      "sha256": "7106929bc7be7ac0e25fe124b7fc7a75b1f7f7bc5ae30a2a0dc55d9fb232b4d5",
+      "sha256": "0c2f894d5ed09db19d29220e89ad8b9bdc001003d7e01bc849f7af7fc5621bb9",
       "disposition": "test-support",
       "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
       "models": []
@@ -403,14 +403,14 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3afe4d06ecba27b161f1429810d4c700054502cfce521449a2662bc83c344e26",
+      "sha256": "fa488bd659d954253c157756deb1b9d7b47255d1623927d1c8457a9611f2faa7",
       "disposition": "presentation",
       "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
       "models": []
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "253895f1b486755e58acc24d08e5cc805f7bc3d10e1fadf301506379be8aa9d8",
+      "sha256": "674855e2f69365f53145589bd9aa9e7f7927a0a9651e71573f6ee525795586b3",
       "disposition": "presentation",
       "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
       "models": []
@@ -434,7 +434,7 @@
     },
     {
       "path": "tools/console/src/main.jsx",
-      "sha256": "467ae698c14b782186ef4923bb85e29a75248762751500614f35740911d8a9a2",
+      "sha256": "aa2a417987fe7a0db7360bf21951195114ead60b29728bc3036cec01edd42ce4",
       "disposition": "modeled",
       "reason": "Mounts the local inventory view for the current bound session.",
       "models": [

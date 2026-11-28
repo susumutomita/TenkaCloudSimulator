@@ -227,9 +227,17 @@ def _session(endpoint, region, instance_id, viewer):
                         route.abort()
 
                 page.route('**/*', guard)
-                page.goto(endpoint + destination)
+                errors = []
+                page.on('pageerror', lambda _: errors.append(True))
                 page.goto(endpoint + '/_simulator/console/#/session-manager?region=' + region)
                 row = page.get_by_role('row').filter(has_text=instance_id)
+                expect(row).to_contain_text(region)
+                page.reload()
+                expect(row).to_contain_text(region)
+                page.goto(endpoint + destination)
+                expect(page.get_by_role('heading', name='Console Home', exact=True)).to_be_visible()
+                page.get_by_role('button', name='Services', exact=True).click()
+                page.get_by_role('menuitem', name='Session Manager', exact=True).click()
                 expect(row).to_contain_text(region)
                 expect(row).to_contain_text('Connectable', timeout=120000)
 
@@ -267,8 +275,9 @@ def _session(endpoint, region, instance_id, viewer):
                                 raise RuntimeError('known participant session cleanup unconfirmed')
                         finally:
                             cleanup.dispose()
-                assert not outside
-    return {'startHTTP': 200, 'terminateHTTP': 200, 'sameSessionId': True, 'channelOpen': True, 'inputSent': False}
+                assert not outside and not errors
+    return {'startHTTP': 200, 'terminateHTTP': 200, 'sameSessionId': True, 'channelOpen': True,
+            'inputSent': False, 'directRoute': True, 'reload': True, 'servicesMenu': True}
 
 
 def run(*, client, endpoint, region, instance_id, viewer_role_arn, external_id, peer_instance_id, peer_endpoint,
