@@ -742,6 +742,27 @@
       "disposition": "presentation",
       "sha256": "25cbcb993fcb9bff15df11ac7386e57d014b7796ff2d46d9f5e6adf7891c39fe",
       "reason": "Check trusted DNS responses, exact submission identifiers and disjoint delivered and rejected mailbox states."
+    },
+    {
+      "path": "internal/server/ses_persisted_contract_test.go",
+      "models": [],
+      "disposition": "test-support",
+      "sha256": "abcce379d307f396b376a4f9b53ac1458b4750790217ac766457710dff0ea76e",
+      "reason": "Exercise genuine regional identity and receipt limits, malformed saved rows, exact cleanup and recovery after reopen."
+    },
+    {
+      "path": "internal/server/ses_storage_recovery_test.go",
+      "models": [],
+      "disposition": "test-support",
+      "sha256": "d70a1939bfccc034b42793304f7a68eb2fd88d173dde3cb84edf85d7407212b5",
+      "reason": "Refuse individual SQLite statements at real SES domain, submission and receipt operations, then verify durable frames and a healthy retry."
+    },
+    {
+      "path": "internal/server/ses_submission_bounds_test.go",
+      "models": [],
+      "disposition": "test-support",
+      "sha256": "a31c2f874e44db909f73bc64b06da90e14a38d18c540d24bc8e4d501718632b1",
+      "reason": "Check native envelope and operator inspection bounds and round-trip the actual MIME subject across a UTF-8 folding boundary."
     }
   ]
 }
