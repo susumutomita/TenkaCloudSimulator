@@ -35788,7 +35788,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 17748,
+      "bytes": 18433,
       "imports": [
         {
           "path": "src/codestar-notifications.mjs",
@@ -37237,6 +37237,72 @@
       ],
       "format": "esm"
     },
+    "src/ssm-inventory.jsx": {
+      "bytes": 5907,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        }
+      ],
+      "format": "esm"
+    },
     "src/support-console.jsx": {
       "bytes": 17270,
       "imports": [
@@ -37480,7 +37546,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 63801,
+      "bytes": 63992,
       "imports": [
         {
           "path": "src/ssm-terminal.jsx",
@@ -37901,6 +37967,11 @@
           "path": "src/ssm-documents.jsx",
           "kind": "import-statement",
           "original": "./ssm-documents.jsx"
+        },
+        {
+          "path": "src/ssm-inventory.jsx",
+          "kind": "import-statement",
+          "original": "./ssm-inventory.jsx"
         },
         {
           "path": "src/support-console.jsx",
@@ -38586,7 +38657,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 53214
+          "bytesInOutput": 53323
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -38619,7 +38690,7 @@
           "bytesInOutput": 212
         },
         "node_modules/@cloudscape-design/components/app-layout/classic.js": {
-          "bytesInOutput": 8050
+          "bytesInOutput": 8051
         },
         "node_modules/@cloudscape-design/components/split-panel/utils/size-utils.js": {
           "bytesInOutput": 179
@@ -38634,7 +38705,7 @@
           "bytesInOutput": 208
         },
         "node_modules/@cloudscape-design/components/app-layout/drawer/index.js": {
-          "bytesInOutput": 3580
+          "bytesInOutput": 3581
         },
         "node_modules/@cloudscape-design/components/app-layout/toggles/index.js": {
           "bytesInOutput": 1068
@@ -38910,13 +38981,13 @@
           "bytesInOutput": 2727
         },
         "node_modules/@cloudscape-design/components/internal/components/tooltip/index.js": {
-          "bytesInOutput": 855
+          "bytesInOutput": 856
         },
         "node_modules/@cloudscape-design/components/internal/components/tooltip/styles.scoped.css": {
           "bytesInOutput": 0
         },
         "node_modules/@cloudscape-design/components/internal/components/tooltip/styles.css.js": {
-          "bytesInOutput": 41
+          "bytesInOutput": 42
         },
         "node_modules/@cloudscape-design/components/internal/components/drag-handle-wrapper/direction-button.js": {
           "bytesInOutput": 912
@@ -41166,7 +41237,7 @@
           "bytesInOutput": 2807
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 14422
+          "bytesInOutput": 14987
         },
         "src/console-home.jsx": {
           "bytesInOutput": 10163
@@ -41285,6 +41356,9 @@
         "src/ssm-documents.css": {
           "bytesInOutput": 0
         },
+        "src/ssm-inventory.jsx": {
+          "bytesInOutput": 4403
+        },
         "src/support-console.jsx": {
           "bytesInOutput": 14262
         },
@@ -41301,7 +41375,7 @@
           "bytesInOutput": 10108
         }
       },
-      "bytes": 3039099
+      "bytes": 3044180
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

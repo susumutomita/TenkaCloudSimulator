@@ -114,6 +114,16 @@ func (b *CanonicalSSMCommandBackend) ResolveCommandTarget(ctx context.Context, r
 	_, lease, err := b.target(ctx, region, instance)
 	return lease, err
 }
+
+func (b *CanonicalSSMCommandBackend) resolveInventoryNode(ctx context.Context, region, instance string) (inventoryNode, error) {
+	entry, lease, err := b.target(ctx, region, instance)
+	if err != nil {
+		return inventoryNode{}, err
+	}
+	// A retained entry's plan is immutable from its construction onwards.
+	return inventoryNode{lease: lease, plan: entry.plan.canonical}, nil
+}
+
 func (b *CanonicalSSMCommandBackend) target(ctx context.Context, region, instance string) (*ec2InstanceRuntimeEntry, EC2GuestLease, error) {
 	if b == nil || ctx == nil || ctx.Err() != nil {
 		return nil, EC2GuestLease{}, ErrSSMCommandInvalid

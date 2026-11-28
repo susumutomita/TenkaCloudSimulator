@@ -1049,6 +1049,7 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 	if err = appendStackEvent(tx, records[0], nil, "DELETE_IN_PROGRESS"); err != nil {
 		return err
 	}
+	var inventoryRetirements []stackInventoryRetirement
 	for i := len(records[0].Resources) - 1; i >= 0; i-- {
 		r := records[0].Resources[i]
 		if err = appendStackEvent(tx, records[0], &r, "DELETE_IN_PROGRESS"); err != nil {
@@ -1074,7 +1075,12 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 			err = deleteStackIAM(tx, r)
 		} else if r.Type == "AWS::EC2::Instance" {
 			// Actual retained owner cleanup completed outside this transaction.
-			err = nil
+			// Failed final ownership/SQL checks must preserve its inventory.
+			var proof stackInventoryRetirement
+			proof, err = retireStackInventory(context.Background(), tx, records[0], r)
+			if err == nil {
+				inventoryRetirements = append(inventoryRetirements, proof)
+			}
 		} else if stackNetworkKind(r.Type) {
 			err = deleteStackNetwork(context.Background(), tx, records[0], r)
 		} else if stackAPIKind(r.Type) {
@@ -1168,6 +1174,11 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 		}
 		if remaining != 0 {
 			return errors.New("stack physical resource cleanup postcondition failed")
+		}
+	}
+	for _, proof := range inventoryRetirements {
+		if err = checkStackInventoryRetired(context.Background(), tx, proof); err != nil {
+			return err
 		}
 	}
 	if err = tx.Commit(); err != nil {
