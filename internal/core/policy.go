@@ -308,59 +308,110 @@ func (i *Identities) decisionSnapshotWithContext(ctx context.Context, name strin
 	}
 	return func(action, resource string, values PolicyContext) string {
 		seen := map[string]bool{}
+		ambiguous := false
 		for key := range values {
 			lower := strings.ToLower(key)
-			if seen[lower] {
-				return "implicitDeny"
-			}
+			ambiguous = ambiguous || seen[lower]
 			seen[lower] = true
 		}
 		decision := EvaluateWithContext(policy, action, resource, values)
-		if supports == nil || decision == "implicitDeny" {
+		if supports == nil {
+			if ambiguous && decision != "explicitDeny" {
+				return "implicitDeny"
+			}
+			return decision
+		}
+		if decision == "implicitDeny" {
 			return decision
 		}
 		uncertain := false
-		supportedPattern := func(pattern string) bool {
-			return !strings.Contains(strings.ToLower(pattern), "${aws:userid}") || supports(action, resource, "aws:userid")
-		}
+		supportedKey := func(key string) bool { return supports(action, resource, key) }
 		for _, statement := range policy.Statement {
 			if !policyStatementActionMatches(statement, action) {
 				continue
 			}
-			known := true
-			for _, pattern := range statement.Resource {
-				known = known && supportedPattern(pattern)
+			resourceMatch, resourceKnown := policyResourceMatchWithSupport(statement.Resource, resource, values, supportedKey)
+			if resourceKnown && !resourceMatch {
+				continue
 			}
-			if !known {
+			conditionMatch, conditionKnown := policyConditionMatchWithSupport(statement.Condition, values, supportedKey)
+			if !resourceKnown || !conditionKnown {
 				uncertain = true
 				continue
 			}
-			if !policyStatementResourceMatches(statement, resource, values) {
+			if !conditionMatch {
 				continue
 			}
-			for _, terms := range statement.Condition {
-				for key, patterns := range terms {
-					known = known && supports(action, resource, key)
-					for _, pattern := range patterns {
-						known = known && supportedPattern(pattern)
-					}
-				}
-			}
-			if !known {
-				uncertain = true
-				continue
-			}
-			// An established Deny is decisive even beside an unevaluable Allow
-			// or Deny. Unknown context must not erase its observed classification.
-			if statement.Effect == "Deny" && statement.Condition.matches(values) {
+			// Definite resource/value alternatives suffice for a known Deny;
+			// another unevaluable OR alternative cannot erase that match.
+			if statement.Effect == "Deny" {
 				return "explicitDeny"
 			}
 		}
-		if uncertain {
+		if uncertain || ambiguous {
 			return "implicitDeny"
 		}
 		return decision
 	}, nil
+}
+
+// A result can be definitely true, definitely false, or unevaluable. Resource
+// and value alternatives OR; supported condition terms AND. Unsupported keys
+// retain conservative refusal even beside a known-false term. This preserves
+// an established Deny without pretending an unavailable context value is absent.
+func policyPatternSupported(pattern string, supports func(string) bool) bool {
+	return !strings.Contains(strings.ToLower(pattern), "${aws:userid}") || supports("aws:userid")
+}
+func policyResourceMatchWithSupport(patterns StringList, resource string, values PolicyContext, supports func(string) bool) (bool, bool) {
+	unknown := false
+	for _, pattern := range patterns {
+		if !policyPatternSupported(pattern, supports) {
+			unknown = true
+			continue
+		}
+		if policyValueMatch(pattern, resource, values, true) {
+			return true, true
+		}
+	}
+	return false, !unknown
+}
+func policyConditionMatchWithSupport(conditions PolicyConditions, values PolicyContext, supports func(string) bool) (bool, bool) {
+	unknown, knownFalse := false, false
+	for op, terms := range conditions {
+		for key, patterns := range terms {
+			if !supports(key) {
+				unknown = true
+				continue
+			}
+			actual, present := contextValue(values, key)
+			if !present {
+				knownFalse = true
+				continue
+			}
+			matched, termUnknown := false, false
+			for _, pattern := range patterns {
+				if !policyPatternSupported(pattern, supports) {
+					termUnknown = true
+					continue
+				}
+				if policyValueMatch(pattern, actual, values, op == "StringLike") {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				if !termUnknown {
+					knownFalse = true
+				} else {
+					unknown = true
+				}
+			}
+		}
+	}
+	if unknown {
+		return false, false
+	}
+	return !knownFalse, true
 }
 
 func policyStatementActionMatches(statement Statement, action string) bool {

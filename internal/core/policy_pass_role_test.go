@@ -267,3 +267,47 @@ func TestContextSnapshotKnownDenySurvivesUnsupportedCondition(t *testing.T) {
 		}
 	}
 }
+
+func TestContextSnapshotKnownResourceAndValueAlternatives(t *testing.T) {
+	store, err := New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	identities := NewIdentities(store)
+	const role = "arn:aws:iam::000000000000:role/AWSPCSCompute"
+	cases := []struct {
+		name, resource, condition string
+		values                    PolicyContext
+		want                      string
+	}{
+		{"known resource first", `["` + role + `","arn:aws:iam::000000000000:role/${aws:userid}"]`, ``, PolicyContext{}, "explicitDeny"},
+		{"known resource last", `["arn:aws:iam::000000000000:role/${aws:userid}","` + role + `"]`, ``, PolicyContext{}, "explicitDeny"},
+		{"unknown resource only", `["arn:aws:iam::000000000000:role/${aws:userid}"]`, ``, PolicyContext{}, "implicitDeny"},
+		{"all known unrelated resources", `["arn:aws:iam::000000000000:role/Other"]`, ``, PolicyContext{}, "allowed"},
+		{"known condition first", `"*"`, `,"Condition":{"StringEquals":{"aws:ResourceTag/Team":["blue","${aws:userid}"]}}`, PolicyContext{"aws:ResourceTag/Team": "blue"}, "explicitDeny"},
+		{"known condition last", `"*"`, `,"Condition":{"StringEquals":{"aws:ResourceTag/Team":["${aws:userid}","blue"]}}`, PolicyContext{"aws:ResourceTag/Team": "blue"}, "explicitDeny"},
+		{"unknown condition only", `"*"`, `,"Condition":{"StringEquals":{"aws:ResourceTag/Team":["${aws:userid}"]}}`, PolicyContext{"aws:ResourceTag/Team": "blue"}, "implicitDeny"},
+		{"known absent key", `"*"`, `,"Condition":{"StringEquals":{"aws:ResourceTag/Team":["blue","${aws:userid}"]}}`, PolicyContext{}, "allowed"},
+		{"known false AND unknown", `"*"`, `,"Condition":{"StringEquals":{"aws:ResourceTag/Team":["red"],"ssm:resourceTag/session":["private"]}}`, PolicyContext{"aws:ResourceTag/Team": "blue"}, "implicitDeny"},
+	}
+	for _, trial := range cases {
+		t.Run(trial.name, func(t *testing.T) {
+			raw := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iam:PassRole","Resource":"` + role + `"},{"Effect":"Deny","Action":"iam:PassRole","Resource":` + trial.resource + trial.condition + `}]}`
+			policy, err := ParsePolicy([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = identities.Set("learner", policy); err != nil {
+				t.Fatal(err)
+			}
+			decide, err := identities.DecisionSnapshotWithContextSupport(context.Background(), "learner", func(_, _, key string) bool { return strings.EqualFold(key, "aws:ResourceTag/Team") })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decide("iam:PassRole", role, trial.values); got != trial.want {
+				t.Fatalf("decision=%s want=%s", got, trial.want)
+			}
+		})
+	}
+}

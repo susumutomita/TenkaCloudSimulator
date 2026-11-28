@@ -34,7 +34,10 @@ provider-derived context. Existing `DecisionSnapshot` retains its signature and
 conservative nil-context behavior. `DecisionSnapshotWithContextSupport` additionally
 checks only action/resource-relevant conditional keys against a trusted provider's
 supported-key predicate. A known unconditional or fully supported matching explicit Deny retains its
-classification even beside an uncertain conditional statement. An unsupported relevant key fails closed; an unrelated
+classification even beside an uncertain conditional statement. A definite literal
+resource or condition-value OR alternative is enough to preserve a known Deny;
+another alternative requiring unavailable context does not erase that fact.
+All-unevaluable alternatives remain implicit refusal. An unsupported relevant key fails closed; an unrelated
 service's conditional statement does not poison an otherwise permitted action.
 An unresolved resource variable is conservatively relevant when its action
 matches. Known absent values retain positive IAM condition semantics. Duplicate

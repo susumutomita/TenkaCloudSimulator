@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/pcs-native-admission-prerequisites.md",
-      "sha256": "0bf0fdaa9462f165c672970dfeea580cc073e511c4cee925cb478ba5a42d07b6",
+      "sha256": "6aaf1d99e927ed24b8a445a6426d5ac09d51b1c70c2aa56645714a88936b4779",
       "disposition": "documentation",
       "reason": "Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim.",
       "models": []
@@ -498,7 +498,7 @@
     },
     {
       "path": "internal/core/policy.go",
-      "sha256": "33a4562b4c0557d3de591c5f5a6bda1bec2c1f4ab1c1457f2cdee7c9762675a3",
+      "sha256": "4412e65017e6e58ba98a0e331322e3ed0ec6a3f1756852e2808f4b9a4079ff3e",
       "disposition": "modeled",
       "reason": "Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim.",
       "models": [
@@ -569,7 +569,7 @@
     },
     {
       "path": "internal/core/policy_pass_role_test.go",
-      "sha256": "cef9643e0854ce640dac7248666bb85b1a9c854f23a3a667d4eed27a7d1300d4",
+      "sha256": "aeccfe5b25a8add3bd34212b8264f1808d544d45d33cedcfde42b902bcd74c7c",
       "disposition": "test-support",
       "reason": "Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim.",
       "models": []
