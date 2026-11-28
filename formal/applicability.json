@@ -184,7 +184,7 @@
     },
     {
       "path": "test/e2e/cognito_password_console.py",
-      "sha256": "2741ce8775c60b9fcad49607c9966851d7b4fdec97fbc4294773e38a2026154d",
+      "sha256": "dcb45fc568dff00f3f75100c741a3c7f9c686a37726b960e599360a8c2df2061",
       "disposition": "test-support",
       "reason": "Exercise the real mounted participant Console and Scalar, two team databases, one-use secrets, independent client, membership of returned subjects and original/renewed/revoked session checks.",
       "models": []
