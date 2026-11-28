@@ -206,7 +206,7 @@ def _terminal_response_observer(endpoint):
         const target = headers.get('x-amz-target');
         const operation = target === 'AmazonSSM.StartSession' ? 'StartSession' :
           target === 'AmazonSSM.TerminateSession' ? 'TerminateSession' : null;
-        if (url.href !== endpoint + '/_simulator/v1/terminal-control' || !operation)
+        if (method !== 'POST' || url.href !== endpoint + '/_simulator/v1/terminal-control' || !operation)
           return nativeFetch.apply(this, args);
         let finish;
         const capture = {method, target, url: url.href, body: new Promise(resolve => {finish = resolve;})};
@@ -215,9 +215,18 @@ def _terminal_response_observer(endpoint):
           capture.status = response.status;
           capture.redirected = response.redirected;
           try {
-            response.clone().json().then(value => finish({available: true,
-              value: operation === 'StartSession' ? {SessionId: value && typeof value === 'object' ? value.SessionId : undefined} : value}),
-              error => finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'}));
+            response.clone().json().then(value => {
+              if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.SessionId !== 'string') {
+                finish({available: false, errorType: 'InvalidResponseShape'});
+                return;
+              }
+              if (operation === 'TerminateSession' && (!value || typeof value !== 'object' ||
+                  Array.isArray(value) || Object.keys(value).length !== 1 || !Object.hasOwn(value, 'SessionId'))) {
+                finish({available: false, errorType: 'InvalidResponseShape'});
+                return;
+              }
+              finish({available: true, value: {SessionId: value.SessionId}});
+            }, error => finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'}));
           } catch (error) {
             finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'});
           }
