@@ -512,6 +512,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "4ad8b20bb624fd6c62b7c2f553cd1fd1fbf6e525a548028bed69153c2285c5c3",
+      "disposition": "test-support",
+      "reason": "Require Go 1.26.11 in the added Kinesis Video acceptance job and every existing CI toolchain setup.",
+      "models": []
+    },
+    {
       "path": "test/e2e/aws_catalog_fixtures.py",
       "sha256": "d5f459d59fa7032dbde180a7456615594fdd5737a58ccc74d8b162ace019dab5",
       "disposition": "test-support",
