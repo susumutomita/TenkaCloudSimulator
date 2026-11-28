@@ -158,6 +158,12 @@ func TestNativeDirectoryMemberships(t *testing.T) {
 	}
 	call(h, primary, "AdminDeleteUser", map[string]any{"Username": sub(a)}, 200, "")
 	call(h, primary, "AdminGetUser", map[string]any{"Username": sub(a)}, 400, "UserNotFoundException")
+	call(h, primary, "AdminCreateUser", map[string]any{"Username": sub(a), "MessageAction": "SUPPRESS"}, 400, "UsernameExistsException")
+	call(h, primary, "AdminGetUser", map[string]any{"Username": sub(a)}, 400, "UserNotFoundException")
+	manual := create(h, primary, "12345678-0000-4000-8000-000000000987")
+	if sub(manual) == "12345678-0000-4000-8000-000000000987" {
+		t.Fatal("service subject and caller-chosen name collided")
+	}
 	a2 := create(h, primary, "alpha")
 	if sub(a2) == sub(a) {
 		t.Fatal("rebound sub")
@@ -220,7 +226,7 @@ func TestNativeDirectoryQuotaAndRollback(t *testing.T) {
 				}
 				snapshot := func() string {
 					var all strings.Builder
-					for _, q := range []string{"SELECT quote(username)||quote(sub)||quote(created_ms)||quote(enabled)||quote(status)||hex(salt)||hex(verifier) FROM aws_cognito_native_users ORDER BY sub", "SELECT quote(name)||quote(generation) FROM aws_cognito_membership_groups ORDER BY name", "SELECT quote(generation)||quote(sub) FROM aws_cognito_memberships ORDER BY generation,sub"} {
+					for _, q := range []string{"SELECT quote(sub) FROM aws_cognito_directory_subjects ORDER BY sub", "SELECT quote(username)||quote(sub)||quote(created_ms)||quote(enabled)||quote(status)||hex(salt)||hex(verifier) FROM aws_cognito_native_users ORDER BY sub", "SELECT quote(name)||quote(generation) FROM aws_cognito_membership_groups ORDER BY name", "SELECT quote(generation)||quote(sub) FROM aws_cognito_memberships ORDER BY generation,sub"} {
 						rows, e := s.db.Query(q)
 						if e != nil {
 							t.Fatal(e)

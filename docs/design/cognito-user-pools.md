@@ -75,7 +75,7 @@ The signed caller's policy can refuse an operation with HTTP 403 `AccessDeniedEx
 
 ## Administrator-created users and group membership
 
-Each operation uses signed Cognito JSON 1.1 and checks its own IAM action on the exact parent pool ARN. Each team stores its own directory. Users have a service-generated UUID `sub`, an immutable username, creation time, enabled flag and `FORCE_CHANGE_PASSWORD` status. Administrative lookups accept a native username or its `sub`. Deleting and recreating a username produces a new subject.
+Each operation uses signed Cognito JSON 1.1 and checks its own IAM action on the exact parent pool ARN. Each team stores its own directory. Users have a service-generated UUID `sub`, an immutable username, creation time, enabled flag and `FORCE_CHANGE_PASSWORD` status. Administrative lookups accept a native username or its `sub`. Deleting and recreating a username produces a new subject. The pool retains its issued subject IDs until the pool is deleted, so a retired ID cannot later select a different user as a literal username. Other UUID-shaped usernames are accepted.
 
 | Operation | Local contract |
 | --- | --- |

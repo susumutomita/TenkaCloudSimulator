@@ -97,6 +97,7 @@ def exercise(binary, base):
             sdk.admin_add_user_to_group(**key, Username=sub, GroupName='readers')
             sdk.admin_delete_user(**key, Username=sub)
             refused(sdk.admin_get_user, 'UserNotFoundException', 400, **key, Username=sub)
+            refused(sdk.admin_create_user, 'UsernameExistsException', 400, **key, Username=sub, MessageAction='SUPPRESS')
             recreated = create_user(sdk, pool['Id'], 'alpha')
             assert subject(recreated) != sub
             assert sdk.admin_list_groups_for_user(**key, Username='alpha')['Groups'] == []

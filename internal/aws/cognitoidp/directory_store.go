@@ -25,11 +25,18 @@ var (
 )
 
 var directorySchema = []string{
+	`CREATE TABLE IF NOT EXISTS aws_cognito_directory_subjects (
+	account TEXT NOT NULL,region TEXT NOT NULL,pool_id TEXT NOT NULL,sub TEXT NOT NULL,
+	PRIMARY KEY(account,region,pool_id,sub),
+	FOREIGN KEY(account,region,pool_id) REFERENCES aws_cognito_user_pools(account,region,pool_id) ON DELETE CASCADE)`,
 	`CREATE TABLE IF NOT EXISTS aws_cognito_native_users (
 	account TEXT NOT NULL,region TEXT NOT NULL,pool_id TEXT NOT NULL,username TEXT NOT NULL,sub TEXT NOT NULL,
 	created_ms INTEGER NOT NULL,enabled INTEGER NOT NULL,status TEXT NOT NULL,salt BLOB NOT NULL,verifier BLOB NOT NULL,
 	PRIMARY KEY(account,region,pool_id,sub),UNIQUE(account,region,pool_id,username),
 	FOREIGN KEY(account,region,pool_id) REFERENCES aws_cognito_user_pools(account,region,pool_id) ON DELETE CASCADE)`,
+	`INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub)
+	SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
+	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`,
 	`CREATE TABLE IF NOT EXISTS aws_cognito_membership_groups (
 	account TEXT NOT NULL,region TEXT NOT NULL,pool_id TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,
 	PRIMARY KEY(account,region,pool_id,name),UNIQUE(account,region,pool_id,generation),
@@ -103,6 +110,15 @@ func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryI
 	} else if !errors.Is(err, errNoUser) {
 		return empty, err
 	}
+	// A service-issued subject can never become another user's login name, even
+	// after its original row is removed. Ordinary UUID-shaped usernames remain valid.
+	var reserved bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_cognito_directory_subjects WHERE "+groupParent+" AND sub=?)", s.Account, s.Region, in.pool, in.username).Scan(&reserved); err != nil {
+		return empty, err
+	}
+	if reserved {
+		return empty, errUserExists
+	}
 	u := directoryUser{name: in.username, sub: newDirectoryID(), created: time.Now().UnixMilli(), enabled: true, status: "FORCE_CHANGE_PASSWORD"}
 	if _, err := findDirectoryUser(ctx, tx, s, in.pool, u.sub); err == nil || u.sub == in.username {
 		return empty, errDirectoryMutation
@@ -123,11 +139,14 @@ func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryI
 	if err != nil {
 		return empty, err
 	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) VALUES(?,?,?,?)", s.Account, s.Region, in.pool, u.sub); err != nil {
+		return empty, err
+	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO aws_cognito_native_users(account,region,pool_id,username,sub,created_ms,enabled,status,salt,verifier) VALUES(?,?,?,?,?,?,?,?,?,?)", s.Account, s.Region, in.pool, u.name, u.sub, u.created, u.enabled, u.status, salt[:], digest)
 	if err != nil {
 		return empty, err
 	}
-	if err = exactDirectoryChanges(ctx, tx, before, 1); err != nil {
+	if err = exactDirectoryChanges(ctx, tx, before, 2); err != nil {
 		return empty, err
 	}
 	got, err := findDirectoryUser(ctx, tx, s, in.pool, in.username)
@@ -135,6 +154,12 @@ func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryI
 		return empty, err
 	}
 	if got != u {
+		return empty, errDirectoryMutation
+	}
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_cognito_directory_subjects WHERE "+groupParent+" AND sub=?)", s.Account, s.Region, in.pool, u.sub).Scan(&reserved); err != nil {
+		return empty, err
+	}
+	if !reserved {
 		return empty, errDirectoryMutation
 	}
 	var savedSalt, savedVerifier []byte
