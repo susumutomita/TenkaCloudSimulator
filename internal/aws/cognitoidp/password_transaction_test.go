@@ -1135,3 +1135,193 @@ func TestPasswordClientRefusedFamilyCascadePreservesBothSessions(t *testing.T) {
 		t.Fatal("healthy cascade recovery changed peer")
 	}
 }
+
+func TestPasswordMatchedCountStillRequiresExactSavedReadback(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	_, _, sibling := owner.seed(t, "matched-count-sibling")
+	_, _, other := peer.seed(t, "matched-count-peer")
+	peerBefore := passwordRowsDigest(t, peer.store.db)
+	for _, operation := range []string{"CreateUserPoolClient", "AdminConfirmSignUp", "InitiateAuth"} {
+		t.Run(operation, func(t *testing.T) {
+			var pool, client, sub string
+			var originalIdentity map[string]any
+			var fields map[string]any
+			if operation == "CreateUserPoolClient" {
+				p, err := owner.store.create(t.Context(), passwordRecoveryScope, "matched-client")
+				if err != nil {
+					t.Fatal(err)
+				}
+				pool = p.ID
+				fields = passwordRecoveryClientFields(pool)
+			} else {
+				var initial map[string]any
+				pool, client, initial = owner.seed(t, "matched-"+operation)
+				originalIdentity = owner.call(t, "GetUser", map[string]any{"AccessToken": initial["AccessToken"]}, 200, "")
+				if operation == "AdminConfirmSignUp" {
+					result := owner.call(t, "SignUp", map[string]any{"ClientId": client, "Username": "pending", "Password": passwordRecoverySecret}, 200, "")
+					sub = result["UserSub"].(string)
+					fields = map[string]any{"UserPoolId": pool, "Username": "pending"}
+				} else {
+					fields = passwordRecoveryLogin(client)
+					if err := owner.store.db.QueryRow("SELECT sub FROM aws_cognito_native_users WHERE pool_id=? AND username='subject'", pool).Scan(&sub); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// This trusted clock fixes only expected metadata. No keys, tokens, digests,
+			// generated physical IDs or authorization decisions are replaced.
+			instant := time.Now().Add(time.Second)
+			owner.store.authClock = func() time.Time { return instant }
+			var trigger string
+			switch operation {
+			case "CreateUserPoolClient":
+				trigger = `CREATE TEMP TRIGGER password_matched_fault BEFORE INSERT ON aws_cognito_password_clients WHEN NEW.pool_id='` + pool + `' BEGIN
+INSERT INTO aws_cognito_password_clients(account,region,pool_id,id,name,created_ms,prevent)
+VALUES(NEW.account,NEW.region,NEW.pool_id,NEW.id,'substituted',NEW.created_ms,NEW.prevent);
+SELECT RAISE(IGNORE); END`
+			case "AdminConfirmSignUp":
+				trigger = `CREATE TEMP TRIGGER password_matched_fault BEFORE UPDATE OF status ON aws_cognito_native_users WHEN OLD.sub='` + sub + `' BEGIN
+UPDATE aws_cognito_native_users SET status=NEW.status,modified_ms=NEW.modified_ms+1 WHERE sub=OLD.sub;
+SELECT RAISE(IGNORE); END`
+			case "InitiateAuth":
+				trigger = `CREATE TEMP TRIGGER password_matched_fault BEFORE INSERT ON aws_cognito_password_families WHEN NEW.client_id='` + client + `' BEGIN
+INSERT INTO aws_cognito_password_families(account,region,pool_id,client_id,sub,origin_jti,issued,expires,revoked,digest)
+VALUES(NEW.account,NEW.region,NEW.pool_id,NEW.client_id,NEW.sub,NEW.origin_jti,NEW.issued+1,NEW.expires+1,NEW.revoked,NEW.digest);
+SELECT RAISE(IGNORE); END`
+			}
+			if _, err := owner.store.db.Exec(trigger); err != nil {
+				t.Fatal(err)
+			}
+			before := passwordRowsDigest(t, owner.store.db)
+			raw, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var f map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &f); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := owner.store.db.BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			countBefore, err := directoryChanges(t.Context(), tx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out any
+			switch operation {
+			case "CreateUserPoolClient":
+				out, err = owner.store.createPasswordClient(t.Context(), tx, passwordRecoveryScope, pool, f)
+			case "AdminConfirmSignUp":
+				err = owner.store.confirmNativeUser(t.Context(), tx, passwordRecoveryScope, pool, f)
+			case "InitiateAuth":
+				var c passwordClient
+				c, err = getPasswordClient(t.Context(), tx, passwordRecoveryScope.Account, client)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err = owner.store.userGrant(t.Context(), tx, c, "http://"+owner.addr.Addr().String()+PasswordIssuerPath+pool, operation, f)
+			}
+			// userGrant's any result can hold a typed nil map from issuance.
+			// It contains no output; a non-nil map must still fail this oracle.
+			if typed, ok := out.(map[string]any); ok && typed == nil {
+				out = nil
+			}
+			if !errors.Is(err, errDirectoryMutation) || out != nil {
+				t.Fatalf("matching-count readback refusal differs: error type=%T expected=%t output type=%T", err, errors.Is(err, errDirectoryMutation), out)
+			}
+			countAfter, err := directoryChanges(t.Context(), tx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var outerChanges int
+			if err := tx.QueryRow("SELECT changes()").Scan(&outerChanges); err != nil {
+				t.Fatal(err)
+			}
+			// The real inner write satisfies the production total-change guard (one).
+			// The ignored outer statement reports zero; do not mislabel its RowsAffected.
+			if countAfter-countBefore != 1 || outerChanges != 0 {
+				t.Fatal("same-count SQL replacement was not actually staged")
+			}
+			switch operation {
+			case "CreateUserPoolClient":
+				var id, name string
+				if err := tx.QueryRow("SELECT id,name FROM aws_cognito_password_clients WHERE pool_id=?", pool).Scan(&id, &name); err != nil {
+					t.Fatal(err)
+				}
+				if !passwordClientID.MatchString(id) || name != "substituted" {
+					t.Fatal("transaction did not contain the wrong real client metadata")
+				}
+			case "AdminConfirmSignUp":
+				var savedSub, status string
+				var modified int64
+				if err := tx.QueryRow("SELECT sub,status,modified_ms FROM aws_cognito_native_users WHERE pool_id=? AND username='pending'", pool).Scan(&savedSub, &status, &modified); err != nil {
+					t.Fatal(err)
+				}
+				if savedSub != sub || status != "CONFIRMED" || modified != instant.UnixMilli()+1 {
+					t.Fatal("transaction did not contain the wrong confirmation metadata")
+				}
+			case "InitiateAuth":
+				var savedSub string
+				var issued, expires int64
+				var families int
+				if err := tx.QueryRow("SELECT sub,issued,expires FROM aws_cognito_password_families WHERE client_id=? ORDER BY rowid DESC LIMIT 1", client).Scan(&savedSub, &issued, &expires); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.QueryRow("SELECT count(*) FROM aws_cognito_password_families WHERE client_id=?", client).Scan(&families); err != nil {
+					t.Fatal(err)
+				}
+				if savedSub != sub || issued != instant.Unix()+1 || expires-issued != passwordRefreshSeconds || families != 2 {
+					t.Fatal("transaction did not contain the wrong new family metadata")
+				}
+			}
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("private readback probe escaped rollback")
+			}
+			// The ordinary native entry point must also refuse without returning any
+			// proposed identifier or credential, and owns its own rollback transaction.
+			owner.call(t, operation, fields, 500, "InternalErrorException")
+			if _, err := owner.store.db.Exec("DROP TRIGGER password_matched_fault"); err != nil {
+				t.Fatal(err)
+			}
+			owner.reopen(t)
+			if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("native readback refusal changed persisted data")
+			}
+			result := owner.call(t, operation, fields, 200, "")
+			switch operation {
+			case "CreateUserPoolClient":
+				c := result["UserPoolClient"].(map[string]any)
+				if c["ClientName"] != "local" || c["UserPoolId"] != pool {
+					t.Fatal("healthy retry did not save requested client metadata")
+				}
+				owner.call(t, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool, "ClientId": c["ClientId"]}, 200, "")
+			case "AdminConfirmSignUp":
+				saved := owner.call(t, "AdminGetUser", fields, 200, "")
+				attrs := saved["UserAttributes"].([]any)
+				if saved["Username"] != "pending" || saved["UserStatus"] != "CONFIRMED" || len(attrs) != 1 || attrs[0].(map[string]any)["Value"] != sub {
+					t.Fatal("healthy confirmation changed actual pending identity")
+				}
+				issued := owner.call(t, "InitiateAuth", map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": "pending", "PASSWORD": passwordRecoverySecret}}, 200, "")["AuthenticationResult"].(map[string]any)
+				if owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, "")["Username"] != "pending" {
+					t.Fatal("healthy confirmed session differs")
+				}
+			case "InitiateAuth":
+				issued := result["AuthenticationResult"].(map[string]any)
+				if got := owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, ""); !reflect.DeepEqual(got, originalIdentity) {
+					t.Fatal("healthy family retry changed the original subject")
+				}
+			}
+			owner.call(t, "GetUser", map[string]any{"AccessToken": sibling["AccessToken"]}, 200, "")
+			peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+			if passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("readback recovery changed peer")
+			}
+		})
+	}
+}
