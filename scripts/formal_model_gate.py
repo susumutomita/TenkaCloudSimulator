@@ -3429,6 +3429,73 @@ REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'] = {
 # Cognito local pool metadata only: immutable bounds and independent controls.
 COGNITO_METADATA_BOUNDS = 'Four consecutive actions including at most one restart; two signed-region labels, one runtime account and a peer-store fixture, three ordered ID suffixes, local capacity two, MaxResults 1/2/60 and invalid boundary values, one retained cursor, independent credential/exercise/region/account/integrity/page-size/restart challenges.'
 COGNITO_METADATA_CONFIG = 'INIT Init\nNEXT Next\nCONSTANTS\n  StepLimit = 4\n  Capacity = 2\n  None = noValue\nINVARIANTS TypeOK AdmissionBeforeStorage ScopedCRUD ExactOrderedPage ExactNextToken RestartPersistsRows\nCHECK_DEADLOCK FALSE\n'
+BASE_MODELS.add('CognitoDirectoryMembership')
+BASE_INVARIANTS['CognitoDirectoryMembership'] = {
+    'Reply',
+    'ReadViews',
+    'NoOrphan',
+    'Frame',
+    'ReservedSubjects',
+    'InFlight',
+}
+REQUIRED_MUTANTS['CognitoDirectoryMembership'] = {
+    'WildcardPoolForCreate',
+    'WildcardPoolForGet',
+    'WildcardPoolForDelete',
+    'WildcardPoolForAdd',
+    'WildcardPoolForRemove',
+    'WildcardPoolForByUser',
+    'WildcardPoolForByGroup',
+    'ReuseDeletedSubjectAsLogin',
+    'ForgetIssuedSubject',
+    'EraseRetiredSubject',
+    'ReissueFormerSubject',
+    'AllowStalePhysicalSelector',
+    'ListMissingUserAsEmpty',
+    'ListMissingGroupAsEmpty',
+    'AdmitThirdDistinctGroup',
+    'ChargeRepeatedAddAtCapacity',
+    'CountOtherUsersMemberships',
+    'RetainRemovedEdge',
+    'AddWrongMembership',
+    'RetainDeletedUserMemberships',
+    'RetainDeletedGroupMemberships',
+    'DeleteOtherOwnersEdges',
+    'AdoptMembershipForNewSubject',
+    'AdoptMembershipForNewGroup',
+    'ProjectOtherUsersGroups',
+    'ProjectUsersFromDifferentGroups',
+    'AcceptCursorForDifferentPool',
+    'AcceptCursorForDifferentActor',
+    'AcceptCursorForDifferentOperation',
+    'AcceptCursorForDifferentSelector',
+    'AcceptCursorForChangedPageSize',
+    'AcceptCursorForPreviousProcess',
+    'AcceptCursorForRecreatedEndpoint',
+    'IgnoreContinuationKeyset',
+    'SkipFirstMembership',
+    'ReturnCursorAtEnd',
+    'LeakDataForLimitZero',
+    'DropMembershipsOnReopen',
+    'PublishDespiteCancel',
+    'PublishDespiteDeadline',
+    'PublishDespiteFailed',
+    'DiscardLostCreate',
+    'DiscardLostDelete',
+    'DiscardLostAdd',
+    'DiscardLostRemove',
+    'ExposePartiallyStagedWrite',
+}
+REQUIRED_SOURCE_SCOPES['CognitoDirectoryMembership'] = {
+    'internal/aws/cognitoidp/directory_http.go',
+    'internal/aws/cognitoidp/directory_store.go',
+    'internal/aws/cognitoidp/membership_page.go',
+    'internal/aws/cognitoidp/groups.go',
+    'internal/aws/cognitoidp/groups_pagination.go',
+    'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/pools.go',
+}
+
 BASE_MODELS.add('CognitoPoolGroupLifecycle')
 BASE_INVARIANTS['CognitoPoolGroupLifecycle'] = {
     'ExpectedReply',

@@ -34804,6 +34804,538 @@
           "expect_invariant": "InFlight"
         }
       ]
+    },
+    {
+      "id": "CognitoDirectoryMembership",
+      "model": "formal/CognitoDirectoryMembership.tla",
+      "config": "formal/CognitoDirectoryMembership.cfg",
+      "bounds": "Selected finite administrator histories with two physical users and three groups in each of two owner pools and one populated peer DB; two subject and group incarnations, two memberships per user, one retained restricted cursor, two actors, real staged and committed state.",
+      "properties": [
+        "Reply",
+        "ReadViews",
+        "NoOrphan",
+        "Frame",
+        "ReservedSubjects",
+        "InFlight"
+      ],
+      "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity.",
+      "source_scope": [
+        "internal/aws/cognitoidp/directory_http.go",
+        "internal/aws/cognitoidp/directory_store.go",
+        "internal/aws/cognitoidp/membership_page.go",
+        "internal/aws/cognitoidp/groups.go",
+        "internal/aws/cognitoidp/groups_pagination.go",
+        "internal/aws/cognitoidp/http.go",
+        "internal/aws/cognitoidp/pools.go"
+      ],
+      "mutants": [
+        {
+          "id": "WildcardPoolForCreate",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"create\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForGet",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"get\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForDelete",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"delete\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForAdd",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"add\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForRemove",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"remove\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForByUser",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"byUser\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "WildcardPoolForByGroup",
+          "edits": [
+            {
+              "old": "q.grant#q.p \\/ q.right#q.op",
+              "new": "(q.grant#q.p /\\ q.op#\"byGroup\") \\/ q.right#q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ReuseDeletedSubjectAsLogin",
+          "edits": [
+            {
+              "old": "\\/ <<q.p,q.u,q.literalSub>> \\in d.reserved",
+              "new": "\\/ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ForgetIssuedSubject",
+          "edits": [
+            {
+              "old": "!.reserved=@ \\cup {<<q.p,q.u,2>>}",
+              "new": "!.reserved=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReservedSubjects"
+        },
+        {
+          "id": "EraseRetiredSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=0,!.edges=@ \\ Owned(d,q)",
+              "new": "!.users[<<q.p,q.u>>]=0,!.edges=@ \\ Owned(d,q),!.reserved=@ \\ {<<q.p,q.u,UsersAt(d,q)>>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReservedSubjects"
+        },
+        {
+          "id": "ReissueFormerSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=2,!.reserved",
+              "new": "!.users[<<q.p,q.u>>]=1,!.reserved",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AllowStalePhysicalSelector",
+          "edits": [
+            {
+              "old": "(q.subject>0 /\\ q.subject#UsersAt(d,q))",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ListMissingUserAsEmpty",
+          "edits": [
+            {
+              "old": "q.op#\"byGroup\" /\\ (UsersAt",
+              "new": "q.op \\notin {\"byGroup\",\"byUser\"} /\\ (UsersAt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ListMissingGroupAsEmpty",
+          "edits": [
+            {
+              "old": "q.op \\in {\"add\",\"remove\",\"byGroup\"}",
+              "new": "q.op \\in {\"add\",\"remove\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AdmitThirdDistinctGroup",
+          "edits": [
+            {
+              "old": "Cardinality(Owned(d,q))>=2",
+              "new": "Cardinality(Owned(d,q))>2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ChargeRepeatedAddAtCapacity",
+          "edits": [
+            {
+              "old": "CurrentEdge(d,q) \\notin d.edges /\\ Cardinality",
+              "new": "TRUE /\\ Cardinality",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "CountOtherUsersMemberships",
+          "edits": [
+            {
+              "old": "Cardinality(Owned(d,q))>=2",
+              "new": "Cardinality({e \\in d.edges:e[1]=q.p})>=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RetainRemovedEdge",
+          "edits": [
+            {
+              "old": "q.op=\"remove\" -> [d EXCEPT !.edges=@ \\ {CurrentEdge(d,q)}]",
+              "new": "q.op=\"remove\" -> d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AddWrongMembership",
+          "edits": [
+            {
+              "old": "q.op=\"add\" -> [d EXCEPT !.edges=@ \\cup {CurrentEdge(d,q)}]",
+              "new": "q.op=\"add\" -> [d EXCEPT !.edges=@ \\cup {Edge(q.p,q.u,UsersAt(d,q),3,GroupsAt(d,q))}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "RetainDeletedUserMemberships",
+          "edits": [
+            {
+              "old": "!.edges=@ \\ Owned(d,q)",
+              "new": "!.edges=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphan"
+        },
+        {
+          "id": "RetainDeletedGroupMemberships",
+          "edits": [
+            {
+              "old": "!.edges={e \\in @ : e[1]#q.p \\/ e[4]#q.g \\/ e[5]#GroupsAt(d,q)}",
+              "new": "!.edges=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphan"
+        },
+        {
+          "id": "DeleteOtherOwnersEdges",
+          "edits": [
+            {
+              "old": "!.edges=@ \\ Owned(d,q)",
+              "new": "!.edges={e \\in @ : e[2]#q.u}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "AdoptMembershipForNewSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=2,!.reserved",
+              "new": "!.users[<<q.p,q.u>>]=2,!.edges=@ \\cup {Edge(q.p,q.u,2,2,1)},!.reserved",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AdoptMembershipForNewGroup",
+          "edits": [
+            {
+              "old": "q.op=\"newGroup\" -> [d EXCEPT !.groups[<<q.p,q.g>>]=2]",
+              "new": "q.op=\"newGroup\" -> [d EXCEPT !.groups[<<q.p,q.g>>]=2,!.edges=@ \\cup {Edge(q.p,1,UsersAt(d,q),q.g,2)}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ProjectOtherUsersGroups",
+          "edits": [
+            {
+              "old": "{e[4] : e \\in Owned(d,q)}",
+              "new": "{e[4] : e \\in {m \\in d.edges:m[1]=q.p}}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ProjectUsersFromDifferentGroups",
+          "edits": [
+            {
+              "old": "m[1]=q.p /\\ m[4]=q.g /\\ m[5]=GroupsAt(d,q)",
+              "new": "m[1]=q.p /\\ m[5]=GroupsAt(d,q)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AcceptCursorForDifferentPool",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentActor",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentOperation",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentSelector",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForChangedPageSize",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForPreviousProcess",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForRecreatedEndpoint",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnoreContinuationKeyset",
+          "edits": [
+            {
+              "old": "n \\in eligible /\\ n>after",
+              "new": "n \\in eligible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "SkipFirstMembership",
+          "edits": [
+            {
+              "old": "n \\in eligible /\\ n>after",
+              "new": "n \\in eligible /\\ n>after+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ReturnCursorAtEnd",
+          "edits": [
+            {
+              "old": "take<Len(ordered)",
+              "new": "take<=Len(ordered)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "LeakDataForLimitZero",
+          "edits": [
+            {
+              "old": "take == IF Len(ordered)<q.limit",
+              "new": "take == IF q.limit=0 /\\ Len(ordered)>0 THEN 1 ELSE IF Len(ordered)<q.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "DropMembershipsOnReopen",
+          "edits": [
+            {
+              "old": "q.op=\"restart\" -> [d EXCEPT !.epoch=@+1]",
+              "new": "q.op=\"restart\" -> [d EXCEPT !.epoch=@+1,!.edges={}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteCancel",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteDeadline",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"deadline\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteFailed",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "DiscardLostCreate",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"create\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "DiscardLostDelete",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"delete\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "DiscardLostAdd",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"add\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "DiscardLostRemove",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"remove\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ExposePartiallyStagedWrite",
+          "edits": [
+            {
+              "old": "UNCHANGED <<trace,step,db,last>>",
+              "new": "db'=txn'.staged /\\ UNCHANGED <<trace,step,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InFlight"
+        }
+      ]
     }
   ]
 }
