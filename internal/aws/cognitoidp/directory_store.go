@@ -34,9 +34,6 @@ var directorySchema = []string{
 	created_ms INTEGER NOT NULL,enabled INTEGER NOT NULL,status TEXT NOT NULL,salt BLOB NOT NULL,verifier BLOB NOT NULL,
 	PRIMARY KEY(account,region,pool_id,sub),UNIQUE(account,region,pool_id,username),
 	FOREIGN KEY(account,region,pool_id) REFERENCES aws_cognito_user_pools(account,region,pool_id) ON DELETE CASCADE)`,
-	`INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub)
-	SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
-	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`,
 	`CREATE TABLE IF NOT EXISTS aws_cognito_membership_groups (
 	account TEXT NOT NULL,region TEXT NOT NULL,pool_id TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,
 	PRIMARY KEY(account,region,pool_id,name),UNIQUE(account,region,pool_id,generation),
@@ -47,6 +44,19 @@ var directorySchema = []string{
 	FOREIGN KEY(account,region,pool_id,generation) REFERENCES aws_cognito_membership_groups(account,region,pool_id,generation) ON DELETE CASCADE,
 	FOREIGN KEY(account,region,pool_id,sub) REFERENCES aws_cognito_native_users(account,region,pool_id,sub) ON DELETE CASCADE)`,
 	`CREATE INDEX IF NOT EXISTS aws_cognito_memberships_by_user ON aws_cognito_memberships(account,region,pool_id,sub,generation)`,
+}
+
+// Existing read-only directories need a transaction only for reading. SQLite
+// treats INSERT ... SELECT as a write even when it would select zero rows.
+func reserveExistingSubjects(tx *sql.Tx) error {
+	const missing = `SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
+	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`
+	var needsMigration bool
+	if err := tx.QueryRow("SELECT EXISTS("+missing+")").Scan(&needsMigration); err != nil || !needsMigration {
+		return err
+	}
+	_, err := tx.Exec("INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) "+missing)
+	return err
 }
 
 func newDirectoryID() string {

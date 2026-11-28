@@ -144,7 +144,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/directory_store.go",
-      "sha256": "1115b684a5e2b66d41d95faa662b061fbdb5a3a375835ec8f8b8d0618a145485",
+      "sha256": "76104e4e9c476dc47e4a53f5c5c1bf3281b376e4cf6955c49b0b0bf38a007cd7",
       "disposition": "modeled",
       "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
       "models": [
@@ -325,7 +325,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/pools.go",
-      "sha256": "dd8ef909f873639c1875a89b728e1e7ea650ff00227f04e4d5a0c75fd36efb45",
+      "sha256": "18eed4f8330e8fdc5ea99e2985acbba34363f8c76696a62c228ad263b3c57e4a",
       "disposition": "modeled",
       "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
       "models": [

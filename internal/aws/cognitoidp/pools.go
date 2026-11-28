@@ -96,6 +96,9 @@ func newStore(db *sql.DB, nativeFederation bool) (*Store, error) {
 			return nil, err
 		}
 	}
+	if err := reserveExistingSubjects(tx); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
