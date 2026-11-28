@@ -247,7 +247,112 @@ def tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, p
                 raise
 
 
-def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner, owner_directory, peer_directory):
+@contextlib.contextmanager
+def delete_lifecycle_guard(owner, retain_on_success=False):
+    """Only this owned disposable name; retain B for the planned CLI reopen."""
+    try:
+        yield
+    finally:
+        original = sys.exception()
+        if not (retain_on_success and original is None):
+            try:
+                try:
+                    cluster = owner.get_cluster(clusterIdentifier='sdk-delete-retained')['cluster']
+                except ClientError as error:
+                    assert error.response['Error']['Code'] == 'ResourceNotFoundException'
+                else:
+                    owner.delete_cluster(clusterIdentifier=cluster['id'])
+                    refused('ResourceNotFoundException', lambda: owner.get_cluster(clusterIdentifier=cluster['id']), 400)
+            except Exception as error:
+                if original is not None:
+                    original.add_note('Owned cluster retirement cleanup failed: ' + type(error).__name__)
+                else:
+                    raise
+
+
+def delete_cluster_once(c, **payload):
+    """Observe the original stock request/response; no replay or replacement."""
+    evidence = {'sent': 0, 'empty': 0}
+
+    def sent(request, **kwargs):
+        evidence['sent'] += 1
+
+    def received(http_response, **kwargs):
+        if http_response.status_code == 200:
+            assert http_response.content == b''
+            evidence['empty'] += 1
+
+    identity = 'pcs-owned-delete-octets'
+    c.meta.events.register('before-send.pcs.DeleteCluster', sent, unique_id=identity + '-sent')
+    c.meta.events.register('after-call.pcs.DeleteCluster', received, unique_id=identity + '-received')
+    try:
+        try:
+            result = c.delete_cluster(**payload)
+        except ClientError:
+            assert evidence == {'sent': 1, 'empty': 0}
+            raise
+        assert result['ResponseMetadata']['HTTPStatusCode'] == 200
+        assert evidence == {'sent': 1, 'empty': 1}
+        return result
+    finally:
+        c.meta.events.unregister('before-send.pcs.DeleteCluster', unique_id=identity + '-sent')
+        c.meta.events.unregister('after-call.pcs.DeleteCluster', unique_id=identity + '-received')
+
+
+def prepare_delete_lifecycle(c, peer_directory):
+    peer_before = stored_frame(peer_directory)
+    request = dict(clusterName='sdk-delete-retained', scheduler={'type': 'SLURM', 'version': '24.11'},
+                   size='SMALL', networking={'subnetIds': ['subnet-0a1b2c3d']},
+                   clientToken='sdk-delete-original-create')
+    original = c.create_cluster(**request)['cluster']
+    assert original['status'] == 'CREATING' and not original.get('endpoints') and not original.get('authKey')
+    deletion = dict(clusterIdentifier=request['clusterName'], clientToken='sdk-delete-retained-token')
+    delete_cluster_once(c, **deletion)
+    missing = refused('ResourceNotFoundException', lambda: c.get_cluster(clusterIdentifier=original['id']), 400)
+    assert missing['resourceId'] == original['id'] and missing['resourceType'] == 'cluster'
+    replacement = c.create_cluster(**dict(request, clientToken='sdk-delete-replacement-create'))['cluster']
+    assert replacement['id'] != original['id'] and replacement['arn'] != original['arn']
+    assert c.get_cluster(clusterIdentifier=replacement['id'])['cluster'] == replacement
+    assert stored_frame(peer_directory) == peer_before
+    return {'original': original, 'replacement': replacement, 'request': deletion}
+
+
+def resumed_delete_lifecycle(c, witness, owner_directory, peer_directory):
+    before, peer_before = stored_frame(owner_directory), stored_frame(peer_directory)
+    assert c.get_cluster(clusterIdentifier=witness['replacement']['id'])['cluster'] == witness['replacement']
+    delete_cluster_once(c, **witness['request'])
+    assert c.get_cluster(clusterIdentifier=witness['replacement']['id'])['cluster'] == witness['replacement']
+    assert stored_frame(owner_directory) == before and stored_frame(peer_directory) == peer_before
+
+
+def scoped_delete_lifecycle(limited, owner, policy, allow, witness, owner_directory, peer_directory):
+    original, replacement, request = witness['original'], witness['replacement'], witness['request']
+    peer_before = stored_frame(peer_directory)
+    changed = dict(request, clusterIdentifier=replacement['id'])
+    for statements in (
+            [allow('pcs:DeleteCluster', replacement['arn'])],
+            [allow('pcs:DeleteCluster', '*'), {'Effect': 'Deny', 'Action': 'pcs:DeleteCluster', 'Resource': original['arn']}]):
+        policy(statements)
+        for payload in (request, changed):
+            before = stored_frame(owner_directory)
+            refused('AccessDeniedException', lambda: delete_cluster_once(limited, **payload), 403)
+            assert stored_frame(owner_directory) == before and stored_frame(peer_directory) == peer_before
+    # This grants Delete only on A, not Get on unavailable A or Delete on B.
+    policy([allow('pcs:DeleteCluster', original['arn'])])
+    before = stored_frame(owner_directory)
+    delete_cluster_once(limited, **request)
+    assert stored_frame(owner_directory) == before and stored_frame(peer_directory) == peer_before
+    mismatch = refused('ConflictException', lambda: delete_cluster_once(limited, **changed), 400)
+    assert mismatch['resourceId'] == original['id'] and mismatch['resourceType'] == 'cluster'
+    assert mismatch['Error']['Message']
+    assert stored_frame(owner_directory) == before and stored_frame(peer_directory) == peer_before
+    assert owner.get_cluster(clusterIdentifier=replacement['id'])['cluster'] == replacement
+    delete_cluster_once(owner, clusterIdentifier=replacement['id'], clientToken='sdk-delete-new-physical-intent')
+    refused('ResourceNotFoundException', lambda: owner.get_cluster(clusterIdentifier=replacement['id']), 400)
+    assert stored_frame(peer_directory) == peer_before
+
+
+def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner, owner_directory, peer_directory, delete_witness):
     """Ordinary operator-issued participant; no principal/role override headers."""
     policy_path = '/_simulator/v1/iam/principals/pcs-scoped/policy'
     parent = 'arn:aws:pcs:us-east-1:000000000000:cluster/' + cluster
@@ -273,6 +378,7 @@ def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner, owner_
         participant = control('POST', '/_simulator/v1/access', {'Principal': 'pcs-scoped'})['AccessToken']
         limited = client(endpoint, participant)
         tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, peer_directory)
+        scoped_delete_lifecycle(limited, owner, policy, allow, delete_witness, owner_directory, peer_directory)
         policy([allow('pcs:CreateQueue', parent)])
         refused('ConflictException', lambda: limited.create_queue(clusterIdentifier=cluster, queueName='scoped-queue', computeNodeGroupConfigurations=[{'computeNodeGroupId': group}]), 400)
         before = owner.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue']
@@ -409,18 +515,22 @@ def main():
                     raise AssertionError('A token from the owner process was accepted by its peer')
                 refused('ConflictException', lambda: c.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=group))
                 c.delete_cluster(clusterIdentifier=fresh['id'])
-                persisted = stored_frame(owner)
+                with delete_lifecycle_guard(c, retain_on_success=True):
+                    delete_witness = prepare_delete_lifecycle(c, peer)
+                    persisted = stored_frame(owner)
             with instance(owner) as (endpoint, token):
                 c = client(endpoint, token)
-                assert stored_frame(owner) == persisted
-                unavailable_admissions(c, cluster, group, queue)
-                assert stored_frame(owner) == persisted and stored_frame(peer) == peer_frame
-                assert c.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue'] == snapshot
-                console_detach(endpoint, token, cluster, queue, c)
-                scoped_sdk_permissions(endpoint, token, cluster, group, queue, c, owner, peer)
-                c.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=group)
-                c.delete_cluster(clusterIdentifier=cluster)
-                assert c.list_clusters()['clusters'] == []
+                with delete_lifecycle_guard(c):
+                    assert stored_frame(owner) == persisted
+                    resumed_delete_lifecycle(c, delete_witness, owner, peer)
+                    unavailable_admissions(c, cluster, group, queue)
+                    assert stored_frame(owner) == persisted and stored_frame(peer) == peer_frame
+                    assert c.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue'] == snapshot
+                    console_detach(endpoint, token, cluster, queue, c)
+                    scoped_sdk_permissions(endpoint, token, cluster, group, queue, c, owner, peer, delete_witness)
+                    c.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=group)
+                    c.delete_cluster(clusterIdentifier=cluster)
+                    assert c.list_clusters()['clusters'] == []
             assert peer_client.get_queue(clusterIdentifier=peer_cluster, queueIdentifier=peer_queue)['queue'] == peer_snapshot
             assert stored_frame(peer) == peer_frame
             peer_client.delete_queue(clusterIdentifier=peer_cluster, queueIdentifier=peer_queue)

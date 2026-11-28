@@ -167,7 +167,9 @@ console, CloudFormation adapter or Challenge integration.
   scheduler with `ConflictException`; saved queues remain readable, detachable
   and deletable. Tagged cluster creation also requires `pcs:TagResource` on its
   actual cluster ARN, alongside `pcs:CreateCluster` on `*`, from one policy
-  snapshot. No PCS provisioning or Slurm execution is supplied.
+  snapshot. `DeleteCluster` returns an empty success body and retains a
+  physical-target retry receipt within the local 24-hour window; retries
+  recheck current permission. No PCS provisioning or Slurm execution is supplied.
   `--rds-private-postgres-topology` optionally validates private standalone
   PostgreSQL configuration against native EC2 on authenticated loopback. It
   starts no database and returns no endpoint.

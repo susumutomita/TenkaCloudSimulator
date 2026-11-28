@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "base_sha": "84c6b6f5bbb6ba14f3b3f0d3d026b7833bbb906e",
+  "base_sha": "0cf073e4d7990065c3fd404b526f3930ad9a84df",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
       "sha256": "f81ba1bde8a806a1013dbb42d2328c8f0a19a6b82155bde2257431dab3c02667",
       "disposition": "formal-infrastructure",
-      "reason": "Verification-only manual stock SDK and actual sandboxed Console run on immutable reviewed PCS tagged-create candidate. Preserves original real CLI initialization, historical producer, loopback namespace, inherited guards, normal SDK serialization, exact exit enforcement and safe receipts. Adds no readiness or full-gate claim.",
+      "reason": "Verification-only stock SDK and genuine historical Console job on immutable PCS retained cluster-deletion source. Same pinned build, normal profile guards, real two CLI teams/reopen, sandboxed Chromium and loopback namespace; passive original DeleteCluster one-send/empty-response checks and current saved-ARN permission/retirement assertions are unconditional in the source fixture. No source runtime edits, scheduler or full-gate claim.",
       "models": []
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5d9cdfeae5ffb2acad878660eaea0792f41a66411118a72b29e054694bb91b64",
+      "sha256": "3c9d88d3458116a0e36c5cda883e9f5b50bb6fe4fce74b479b846ad608124dac",
       "disposition": "formal-infrastructure",
-      "reason": "Verification-only manual stock SDK and actual sandboxed Console run on immutable reviewed PCS tagged-create candidate. Preserves original real CLI initialization, historical producer, loopback namespace, inherited guards, normal SDK serialization, exact exit enforcement and safe receipts. Adds no readiness or full-gate claim.",
+      "reason": "Verification-only stock SDK and genuine historical Console job on immutable PCS retained cluster-deletion source. Same pinned build, normal profile guards, real two CLI teams/reopen, sandboxed Chromium and loopback namespace; passive original DeleteCluster one-send/empty-response checks and current saved-ARN permission/retirement assertions are unconditional in the source fixture. No source runtime edits, scheduler or full-gate claim.",
       "models": []
     }
   ]

@@ -4915,6 +4915,166 @@ REQUIRED_MUTANTS['PCSTaggedCreateAdmission'] = {'AcknowledgeFailedStorage', 'Acc
 REQUIRED_SOURCE_SCOPES['PCSTaggedCreateAdmission'] = {'internal/aws/catalog/semantics.go', 'internal/aws/catalog/pcs_cluster_tags.go', 'internal/aws/catalog/pcs_queue_references.go'}
 
 
+PCS_CLUSTER_RETIREMENT_MUTATIONS = [{'id': 'IgnoreRetainedReceipt',
+  'edits': [{'old': 'Retained(i) == i.receipt="live"', 'new': 'Retained(i) == FALSE', 'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'UseCurrentNameTarget',
+  'edits': [{'old': 'ActualTarget(i) == IF Retained(i) THEN "old" ELSE FreshTarget(i)',
+             'new': 'ActualTarget(i) == FreshTarget(i)',
+             'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'UseLaterPolicy',
+  'edits': [{'old': 'ActualPolicy(i) == i.captured',
+             'new': 'ActualPolicy(i) == IF (ActualTarget(i) \\in i.captured) # (ActualTarget(i) '
+                    '\\in i.later) THEN i.later ELSE i.captured',
+             'count': 1}],
+  'expect_invariant': 'CapturedPolicy'},
+ {'id': 'SkipActor',
+  'edits': [{'old': 'Allowed(i,target) == target \\in ActualPolicy(i)',
+             'new': 'Allowed(i,target) == TRUE',
+             'count': 1}],
+  'expect_invariant': 'ActorBoundary'},
+ {'id': 'FingerprintBeforeActor',
+  'edits': [{'old': ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
+                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
+             'new': ' ELSE IF Retained(i) /\\ HashOK(i) /\\ ~i.same THEN "conflict"\n'
+                    ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"',
+             'count': 1}],
+  'expect_invariant': 'ActorBoundary'},
+ {'id': 'MalformedFingerprintBeforeActor',
+  'edits': [{'old': ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
+                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
+             'new': ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
+                    ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
+             'count': 1}],
+  'expect_invariant': 'ActorBoundary'},
+ {'id': 'IgnoreMalformedReceipt',
+  'edits': [{'old': 'RefOK(i) == i.refOK', 'new': 'RefOK(i) == TRUE', 'count': 1},
+            {'old': 'HashOK(i) == i.hashOK', 'new': 'HashOK(i) == TRUE', 'count': 1}],
+  'expect_invariant': 'MalformedBoundary'},
+ {'id': 'AcceptChangedRequest',
+  'edits': [{'old': 'ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
+             'new': 'ELSE IF FALSE THEN "conflict"',
+             'count': 1}],
+  'expect_invariant': 'RequestIdentity'},
+ {'id': 'AcknowledgeRestoredOldRow',
+  'edits': [{'old': 'ELSE IF Retained(i) /\\ ActualTarget(i) \\in InitialOwner(i) THEN '
+                    '"unavailable"',
+             'new': 'ELSE IF FALSE THEN "unavailable"',
+             'count': 1}],
+  'expect_invariant': 'ReceiptConsistency'},
+ {'id': 'IgnoreQueueChild',
+  'edits': [{'old': 'IF i.child#"none" THEN "children"',
+             'new': 'IF i.child="group" THEN "children"',
+             'count': 1}],
+  'expect_invariant': 'ChildProtection'},
+ {'id': 'IgnoreGroupChild',
+  'edits': [{'old': 'IF i.child#"none" THEN "children"',
+             'new': 'IF i.child="queue" THEN "children"',
+             'count': 1}],
+  'expect_invariant': 'ChildProtection'},
+ {'id': 'PublishCanceled',
+  'edits': [{'old': 'ELSE IF i.cancel THEN "interrupted"',
+             'new': 'ELSE IF FALSE THEN "interrupted"',
+             'count': 1}],
+  'expect_invariant': 'CanceledFrame'},
+ {'id': 'AcknowledgeFailedStorage',
+  'edits': [{'old': 'ELSE IF ~i.storageOK THEN "storageFailure"',
+             'new': 'ELSE IF FALSE THEN "storageFailure"',
+             'count': 1}],
+  'expect_invariant': 'StorageFrame'},
+ {'id': 'OmitReceipt',
+  'edits': [{'old': '!.receipt=IF WillCommit(i) /\\ i.hasToken THEN ActualTarget(i) ELSE '
+                    'InitialReceipt(i),',
+             'new': '!.receipt=InitialReceipt(i),',
+             'count': 1}],
+  'expect_invariant': 'AtomicRetirement'},
+ {'id': 'KeepDeletedResource',
+  'edits': [{'old': '!.owner=IF WillCommit(i) THEN InitialOwner(i) \\ {ActualTarget(i)} ELSE '
+                    'InitialOwner(i),',
+             'new': '!.owner=InitialOwner(i),',
+             'count': 1}],
+  'expect_invariant': 'AtomicRetirement'},
+ {'id': 'MutateLiveSibling',
+  'edits': [{'old': 'InitialOwner(i) \\ {ActualTarget(i)}',
+             'new': 'InitialOwner(i) \\ {ActualTarget(i), "sibling"}',
+             'count': 1}],
+  'expect_invariant': 'LiveSibling'},
+ {'id': 'MutatePeer',
+  'edits': [{'old': '!.sequence=7,!.peer="populated-peer"',
+             'new': '!.sequence=7,!.peer="changed-peer"',
+             'count': 1}],
+  'expect_invariant': 'PeerFrame'},
+ {'id': 'ExpireEarly',
+  'edits': [{'old': 'Retained(i) == i.receipt="live"',
+             'new': 'Retained(i) == i.receipt="live" /\\ i.case#"nearExpiry"',
+             'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'NeverExpire',
+  'edits': [{'old': 'Retained(i) == i.receipt="live"',
+             'new': 'Retained(i) == i.receipt \\in {"live", "expired"}',
+             'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'ImportForeignNamespace',
+  'edits': [{'old': 'Retained(i) == i.receipt="live"',
+             'new': 'Retained(i) == i.receipt \\in {"live", "foreign"}',
+             'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'PruneLiveForeignReceipt',
+  'edits': [{'old': '!.foreign=InitialForeign(i),',
+             'new': '!.foreign=IF WillCommit(i) THEN "none" ELSE InitialForeign(i),',
+             'count': 1}],
+  'expect_invariant': 'LiveForeignReceipt'}]
+BASE_MODELS.add('PCSClusterRetirement')
+BASE_INVARIANTS['PCSClusterRetirement'] = {'ActorBoundary',
+ 'AtomicRetirement',
+ 'CanceledFrame',
+ 'CapturedPolicy',
+ 'ChildProtection',
+ 'FailureFrame',
+ 'FreshSuccess',
+ 'LiveForeignReceipt',
+ 'LiveSibling',
+ 'MalformedBoundary',
+ 'NoFalseACK',
+ 'PeerFrame',
+ 'PhysicalTarget',
+ 'ReceiptConsistency',
+ 'RequestIdentity',
+ 'RetainedReplay',
+ 'StorageFrame',
+ 'TypeOK'}
+REQUIRED_MUTANTS['PCSClusterRetirement'] = {'AcceptChangedRequest',
+ 'AcknowledgeFailedStorage',
+ 'AcknowledgeRestoredOldRow',
+ 'ExpireEarly',
+ 'FingerprintBeforeActor',
+ 'IgnoreGroupChild',
+ 'IgnoreMalformedReceipt',
+ 'IgnoreQueueChild',
+ 'IgnoreRetainedReceipt',
+ 'ImportForeignNamespace',
+ 'KeepDeletedResource',
+ 'MalformedFingerprintBeforeActor',
+ 'MutateLiveSibling',
+ 'MutatePeer',
+ 'NeverExpire',
+ 'OmitReceipt',
+ 'PruneLiveForeignReceipt',
+ 'PublishCanceled',
+ 'SkipActor',
+ 'UseCurrentNameTarget',
+ 'UseLaterPolicy'}
+REQUIRED_SOURCE_SCOPES['PCSClusterRetirement'] = {'internal/aws/catalog/engine.go',
+ 'internal/aws/catalog/pcs_cluster_delete.go',
+ 'internal/aws/catalog/pcs_queue_references.go',
+ 'internal/aws/catalog/semantics.go'}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -4973,6 +5133,8 @@ def load_registry(root, relative='formal/models.json'):
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
         require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+        if name == 'PCSClusterRetirement':
+            require(model['mutants'] == PCS_CLUSTER_RETIREMENT_MUTATIONS, 'PCS cluster retirement controls changed')
         if name == 'PCSTaggedCreateAdmission':
             require(model['mutants'] == PCS_TAGGED_CREATE_MUTATIONS, 'PCS tagged-create controls changed')
         if name == 'SARPolicyAuthorizationTarget':
