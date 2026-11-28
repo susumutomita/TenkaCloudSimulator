@@ -12,8 +12,8 @@ Edge(p,u,ug,g,gg) == <<p,u,ug,g,gg>>
 Initial == [users |-> [k \in Pools \X Users |-> 1], groups |-> [k \in Pools \X Groups |-> 1],
             edges |-> {Edge("P",1,1,2,1),Edge("S",2,1,1,1)}, reserved |-> {<<p,u,1>> : p \in Pools,u \in Users}, epoch |-> 1]
 Q(op,u,g,expect) ==
-  [op |-> op,p |-> "H",u |-> u,g |-> g,grant |-> "H",right |-> op,actor |-> "member",
-   limit |-> 2,resume |-> FALSE,subject |-> 0,literalSub |-> 0,fault |-> "ok",expect |-> expect,
+  [op |-> op,p |-> "H",u |-> u,g |-> g,grant |-> "H",right |-> op,explicitDeny |-> FALSE,actor |-> "member",
+   limit |-> 2,resume |-> FALSE,subject |-> 0,literalOwner |-> u,literalSub |-> 0,fault |-> "ok",expect |-> expect,
    value |-> 0,page |-> <<>>,more |-> FALSE]
 Write(op,u,g) == Q(op,u,g,"ok")
 Get(u,ver) == [Q("get",u,1,IF ver=0 THEN "missingUser" ELSE "ok") EXCEPT !.value=ver]
@@ -42,7 +42,7 @@ GroupLifetime == Populated \o <<Write("dropGroup",1,1),Rejection(ByGroup(1,<<>>)
         ByGroup(1,<<>>),ByUser(2,<<>>),Add(2,1),ByGroup(1,<<2>>)>> \o PeerReads
 Reading == {"byUser","byGroup"}
 ScopedRead(op) == IF op="byUser" THEN ByUser(1,<<1,2>>) ELSE ByGroup(1,<<1,2>>)
-Deny(q) == [Rejection(q,"denied") EXCEPT !.grant="*"]
+Deny(q) == [Rejection(q,"denied") EXCEPT !.grant=IF q.p="S" THEN "H" ELSE "S"]
 PageScope(op) ==
   LET q == ScopedRead(op)
       next == Resume(q,<<2>>)
@@ -71,7 +71,15 @@ FaultCase(op,f) ==
       retry == IF lost /\ op="create" THEN Rejection(q,"duplicate") ELSE IF lost /\ op="delete" THEN Rejection(q,"missingUser") ELSE q
   IN before \o <<Fault(q,f),read,retry>> \o PeerReads
 Commands == {New(1),Get(1,1),Del(1),Add(1,2),Remove(1,1),ScopedRead("byUser"),ScopedRead("byGroup")}
-Histories == {Quota,UserLifetime,GroupLifetime}
+LiteralSubject == <<Del(1),New(1),Del(1),Del(2),
+    [Rejection(New(2),"duplicate") EXCEPT !.literalOwner=1,!.literalSub=2],
+    Get(2,0),[New(2) EXCEPT !.literalOwner=1,!.literalSub=3],Get(2,2)>> \o PeerReads
+WildcardPolicy == Populated \o <<[Get(1,1) EXCEPT !.grant="*"],
+    [ByUser(1,<<1,2>>) EXCEPT !.grant="*"],
+    [Rejection(Remove(1,1),"denied") EXCEPT !.grant="*",!.explicitDeny=TRUE],
+    [Rejection(Remove(1,1),"denied") EXCEPT !.right="get"],
+    [Remove(1,1) EXCEPT !.grant="*"],ByUser(1,<<2>>)>> \o PeerReads
+Histories == {Quota,UserLifetime,GroupLifetime,LiteralSubject,WildcardPolicy}
   \cup {PageScope(op) : op \in Reading} \cup {RecreatedCursor(op) : op \in Reading}
   \cup {Populated \o <<Deny(q),Get(1,1)>> \o PeerReads : q \in Commands}
   \cup {<<Del(1),Deny(Get(1,0)),Deny(Add(1,1)),Get(1,0)>> \o PeerReads}
@@ -88,8 +96,8 @@ Cursor(q,d,after) == [pool |-> q.p,actor |-> q.actor,op |-> q.op,kindKey |-> IF 
 ValidToken(q,d,c) == IF ~q.resume THEN TRUE ELSE IF c=None THEN FALSE ELSE c=Cursor(q,d,c.after)
 Outcome(q,d,c) ==
   IF Internal(q) THEN "ok" ELSE
-  IF q.grant#q.p \/ q.right#q.op THEN "denied" ELSE
-  IF q.op="create" THEN IF UsersAt(d,q)>0 \/ <<q.p,q.u,q.literalSub>> \in d.reserved THEN "duplicate" ELSE "ok"
+  IF q.grant \notin {q.p,"*"} \/ q.right#q.op \/ q.explicitDeny THEN "denied" ELSE
+  IF q.op="create" THEN IF UsersAt(d,q)>0 \/ <<q.p,q.literalOwner,q.literalSub>> \in d.reserved THEN "duplicate" ELSE "ok"
   ELSE IF q.op#"byGroup" /\ (UsersAt(d,q)=0 \/ (q.subject>0 /\ q.subject#UsersAt(d,q))) THEN "missingUser"
   ELSE IF q.op \in {"add","remove","byGroup"} /\ GroupsAt(d,q)=0 THEN "missingGroup"
   ELSE IF q.op="add" /\ CurrentEdge(d,q) \notin d.edges /\ Cardinality(Owned(d,q))>=2 THEN "quota"

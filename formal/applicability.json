@@ -59,7 +59,7 @@
     },
     {
       "path": "formal/CognitoDirectoryMembership.tla",
-      "sha256": "16c462b60ce92d1cc55332830f13ebd020de71bb34cc2da9904f6b40faa3e2aa",
+      "sha256": "517fa82456404261a046de08fc332e099cfe9ce37198b171abcc4e7fec397288",
       "disposition": "modeled",
       "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
       "models": [
@@ -117,7 +117,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "0267b63484e5bd4fd9bc833f1ddf1f9f9863a58964bfcf63367dfc47498dab13",
+      "sha256": "66294f14a93896cbf1fc1da57913932dc23b3e5dfa22cbd44e35d91808badd16",
       "disposition": "formal-infrastructure",
       "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
       "models": []
@@ -471,7 +471,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "770036eeda478fc0baa77b94270cfc9f62612467c671e9f88c7c37fcdf13330c",
+      "sha256": "88fdb17cc51584259b848f44760c91751fd0f9c588d595c105dd9f587f08adf0",
       "disposition": "formal-infrastructure",
       "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
       "models": []

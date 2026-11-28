@@ -34830,77 +34830,77 @@
       ],
       "mutants": [
         {
-          "id": "WildcardPoolForCreate",
+          "id": "AcceptWrongPoolForCreate",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"create\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"create\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForGet",
+          "id": "AcceptWrongPoolForGet",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"get\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"get\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForDelete",
+          "id": "AcceptWrongPoolForDelete",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"delete\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"delete\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForAdd",
+          "id": "AcceptWrongPoolForAdd",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"add\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"add\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForRemove",
+          "id": "AcceptWrongPoolForRemove",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"remove\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"remove\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForByUser",
+          "id": "AcceptWrongPoolForByUser",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"byUser\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"byUser\")",
               "count": 1
             }
           ],
           "expect_invariant": "Reply"
         },
         {
-          "id": "WildcardPoolForByGroup",
+          "id": "AcceptWrongPoolForByGroup",
           "edits": [
             {
-              "old": "q.grant#q.p \\/ q.right#q.op",
-              "new": "(q.grant#q.p /\\ q.op#\"byGroup\") \\/ q.right#q.op",
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"byGroup\")",
               "count": 1
             }
           ],
@@ -34910,8 +34910,63 @@
           "id": "ReuseDeletedSubjectAsLogin",
           "edits": [
             {
-              "old": "\\/ <<q.p,q.u,q.literalSub>> \\in d.reserved",
+              "old": "\\/ <<q.p,q.literalOwner,q.literalSub>> \\in d.reserved",
               "new": "\\/ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ScopeReservedSubjectToNewName",
+          "edits": [
+            {
+              "old": "<<q.p,q.literalOwner,q.literalSub>>",
+              "new": "<<q.p,q.u,q.literalSub>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RefuseUnissuedUUIDName",
+          "edits": [
+            {
+              "old": "<<q.p,q.literalOwner,q.literalSub>> \\in d.reserved",
+              "new": "q.literalSub>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RefuseLegitimateIAMWildcard",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "q.grant#q.p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "\\/ q.explicitDeny",
+              "new": "\\/ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseReadGrantForMembershipRemoval",
+          "edits": [
+            {
+              "old": "q.right#q.op",
+              "new": "(q.right#q.op /\\ ~(q.op=\"remove\" /\\ q.right=\"get\"))",
               "count": 1
             }
           ],
