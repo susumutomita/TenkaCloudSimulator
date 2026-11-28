@@ -12,6 +12,9 @@ import (
 const cognitoUserPoolsSigningName = "cognito-idp"
 
 func isCognitoUserPools(r *http.Request) bool {
+	if cognitoidp.IsPasswordPublicRequest(r) {
+		return true
+	}
 	for _, target := range r.Header.Values("X-Amz-Target") {
 		if strings.HasPrefix(target, cognitoidp.TargetPrefix) {
 			return true
@@ -23,6 +26,14 @@ func isCognitoUserPools(r *http.Request) bool {
 func (g *Gateway) serveCognitoUserPools(w http.ResponseWriter, r *http.Request) {
 	actor, authenticated := provider.ActorFromContext(r.Context())
 	sdk, signed := SDKIdentityFromContext(r.Context())
+	if cognitoidp.IsPasswordPublicRequest(r) && !signed {
+		if !authenticated || g.CognitoUserPools == nil {
+			cognitoidp.RejectAuthentication(w)
+			return
+		}
+		g.CognitoUserPools.ServePasswordPublic(w, r, g.CognitoResourceAccount)
+		return
+	}
 	// Neither an unsigned local token/browser session, nor a Cognito/Entra
 	// assertion or insecure dummy signing string admits this native SDK path.
 	sig, err := parseSDKSignature(r)
