@@ -3468,8 +3468,17 @@ REQUIRED_MUTANTS['CognitoParticipantConsole'] = {
     'SubstituteOldConsoleReadHandle',
     'AcceptFormerIssueDuringNewCommand',
     'PublishFormerReadDuringNewRead',
+    'EnterMissingSurface',
+    'SubmitAfterScopeDiscoveryChanged',
+    'SendAfterDiscoveryFailure',
+    'RetainOldScopeOnRemount',
 }
 REQUIRED_SOURCE_SCOPES['CognitoParticipantConsole'] = {
+    'internal/server/cognito_user_pools_capabilities.go',
+    'internal/server/server.go',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/console-home.jsx',
+    'internal/server/apidocs/cognito-password.html',
     'tools/console/src/cognito-password.jsx',
     'tools/console/src/cognito-password.mjs',
     'tools/console/src/main.jsx',

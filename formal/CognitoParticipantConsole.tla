@@ -23,6 +23,13 @@ History(ui,kind) ==
          <<Step("issued"),See("handle",2)>> \o
          (IF ui="console" THEN <<Step("answer")>> ELSE Read) \o
          <<See("verified",1),See("writes",3),See("reads",2),See("readWith",2)>>
+  [] kind="unavailable" -> <<Step("missing"),See("advertised",FALSE)>> \o Begin("login") \o
+         <<See("writes",0),See("handle",0),Step("remount"),See("advertised",TRUE),Step("login"),
+           Step("checkError"),Step("dispatch"),See("writes",0),Step("login"),Step("dispatch"),See("writes",1)>>
+  [] kind="discoveryChanges" -> <<Step("login"),Step("contextChanged"),Step("dispatch"),
+         See("advertised",FALSE),See("writes",0),See("handle",0),Step("remount")>> \o
+         Begin("login") \o <<Step("issued")>> \o (IF ui="console" THEN <<Step("answer")>> ELSE Read) \o
+         <<See("verified",2),See("writes",1)>>
   [] kind="wrongSubject" -> Signed(ui) \o Begin("read") \o
          <<Step("wrong"),See("verified",0),See("handle",0)>>
   [] kind="wrongIssuerReply" -> Begin("signup") \o
@@ -62,14 +69,14 @@ History(ui,kind) ==
          Read \o <<See("verified",1),See("result","observed"),See("writes",2)>>
   [] OTHER -> <<Step("signup"),Step("login"),Step("dispatch"),See("writes",1),
                 Step("enrolled"),See("subject",1),See("handle",0)>>
-Kinds == {"grant","wrongSubject","wrongIssuerReply","deniedLogin","committed","uncommitted",
+Kinds == {"unavailable","discoveryChanges","grant","wrongSubject","wrongIssuerReply","deniedLogin","committed","uncommitted",
           "revoke","lostLogin","discardDuringRead","retiredIssue","retiredDecode","replaceDuringIssue","replaceDuringRead","ackReadFails","busy"}
-Start == [scope |-> 1, ticket |-> 0, phase |-> "idle", op |-> "none", handle |-> 0,
+Start == [advertised |-> TRUE, scope |-> 1, ticket |-> 0, phase |-> "idle", op |-> "none", handle |-> 0,
           subject |-> 0, verified |-> 0, unknown |-> FALSE, result |-> "none",
           writes |-> 0, reads |-> 0, readWith |-> 0, world |-> FALSE]
 Init == /\ scene \in [ui:UI, kind:Kinds] /\ pc=0 /\ st=Start
 Script == History(scene.ui,scene.kind)
-Admit(s,op) == s.phase="idle" /\ (op="read" \/ ~s.unknown) /\
+Admit(s,op) == s.phase="idle" /\ s.advertised /\ (op="read" \/ ~s.unknown) /\
                (IF op \in NeedsGrant THEN s.handle#0 ELSE s.handle=0)
 StartCall(s,op) == IF Admit(s,op)
                    THEN [s EXCEPT !.phase="preparing", !.op=op, !.ticket=s.scope] ELSE s
@@ -106,6 +113,10 @@ Apply(s,event,ui) ==
   CASE event \in Writes \cup {"read"} -> StartCall(s,event)
   [] event="dispatch" -> Dispatch(s)
   [] event="discard" -> Retire(s)
+  [] event="missing" -> [s EXCEPT !.advertised=FALSE]
+  [] event="contextChanged" -> [Retire(s) EXCEPT !.advertised=FALSE]
+  [] event="checkError" -> [s EXCEPT !.phase="idle"]
+  [] event="remount" -> Retire(s)
   [] event="oldIssued" -> IF s.ticket=1 /\ s.phase="sent" /\ s.op="login" THEN Issue(s,ui) ELSE s
   [] event="oldRead" -> IF s.ticket=1 /\ ReadPending(s) THEN Answer(s,"answer",ui) ELSE s
   [] ~Current(s) -> s
@@ -124,7 +135,7 @@ Check(fields) == IF pc=0 THEN TRUE ELSE LET q == Script[pc] IN
                   IF q.op="see" /\ q.field \in fields THEN st[q.field]=q.value ELSE TRUE
 IdentityView == Check({"verified","subject"})
 HeldGrant == Check({"handle","world","readWith"})
-CurrentScope == Check({"scope","ticket"})
+CurrentScope == Check({"scope","ticket","advertised"})
 CommandCounts == Check({"writes","reads"})
 ReportedOutcome == Check({"result","unknown"})
 ====

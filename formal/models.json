@@ -35396,7 +35396,7 @@
       "id": "CognitoParticipantConsole",
       "model": "formal/CognitoParticipantConsole.tla",
       "config": "formal/CognitoParticipantConsole.cfg",
-      "bounds": "Two presentation modes, 15 labeled participant histories per mode, selectable current/retired scopes, one user/physical client and family per mount, initial and renewed handles. Explicit native write, optional Console follow-up or deliberate Scalar read, actual observation, enrollment, refusal, lost response and discard events.",
+      "bounds": "Two presentation modes, 17 labeled participant histories per mode, selectable current/retired scopes, one user/physical client and family per mount, initial and renewed handles. Explicit native write, optional Console follow-up or deliberate Scalar read, actual observation, enrollment, refusal, lost response and discard events.",
       "properties": [
         "IdentityView",
         "HeldGrant",
@@ -35404,13 +35404,18 @@
         "CommandCounts",
         "ReportedOutcome"
       ],
-      "limits": "Finite UI intent and state publication only. Grant and read replies are normalized input events. Native cryptography, HTTP, simulator authentication, SQLite, origin resolution, reference decoding, browser storage and accessibility are independently exercised. The modeled GetUser mismatch represents a known conflicting identity; no cross-request atomicity, automatic revocation on discard, or token-based simulator login.",
+      "limits": "Finite UI intent and state publication only. Grant and read replies are normalized input events. Native cryptography, HTTP, simulator authentication, SQLite, origin resolution, reference decoding, browser storage and accessibility are independently exercised. The modeled GetUser mismatch represents a known conflicting identity; no cross-request atomicity, automatic revocation on discard, or token-based simulator login. Observed required-surface advertisement and unchanged authenticated selection are modeled admission inputs. The capability check and following request are separate physical HTTP operations.",
       "source_scope": [
         "tools/console/src/cognito-password.jsx",
         "tools/console/src/cognito-password.mjs",
         "tools/console/src/main.jsx",
         "internal/server/apidocs/cognito-password-init.js",
-        "internal/server/web/app.js"
+        "internal/server/web/app.js",
+        "internal/server/cognito_user_pools_capabilities.go",
+        "internal/server/server.go",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/console-home.jsx",
+        "internal/server/apidocs/cognito-password.html"
       ],
       "mutants": [
         {
@@ -35742,6 +35747,50 @@
             }
           ],
           "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "EnterMissingSurface",
+          "edits": [
+            {
+              "old": "s.phase=\"idle\" /\\ s.advertised /\\",
+              "new": "s.phase=\"idle\" /\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "SubmitAfterScopeDiscoveryChanged",
+          "edits": [
+            {
+              "old": "event=\"contextChanged\" -> [Retire(s) EXCEPT !.advertised=FALSE]",
+              "new": "event=\"contextChanged\" -> [s EXCEPT !.advertised=FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "SendAfterDiscoveryFailure",
+          "edits": [
+            {
+              "old": "event=\"checkError\" -> [s EXCEPT !.phase=\"idle\"]",
+              "new": "event=\"checkError\" -> s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "RetainOldScopeOnRemount",
+          "edits": [
+            {
+              "old": "event=\"remount\" -> Retire(s)",
+              "new": "event=\"remount\" -> [Retire(s) EXCEPT !.advertised=FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentScope"
         }
       ]
     }
