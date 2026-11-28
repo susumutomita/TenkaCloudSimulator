@@ -87,11 +87,19 @@ func passwordPublicCall(t *testing.T, srv *httptest.Server, op string, f map[str
 	}
 	r.Header.Set("X-Amz-Target", TargetPrefix+op)
 	r.Header.Set("Content-Type", JSONMediaType)
+	return passwordJSONResponse(t, srv, r, op, status, code)
+}
+
+func passwordJSONResponse(t *testing.T, srv *httptest.Server, r *http.Request, op string, status int, code string) map[string]any {
+	t.Helper()
 	resp, err := srv.Client().Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if r.URL.Scheme == "https" && (resp.TLS == nil || len(resp.TLS.VerifiedChains) == 0) {
+		t.Fatal("missing verified TLS connection")
+	}
 	actual := resp.Header.Get("X-Amzn-Errortype")
 	if resp.StatusCode != status || actual != code {
 		t.Fatalf("%s returned %d/%s; expected %d/%s", op, resp.StatusCode, actual, status, code)
@@ -578,4 +586,151 @@ func TestPasswordClientAndPublicInputContracts(t *testing.T) {
 	}
 	passwordPublicCall(t, srv, "GetUser", map[string]any{"AccessToken": renewed["AccessToken"]}, 400, "NotAuthorizedException")
 
+}
+
+func TestPasswordPublicTLSDiscoveryAndWireLimits(t *testing.T) {
+	s, db := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	pool, err := s.create(t.Context(), scope, "TLS directory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := NewHTTPHandler(s, scope, Actor{"admin", "fixture"}, federationAllow)
+	client := groupWire(t, admin, "CreateUserPoolClient", map[string]any{
+		"UserPoolId": pool.ID, "ClientName": "participant", "ExplicitAuthFlows": []string{passwordAuthFlow, refreshAuthFlow},
+	}, 200, "")["UserPoolClient"].(map[string]any)["ClientId"].(string)
+	// The gateway uses this same selector after authenticating the team. The
+	// standard TLS test server supplies real peer and local socket addresses.
+	public := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !IsPasswordPublicRequest(r) {
+			t.Error("the provider did not select the participant or discovery request")
+			http.NotFound(w, r)
+			return
+		}
+		s.ServePasswordPublic(w, r, scope.Account)
+	})
+	srv := httptest.NewTLSServer(public)
+	defer srv.Close()
+	const pw = "Local-Directory-Password7"
+	enrolled := passwordPublicCall(t, srv, "SignUp", map[string]any{"ClientId": client, "Username": "reader", "Password": pw}, 200, "")
+	sub := enrolled["UserSub"].(string)
+	groupWire(t, admin, "AdminConfirmSignUp", map[string]any{"UserPoolId": pool.ID, "Username": "reader"}, 200, "")
+	params := map[string]string{"USERNAME": "reader", "PASSWORD": pw}
+	login := map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": params}
+	access := func(server *httptest.Server) string {
+		t.Helper()
+		result := passwordPublicCall(t, server, "InitiateAuth", login, 200, "")
+		return result["AuthenticationResult"].(map[string]any)["AccessToken"].(string)
+	}
+	token := access(srv)
+	keys := passwordPublicKeys(t, srv, pool.ID, http.StatusOK)
+	claims := jwt.MapClaims{}
+	signed, err := jwt.ParseWithClaims(token, claims, func(tok *jwt.Token) (any, error) {
+		kid, _ := tok.Header["kid"].(string)
+		key := keys[kid]
+		modulus, err := base64.RawURLEncoding.DecodeString(key["n"])
+		if err != nil || len(modulus) != 256 || key["e"] != "AQAB" || key["alg"] != "RS256" {
+			return nil, errors.New("unexpected public key for the TLS issuer")
+		}
+		return &rsa.PublicKey{N: new(big.Int).SetBytes(modulus), E: 65537}, nil
+	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(srv.URL+PasswordIssuerPath+pool.ID), jwt.WithSubject(sub), jwt.WithExpirationRequired())
+	if err != nil || !signed.Valid || claims["client_id"] != client || claims["token_use"] != "access" {
+		t.Fatal("the discovered keys and TLS issuer do not verify the issued access token")
+	}
+	user := map[string]any{"Username": "reader", "UserAttributes": []any{map[string]any{"Name": "sub", "Value": sub}}}
+	read := func(t *testing.T, server *httptest.Server, grant string) {
+		t.Helper()
+		got := passwordPublicCall(t, server, "GetUser", map[string]any{"AccessToken": grant}, 200, "")
+		if !reflect.DeepEqual(got, user) {
+			t.Fatal("the working session did not read the enrolled subject")
+		}
+	}
+	read(t, srv, token)
+	before := passwordRowsDigest(t, db.Database())
+	assertUnchanged := func(t *testing.T) {
+		t.Helper()
+		if passwordRowsDigest(t, db.Database()) != before {
+			t.Fatal("read or rejected request changed durable directory state")
+		}
+		read(t, srv, token)
+	}
+	wireBody := func(fields map[string]any) string {
+		t.Helper()
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	request := func(t *testing.T, method, path, op, media, body string) *http.Request {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if op != "" {
+			r.Header.Set("X-Amz-Target", TargetPrefix+op)
+		}
+		if media != "" {
+			r.Header.Set("Content-Type", media)
+		}
+		return r
+	}
+
+	discovery := PasswordIssuerPath + pool.ID + "/.well-known/jwks.json"
+	for _, tc := range []struct{ name, method, path, op string }{
+		{"wrong discovery method", "POST", discovery, ""},
+		{"missing pool in path", "GET", PasswordIssuerPath + ".well-known/jwks.json", ""},
+		{"wrong discovery suffix", "GET", PasswordIssuerPath + pool.ID + "/.well-known/keys.json", ""},
+		{"service action on key discovery", "GET", discovery, "GetUser"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := srv.Client().Do(request(t, tc.method, tc.path, tc.op, "", ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Amzn-Errortype") != "" || string(body) != "404 page not found\n" {
+				t.Fatal("wrong discovery route did not return a plain HTTP 404")
+			}
+			assertUnchanged(t)
+		})
+	}
+
+	getBody := wireBody(map[string]any{"AccessToken": token})
+	const requestLimit = 128 << 10
+	exact := getBody + strings.Repeat(" ", requestLimit-len(getBody))
+	requestAtLimit := request(t, "POST", "/", "GetUser", JSONMediaType+"; charset=utf-8", exact)
+	if got := passwordJSONResponse(t, srv, requestAtLimit, "GetUser", 200, ""); !reflect.DeepEqual(got, user) {
+		t.Fatal("valid maximum-size JSON request lost the subject")
+	}
+	for _, tc := range []struct{ name, method, path, op, media, body string }{
+		{"read uses POST", "GET", "/", "GetUser", JSONMediaType, ""},
+		{"action uses root path", "POST", "/GetUser", "GetUser", JSONMediaType, getBody},
+		{"plain JSON media type", "POST", "/", "GetUser", "application/json", getBody},
+		{"empty request body", "POST", "/", "GetUser", JSONMediaType, ""},
+		{"incomplete JSON object", "POST", "/", "GetUser", JSONMediaType, "{"},
+		{"request above byte limit", "POST", "/", "GetUser", JSONMediaType, exact + " "},
+		{"signup metadata outside profile", "POST", "/", "SignUp", JSONMediaType, wireBody(map[string]any{"ClientId": client, "Username": "prospective", "Password": pw, "ClientMetadata": map[string]string{"screen": "enrollment"}})},
+		{"login metadata outside profile", "POST", "/", "InitiateAuth", JSONMediaType, wireBody(map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": params, "ClientMetadata": map[string]string{"screen": "signin"}})},
+		{"password flow requires password parameter", "POST", "/", "InitiateAuth", JSONMediaType, wireBody(map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": "reader", "ANSWER": pw}})},
+		{"overlong revoke field", "POST", "/", "RevokeToken", JSONMediaType, wireBody(map[string]any{"ClientId": client, "Token": strings.Repeat("a", 1025)})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			passwordJSONResponse(t, srv, request(t, tc.method, tc.path, tc.op, tc.media, tc.body), tc.op, 400, "InvalidParameterException")
+			assertUnchanged(t)
+		})
+	}
+
+	// Both listeners publish the same pool keys. The second rejects the first
+	// listener's access token and accepts an access token it issues itself.
+	moved := httptest.NewTLSServer(public)
+	defer moved.Close()
+	if srv.URL == moved.URL || !reflect.DeepEqual(keys, passwordPublicKeys(t, moved, pool.ID, 200)) {
+		t.Fatal("the same pool should publish the same keys on a different listener")
+	}
+	passwordPublicCall(t, moved, "GetUser", map[string]any{"AccessToken": token}, 400, "NotAuthorizedException")
+	assertUnchanged(t)
+	read(t, moved, access(moved))
 }

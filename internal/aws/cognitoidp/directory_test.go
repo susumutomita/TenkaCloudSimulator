@@ -599,3 +599,219 @@ func TestNativeDirectoryWireShapesPreserveAdjacentPage(t *testing.T) {
 		t.Fatal("boundary requests changed peer")
 	}
 }
+
+func TestNativeMembershipSQLRefusalsAndGenerationRepair(t *testing.T) {
+	for _, tc := range []struct {
+		name, op, trigger string
+		attached          bool
+	}{
+		{"generation insertion abort", "AdminAddUserToGroup", `BEFORE INSERT ON aws_cognito_membership_groups BEGIN SELECT RAISE(ABORT,'generation unavailable'); END`, false},
+		{"edge insertion abort", "AdminAddUserToGroup", `BEFORE INSERT ON aws_cognito_memberships BEGIN SELECT RAISE(ABORT,'edge unavailable'); END`, false},
+		{"ignored insertion", "AdminAddUserToGroup", `BEFORE INSERT ON aws_cognito_memberships BEGIN SELECT RAISE(IGNORE); END`, false},
+		{"ignored removal", "AdminRemoveUserFromGroup", `BEFORE DELETE ON aws_cognito_memberships BEGIN SELECT RAISE(IGNORE); END`, true},
+		{"restored removed edge", "AdminRemoveUserFromGroup", `AFTER DELETE ON aws_cognito_memberships BEGIN INSERT INTO aws_cognito_memberships VALUES(OLD.account,OLD.region,OLD.pool_id,OLD.generation,OLD.sub); END`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := poolFixture(t)
+			peer, _ := poolFixture(t)
+			scope := Scope{"012345678901", "us-east-1"}
+			p, err := s.create(t.Context(), scope, "membership")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pp, err := peer.create(t.Context(), scope, "peer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			auth := func(context.Context, string, string) bool { return true }
+			h := NewHTTPHandler(s, scope, Actor{"fixture", "member"}, auth)
+			ph := NewHTTPHandler(peer, scope, Actor{"fixture", "member"}, auth)
+			groupWire(t, ph, "CreateGroup", map[string]any{"UserPoolId": pp.ID, "GroupName": "peer"}, 200, "")
+			call := func(op string, in map[string]any, status int, code string) map[string]any {
+				in["UserPoolId"] = p.ID
+				return groupWire(t, h, op, in, status, code)
+			}
+			call("AdminCreateUser", map[string]any{"Username": "alpha", "MessageAction": "SUPPRESS"}, 200, "")
+			for _, name := range []string{"target", "sibling"} {
+				call("CreateGroup", map[string]any{"GroupName": name}, 200, "")
+			}
+			edge := map[string]any{"Username": "alpha", "GroupName": "target"}
+			call("AdminAddUserToGroup", map[string]any{"Username": "alpha", "GroupName": "sibling"}, 200, "")
+			if tc.attached {
+				call("AdminAddUserToGroup", edge, 200, "")
+			}
+			before, peerBefore := passwordRowsDigest(t, s.db), passwordRowsDigest(t, peer.db)
+			if _, err := s.db.Exec("CREATE TEMP TRIGGER reject_membership " + tc.trigger); err != nil {
+				t.Fatal(err)
+			}
+			var reserved, removed, restored atomic.Bool
+			groupHook(t, s.db, func(action sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+				if table == "aws_cognito_membership_groups" && action == sqlite3.AUTH_INSERT {
+					reserved.Store(true)
+				}
+				if table == "aws_cognito_memberships" && action == sqlite3.AUTH_DELETE {
+					removed.Store(true)
+				}
+				if table == "aws_cognito_memberships" && action == sqlite3.AUTH_INSERT {
+					restored.Store(true)
+				}
+			})
+			rejected := call(tc.op, edge, 500, "InternalErrorException")
+			groupHook(t, s.db, nil)
+			if (tc.name == "edge insertion abort" || tc.name == "ignored insertion") && !reserved.Load() {
+				t.Fatal("edge refusal did not follow physical generation reservation")
+			}
+			if tc.name == "restored removed edge" && (!removed.Load() || !restored.Load()) {
+				t.Fatal("replacement fault did not physically remove and restore edge")
+			}
+			if _, ok := rejected["Groups"]; ok {
+				t.Fatal("refused write returned groups")
+			}
+			if before != passwordRowsDigest(t, s.db) || peerBefore != passwordRowsDigest(t, peer.db) {
+				t.Fatal("unconfirmed edge changed reserved generation, user or peer")
+			}
+			if _, err := s.db.Exec("DROP TRIGGER reject_membership"); err != nil {
+				t.Fatal(err)
+			}
+			call(tc.op, edge, 200, "")
+			users := call("ListUsersInGroup", map[string]any{"GroupName": "target", "Limit": 10}, 200, "")["Users"].([]any)
+			groups := call("AdminListGroupsForUser", map[string]any{"Username": "alpha", "Limit": 10}, 200, "")["Groups"].([]any)
+			expected := 1
+			if tc.attached {
+				expected = 0
+			}
+			if len(users) != expected || len(groups) != 1+expected {
+				t.Fatal("repaired operation did not update both native membership axes")
+			}
+			if expected == 1 && users[0].(map[string]any)["Username"] != "alpha" {
+				t.Fatal("repaired edge linked wrong user")
+			}
+			names := make([]string, len(groups))
+			for i, g := range groups {
+				names[i] = g.(map[string]any)["GroupName"].(string)
+			}
+			want := []string{"sibling"}
+			if expected == 1 {
+				want = append(want, "target")
+			}
+			if !reflect.DeepEqual(names, want) {
+				t.Fatal("repaired membership did not preserve exact target and sibling groups")
+			}
+			if peerBefore != passwordRowsDigest(t, peer.db) {
+				t.Fatal("edge recovery changed peer")
+			}
+		})
+	}
+}
+
+func TestNativeMembershipInvalidSavedGenerationRefusesWithoutRewrite(t *testing.T) {
+	s, _ := poolFixture(t)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	p, err := s.create(t.Context(), scope, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.create(t.Context(), scope, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHTTPHandler(s, scope, Actor{"fixture", "member"}, func(context.Context, string, string) bool { return true })
+	call := func(op string, in map[string]any, status int, code string) map[string]any {
+		in["UserPoolId"] = p.ID
+		return groupWire(t, h, op, in, status, code)
+	}
+	call("AdminCreateUser", map[string]any{"Username": "alpha", "MessageAction": "SUPPRESS"}, 200, "")
+	call("CreateGroup", map[string]any{"GroupName": "target"}, 200, "")
+	edge := map[string]any{"Username": "alpha", "GroupName": "target"}
+	call("AdminAddUserToGroup", edge, 200, "")
+	call("AdminRemoveUserFromGroup", edge, 200, "")
+	var original string
+	if err := s.db.QueryRow("SELECT generation FROM aws_cognito_membership_groups WHERE pool_id=? AND name='target'", p.ID).Scan(&original); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("UPDATE aws_cognito_membership_groups SET generation='damaged' WHERE pool_id=? AND name='target'", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	before, peerBefore := passwordRowsDigest(t, s.db), passwordRowsDigest(t, peer.db)
+	for _, op := range []string{"AdminAddUserToGroup", "AdminRemoveUserFromGroup", "ListUsersInGroup", "DeleteGroup"} {
+		in := map[string]any{"GroupName": "target"}
+		if op == "AdminAddUserToGroup" || op == "AdminRemoveUserFromGroup" {
+			in["Username"] = "alpha"
+		}
+		call(op, in, 500, "InternalErrorException")
+		if before != passwordRowsDigest(t, s.db) || peerBefore != passwordRowsDigest(t, peer.db) {
+			t.Fatal("invalid generation was silently rebound")
+		}
+	}
+	if _, err := s.db.Exec("UPDATE aws_cognito_membership_groups SET generation=? WHERE pool_id=? AND name='target'", original, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	call("AdminAddUserToGroup", edge, 200, "")
+	if got := call("ListUsersInGroup", map[string]any{"GroupName": "target"}, 200, "")["Users"].([]any); len(got) != 1 || got[0].(map[string]any)["Username"] != "alpha" {
+		t.Fatal("generation repair failed native readback")
+	}
+	if got := call("AdminListGroupsForUser", map[string]any{"Username": "alpha"}, 200, "")["Groups"].([]any); len(got) != 1 || got[0].(map[string]any)["GroupName"] != "target" {
+		t.Fatal("generation repair failed reverse readback")
+	}
+}
+
+func TestNativeDirectorySavedVerifierReadFailureRollsBackInsertedUser(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "verifier-read.sqlite")
+	s, db := directoryFileFixture(t, path)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	p, err := s.create(t.Context(), scope, "readback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.create(t.Context(), scope, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHTTPHandler(s, scope, Actor{"fixture", "writer"}, func(context.Context, string, string) bool { return true })
+	groupWire(t, h, "CreateGroup", map[string]any{"UserPoolId": p.ID, "GroupName": "sibling"}, 200, "")
+	before, peerBefore := passwordRowsDigest(t, s.db), passwordRowsDigest(t, peer.db)
+	var inserted, denied atomic.Bool
+	groupHook(t, s.db, func(action sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+		if table == "aws_cognito_native_users" && action == sqlite3.AUTH_INSERT {
+			inserted.Store(true)
+		}
+	})
+	groupSQLControl(t, s, func(c *sqlite3.Conn) {
+		if err := c.SetAuthorizer(func(action sqlite3.AuthorizerActionCode, table, column, _, _ string) sqlite3.AuthorizerReturnCode {
+			if inserted.Load() && action == sqlite3.AUTH_READ && table == "aws_cognito_native_users" && (column == "salt" || column == "verifier") {
+				denied.Store(true)
+				return sqlite3.AUTH_DENY
+			}
+			return sqlite3.AUTH_OK
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	in := map[string]any{"UserPoolId": p.ID, "Username": "recoverable", "MessageAction": "SUPPRESS"}
+	groupWire(t, h, "AdminCreateUser", in, 500, "InternalErrorException")
+	groupSQLControl(t, s, func(c *sqlite3.Conn) {
+		if err := c.SetAuthorizer(nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	groupHook(t, s.db, nil)
+	if !inserted.Load() || !denied.Load() || before != passwordRowsDigest(t, s.db) || peerBefore != passwordRowsDigest(t, peer.db) {
+		t.Fatal("failed actual saved-verifier read published user or reservation")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = directoryFileFixture(t, path)
+	h = NewHTTPHandler(s, scope, Actor{"fixture", "writer"}, func(context.Context, string, string) bool { return true })
+	if before != passwordRowsDigest(t, s.db) {
+		t.Fatal("failed verifier read changed persistent state on reopen")
+	}
+	created := groupWire(t, h, "AdminCreateUser", in, 200, "")["User"].(map[string]any)
+	sub := created["Attributes"].([]any)[0].(map[string]any)["Value"].(string)
+	if !subPattern.MatchString(sub) {
+		t.Fatal("recovered user lacks actual UUID")
+	}
+	if got := groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": p.ID, "Username": sub}, 200, ""); got["Username"] != "recoverable" {
+		t.Fatal("healthy verifier read did not persist correct user")
+	}
+}

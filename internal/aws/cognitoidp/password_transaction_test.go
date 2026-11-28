@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -287,7 +289,7 @@ func (f *passwordRecoveryFixture) call(t *testing.T, op string, fields map[strin
 	r.Header.Set("X-Amz-Target", TargetPrefix+op)
 	w := httptest.NewRecorder()
 	switch op {
-	case "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "AdminGetUser":
+	case "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "AdminGetUser", "CreateGroup", "AdminAddUserToGroup":
 		NewHTTPHandler(f.store, passwordRecoveryScope, Actor{"fixture", "owner"}, func(context.Context, string, string) bool { return true }).ServeHTTP(w, r)
 	default:
 		f.store.ServePasswordPublic(w, r, passwordRecoveryScope.Account)
@@ -753,5 +755,383 @@ func TestPasswordUnavailableStoreDoesNotAcknowledgeOrRevoke(t *testing.T) {
 	owner.call(t, "GetUser", map[string]any{"AccessToken": refreshed["AccessToken"]}, 400, "NotAuthorizedException")
 	if passwordRowsDigest(t, peer.store.db) != otherBefore {
 		t.Fatal("healthy recovery changed the peer")
+	}
+}
+
+func TestPasswordPendingConfirmationStorageRecovery(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	pool, client, healthy := owner.seed(t, "confirmation-owner")
+	_, _, other := peer.seed(t, "confirmation-peer")
+	peerBefore := passwordRowsDigest(t, peer.store.db)
+	for _, mode := range []string{"invalid field", "write denied", "write ignored", "write rewritten", "readback denied", "commit denied"} {
+		t.Run(mode, func(t *testing.T) {
+			name := "pending-" + strings.ReplaceAll(mode, " ", "-")
+			signed := owner.call(t, "SignUp", map[string]any{"ClientId": client, "Username": name, "Password": passwordRecoverySecret}, 200, "")
+			sub, ok := signed["UserSub"].(string)
+			if !ok || !subPattern.MatchString(sub) {
+				t.Fatal("missing actual pending subject")
+			}
+			before := passwordRowsDigest(t, owner.store.db)
+			fields := map[string]any{"UserPoolId": pool, "Username": name}
+			expectedStatus, expectedCode := 500, "InternalErrorException"
+			fired, staged := false, false
+			if mode == "invalid field" {
+				fields["Unsupported"] = true
+				expectedStatus, expectedCode = 400, "InvalidParameterException"
+			}
+			if mode == "write ignored" || mode == "write rewritten" {
+				phase, statement := "BEFORE", "SELECT RAISE(IGNORE)"
+				if mode == "write rewritten" {
+					phase = "AFTER"
+					statement = "UPDATE aws_cognito_native_users SET modified_ms=modified_ms+1 WHERE sub='" + sub + "'"
+				}
+				if _, err := owner.store.db.Exec("CREATE TEMP TRIGGER password_confirm_fault " + phase + " UPDATE ON aws_cognito_native_users WHEN OLD.sub='" + sub + "' BEGIN " + statement + "; END"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			passwordRecoveryRaw(t, owner.store.db, func(c *sqlite3.Conn) error {
+				c.UpdateHook(func(op sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+					if op == sqlite3.AUTH_UPDATE && table == "aws_cognito_native_users" {
+						staged = true
+					}
+				})
+				if mode == "commit denied" {
+					c.CommitHook(func() bool { fired = true; return false })
+				}
+				return c.SetAuthorizer(func(op sqlite3.AuthorizerActionCode, table, _, _, _ string) sqlite3.AuthorizerReturnCode {
+					if table == "aws_cognito_native_users" && (mode == "write denied" && op == sqlite3.AUTH_UPDATE || mode == "readback denied" && op == sqlite3.AUTH_READ && staged) {
+						fired = true
+						return sqlite3.AUTH_DENY
+					}
+					return sqlite3.AUTH_OK
+				})
+			})
+			owner.call(t, "AdminConfirmSignUp", fields, expectedStatus, expectedCode)
+			passwordRecoveryReset(t, owner.store.db)
+			if mode == "write ignored" || mode == "write rewritten" {
+				if _, err := owner.store.db.Exec("DROP TRIGGER password_confirm_fault"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if (mode == "write denied" || mode == "readback denied" || mode == "commit denied") && !fired || (mode == "readback denied" || mode == "commit denied") && !staged {
+				t.Fatal("confirmation fault did not reach intended native SQL phase")
+			}
+			owner.reopen(t)
+			if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("refused confirmation changed saved data")
+			}
+			pending := owner.call(t, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": name}, 200, "")
+			pendingAttrs := pending["UserAttributes"].([]any)
+			if pending["Username"] != name || pending["UserStatus"] != "UNCONFIRMED" || pending["Enabled"] != true || len(pendingAttrs) != 1 || pendingAttrs[0].(map[string]any)["Name"] != "sub" || pendingAttrs[0].(map[string]any)["Value"] != sub {
+				t.Fatal("refused confirmation changed the actual pending subject")
+			}
+			owner.call(t, "GetUser", map[string]any{"AccessToken": healthy["AccessToken"]}, 200, "")
+			peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+			delete(fields, "Unsupported")
+			owner.call(t, "AdminConfirmSignUp", fields, 200, "")
+			owner.reopen(t)
+			confirmed := owner.call(t, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": name}, 200, "")
+			attrs := confirmed["UserAttributes"].([]any)
+			if confirmed["Username"] != name || confirmed["UserStatus"] != "CONFIRMED" || confirmed["Enabled"] != true || len(attrs) != 1 || attrs[0].(map[string]any)["Name"] != "sub" || attrs[0].(map[string]any)["Value"] != sub {
+				t.Fatal("repaired confirmation changed actual subject identity")
+			}
+			issued := owner.call(t, "InitiateAuth", map[string]any{"ClientId": client, "AuthFlow": "USER_PASSWORD_AUTH", "AuthParameters": map[string]string{"USERNAME": name, "PASSWORD": passwordRecoverySecret}}, 200, "")["AuthenticationResult"].(map[string]any)
+			if owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, "")["Username"] != name {
+				t.Fatal("confirmed subject could not use its actual issued session")
+			}
+			if passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("confirmation repair changed peer")
+			}
+		})
+	}
+}
+
+func TestPasswordClaimsReadFailureKeepsExistingFamilies(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	pool, client, tokens := owner.seed(t, "claims-owner")
+	_, _, sibling := owner.seed(t, "claims-sibling")
+	_, _, other := peer.seed(t, "claims-peer")
+	for _, name := range []string{"alpha", "zulu"} {
+		owner.call(t, "CreateGroup", map[string]any{"UserPoolId": pool, "GroupName": name}, 200, "")
+		owner.call(t, "AdminAddUserToGroup", map[string]any{"UserPoolId": pool, "Username": "subject", "GroupName": name}, 200, "")
+	}
+	peerBefore := passwordRowsDigest(t, peer.store.db)
+	for _, fault := range []string{"query unavailable", "later malformed membership"} {
+		t.Run(fault, func(t *testing.T) {
+			healthyBefore := passwordRowsDigest(t, owner.store.db)
+			const badName = "zz damaged"
+			if fault == "later malformed membership" {
+				// Simulate a damaged saved third group, preserving real FK integrity.
+				// The two actual native groups sort first, so this is not an empty-read test.
+				tx, err := owner.store.db.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback()
+				gen := newDirectoryID()
+				now := time.Now().UnixMilli()
+				for _, query := range []struct {
+					sql  string
+					args []any
+				}{
+					{"INSERT INTO aws_cognito_groups(account,region,pool_id,name,created_ms,modified_ms) VALUES(?,?,?,?,?,?)", []any{passwordRecoveryScope.Account, passwordRecoveryScope.Region, pool, badName, now, now}},
+					{"INSERT INTO aws_cognito_membership_groups(account,region,pool_id,name,generation) VALUES(?,?,?,?,?)", []any{passwordRecoveryScope.Account, passwordRecoveryScope.Region, pool, badName, gen}},
+					{"INSERT INTO aws_cognito_memberships(account,region,pool_id,generation,sub) SELECT account,region,pool_id,?,sub FROM aws_cognito_native_users WHERE pool_id=? AND username='subject'", []any{gen, pool}},
+				} {
+					if _, err := tx.Exec(query.sql, query.args...); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := passwordRowsDigest(t, owner.store.db)
+			fired, staged := false, false
+			passwordRecoveryRaw(t, owner.store.db, func(c *sqlite3.Conn) error {
+				c.UpdateHook(func(op sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+					if op == sqlite3.AUTH_INSERT && table == "aws_cognito_password_families" {
+						staged = true
+					}
+				})
+				return c.SetAuthorizer(func(op sqlite3.AuthorizerActionCode, table, _, _, _ string) sqlite3.AuthorizerReturnCode {
+					if fault == "query unavailable" && staged && op == sqlite3.AUTH_READ && table == "aws_cognito_membership_groups" {
+						fired = true
+						return sqlite3.AUTH_DENY
+					}
+					return sqlite3.AUTH_OK
+				})
+			})
+			owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), 500, "InternalErrorException")
+			passwordRecoveryReset(t, owner.store.db)
+			if !staged || fault == "query unavailable" && !fired {
+				t.Fatal("claims refusal did not occur after real family insertion")
+			}
+			owner.reopen(t)
+			if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("claims failure published a partial family or changed peer")
+			}
+			owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
+			owner.call(t, "GetUser", map[string]any{"AccessToken": sibling["AccessToken"]}, 200, "")
+			peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+			if fault == "later malformed membership" {
+				res, err := owner.store.db.Exec("DELETE FROM aws_cognito_groups WHERE pool_id=? AND name=?", pool, badName)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n, err := res.RowsAffected(); err != nil || n != 1 {
+					t.Fatal("damaged group repair did not address exactly one row")
+				}
+			}
+			if passwordRowsDigest(t, owner.store.db) != healthyBefore {
+				t.Fatal("repair did not restore the original two valid memberships")
+			}
+			issued := owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), 200, "")["AuthenticationResult"].(map[string]any)
+			access := issued["AccessToken"].(string)
+			owner.call(t, "GetUser", map[string]any{"AccessToken": access}, 200, "") // Native signature/family verification precedes metadata inspection.
+			parts := strings.Split(access, ".")
+			if len(parts) != 3 {
+				t.Fatal("issued token shape differs")
+			}
+			payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var claims map[string]any
+			if err := json.Unmarshal(payload, &claims); err != nil {
+				t.Fatal(err)
+			}
+			names, ok := claims["cognito:groups"].([]any)
+			if !ok || len(names) != 2 || names[0] != "alpha" || names[1] != "zulu" {
+				t.Fatal("repaired issuance omitted or fabricated real saved group claims")
+			}
+			if passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("claims recovery changed peer")
+			}
+		})
+	}
+}
+
+func TestPasswordRejectedSavedUserAndClientReadsRecover(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	pool, client, tokens := owner.seed(t, "saved-user-owner")
+	identity := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
+	_, _, sibling := owner.seed(t, "saved-user-sibling")
+	_, _, other := peer.seed(t, "saved-user-peer")
+	var salt, verifier []byte
+	var status, clientName string
+	var modified, clientCreated int64
+	if err := owner.store.db.QueryRow("SELECT salt,verifier,status,modified_ms FROM aws_cognito_native_users WHERE pool_id=? AND username='subject'", pool).Scan(&salt, &verifier, &status, &modified); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.store.db.QueryRow("SELECT name,created_ms FROM aws_cognito_password_clients WHERE id=?", client).Scan(&clientName, &clientCreated); err != nil {
+		t.Fatal(err)
+	}
+	peerBefore := passwordRowsDigest(t, peer.store.db)
+	for _, damage := range []string{"salt width", "verifier width", "status malformed", "status no longer confirmed", "modified before creation", "user read unavailable", "password proof read unavailable", "client name malformed", "client creation malformed"} {
+		t.Run(damage, func(t *testing.T) {
+			before := passwordRowsDigest(t, owner.store.db)
+			var err error
+			switch damage {
+			case "salt width":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_native_users SET salt=? WHERE pool_id=? AND username='subject'", []byte{0}, pool)
+			case "verifier width":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_native_users SET verifier=? WHERE pool_id=? AND username='subject'", []byte{0}, pool)
+			case "status malformed":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_native_users SET status='CORRUPT' WHERE pool_id=? AND username='subject'", pool)
+			case "status no longer confirmed":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_native_users SET status='UNCONFIRMED' WHERE pool_id=? AND username='subject'", pool)
+			case "modified before creation":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_native_users SET modified_ms=created_ms-1 WHERE pool_id=? AND username='subject'", pool)
+			case "client name malformed":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_password_clients SET name=? WHERE id=?", "invalid\nname", client)
+			case "client creation malformed":
+				_, err = owner.store.db.Exec("UPDATE aws_cognito_password_clients SET created_ms=0 WHERE id=?", client)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			damaged := passwordRowsDigest(t, owner.store.db)
+			fired := false
+			passwordRecoveryRaw(t, owner.store.db, func(c *sqlite3.Conn) error {
+				return c.SetAuthorizer(func(op sqlite3.AuthorizerActionCode, table, col, _, _ string) sqlite3.AuthorizerReturnCode {
+					if op == sqlite3.AUTH_READ && table == "aws_cognito_native_users" && (damage == "user read unavailable" || damage == "password proof read unavailable" && col == "salt") {
+						fired = true
+						return sqlite3.AUTH_DENY
+					}
+					return sqlite3.AUTH_OK
+				})
+			})
+			loginStatus, loginCode := 500, "InternalErrorException"
+			if damage == "status no longer confirmed" {
+				loginStatus, loginCode = 400, "UserNotConfirmedException"
+			}
+			owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), loginStatus, loginCode)
+			// Existing real access sessions do not re-check password verifiers or app
+			// client display metadata, but must reject invalid saved subject state.
+			getStatus, getCode := 200, ""
+			switch damage {
+			case "status malformed", "modified before creation", "user read unavailable":
+				getStatus, getCode = 500, "InternalErrorException"
+			case "status no longer confirmed":
+				getStatus, getCode = 400, "NotAuthorizedException"
+			}
+			owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, getStatus, getCode)
+			passwordRecoveryReset(t, owner.store.db)
+			if (damage == "user read unavailable" || damage == "password proof read unavailable") && !fired {
+				t.Fatal("requested user read fault was not observed")
+			}
+			if strings.HasPrefix(damage, "client ") {
+				owner.call(t, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool, "ClientId": client}, 500, "InternalErrorException")
+			}
+			owner.reopen(t)
+			if passwordRowsDigest(t, owner.store.db) != damaged || passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("failed stored-data read published a family or changed adjacent data")
+			}
+			owner.call(t, "GetUser", map[string]any{"AccessToken": sibling["AccessToken"]}, 200, "")
+			peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+			if _, err := owner.store.db.Exec("UPDATE aws_cognito_native_users SET salt=?,verifier=?,status=?,modified_ms=? WHERE pool_id=? AND username='subject'", salt, verifier, status, modified, pool); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := owner.store.db.Exec("UPDATE aws_cognito_password_clients SET name=?,created_ms=? WHERE id=?", clientName, clientCreated, client); err != nil {
+				t.Fatal(err)
+			}
+			if passwordRowsDigest(t, owner.store.db) != before {
+				t.Fatal("targeted repair did not restore original saved data")
+			}
+			owner.reopen(t)
+			if restored := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, ""); !reflect.DeepEqual(restored, identity) {
+				t.Fatal("repaired original access changed actual subject identity")
+			}
+			issued := owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), 200, "")["AuthenticationResult"].(map[string]any)
+			if current := owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, ""); !reflect.DeepEqual(current, identity) {
+				t.Fatal("repaired newly issued access changed actual subject identity")
+			}
+			if passwordRowsDigest(t, peer.store.db) != peerBefore {
+				t.Fatal("saved-data repair changed peer")
+			}
+		})
+	}
+}
+
+func TestPasswordMalformedActualRefreshFamilyReadRecovery(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	_, client, tokens := owner.seed(t, "family-owner")
+	identity := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
+	_, _, sibling := owner.seed(t, "family-sibling")
+	_, _, other := peer.seed(t, "family-peer")
+	digest := sha256.Sum256([]byte(tokens["RefreshToken"].(string)))
+	var issued int64
+	if err := owner.store.db.QueryRow("SELECT issued FROM aws_cognito_password_families WHERE digest=?", digest[:]).Scan(&issued); err != nil || issued <= 0 {
+		t.Fatal("missing actual saved family", err)
+	}
+	before, peerBefore := passwordRowsDigest(t, owner.store.db), passwordRowsDigest(t, peer.store.db)
+	// This is malformed durable metadata, not a simulated expiry or fabricated token.
+	if _, err := owner.store.db.Exec("UPDATE aws_cognito_password_families SET issued=0 WHERE digest=?", digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	damaged := passwordRowsDigest(t, owner.store.db)
+	refresh := map[string]any{"ClientId": client, "AuthFlow": "REFRESH_TOKEN_AUTH", "AuthParameters": map[string]any{"REFRESH_TOKEN": tokens["RefreshToken"]}}
+	owner.call(t, "InitiateAuth", refresh, 500, "InternalErrorException")
+	owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 500, "InternalErrorException")
+	owner.reopen(t)
+	if passwordRowsDigest(t, owner.store.db) != damaged || passwordRowsDigest(t, peer.store.db) != peerBefore {
+		t.Fatal("bad family read mutated stored data")
+	}
+	owner.call(t, "GetUser", map[string]any{"AccessToken": sibling["AccessToken"]}, 200, "")
+	peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+	if _, err := owner.store.db.Exec("UPDATE aws_cognito_password_families SET issued=? WHERE digest=?", issued, digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	if passwordRowsDigest(t, owner.store.db) != before {
+		t.Fatal("actual family repair changed unrelated persisted values")
+	}
+	recovered := owner.call(t, "InitiateAuth", refresh, 200, "")["AuthenticationResult"].(map[string]any)
+	if current := owner.call(t, "GetUser", map[string]any{"AccessToken": recovered["AccessToken"]}, 200, ""); !reflect.DeepEqual(current, identity) {
+		t.Fatal("recovered refresh changed the actual original subject identity")
+	}
+	if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+		t.Fatal("healthy refresh should retain the same actual family and peer")
+	}
+}
+
+func TestPasswordClientRefusedFamilyCascadePreservesBothSessions(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	pool, client, first := owner.seed(t, "cascade-owner")
+	_, _, other := peer.seed(t, "cascade-peer")
+	second := owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), 200, "")["AuthenticationResult"].(map[string]any)
+	siblingClient := owner.call(t, "CreateUserPoolClient", passwordRecoveryClientFields(pool), 200, "")["UserPoolClient"].(map[string]any)["ClientId"].(string)
+	sibling := owner.call(t, "InitiateAuth", passwordRecoveryLogin(siblingClient), 200, "")["AuthenticationResult"].(map[string]any)
+	var count int
+	if err := owner.store.db.QueryRow("SELECT count(*) FROM aws_cognito_password_families WHERE client_id=?", client).Scan(&count); err != nil || count != 2 {
+		t.Fatal("two actual target families were not persisted", err)
+	}
+	before, peerBefore := passwordRowsDigest(t, owner.store.db), passwordRowsDigest(t, peer.store.db)
+	if _, err := owner.store.db.Exec("CREATE TEMP TRIGGER password_child_delete_fault BEFORE DELETE ON aws_cognito_password_families WHEN OLD.client_id='" + client + "' BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]any{"UserPoolId": pool, "ClientId": client}
+	owner.call(t, "DeleteUserPoolClient", fields, 500, "InternalErrorException")
+	if _, err := owner.store.db.Exec("DROP TRIGGER password_child_delete_fault"); err != nil {
+		t.Fatal(err)
+	}
+	owner.reopen(t)
+	if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
+		t.Fatal("refused child cascade changed clients, families or peer")
+	}
+	for _, family := range []map[string]any{first, second, sibling} {
+		owner.call(t, "GetUser", map[string]any{"AccessToken": family["AccessToken"]}, 200, "")
+	}
+	owner.call(t, "DeleteUserPoolClient", fields, 200, "")
+	owner.reopen(t)
+	owner.call(t, "DescribeUserPoolClient", fields, 400, "ResourceNotFoundException")
+	for _, family := range []map[string]any{first, second} {
+		owner.call(t, "GetUser", map[string]any{"AccessToken": family["AccessToken"]}, 400, "NotAuthorizedException")
+	}
+	owner.call(t, "DescribeUserPoolClient", map[string]any{"UserPoolId": pool, "ClientId": siblingClient}, 200, "")
+	owner.call(t, "GetUser", map[string]any{"AccessToken": sibling["AccessToken"]}, 200, "")
+	peer.call(t, "GetUser", map[string]any{"AccessToken": other["AccessToken"]}, 200, "")
+	if passwordRowsDigest(t, peer.store.db) != peerBefore {
+		t.Fatal("healthy cascade recovery changed peer")
 	}
 }

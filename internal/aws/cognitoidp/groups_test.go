@@ -475,3 +475,100 @@ func TestNativeGroupWireTypesAndAcceptedBounds(t *testing.T) {
 		t.Fatal("boundary group cleanup changed populated rows")
 	}
 }
+
+func groupSQLControl(t *testing.T, s *Store, configure func(*sqlite3.Conn)) {
+	t.Helper()
+	conn, err := s.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.Raw(func(raw any) error { configure(raw.(driver.Conn).Raw()); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeGroupLatePageAndCommitFailureRecovery(t *testing.T) {
+	for _, mode := range []string{"later list row", "update commit"} {
+		t.Run(mode, func(t *testing.T) {
+			s, _ := poolFixture(t)
+			peer, _ := poolFixture(t)
+			scope := Scope{"012345678901", "us-east-1"}
+			p, err := s.create(t.Context(), scope, "group-integrity")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pp, err := peer.create(t.Context(), scope, "peer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			auth := func(context.Context, string, string) bool { return true }
+			h := NewHTTPHandler(s, scope, Actor{"fixture", "editor"}, auth)
+			ph := NewHTTPHandler(peer, scope, Actor{"fixture", "editor"}, auth)
+			groupWire(t, ph, "CreateGroup", map[string]any{"UserPoolId": pp.ID, "GroupName": "peer"}, 200, "")
+			call := func(op string, in map[string]any, status int, code string) map[string]any {
+				in["UserPoolId"] = p.ID
+				return groupWire(t, h, op, in, status, code)
+			}
+			for _, name := range []string{"alpha", "beta"} {
+				call("CreateGroup", map[string]any{"GroupName": name, "Description": "saved"}, 200, "")
+			}
+			healthy := call("ListGroups", map[string]any{"Limit": 2}, 200, "")
+			groups := healthy["Groups"].([]any)
+			if len(groups) != 2 || groups[0].(map[string]any)["GroupName"] != "alpha" || groups[1].(map[string]any)["GroupName"] != "beta" {
+				t.Fatal("missing ordered native group baseline")
+			}
+			peerBefore := passwordRowsDigest(t, peer.db)
+			if mode == "later list row" {
+				if _, err := s.db.Exec("UPDATE aws_cognito_groups SET precedence=-1 WHERE pool_id=? AND name='beta'", p.ID); err != nil {
+					t.Fatal(err)
+				}
+				damaged := passwordRowsDigest(t, s.db)
+				out := call("ListGroups", map[string]any{"Limit": 1}, 500, "InternalErrorException")
+				if _, ok := out["Groups"]; ok {
+					t.Fatal("later invalid row exposed first group")
+				}
+				if _, ok := out["NextToken"]; ok {
+					t.Fatal("later invalid row exposed cursor")
+				}
+				if damaged != passwordRowsDigest(t, s.db) {
+					t.Fatal("failed group page rewrote corrupt saved state")
+				}
+				if _, err := s.db.Exec("UPDATE aws_cognito_groups SET precedence=NULL WHERE pool_id=? AND name='beta'", p.ID); err != nil {
+					t.Fatal(err)
+				}
+				if got := call("ListGroups", map[string]any{"Limit": 2}, 200, ""); !reflect.DeepEqual(got, healthy) {
+					t.Fatal("repaired native group page differs")
+				}
+			} else {
+				before := passwordRowsDigest(t, s.db)
+				var staged, commit atomic.Bool
+				groupHook(t, s.db, func(action sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+					if table == "aws_cognito_groups" && action == sqlite3.AUTH_UPDATE {
+						staged.Store(true)
+					}
+				})
+				groupSQLControl(t, s, func(c *sqlite3.Conn) { c.CommitHook(func() bool { commit.Store(true); return false }) })
+				out := call("UpdateGroup", map[string]any{"GroupName": "alpha", "Description": "changed"}, 500, "InternalErrorException")
+				groupSQLControl(t, s, func(c *sqlite3.Conn) { c.CommitHook(nil) })
+				groupHook(t, s.db, nil)
+				if _, ok := out["Group"]; ok {
+					t.Fatal("failed commit returned confirmed group")
+				}
+				if !staged.Load() || !commit.Load() || before != passwordRowsDigest(t, s.db) {
+					t.Fatal("real commit refusal did not rollback saved group update")
+				}
+				changed := call("UpdateGroup", map[string]any{"GroupName": "alpha", "Description": "changed"}, 200, "")
+				if got := call("GetGroup", map[string]any{"GroupName": "alpha"}, 200, ""); !reflect.DeepEqual(got, changed) || got["Group"].(map[string]any)["Description"] != "changed" {
+					t.Fatal("healthy update not saved")
+				}
+				if got := call("GetGroup", map[string]any{"GroupName": "beta"}, 200, "")["Group"]; !reflect.DeepEqual(got, groups[1]) {
+					t.Fatal("commit recovery changed sibling")
+				}
+			}
+			if peerBefore != passwordRowsDigest(t, peer.db) {
+				t.Fatal("group integrity handling changed peer")
+			}
+		})
+	}
+}
