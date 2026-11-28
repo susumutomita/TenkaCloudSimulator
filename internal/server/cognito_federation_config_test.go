@@ -168,11 +168,11 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 			t.Fatal("invalid manifest response")
 		}
 		got := manifest.Services[federationService]
-		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool"}
+		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups", "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminAddUserToGroup", "AdminRemoveUserFromGroup", "AdminListGroupsForUser", "ListUsersInGroup", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "SignUp", "InitiateAuth", "GetUser", "RevokeToken"}
 		if enable {
-			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient")
+			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider")
 		}
-		if got.Console || got.Scalar || got.SignIn || !got.MetadataOnly || !slices.Equal(got.Operations, want) ||
+		if got.Console || got.Scalar || !got.SignIn || got.MetadataOnly || !slices.Equal(got.Operations, want) ||
 			(got.LocalFederationConfiguration != nil) != enable {
 			t.Fatal("capabilities claimed absent functionality or lied about opt-in")
 		}

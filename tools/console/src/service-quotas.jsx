@@ -298,7 +298,7 @@ export default function ServiceQuotas({ request, region, account }) {
       <Button disabled={disabled} loading={loading} onClick={refreshQuota}>
         {t("Refresh quota", "クォータを更新")}
       </Button>
-      {error && <Alert type="error">{error}</Alert>}
+      {error && <Alert type="error" className="awsui-motion-disabled">{error}</Alert>}
       {uncertain && (
         <section
           className="service-quotas-unknown"
