@@ -192,5 +192,6 @@ func TestSignedNativeCommandCanonicalMemoryRoundTrip(t *testing.T) {
 	if _, next := second["NextToken"]; next || string(second["Entries"]) != `[{"Rack":"South"}]` || string(second["CaptureTime"]) != `"2026-10-04T01:02:03Z"` || peer.starts.Load() != 1 {
 		t.Fatalf("second inventory page: %s, command count %d", second, peer.starts.Load())
 	}
+	verifyInventoryWireRecovery(t, gateway, authority, inventoryCredentials, &policy, owner.Instance, peer)
 	verifyInventoryBrowserBinding(t, api, authority, inventoryCredentials, &policy, owner.Instance)
 }
