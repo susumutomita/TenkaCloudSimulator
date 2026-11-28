@@ -634,9 +634,9 @@
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ff2464d8244bf5317dcd0a92d51b497167ea7396b291870d90c7a5ba318c48dc",
+      "sha256": "76a9ada3c8689a0932743ec6546fb74d07292fa56d3452a829751d8dc116eaa4",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Correct the independent literal complete-registry inventory to include the two previously reviewed EC2LaunchTemplateV1 and PCSProfileAdmission registrations; retain exact-set checking and every existing expected model.",
       "models": []
     },
     {
