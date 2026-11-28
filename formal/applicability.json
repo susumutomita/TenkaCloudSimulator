@@ -1,501 +1,293 @@
 {
   "version": 1,
-  "base_sha": "387fb84072981e391d0eeb701b01d5598f97b888",
+  "base_sha": "0a99c27c0b58e05b2283ccb06204b955e0d1d3a1",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "9a9223b66ff41e8103408e66eb11101d81e1fd7a129f2165da12439c7839b138",
-      "disposition": "documentation",
-      "reason": "Describe both the existing opt-in SAML email claim and the native Cognito pool directory.",
-      "models": []
-    },
-    {
-      "path": "docs/azure-entra-local-saml.md",
-      "sha256": "f06bfa714b8b2acb19e68d3afd58dbdee94bdbdf813db4222128420df5555a1b",
-      "disposition": "documentation",
-      "reason": "Documents the bounded local fixture, SAML attribute, and requested ID-token claim; no runtime changes in this file.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "84385b09175189658846a52ddf49c975745c55391ff2a0ebcb18ee7bd4c10f51",
-      "disposition": "documentation",
-      "reason": "Describe both the existing opt-in SAML email claim and the native Cognito pool directory.",
-      "models": []
-    },
-    {
-      "path": "docs/design/cognito-federation-configuration.md",
-      "sha256": "d7ba644d0ab7a5893a4d424398965110601fc38229c3f71f80edaf2221ded04b",
-      "disposition": "documentation",
-      "reason": "Describe the bounded native Cognito directory operations, normal IAM scope, and remaining authentication boundaries.",
-      "models": []
-    },
-    {
       "path": "docs/design/cognito-user-pools.md",
-      "sha256": "69987015ed894608ba84986c6fa0354014845798ca8d3a9ba50acb4c654563f0",
+      "sha256": "44464c9211dcae20ed3e7d8be3a33f3bd84f938d2128abfbc47e91baad02e916",
       "disposition": "documentation",
-      "reason": "Describe the bounded native Cognito directory operations, normal IAM scope, and remaining authentication boundaries.",
+      "reason": "Document the participant operations, external administrator confirmation, published identity and lifetime of page-held application credentials.",
       "models": []
     },
     {
-      "path": "formal/CognitoDirectoryMembership.cfg",
-      "sha256": "a0d8858fe3939f38c6e18294c9fdbf194dec9c22675621836aa04ec4a8e7190f",
+      "path": "formal/CognitoParticipantConsole.cfg",
+      "sha256": "c281fc2f31ca353079499d458ec8c3102706567b1dfc062d4de9a61e593c59e4",
       "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
+      "reason": "Check the finite participant surface properties over every registered scenario.",
       "models": [
         {
-          "id": "CognitoDirectoryMembership",
+          "id": "CognitoParticipantConsole",
           "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
           ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
-      "path": "formal/CognitoDirectoryMembership.tla",
-      "sha256": "517fa82456404261a046de08fc332e099cfe9ce37198b171abcc4e7fec397288",
+      "path": "formal/CognitoParticipantConsole.tla",
+      "sha256": "7eb2d00faf357f7c4bed3c5c12fc39523383b38580114a188f62b4f8241bf003",
       "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
+      "reason": "Distinguish scoped admission, an acknowledged grant handle, a verified user, ambiguous native effects and deliberate current-state checks.",
       "models": [
         {
-          "id": "CognitoDirectoryMembership",
+          "id": "CognitoParticipantConsole",
           "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
           ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "formal/CognitoPoolGroupLifecycle.cfg",
-      "sha256": "f206d50396c91f6e96e68dd84e73d643c1b3b79f60533b815ab6b423809e2eb1",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        }
-      ]
-    },
-    {
-      "path": "formal/CognitoPoolGroupLifecycle.tla",
-      "sha256": "c83c62e1ef851395983e2e94d76307d3c50b3080625ade40fbf3a3b2cd71f796",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "66294f14a93896cbf1fc1da57913932dc23b3e5dfa22cbd44e35d91808badd16",
+      "sha256": "e6872230749c5d65e1af2d5af81097ac2998abdb08d6f124ce148781e006358b",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Register the bounded Cognito participant UI model, its exact properties, runtime scope and literal mutation controls.",
       "models": []
     },
     {
-      "path": "internal/aws/cognitoidp/directory_http.go",
-      "sha256": "ea2a213a2ad990abaf73640b5e14cab9b5fdb5dcc3af58d40c5dff46b5e5dfe5",
+      "path": "internal/server/apidocs/cognito-password-init.js",
+      "sha256": "76189bb44cf2da6433ba5c35664d0f27cefdfa31e884cf4932397c071d4ee9ab",
       "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
+      "reason": "Gate each real Scalar submission on its captured selection and live participant capability. Retain validated grants in that mount and project native GetUser and revocation results.",
       "models": [
         {
-          "id": "CognitoDirectoryMembership",
+          "id": "CognitoParticipantConsole",
           "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
           ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
-      "path": "internal/aws/cognitoidp/directory_store.go",
-      "sha256": "76104e4e9c476dc47e4a53f5c5c1bf3281b376e4cf6955c49b0b0bf38a007cd7",
+      "path": "internal/server/apidocs/cognito-password.html",
+      "sha256": "bacd9f621c072dc5d79405477db1f5e85bf51c39bffd88cfe2c43f88a4e7524f",
       "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
+      "reason": "Keep the reference selection disabled until current authenticated discovery admits the participant surface. The other controls supply bounded page-local input.",
       "models": [
         {
-          "id": "CognitoDirectoryMembership",
+          "id": "CognitoParticipantConsole",
           "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
+            "CurrentScope",
+            "CommandCounts"
           ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
-      "path": "internal/aws/cognitoidp/directory_test.go",
-      "sha256": "010c6c3744bb02b6c771e5218e30c65dca837f3b37f2e35935adf7924ba48fe6",
-      "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
+      "path": "internal/server/apidocs/cognito-password.json",
+      "sha256": "42a9f44047f2edb6dd3d18798d737f585848fb9accaf84e7d5730bd7caea027c",
+      "disposition": "presentation",
+      "reason": "Describe the four genuine participant targets, request examples, native outputs and the reference response projection.",
       "models": []
     },
     {
-      "path": "internal/aws/cognitoidp/groups.go",
-      "sha256": "29c3fbe3c808520939e0fce7133b6a1263998b02b38a1d0a1b35816f0d2f6fbc",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        },
-        {
-          "id": "CognitoDirectoryMembership",
-          "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
-          ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/groups_http.go",
-      "sha256": "073f9a0b40dcb96b05c9822ae7b3e6d65adea1adbfcfa90f492f5447ee1309f9",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/groups_pagination.go",
-      "sha256": "989dd6ad2d5aba808a39bf23283ac338caadc40862d88ad1d2ad2c20f362d434",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        },
-        {
-          "id": "CognitoDirectoryMembership",
-          "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
-          ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/groups_test.go",
-      "sha256": "bc9985dd18127385cb757ea0ea6decdc159c1fe12f76e7dca2eee81e86d7a35b",
+      "path": "internal/server/cognito_password_presentation_test.go",
+      "sha256": "dd6610280c6f508de3a32fb2ccb1c3fb183f792148338d831092dcd0174245c1",
       "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_entra_email_test.go",
-      "sha256": "2138802d0fa73c324daf412b660f23ab70ea08c6e36d3b6883e975143544a18c",
-      "disposition": "test-support",
-      "reason": "Checks exact synthetic account and signed SAML-to-OIDC claim behavior without expanding the runtime trust boundary.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/http.go",
-      "sha256": "924376367d0b273eebaccbb628f15a726bcfd327b0c752a0176c9a5efcfa427f",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoDirectoryMembership",
-          "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
-          ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/membership_page.go",
-      "sha256": "3fec2c04d4a1a6dd85f567c2a13e6878889ea72d5fa4640ad7bacab9518a0a3a",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoDirectoryMembership",
-          "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
-          ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/pagination.go",
-      "sha256": "4a0b2db935b08fed7881565ab204e9007586560261013999de2dd23765f1d652",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/pools.go",
-      "sha256": "18eed4f8330e8fdc5ea99e2985acbba34363f8c76696a62c228ad263b3c57e4a",
-      "disposition": "modeled",
-      "reason": "The bounded directory or group transaction histories correspond to native state, authorization scope and continuation. SQLite, signed wire and SDK controls are tested separately.",
-      "models": [
-        {
-          "id": "CognitoPoolGroupLifecycle",
-          "properties": [
-            "ExpectedReply",
-            "ExpectedValue",
-            "ExpectedPage",
-            "Frame",
-            "InFlight"
-          ],
-          "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation."
-        },
-        {
-          "id": "CognitoDirectoryMembership",
-          "properties": [
-            "Reply",
-            "ReadViews",
-            "NoOrphan",
-            "Frame",
-            "ReservedSubjects",
-            "InFlight"
-          ],
-          "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/sts_signature.go",
-      "sha256": "16c184b8e60b0cee3f62ef08622683a07ef8042840ea436592365693e4448d86",
-      "disposition": "modeled",
-      "reason": "Retains signed parent-pool admission when registering the additional group management targets.",
-      "models": [
-        {
-          "id": "CognitoUserPoolMetadata",
-          "properties": [
-            "AdmissionBeforeStorage"
-          ],
-          "limits": "Covers existing admission ordering only. The two target-specific request size limits and group capabilities are independently checked by actual signed native requests and SDK tests."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/directory.go",
-      "sha256": "6d8a355dedf65dfb3eeb2338d1ac4fee13562dae3b1834d539c2190215efec9a",
-      "disposition": "modeled",
-      "reason": "Carries the fixture-owned subject through existing enrolled relying-party and verified login rules; Go validates the synthetic email derivation and signed claim.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session. The model does not prove synthetic email derivation/provenance, SAML attribute disclosure, token claim projection, scope checks, or address changes across fixture restarts; these are checked separately in Go."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/directory_test.go",
-      "sha256": "b666399a8c54ee208659889bdd991b81f4cacaeb431a5379731d1d608d69d239",
-      "disposition": "test-support",
-      "reason": "Checks exact synthetic account and signed SAML-to-OIDC claim behavior without expanding the runtime trust boundary.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entraidp/fixture.go",
-      "sha256": "73411869b59e87c527d131f4be33789c7522befd99f239cb60b072cbb77d13fe",
-      "disposition": "modeled",
-      "reason": "Carries the fixture-owned subject through existing enrolled relying-party and verified login rules; Go validates the synthetic email derivation and signed claim.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session. The model does not prove synthetic email derivation/provenance, SAML attribute disclosure, token claim projection, scope checks, or address changes across fixture restarts; these are checked separately in Go."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/fixture_test.go",
-      "sha256": "20aaa28caa22e7238829b32bcf4fe7f7fdc60cb4683cfadd5393667ba6865afc",
-      "disposition": "test-support",
-      "reason": "Checks exact synthetic account and signed SAML-to-OIDC claim behavior without expanding the runtime trust boundary.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entraidp/saml.go",
-      "sha256": "9715f5d91f47adde5042459c3970ad57489e8f20c3e0bf873eb9895a88176221",
-      "disposition": "modeled",
-      "reason": "Carries the fixture-owned subject through existing enrolled relying-party and verified login rules; Go validates the synthetic email derivation and signed claim.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "PinnedPromptOnly",
-            "ExactACSWitness"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session. The model does not prove synthetic email derivation/provenance, SAML attribute disclosure, token claim projection, scope checks, or address changes across fixture restarts; these are checked separately in Go."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/cognito_federation_config_test.go",
-      "sha256": "08dbb245b5a707182cb0f938004c0c151343ba0d9537a470454ad070f164104e",
-      "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
-      "models": []
-    },
-    {
-      "path": "internal/server/cognito_groups_test.go",
-      "sha256": "2f29a0c89ba5e0b15528d52e8f1370aae557b5eb8a35642a93a632872bd892dc",
-      "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
+      "reason": "Exercise supported numeric-loopback and excluded handoff, bare composition, alternate host and nonlocal peer discovery on independent test contexts.",
       "models": []
     },
     {
       "path": "internal/server/cognito_user_pools_capabilities.go",
-      "sha256": "f8c8c59a0b5d7c21d7d60a6d78b852e385e318f37d702d9829382b810ab138a8",
+      "sha256": "c51d038c2512dc8a925196c5abc81f32dc337ba3e9709e858db9e0b8a345284f",
       "disposition": "modeled",
-      "reason": "Retains signed parent-pool admission when registering the additional group management targets.",
+      "reason": "Derive the participant Console and Scalar advertisements from the trusted simulator actor, socket and session context. Keep the independent federation profile separate.",
       "models": [
         {
-          "id": "CognitoUserPoolMetadata",
+          "id": "CognitoParticipantConsole",
           "properties": [
-            "AdmissionBeforeStorage"
+            "CurrentScope",
+            "CommandCounts"
           ],
-          "limits": "Covers existing admission ordering only. The two target-specific request size limits and group capabilities are independently checked by actual signed native requests and SDK tests."
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
-      "path": "internal/server/cognito_user_pools_contract_test.go",
-      "sha256": "035274ab2a12c046c0f3bda978658bb9ecfc1414757e237414bf6cddf2c47cef",
-      "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
-      "models": []
+      "path": "internal/server/server.go",
+      "sha256": "52a2f12882c09b0d66b2d91ae6f72ea86583e750a6f7119c6ddd7e18222f9003",
+      "disposition": "modeled",
+      "reason": "Pass the current request and server configuration into Cognito participant discovery at the existing capabilities endpoint.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "2ed38fc38dfcdc7acd92b155620d4fb7e5e72fa6e3ad88e860f3c78b8e601177",
+      "disposition": "modeled",
+      "reason": "Embed the released participant controls and their read, credential, and selected-scope transitions in the standalone Cloudscape asset.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "88fdb17cc51584259b848f44760c91751fd0f9c588d595c105dd9f587f08adf0",
+      "sha256": "ca855390a9df44463867d3b224e1a2ec3f4eca6acd62add451ed808321057d5b",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Require the new participant model, named invariants, exact source scope and independent literal negative controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "de7bc8c2ed746a9eeb5e42c2789593a028924221a91b4c7e89a74dacb6d40310",
+      "sha256": "858675ec72bd626c2bd251d3362d9ee5e7d44743edf1497183b53f54e94a7313",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Require every registered Cognito participant control and verify removals fail without changing the existing Cloud Trace checks.",
       "models": []
     },
     {
-      "path": "test/e2e/cognito_directory.py",
-      "sha256": "14af8f3ba4e14e03568bff2723fa4a08e815a17d8750642b440fd9b24e9d5d24",
+      "path": "test/console/cognito-password-reference.test.mjs",
+      "sha256": "9df4bffcc7e593cd4ccf19121cc78f25470090674b6b4eba9ae3caa6e0288454",
       "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
+      "reason": "Exercise actual Scalar customFetch with a delayed request body, changed selection and authenticated participant, checking the native call count and captured input.",
       "models": []
     },
     {
-      "path": "test/e2e/cognito_groups.py",
-      "sha256": "31d6d61a391d84a44416a9e6c5866107ac82d3f51aa4d492131143d0414aff25",
+      "path": "test/console/cognito-password.test.mjs",
+      "sha256": "ccf99ce6fb10f09c7e05d81c456f45bf7e01308a3ae191bec1fc49a6e3759613",
       "disposition": "test-support",
-      "reason": "Exercise the scoped Cognito directory contracts and retain the existing federation and signed SDK behavior.",
+      "reason": "Exercise the actual participant request encoder, response validation, empty revocation acknowledgement and required capability membership.",
       "models": []
+    },
+    {
+      "path": "test/e2e/cognito_password_console.py",
+      "sha256": "2741ce8775c60b9fcad49607c9966851d7b4fdec97fbc4294773e38a2026154d",
+      "disposition": "test-support",
+      "reason": "Exercise the real mounted participant Console and Scalar, two team databases, one-use secrets, independent client, membership of returned subjects and original/renewed/revoked session checks.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "d11df72ea6e697421d669e726c664e73401c323177e2f0d463cb613520bdbf80",
+      "disposition": "presentation",
+      "reason": "Record SHA-256 digests for the generated standalone Console assets.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "88f9cdc46012975b6b44bdf209a54494be4bf4919773151820748880a0344d53",
+      "disposition": "presentation",
+      "reason": "Record the release bundler input graph and output contributions for the participant Console.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cognito-password.jsx",
+      "sha256": "e740336438ec063bb34513be56d493baac99a47cb4e0fb70d0df4f416d5c5bc2",
+      "disposition": "modeled",
+      "reason": "Mount the localized participant form and separate held application handles, verified subjects, manual commands and uncertain or retired outcomes.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cognito-password.mjs",
+      "sha256": "17ae3683045b54dc2f3b9c27cd2afd02e3093251e36a1a80dbbc8704023f1478",
+      "disposition": "modeled",
+      "reason": "Admit only advertised participant scopes and convert genuine Cognito replies to bounded enrollment, handle, user and revocation inputs.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console-home.jsx",
+      "sha256": "6d460829d0f032644b47764e3ca4d25109ba31cb9a18f26bbfe3fbdc7fc6e93e",
+      "disposition": "modeled",
+      "reason": "Offer the Cognito application-user entry through the existing capability-filtered service index.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "e8349f0fdd40a7a4959003bf9879408df7c9b10c5e8d27705648a898e8e4ea3c",
+      "disposition": "modeled",
+      "reason": "Admit the Cognito navigation route only for the eligible participant capability and preserve existing handoff restrictions.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "21e3255b10abe9a93df06002cc80d6ddc8d1c400e55d7dc6f0ef3896f9375e23",
+      "disposition": "modeled",
+      "reason": "Route the advertised participant surface to an instance keyed to the current region, exercise selection and navigation generation.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "IdentityView"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
     }
   ]
 }
