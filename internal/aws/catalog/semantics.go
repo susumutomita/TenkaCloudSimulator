@@ -797,7 +797,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	res := q.resource()
 	tokenMember := idempotencyMember(q.b.model.shape(q.official.Input))
-	if err := q.authorizeTarget(r.ARN, parent); err != nil {
+	dependent, err := q.authorizeCreateTarget(r, parent)
+	if err != nil {
 		return nil, err
 	}
 	if ecsRevision > 0 {
@@ -819,12 +820,25 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		var previous, arn string
 		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
 		if err == nil {
+			if dependent != nil {
+				if err := dependent(arn); err != nil {
+					return nil, err
+				}
+			}
 			if previous != request {
 				return nil, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
 			}
 			existing, err := findARN(tx, r.Service, arn)
 			if err != nil {
+				if dependent != nil && !errors.Is(err, sql.ErrNoRows) {
+					return nil, err
+				}
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
+			}
+			if dependent != nil {
+				if err := q.pcsTaggedClusterReplay(existing, arn); err != nil {
+					return nil, err
+				}
 			}
 			return q.output(existing, parent), nil
 		}
@@ -832,6 +846,18 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if dependent != nil {
+		if err := dependent(r.ARN); err != nil {
+			return nil, err
+		}
+	}
+	var changesBefore int64
+	if dependent != nil {
+		if err := tx.QueryRow("SELECT total_changes()").Scan(&changesBefore); err != nil {
+			return nil, err
+		}
+	}
+	expectedChanges := int64(2) // sequence advance plus the new resource
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
 	}
@@ -852,8 +878,19 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+		deleted, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime)
+		if err != nil {
 			return nil, err
+		}
+		if dependent != nil {
+			n, err := deleted.RowsAffected()
+			if err != nil {
+				return nil, err
+			}
+			if n < 0 || n > maxIdempotencyRows {
+				return nil, fmt.Errorf("PCS token cleanup count is inconsistent")
+			}
+			expectedChanges += n + 1
 		}
 		var rows int
 		if err := tx.QueryRow("SELECT count(*) FROM aws_catalog_idempotency").Scan(&rows); err != nil {
@@ -863,6 +900,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
 		}
 		if err := exactlyOne(tx.Exec("INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, q.now().Unix())); err != nil {
+			return nil, err
+		}
+	}
+	if dependent != nil {
+		if err := q.pcsTaggedClusterReadback(tx, r, changesBefore, expectedChanges); err != nil {
 			return nil, err
 		}
 	}

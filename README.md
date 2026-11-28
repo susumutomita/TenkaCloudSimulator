@@ -165,7 +165,9 @@ console, CloudFormation adapter or Challenge integration.
   ARNs follow the official hierarchy; old saved rows retain their identities
   while IAM uses canonical targets. Native child admission refuses the unavailable
   scheduler with `ConflictException`; saved queues remain readable, detachable
-  and deletable. No PCS provisioning or Slurm execution is supplied.
+  and deletable. Tagged cluster creation also requires `pcs:TagResource` on its
+  actual cluster ARN, alongside `pcs:CreateCluster` on `*`, from one policy
+  snapshot. No PCS provisioning or Slurm execution is supplied.
   `--rds-private-postgres-topology` optionally validates private standalone
   PostgreSQL configuration against native EC2 on authenticated loopback. It
   starts no database and returns no endpoint.

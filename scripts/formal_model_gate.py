@@ -4857,6 +4857,64 @@ REQUIRED_SOURCE_SCOPES['PCSQueueAssociations'] = {
 }
 
 
+PCS_TAGGED_CREATE_MUTATIONS = [{'id': 'OmitTagPermission',
+  'edits': [{'old': 'ELSE IF ~Dependent(i) THEN "denied"',
+             'new': 'ELSE IF FALSE THEN "denied"',
+             'count': 1}],
+  'expect_invariant': 'PrimaryTagAuthority'},
+ {'id': 'RereadTagPolicy',
+  'edits': [{'old': '~i.tagged \\/ TagAllowed(i,i.captured,Target(i))',
+             'new': '~i.tagged \\/ TagAllowed(i,i.later,Target(i))',
+             'count': 1},
+            {'old': '!.usedPolicy=i.captured', 'new': '!.usedPolicy=i.later', 'count': 1}],
+  'expect_invariant': 'SameSnapshot'},
+ {'id': 'CandidateInsteadOfReceipt',
+  'edits': [{'old': '~i.tagged \\/ TagAllowed(i,i.captured,Target(i))',
+             'new': '~i.tagged \\/ TagAllowed(i,i.captured,"new")',
+             'count': 1},
+            {'old': '!.usedTarget=Target(i)', 'new': '!.usedTarget="new"', 'count': 1}],
+  'expect_invariant': 'PhysicalTarget'},
+ {'id': 'FingerprintBeforePermission',
+  'edits': [{'old': 'ELSE IF ~Dependent(i) THEN "denied"\n'
+                    ' ELSE IF i.receipt#"none" /\\ ~i.same THEN "conflict"',
+             'new': 'ELSE IF i.receipt#"none" /\\ ~i.same THEN "conflict"\n'
+                    ' ELSE IF ~Dependent(i) THEN "denied"',
+             'count': 1}],
+  'expect_invariant': 'PrimaryTagAuthority'},
+ {'id': 'AcceptTokenConflict',
+  'edits': [{'old': 'ELSE IF i.receipt#"none" /\\ ~i.same THEN "conflict"',
+             'new': 'ELSE IF FALSE THEN "conflict"',
+             'count': 1}],
+  'expect_invariant': 'ConflictingReceiptRejected'},
+ {'id': 'ResurrectRetiredReceipt',
+  'edits': [{'old': 'ELSE IF i.receipt#"none" /\\ ~i.live THEN "missing"',
+             'new': 'ELSE IF i.receipt#"none" /\\ ~i.live THEN "created"',
+             'count': 1}],
+  'expect_invariant': 'NoResurrection'},
+ {'id': 'PublishCanceled',
+  'edits': [{'old': 'ELSE IF i.canceled THEN "canceled"',
+             'new': 'ELSE IF FALSE THEN "canceled"',
+             'count': 1}],
+  'expect_invariant': 'CanceledNoAck'},
+ {'id': 'AcknowledgeFailedStorage',
+  'edits': [{'old': 'ELSE IF ~i.stored THEN "storageFailure"',
+             'new': 'ELSE IF FALSE THEN "storageFailure"',
+             'count': 1}],
+  'expect_invariant': 'StorageFailureNoAck'},
+ {'id': 'MutatePeer',
+  'edits': [{'old': '!.peer={"old"}', 'new': '!.peer={"new"}', 'count': 1}],
+  'expect_invariant': 'PeerUnchanged'},
+ {'id': 'AcceptInvalidReceipt',
+  'edits': [{'old': 'ELSE IF i.receipt="invalid" THEN "unavailable"',
+             'new': 'ELSE IF FALSE THEN "unavailable"',
+             'count': 1}],
+  'expect_invariant': 'InvalidReceiptRefused'}]
+BASE_MODELS.add('PCSTaggedCreateAdmission')
+BASE_INVARIANTS['PCSTaggedCreateAdmission'] = {'InvalidReceiptRefused', 'PeerUnchanged', 'NoResurrection', 'StorageFailureNoAck', 'TypeOK', 'RejectedFrame', 'SameSnapshot', 'ConflictingReceiptRejected', 'CanceledNoAck', 'PrimaryTagAuthority', 'ReplayUnchanged', 'PhysicalTarget'}
+REQUIRED_MUTANTS['PCSTaggedCreateAdmission'] = {'AcknowledgeFailedStorage', 'AcceptInvalidReceipt', 'AcceptTokenConflict', 'MutatePeer', 'CandidateInsteadOfReceipt', 'OmitTagPermission', 'ResurrectRetiredReceipt', 'PublishCanceled', 'FingerprintBeforePermission', 'RereadTagPolicy'}
+REQUIRED_SOURCE_SCOPES['PCSTaggedCreateAdmission'] = {'internal/aws/catalog/semantics.go', 'internal/aws/catalog/pcs_cluster_tags.go', 'internal/aws/catalog/pcs_queue_references.go'}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -4915,6 +4973,8 @@ def load_registry(root, relative='formal/models.json'):
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
         require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+        if name == 'PCSTaggedCreateAdmission':
+            require(model['mutants'] == PCS_TAGGED_CREATE_MUTATIONS, 'PCS tagged-create controls changed')
         if name == 'SARPolicyAuthorizationTarget':
             require(model['mutants'] == SAR_POLICY_TARGET_MUTATIONS, 'SAR policy target controls changed')
         if name == 'SakuraServerReadEpoch':

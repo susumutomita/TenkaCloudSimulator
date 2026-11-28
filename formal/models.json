@@ -30542,6 +30542,154 @@
           "expect_invariant": "KnownDenyClassification"
         }
       ]
+    },
+    {
+      "id": "PCSTaggedCreateAdmission",
+      "model": "formal/PCSTaggedCreateAdmission.tla",
+      "config": "formal/PCSTaggedCreateAdmission.cfg",
+      "bounds": "832 normalized request inputs; one admission step, two symbolic physical cluster IDs, a populated peer, two three-bit policy snapshots, fresh/valid/invalid receipt and Boolean physical storage/cancellation outcomes.",
+      "properties": [
+        "TypeOK",
+        "SameSnapshot",
+        "PhysicalTarget",
+        "InvalidReceiptRefused",
+        "PrimaryTagAuthority",
+        "ConflictingReceiptRejected",
+        "NoResurrection",
+        "RejectedFrame",
+        "ReplayUnchanged",
+        "CanceledNoAck",
+        "StorageFailureNoAck",
+        "PeerUnchanged"
+      ],
+      "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path.",
+      "source_scope": [
+        "internal/aws/catalog/pcs_cluster_tags.go",
+        "internal/aws/catalog/pcs_queue_references.go",
+        "internal/aws/catalog/semantics.go"
+      ],
+      "mutants": [
+        {
+          "id": "OmitTagPermission",
+          "edits": [
+            {
+              "old": "ELSE IF ~Dependent(i) THEN \"denied\"",
+              "new": "ELSE IF FALSE THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryTagAuthority"
+        },
+        {
+          "id": "RereadTagPolicy",
+          "edits": [
+            {
+              "old": "~i.tagged \\/ TagAllowed(i,i.captured,Target(i))",
+              "new": "~i.tagged \\/ TagAllowed(i,i.later,Target(i))",
+              "count": 1
+            },
+            {
+              "old": "!.usedPolicy=i.captured",
+              "new": "!.usedPolicy=i.later",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameSnapshot"
+        },
+        {
+          "id": "CandidateInsteadOfReceipt",
+          "edits": [
+            {
+              "old": "~i.tagged \\/ TagAllowed(i,i.captured,Target(i))",
+              "new": "~i.tagged \\/ TagAllowed(i,i.captured,\"new\")",
+              "count": 1
+            },
+            {
+              "old": "!.usedTarget=Target(i)",
+              "new": "!.usedTarget=\"new\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "FingerprintBeforePermission",
+          "edits": [
+            {
+              "old": "ELSE IF ~Dependent(i) THEN \"denied\"\n ELSE IF i.receipt#\"none\" /\\ ~i.same THEN \"conflict\"",
+              "new": "ELSE IF i.receipt#\"none\" /\\ ~i.same THEN \"conflict\"\n ELSE IF ~Dependent(i) THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryTagAuthority"
+        },
+        {
+          "id": "AcceptTokenConflict",
+          "edits": [
+            {
+              "old": "ELSE IF i.receipt#\"none\" /\\ ~i.same THEN \"conflict\"",
+              "new": "ELSE IF FALSE THEN \"conflict\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConflictingReceiptRejected"
+        },
+        {
+          "id": "ResurrectRetiredReceipt",
+          "edits": [
+            {
+              "old": "ELSE IF i.receipt#\"none\" /\\ ~i.live THEN \"missing\"",
+              "new": "ELSE IF i.receipt#\"none\" /\\ ~i.live THEN \"created\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoResurrection"
+        },
+        {
+          "id": "PublishCanceled",
+          "edits": [
+            {
+              "old": "ELSE IF i.canceled THEN \"canceled\"",
+              "new": "ELSE IF FALSE THEN \"canceled\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledNoAck"
+        },
+        {
+          "id": "AcknowledgeFailedStorage",
+          "edits": [
+            {
+              "old": "ELSE IF ~i.stored THEN \"storageFailure\"",
+              "new": "ELSE IF FALSE THEN \"storageFailure\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureNoAck"
+        },
+        {
+          "id": "MutatePeer",
+          "edits": [
+            {
+              "old": "!.peer={\"old\"}",
+              "new": "!.peer={\"new\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerUnchanged"
+        },
+        {
+          "id": "AcceptInvalidReceipt",
+          "edits": [
+            {
+              "old": "ELSE IF i.receipt=\"invalid\" THEN \"unavailable\"",
+              "new": "ELSE IF FALSE THEN \"unavailable\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvalidReceiptRefused"
+        }
+      ]
     }
   ]
 }

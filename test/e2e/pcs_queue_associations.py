@@ -167,7 +167,82 @@ def unavailable_admissions(c, cluster, group, queue):
             raise AssertionError('Unavailable scheduler admitted a native child operation')
 
 
-def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner):
+def tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, peer_directory):
+    """Stock SDK: tagged pending metadata needs both actual IAM actions."""
+    names = ('scoped-tagged-pending', 'scoped-untagged-pending')
+    request = dict(clusterName=names[0], scheduler={'type': 'SLURM', 'version': '24.11'},
+                   size='SMALL', networking={'subnetIds': ['subnet-0a1b2c3d']},
+                   tags={'authorization': 'checked'}, clientToken='scoped-tagged-cluster')
+    create = allow('pcs:CreateCluster', '*')
+    tag = allow('pcs:TagResource', '*')
+    peer_before = stored_frame(peer_directory)
+
+    def unchanged_failure(code, call, status):
+        before = stored_frame(owner_directory)
+        refused(code, call, status)
+        assert stored_frame(owner_directory) == before
+        assert stored_frame(peer_directory) == peer_before
+
+    try:
+        # The omitted-tags control genuinely has no TagResource grant.
+        policy([create])
+        untagged = dict(request, clusterName=names[1], clientToken='scoped-untagged-cluster')
+        del untagged['tags']
+        plain = limited.create_cluster(**untagged)['cluster']
+        assert plain['status'] == 'CREATING' and not plain.get('endpoints') and not plain.get('authKey')
+        owner.delete_cluster(clusterIdentifier=plain['id'])
+        for statements in ([create], [tag],
+                           [create, tag, {'Effect': 'Deny', 'Action': 'pcs:CreateCluster', 'Resource': '*'}],
+                           [create, tag, {'Effect': 'Deny', 'Action': 'pcs:TagResource', 'Resource': '*'}]):
+            policy(statements)
+            unchanged_failure('AccessDeniedException', lambda: limited.create_cluster(**request), 403)
+        policy([create, tag])
+        saved = limited.create_cluster(**request)['cluster']
+        assert saved['status'] == 'CREATING' and not saved.get('endpoints') and not saved.get('authKey')
+        assert owner.get_cluster(clusterIdentifier=saved['id'])['cluster'] == saved
+        assert owner.list_tags_for_resource(resourceArn=saved['arn'])['tags'] == request['tags']
+        assert stored_frame(peer_directory) == peer_before
+        # Replays authorize the saved physical ARN, not a newly minted candidate.
+        policy([create, allow('pcs:TagResource', saved['arn'])])
+        before = stored_frame(owner_directory)
+        assert limited.create_cluster(**request)['cluster'] == saved
+        assert stored_frame(owner_directory) == before
+        changed = dict(request, size='MEDIUM')
+        policy([create])
+        for payload in (request, changed):
+            unchanged_failure('AccessDeniedException', lambda: limited.create_cluster(**payload), 403)
+        policy([create, allow('pcs:TagResource', saved['arn'])])
+        assert limited.create_cluster(**request)['cluster'] == saved
+        unchanged_failure('ValidationException', lambda: limited.create_cluster(**changed), 400)
+        owner.delete_cluster(clusterIdentifier=saved['id'])
+        unchanged_failure('ConflictException', lambda: limited.create_cluster(**request), 400)
+        policy([create, tag])
+        replacement = limited.create_cluster(**dict(request, clientToken='scoped-tagged-new-lifetime'))['cluster']
+        assert replacement['id'] != saved['id'] and replacement['arn'] != saved['arn']
+        assert owner.get_cluster(clusterIdentifier=replacement['id'])['cluster'] == replacement
+        assert owner.list_tags_for_resource(resourceArn=replacement['arn'])['tags'] == request['tags']
+        assert stored_frame(peer_directory) == peer_before
+    finally:
+        original = sys.exception()
+        try:
+            # Only this fixture's two exact owned disposable names are eligible.
+            for name in names:
+                try:
+                    existing = owner.get_cluster(clusterIdentifier=name)['cluster']
+                except ClientError as error:
+                    assert error.response['Error']['Code'] == 'ResourceNotFoundException'
+                else:
+                    owner.delete_cluster(clusterIdentifier=existing['id'])
+                    refused('ResourceNotFoundException', lambda: owner.get_cluster(clusterIdentifier=existing['id']), 400)
+            assert stored_frame(peer_directory) == peer_before
+        except Exception as error:
+            if original is not None:
+                original.add_note('Owned tagged cluster cleanup failed: ' + type(error).__name__)
+            else:
+                raise
+
+
+def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner, owner_directory, peer_directory):
     """Ordinary operator-issued participant; no principal/role override headers."""
     policy_path = '/_simulator/v1/iam/principals/pcs-scoped/policy'
     parent = 'arn:aws:pcs:us-east-1:000000000000:cluster/' + cluster
@@ -192,6 +267,8 @@ def scoped_sdk_permissions(endpoint, token, cluster, group, queue, owner):
         policy([allow('pcs:CreateQueue', parent)])
         participant = control('POST', '/_simulator/v1/access', {'Principal': 'pcs-scoped'})['AccessToken']
         limited = client(endpoint, participant)
+        tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, peer_directory)
+        policy([allow('pcs:CreateQueue', parent)])
         refused('ConflictException', lambda: limited.create_queue(clusterIdentifier=cluster, queueName='scoped-queue', computeNodeGroupConfigurations=[{'computeNodeGroupId': group}]), 400)
         before = owner.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue']
         for incomplete in (parent, canonical):
@@ -335,7 +412,7 @@ def main():
                 assert stored_frame(owner) == persisted and stored_frame(peer) == peer_frame
                 assert c.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue'] == snapshot
                 console_detach(endpoint, token, cluster, queue, c)
-                scoped_sdk_permissions(endpoint, token, cluster, group, queue, c)
+                scoped_sdk_permissions(endpoint, token, cluster, group, queue, c, owner, peer)
                 c.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=group)
                 c.delete_cluster(clusterIdentifier=cluster)
                 assert c.list_clusters()['clusters'] == []

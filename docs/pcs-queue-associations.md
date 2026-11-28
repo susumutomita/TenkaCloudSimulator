@@ -39,6 +39,32 @@ PCS IAM uses the official action/resource table:
 | Get, update or delete a compute node group or queue | Both exact parent cluster and child ARNs |
 | `TagResource`, `UntagResource` | The actual resource's exact ARN |
 
+When `CreateCluster` supplies nonempty tags, the caller also needs
+`pcs:TagResource` on the actual cluster ARN. One captured policy evaluates both
+that dependent action and `pcs:CreateCluster` on `*`. A token replay checks the
+saved physical ARN before comparing the request fingerprint; revoking that
+grant refuses both identical and changed requests without disclosing the saved
+response. Retiring a cluster does not let its old receipt recreate it. A new
+token can create a distinct physical cluster with the same name. Omitting tags
+retains the primary-action-only path; an explicit empty tag map remains invalid
+under the pinned input shape.
+
+Tagged fresh creation checks the stored resource, create receipt and sequence
+before commit. Unexpected or missing physical writes refuse acknowledgement;
+request cancellation or a deadline observed before commit rolls back staged
+state. An interruption after commit still requires reading or replaying the
+original intent rather than assuming rollback. This is not a provisioning or
+scheduler readiness check.
+
+The bounded `PCSTaggedCreateAdmission` model checks 832 normalized inputs and a
+single admission step over two physical identities and a populated peer. Its ten
+literal controls distinguish captured policy, saved-resource authorization,
+conflicting/retired receipts, failed/canceled publication and peer preservation.
+It assumes Boolean IAM decisions and atomic storage outcomes, not Go, SQL,
+policy parsing, deadline timing, restart or protocol correctness. The retired
+receipt is an input, not a modeled Delete transition. Native transaction tests
+and the stock SDK fixture remain separate evidence.
+
 New child ARNs are `arn:aws:pcs:<region>:<account>:cluster/<clusterId>/computenodegroup/<groupId>`
 and `arn:aws:pcs:<region>:<account>:cluster/<clusterId>/queue/<queueId>`.
 Valid earlier flat child ARNs remain in their original stored rows and responses,
