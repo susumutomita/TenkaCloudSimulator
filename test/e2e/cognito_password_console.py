@@ -186,7 +186,9 @@ def scalar_send(page, team, op, example, fields, status):
         page.on('request',observe)
         dialog.get_by_role('button',name=re.compile('^Send post request to ')).click()
         expect(page.locator('#session-status')).to_contain_text('The simulator session changed.')
-        assert not native_requests and page.locator('#selection').is_disabled()
+        assert len(native_requests)==0, 'native credential request after changed simulator scope'
+        assert page.locator('#selection').evaluate('fieldset => fieldset.disabled')
+        expect(page.get_by_label('App client ID',exact=True)).to_be_disabled()
         page.remove_listener('request',observe)
         dialog.get_by_role('button',name='Close Client',exact=True).click()
         return None
