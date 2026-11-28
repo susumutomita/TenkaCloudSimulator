@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "ba506afcf994ee7a7fc55246a2688c7987e79c64",
+  "base_sha": "387fb84072981e391d0eeb701b01d5598f97b888",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "1b4049b2d06753cf92cac5d8aa32ecba6e72b130b04722e1d16e25b7fbb8b340",
+      "sha256": "bd08d5dc41de6f681023a727aea9b057e9fab8d2f1ba73b9f00d2fe2a6304ca6",
       "disposition": "documentation",
       "reason": "Documents the bounded local fixture, SAML attribute, and requested ID-token claim; no runtime changes in this file.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "75ff302c99cccef3b48dff9df8dd42fd6a5508dd8dfdcf7c110417cb09ccf759",
+      "sha256": "2ad0b5debbb1ca68f63777be1cf6488d239ee2c8c42cc858adde099fa23a896b",
       "disposition": "documentation",
       "reason": "Documents the bounded local fixture, SAML attribute, and requested ID-token claim; no runtime changes in this file.",
       "models": []
