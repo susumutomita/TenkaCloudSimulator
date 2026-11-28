@@ -655,9 +655,9 @@
     },
     {
       "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": "a43175805ec02487b2d4d08a1e3cda3a036d1f4d00955e35aaadfc7d47a55001",
+      "sha256": "88fe004745383af7c406ecce1b167a35509929c8b861873f7a5a316168355de6",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Separately request a native node group against a newly SDK-created CREATING cluster and require its own modeled Conflict plus unchanged owner/peer frames.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Separately request a native node group against a newly SDK-created CREATING cluster and require its own modeled Conflict plus unchanged owner/peer frames. The catalog-only archive is imported only after actual unchanged CLI initialization and clean shutdown of an empty versioned DB, exact immutable archive digest and schema/empty checks. Core user_version and core DDL are never synthesized; retain the original failed unversioned import as a setup failure, not SDK evidence.",
       "models": []
     },
     {
