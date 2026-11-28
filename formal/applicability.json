@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "f77dd0893f6f5e69fe510b53a77be4850689b4f0",
+  "base_sha": "da6bd76c29f71358f7637dfa5b6cf6eb470b4b38",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
@@ -11,7 +11,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "176bea15c2bf6ba52283c63a3b4628da9e65af69ef134622b1e0ffd332a8bc0e",
+      "sha256": "604815b1726890a998d5611088ec33424f84c76a19ee4389b1ae7e3095f9f35e",
       "disposition": "formal-infrastructure",
       "reason": "Evidence-only manual workflow pins the reviewed exact SSM product and runs unchanged stock document fixtures followed by opt-in two-team held-node inventory/command/session acceptance. Preserves failures, standard browser sandbox, original SDK isolation and private raw logs. This workflow and its action lock do not implement or prove native behavior.",
       "models": []
