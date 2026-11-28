@@ -179,9 +179,10 @@ def tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, p
 
     def unchanged_failure(code, call, status):
         before = stored_frame(owner_directory)
-        refused(code, call, status)
+        response = refused(code, call, status)
         assert stored_frame(owner_directory) == before
         assert stored_frame(peer_directory) == peer_before
+        return response
 
     try:
         # The omitted-tags control genuinely has no TagResource grant.
@@ -213,9 +214,13 @@ def tagged_cluster_permissions(limited, owner, policy, allow, owner_directory, p
             unchanged_failure('AccessDeniedException', lambda: limited.create_cluster(**payload), 403)
         policy([create, allow('pcs:TagResource', saved['arn'])])
         assert limited.create_cluster(**request)['cluster'] == saved
-        unchanged_failure('ValidationException', lambda: limited.create_cluster(**changed), 400)
+        mismatch = unchanged_failure('ConflictException', lambda: limited.create_cluster(**changed), 400)
+        assert mismatch['resourceId'] == saved['id'] and mismatch['resourceType'] == 'cluster'
+        assert mismatch['Error']['Message']
         owner.delete_cluster(clusterIdentifier=saved['id'])
-        unchanged_failure('ConflictException', lambda: limited.create_cluster(**request), 400)
+        retired = unchanged_failure('ConflictException', lambda: limited.create_cluster(**request), 400)
+        assert retired['resourceId'] == saved['id'] and retired['resourceType'] == 'cluster'
+        assert retired['Error']['Message']
         policy([create, tag])
         replacement = limited.create_cluster(**dict(request, clientToken='scoped-tagged-new-lifetime'))['cluster']
         assert replacement['id'] != saved['id'] and replacement['arn'] != saved['arn']
