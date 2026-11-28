@@ -179,6 +179,17 @@ def scalar_send(page, team, op, example, fields, status):
     editor.click()
     editor.press('ControlOrMeta+a')
     page.keyboard.insert_text(json.dumps(example))
+    if status is None:
+        native_requests = []
+        def observe(req):
+            if req.method=='POST' and req.url==team.endpoint+'/': native_requests.append(req)
+        page.on('request',observe)
+        dialog.get_by_role('button',name=re.compile('^Send post request to ')).click()
+        expect(page.locator('#session-status')).to_contain_text('The simulator session changed.')
+        assert not native_requests and page.locator('#selection').is_disabled()
+        page.remove_listener('request',observe)
+        dialog.get_by_role('button',name='Close Client',exact=True).click()
+        return None
     with page.expect_response(lambda res:res.url == team.endpoint + '/' and res.request.method == 'POST') as sent:
         dialog.get_by_role('button',name=re.compile('^Send post request to ')).click()
     submitted, body = record_native(sent.value,op,status)
@@ -301,6 +312,14 @@ def exercise(binary, sdk, axe):
         ref.reload()
         expect(ref.get_by_role('status')).to_contain_text('No application session selected.')
         assert ref.get_by_label('App client ID',exact=True).input_value()==''
+        ref.get_by_label('App client ID',exact=True).fill(cid)
+        ref.get_by_label('Username',exact=True).fill(username)
+        supply()
+        # The same-origin cookie changes while this mounted reference is open.
+        changed = ref.context.request.post(owner.endpoint+'/_simulator/login',form={'token':owner.token},max_redirects=0)
+        assert changed.status==303
+        changed.dispose()
+        scalar_send(ref,owner,'InitiateAuth',examples['Password sign-in']['value'],None,None)
         english = browser_context(browser,owner,signed_in_token,1365,'en',stores,stack,words)
         english.goto(owner.endpoint+CONSOLE)
         expect(english.get_by_role('heading',name='Cognito user pools')).to_be_visible()
@@ -400,6 +419,45 @@ def exercise(binary, sdk, axe):
         expect(english.get_by_text(sub,exact=True)).to_have_count(0)
         assert english.get_by_label('App client ID',exact=True).input_value()==''
         receipts['retiredRead'] = True
+
+        # A lost issuance can have a real live family without giving the panel
+        # a verified user or permission to automatically sign in again.
+        english.get_by_label('App client ID',exact=True).fill(cid)
+        english.get_by_label('Username',exact=True).fill(username)
+        english.get_by_label('Password',exact=True).fill(password)
+        issued = []
+        def lose_issue(route):
+            if route.request.headers.get('x-amz-target') != PREFIX+'InitiateAuth':
+                route.fallback()
+                return
+            response=route.fetch()
+            assert response.status==200
+            retained=response.json()['AuthenticationResult']
+            issued.append(retained['AccessToken'])
+            words.extend(retained[k] for k in ('AccessToken','IdToken','RefreshToken'))
+            response.dispose()
+            route.abort('failed')
+        english.route(owner.endpoint+'/',lose_issue)
+        english.get_by_role('button',name='Sign in to application',exact=True).click()
+        expect(english.get_by_text('The request outcome is unknown.',exact=False)).to_be_visible()
+        expect(english.get_by_role('button',name='Sign in to application',exact=True)).to_be_disabled()
+        expect(english.get_by_role('heading',name='Verified user',exact=True)).to_have_count(0)
+        assert len(issued)==1
+        status, live=owner_call('GetUser',{'AccessToken':issued[0]},True)
+        assert status==200 and live['UserAttributes']==[{'Name':'sub','Value':sub}]
+        english.unroute(owner.endpoint+'/',lose_issue)
+        english.get_by_role('button',name='Discard local credentials',exact=True).click()
+        english.get_by_label('Password',exact=True).fill(password)
+        changed = english.context.request.post(owner.endpoint+'/_simulator/login',form={'token':owner.token},max_redirects=0)
+        assert changed.status==303
+        changed.dispose()
+        requests = []
+        english.on('request',lambda req: requests.append(req) if req.method=='POST' and req.url==owner.endpoint+'/' else None)
+        english.get_by_role('button',name='Sign in to application',exact=True).click()
+        expect(english.get_by_text('The simulator session changed.',exact=False)).to_be_visible()
+        assert not requests
+        receipts['changedPrincipalBeforeSend'] = ['console','scalar']
+        receipts['unacknowledgedValidIssuance'] = True
         for page,check in stores: check(page)
         assert owner_call('DeleteUserPoolClient',{'UserPoolId':pool,'ClientId':cid})[0]==200
         assert peer_call('DeleteUserPoolClient',{'UserPoolId':ppool,'ClientId':pcid})[0]==200
