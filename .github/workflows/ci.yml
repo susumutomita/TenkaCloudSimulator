@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 220d1fb009410a39005b1a0f13b74404a575934e
+          ref: 326a77ca7256ff5f7d42fe3e43f4d7937a48e95d
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6.5.0
@@ -21,8 +21,8 @@ jobs:
           set -euo pipefail
           umask 077
           test "$(id -u)" -ne 0
-          test "$(git rev-parse HEAD)" = 220d1fb009410a39005b1a0f13b74404a575934e
-          test "$(git rev-parse HEAD^{tree})" = ebc0eef0af9db77f89d97b72bc3014ddcba4184c
+          test "$(git rev-parse HEAD)" = 326a77ca7256ff5f7d42fe3e43f4d7937a48e95d
+          test "$(git rev-parse HEAD^{tree})" = bddf9f9e04718cbe774ba2e92839eef801f7d77c
           test -z "$(git status --porcelain)"
           test "$(go env GOVERSION)" = go1.26.11
           python3 - <<'PY'
@@ -37,11 +37,11 @@ jobs:
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cw-receipts/source.txt"
           make build
           go version -m dist/tenkacloud-simulator > "$RUNNER_TEMP/cw-receipts/build.txt"
-          grep -F 'vcs.revision=220d1fb009410a39005b1a0f13b74404a575934e' "$RUNNER_TEMP/cw-receipts/build.txt"
-          grep -F 'v0.2.1-0.20261128150600-220d1fb00941' "$RUNNER_TEMP/cw-receipts/build.txt"
+          grep -F 'vcs.revision=326a77ca7256ff5f7d42fe3e43f4d7937a48e95d' "$RUNNER_TEMP/cw-receipts/build.txt"
+          grep -F 'v0.2.1-0.20261128165527-326a77ca7256' "$RUNNER_TEMP/cw-receipts/build.txt"
           sha256sum dist/tenkacloud-simulator > "$RUNNER_TEMP/cw-receipts/observed.sha256"
           grep -F 'vcs.modified=false' "$RUNNER_TEMP/cw-receipts/build.txt"
-          echo '1a92e891c6d5a285ad753dc3d01260c25fdf281a529737f7ad935347991861e4  dist/tenkacloud-simulator' > "$RUNNER_TEMP/cw-receipts/binary.sha256"
+          echo 'cfee9e210e5996031a91e60a417d1728b5955a13ca507e932060643def818f05  dist/tenkacloud-simulator' > "$RUNNER_TEMP/cw-receipts/binary.sha256"
           sha256sum --check "$RUNNER_TEMP/cw-receipts/binary.sha256"
       - name: Install pinned SDK, browser and audit dependencies
         run: |
@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           umask 077
           export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
-          export SIMULATOR_BINARY_SHA256=1a92e891c6d5a285ad753dc3d01260c25fdf281a529737f7ad935347991861e4
+          export SIMULATOR_BINARY_SHA256=cfee9e210e5996031a91e60a417d1728b5955a13ca507e932060643def818f05
           export AXE_SCRIPT="$RUNNER_TEMP/cw-axe/axe.min.js"
           export PYTHONDONTWRITEBYTECODE=1
           chromium=("$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome)
@@ -110,5 +110,69 @@ jobs:
         with:
           name: cloudwatch-stock-console-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cw-receipts/
+          if-no-files-found: error
+          retention-days: 7
+  standard:
+    name: Original unfiltered before-commit and both coverage floors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GOTOOLCHAIN: local
+      GOMAXPROCS: '2'
+      PYTHONPYCACHEPREFIX: /tmp/cloudwatch-standard-python
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 326a77ca7256ff5f7d42fe3e43f4d7937a48e95d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6.5.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Execute original full command without filtering or retries
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 326a77ca7256ff5f7d42fe3e43f4d7937a48e95d
+          test "$(git rev-parse HEAD^{tree})" = bddf9f9e04718cbe774ba2e92839eef801f7d77c
+          test -z "$(git status --porcelain)"
+          test "$(go env GOVERSION)" = go1.26.11
+          mkdir -p "$RUNNER_TEMP/cw-standard"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cw-standard/source.txt"
+          result=0
+          make before-commit > "$RUNNER_TEMP/cw-before-commit-private.log" 2>&1 || result=$?
+          printf '%s\n' "$result" > "$RUNNER_TEMP/cw-standard/before-commit.exit"
+          coverage=0
+          if test -s reports/coverage.out; then
+            go run github.com/boumenot/gocover-cobertura@v1.4.0 < reports/coverage.out > reports/coverage.xml || coverage=$?
+            if [ "$coverage" -eq 0 ]; then
+              python3 scripts/check-coverage.py reports/coverage.out reports/coverage.xml > "$RUNNER_TEMP/cw-standard/coverage.txt" 2>&1 || coverage=$?
+            fi
+          else
+            coverage=1
+          fi
+          printf '%s\n' "$coverage" > "$RUNNER_TEMP/cw-standard/coverage.exit"
+          python3 - <<'PYTHON'
+          import json, os, pathlib, re
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          text=(root/'cw-before-commit-private.log').read_text(errors='replace')
+          tests=re.findall(r'^--- FAIL: ([A-Za-z0-9_/]+) \(',text,re.M)
+          locations=re.findall(r'^\s+([A-Za-z0-9_]+_test\.go):(\d+):',text,re.M)
+          outcomes=re.findall(r'^(ok|FAIL)\s+(github\.com/susumutomita/TenkaCloudSimulator/[A-Za-z0-9_/.]+)',text,re.M)
+          data={'failedTests':tests,'testLocations':[{'file':f,'line':int(n)} for f,n in locations], 'packageOutcomes':[{'status':s,'package':p} for s,p in outcomes]}
+          (root/'cw-standard'/'diagnostics.json').write_text(json.dumps(data,sort_keys=True)+'\n')
+          PYTHON
+          test -z "$(git status --porcelain)"
+          test "$result" -eq 0 && test "$coverage" -eq 0
+      - name: Retain source and unfiltered coverage receipts without private test output
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cloudwatch-standard-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/cw-standard/
+            reports/coverage.out
+            reports/coverage.xml
+            reports/coverage-summary.md
           if-no-files-found: error
           retention-days: 7

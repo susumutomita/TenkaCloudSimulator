@@ -1,12 +1,19 @@
 {
   "version": 1,
-  "base_sha": "220d1fb009410a39005b1a0f13b74404a575934e",
+  "base_sha": "326a77ca7256ff5f7d42fe3e43f4d7937a48e95d",
   "changes": [
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "98bcad09cade892a66c6fc57ee69cd226b98df792491ed9868a7908069c68420",
+      "path": ".github/workflows/actions.lock",
+      "sha256": "f81ba1bde8a806a1013dbb42d2328c8f0a19a6b82155bde2257431dab3c02667",
       "disposition": "formal-infrastructure",
-      "reason": "Temporary exact clean-source neutral stock SDK/browser trial with original guard, sandbox, safe receipt and failure exit preserved.",
+      "reason": "Verification-only manual workflow pins actual protected-main CloudWatch candidate. Preserves the independently accepted genuine stock SDK/Cloudscape/Scalar/Logs job and adds a separate Ubuntu24 job executing unchanged unfiltered make before-commit, with original failures and both genuine coverage floors retained. No implementation or model proof; raw test/browser output stays private, only typed outcome and coverage receipts are published. Official lock retains upstream action pins and exact workflow action membership.",
+      "models": []
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "aa635ebfa045e3197344e25cdc4dd10946b43b589ff1ed406a93814d409d479a",
+      "disposition": "formal-infrastructure",
+      "reason": "Verification-only manual workflow pins actual protected-main CloudWatch candidate. Preserves the independently accepted genuine stock SDK/Cloudscape/Scalar/Logs job and adds a separate Ubuntu24 job executing unchanged unfiltered make before-commit, with original failures and both genuine coverage floors retained. No implementation or model proof; raw test/browser output stays private, only typed outcome and coverage receipts are published. Official lock retains upstream action pins and exact workflow action membership.",
       "models": []
     }
   ]
