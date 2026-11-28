@@ -360,6 +360,13 @@
       "models": []
     },
     {
+      "path": "internal/aws/ec2_launch_template_contract_test.go",
+      "sha256": "eff830f40edb162543a9dae977088da9a3c546714e4e9da40e2b7d7f903402ab",
+      "disposition": "test-support",
+      "reason": "Actual native EC2 selectors, strict supported-profile refusal, two-request token/name races, twenty-active and thousand-retained physical-identity/token bounds, real schema/store/snapshot outages and repair, corrupt saved identity/version refusal, mixed actual VPC/CloudFormation ownership rejection and lost-retirement rollback with populated peer state. No production or provisioning behavior changes.",
+      "models": []
+    },
+    {
       "path": "internal/aws/ec2_launch_template_query.go",
       "sha256": "c547fd90722fd18bc0b7cac50202f4e91fc81482864dca3c64e2a5be350565a8",
       "disposition": "modeled",
