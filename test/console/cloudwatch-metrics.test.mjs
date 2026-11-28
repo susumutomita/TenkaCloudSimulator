@@ -105,7 +105,10 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
   const nav=layout.split('\n').find(line=>line.trimStart().startsWith('navigation={')).trim();
   const added="service==='cloudwatch'?[{type:'link',text:t('Metric alarms','メトリクスアラーム'),href:'#/cloudwatch'}]:";
   assert.equal(nav.split(added).length,2);
-  assert.equal(createHash('sha256').update(nav.replace(added,'')).digest('hex'),
+  const cognito="service==='cognito-idp'?[{type:'link',text:t('Application user','アプリの利用者'),href:'#/cognito-idp'}]:";
+  assert.equal(nav.split(cognito).length,2);
+  assert.ok(nav.includes("href:'#/support'}]:"+cognito+"service==='simpledb'?"));
+  assert.equal(createHash('sha256').update(nav.replace(added,'').replace(cognito,'')).digest('hex'),
     '7fa8ca833085c1ba1c3ecad2cdeac33d15a8f1e67a3dc9e4c87ce1bc725dc0eb');
 });
 

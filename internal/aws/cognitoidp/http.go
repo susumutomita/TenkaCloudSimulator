@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -16,6 +17,17 @@ import (
 const TargetPrefix = "AWSCognitoIdentityProviderService."
 const JSONMediaType = "application/x-amz-json-1.1"
 const RequestLimit = 4096
+
+// RequestLimitForTarget allows the largest SDK-escaped Unicode name and
+// description on group writes and the temporary-password administrator create profile.
+func RequestLimitForTarget(target string) int64 {
+	switch target {
+	case TargetPrefix + "CreateGroup", TargetPrefix + "UpdateGroup", TargetPrefix + "AdminCreateUser":
+		return 32 << 10
+	default:
+		return RequestLimit
+	}
+}
 
 // Authorize must evaluate only the trusted local caller, not a body value, a
 // legacy dummy SDK signing hint, or an upstream identity-provider credential.
@@ -47,19 +59,41 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 			return
 		}
 		op, matches := strings.CutPrefix(r.Header.Get("X-Amz-Target"), TargetPrefix)
+		groupOp := isGroupOperation(op)
+		directoryOp := isDirectoryOperation(op)
 		federation := store.nativeFederation && localFederationOperation(op)
-		if !matches || (!supportedOperation(op) && !federation) {
+		if !matches || (!supportedOperation(op) && !groupOp && !directoryOp && !federation && !slices.Contains(PasswordManagementOperations(), op)) {
 			writeError(w, http.StatusBadRequest, "UnknownOperationException", "This service only implements local pool metadata operations.")
 			return
+		}
+
+		ctx := r.Context()
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimitForTarget(r.Header.Get("X-Amz-Target"))))
+		if err != nil {
+			operationError(w, errInvalid)
+			return
+		}
+		if slices.Contains(PasswordManagementOperations(), op) {
+			fields := boundedObjectFields(raw, 8)
+			if passwordManagementRequest(op, fields) {
+				store.passwordManagement(w, ctx, scope, authorize, op, fields)
+				return
+			}
+			if !federation {
+				writeError(w, 400, "UnknownOperationException", "Unsupported app client profile.")
+				return
+			}
 		}
 		if federation && !directLocalFederationRequest(r) {
 			RejectAuthentication(w)
 			return
 		}
-		ctx := r.Context()
-		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimit))
-		if err != nil {
-			operationError(w, errInvalid)
+		if directoryOp {
+			serveDirectory(w, ctx, store, scope, actor, authorize, op, raw)
+			return
+		}
+		if groupOp {
+			serveGroup(w, ctx, store, scope, actor, authorize, op, raw)
 			return
 		}
 		if federation {
