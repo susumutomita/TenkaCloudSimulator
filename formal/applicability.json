@@ -1,19 +1,26 @@
 {
   "version": 1,
-  "base_sha": "13d7b493121d6df9c38d0d8efa60eab0cf8a377f",
+  "base_sha": "c2cbd545f07d8c9edc465c68c05deaac29418c81",
   "changes": [
     {
-      "path": "test/e2e/ec2_readonly_console.py",
-      "sha256": "82e3a788defc886bcc6abe3dd27be4eb14ab5502e7f1fd24d6baed565c9b671d",
-      "disposition": "test-support",
-      "reason": "Verify current invalid-CIDR UI prevention separately from real native range refusal, actual valid-form participant denial and cleanup; scope resource readback to exact owning English/Japanese tables and preserve full native lifecycle.",
+      "path": ".github/workflows/actions.lock",
+      "sha256": "f81ba1bde8a806a1013dbb42d2328c8f0a19a6b82155bde2257431dab3c02667",
+      "disposition": "formal-infrastructure",
+      "reason": "Pin the original two complete sandboxed browser fixtures to the precise source tree.",
       "models": []
     },
     {
-      "path": "test/e2e/console_language.py",
-      "sha256": "e5652bdb539a3bff1078f5bd4ef016c316e9c8203791a49d2bc503c4967ccfcf",
-      "disposition": "test-support",
-      "reason": "Verify actual AWS S3 search navigation across CloudFront and its favorite control, exact Google Cloud ordering, both locales and two widths while preserving native authority, focus and accessibility checks.",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "529afe137ca3eed389d266c7f10451ee4481b0f8cc9d2e81bf9cb63ad66f5cb5",
+      "disposition": "formal-infrastructure",
+      "reason": "Pin the original two complete sandboxed browser fixtures to the precise source tree.",
+      "models": []
+    },
+    {
+      "path": ".github/workflows/formal.yml",
+      "sha256": "f4126b3f11c035fbd3e31c74abcd2a4b4f668def5abcc965eeff2b38f8783602",
+      "disposition": "formal-infrastructure",
+      "reason": "Pin the original two complete sandboxed browser fixtures to the precise source tree.",
       "models": []
     }
   ]
