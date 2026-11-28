@@ -452,7 +452,7 @@
       "id": "SQSStorageBudget",
       "model": "formal/SQSStorageBudget.tla",
       "config": "formal/SQSStorageBudget.cfg",
-      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1\u20132 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
+      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1–2 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
       "properties": [
         "TypeOK",
         "FailedSendPreservesRows",
@@ -644,7 +644,7 @@
       "id": "ProviderActor",
       "model": "formal/ProviderActor.tla",
       "config": "formal/ProviderActor.cfg",
-      "bounds": "64 request combinations: authentication2 \u00d7 credential roles2 \u00d7 exercise selections4 \u00d7 spoofed wire roles2 \u00d7 capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
+      "bounds": "64 request combinations: authentication2 × credential roles2 × exercise selections4 × spoofed wire roles2 × capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
       "properties": [
         "TypeOK",
         "NoActorOnRejected",
@@ -848,7 +848,7 @@
       "id": "AzureBlobState",
       "model": "formal/AzureBlobState.tla",
       "config": "formal/AzureBlobState.cfg",
-      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1\u20132, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
+      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1–2, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
       "properties": [
         "TypeOK",
         "NoUnauthorizedMutation",
@@ -4440,7 +4440,7 @@
       "id": "KMSAliasesViewEpoch",
       "model": "formal/KMSAliasesViewEpoch.tla",
       "config": "formal/KMSAliasesViewEpoch.cfg",
-      "bounds": "Two context incarnations A\u2192B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
+      "bounds": "Two context incarnations A→B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
       "properties": [
         "TypeOK",
         "CurrentListOutcome",
@@ -5057,7 +5057,7 @@
       "id": "CFNConditionAdmission",
       "model": "formal/CFNConditionAdmission.tla",
       "config": "formal/CFNConditionAdmission.cfg",
-      "bounds": "13 defect scenarios \u00d7 2 equality results \u00d7 3 then arms \u00d7 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
+      "bounds": "13 defect scenarios × 2 equality results × 3 then arms × 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
       "properties": [
         "TypeOK",
         "ParameterAdmission",
@@ -20209,7 +20209,7 @@
       "id": "SimpleDBPageCursor",
       "model": "formal/SimpleDBPageCursor.tla",
       "config": "formal/SimpleDBPageCursor.cfg",
-      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0\u20133.",
+      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0–3.",
       "properties": [
         "TypeOK",
         "CursorBinding",
@@ -20601,7 +20601,7 @@
       "id": "AzureQueueLifecycle",
       "model": "formal/AzureQueueLifecycle.tla",
       "config": "formal/AzureQueueLifecycle.cfg",
-      "bounds": "Two separately owned databases, one message per owner, clocks from 0\u20133 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
+      "bounds": "Two separately owned databases, one message per owner, clocks from 0–3 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
       "properties": [
         "TypeOK",
         "Isolation",
@@ -21244,7 +21244,7 @@
       "id": "SSMDocumentVersionPage",
       "model": "formal/SSMDocumentVersionPage.tla",
       "config": "formal/SSMDocumentVersionPage.cfg",
-      "bounds": "Two addresses and subjects; version counts 0\u20132, sizes 1\u20132, two abstract snapshot stamps and one response.",
+      "bounds": "Two addresses and subjects; version counts 0–2, sizes 1–2, two abstract snapshot stamps and one response.",
       "properties": [
         "TypeOK",
         "DeniedHasNoHistory",
@@ -38908,6 +38908,1599 @@
             }
           ],
           "expect_invariant": "StoreFrame"
+        }
+      ]
+    },
+    {
+      "id": "CognitoPoolGroupLifecycle",
+      "model": "formal/CognitoPoolGroupLifecycle.tla",
+      "config": "formal/CognitoPoolGroupLifecycle.cfg",
+      "bounds": "Scripted native group histories over a home pool, its replacement, another same-team pool and a populated peer, three ordered names, two groups per pool, page sizes 0/1/2, two actors, one retained cursor and a restarted owner. A state between request admission and write publication exposes durability and lost-response boundaries.",
+      "properties": [
+        "ExpectedReply",
+        "ExpectedValue",
+        "ExpectedPage",
+        "Frame",
+        "InFlight"
+      ],
+      "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation.",
+      "source_scope": [
+        "internal/aws/cognitoidp/groups.go",
+        "internal/aws/cognitoidp/groups_http.go",
+        "internal/aws/cognitoidp/groups_pagination.go",
+        "internal/aws/cognitoidp/pools.go",
+        "internal/aws/cognitoidp/pagination.go"
+      ],
+      "mutants": [
+        {
+          "id": "AuthorizeForeignPoolForCreate",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"create\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForGet",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"get\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForUpdate",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"update\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForDelete",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"delete\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForList",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"list\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "UseGetGrantForContinuation",
+          "edits": [
+            {
+              "old": "q.right=q.op",
+              "new": "(q.right=q.op \\/ (q.op=\"list\" /\\ q.resume /\\ q.right=\"get\"))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AcceptRetiredPhysicalParent",
+          "edits": [
+            {
+              "old": "q.pool \\notin s.live THEN \"missingPool\"",
+              "new": "q.pool \\notin s.live /\\ q.op#\"create\" THEN \"missingPool\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitDuplicate",
+          "edits": [
+            {
+              "old": "THEN \"duplicate\"",
+              "new": "THEN \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AdmitThirdDistinctName",
+          "edits": [
+            {
+              "old": "Count(s.rows,q.pool)>=2",
+              "new": "Count(s.rows,q.pool)>2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ChargePeerGroupToOwner",
+          "edits": [
+            {
+              "old": "Count(s.rows,q.pool)>=2",
+              "new": "Count(s.rows,q.pool)+Count(s.rows,\"P\")>=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DropEmptyDescription",
+          "edits": [
+            {
+              "old": "q.description=Empty THEN old.description",
+              "new": "(q.description=Empty \\/ q.description=\"\") THEN old.description",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "TreatZeroAsAbsent",
+          "edits": [
+            {
+              "old": "q.precedence=Empty THEN old.precedence",
+              "new": "(q.precedence=Empty \\/ q.precedence=0) THEN old.precedence",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ErasePrecedenceOnPatch",
+          "edits": [
+            {
+              "old": "THEN old.precedence ELSE q.precedence",
+              "new": "THEN Empty ELSE q.precedence",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ReplaceCreationOnUpdate",
+          "edits": [
+            {
+              "old": "old.created,q.tick",
+              "new": "q.tick,q.tick",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "FreezeModifiedOnUpdate",
+          "edits": [
+            {
+              "old": "old.created,q.tick",
+              "new": "old.created,old.modified",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "RetainRemovedGroup",
+          "edits": [
+            {
+              "old": "q.op=\"delete\" -> [s EXCEPT !.rows[k] = Empty]",
+              "new": "q.op=\"delete\" -> s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "CascadeAcrossPoolBoundary",
+          "edits": [
+            {
+              "old": "IF j[1]=q.pool THEN Empty ELSE s.rows[j]",
+              "new": "IF j[1] \\in {q.pool,\"P\"} THEN Empty ELSE s.rows[j]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "RetainChildOfRemovedPool",
+          "edits": [
+            {
+              "old": "IF j[1]=q.pool THEN Empty ELSE s.rows[j]",
+              "new": "s.rows[j]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CopyOldGroupsIntoNewPool",
+          "edits": [
+            {
+              "old": "q.op=\"new\" -> [s EXCEPT !.live = @ \\cup {q.pool}]",
+              "new": "q.op=\"new\" -> [s EXCEPT !.live = @ \\cup {q.pool}, !.rows[<<q.pool,1>>]=BaseRow]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DropPeerOnRestart",
+          "edits": [
+            {
+              "old": "q.op=\"restart\" -> [s EXCEPT !.epoch = @+1]",
+              "new": "q.op=\"restart\" -> [s EXCEPT !.epoch = @+1,!.rows[<<\"P\",1>>]=Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "ReuseCursorAfterRestart",
+          "edits": [
+            {
+              "old": "c.epoch=s.epoch",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AllowCursorFromPeerTeam",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"P\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AllowCursorFromOtherPool",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"S\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AcceptCursorUnderRecreatedPool",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"N\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitDifferentCursorActor",
+          "edits": [
+            {
+              "old": "c.actor=q.actor",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitChangedCursorSize",
+          "edits": [
+            {
+              "old": "c.limit=q.limit",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ResumeFromFirstName",
+          "edits": [
+            {
+              "old": "IF q.resume THEN c.after ELSE 0",
+              "new": "IF q.resume THEN 0 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "RequireAnchorRowToStayLive",
+          "edits": [
+            {
+              "old": "c.epoch=s.epoch",
+              "new": "c.epoch=s.epoch /\\ s.rows[<<q.pool,c.after>>]#Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ReturnCursorAtEnd",
+          "edits": [
+            {
+              "old": "take<Len(ordered)",
+              "new": "take<=Len(ordered)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "ReturnANameForLimitZero",
+          "edits": [
+            {
+              "old": "take == IF Len(ordered)<q.limit",
+              "new": "take == IF q.limit=0 /\\ Len(ordered)>0 THEN 1 ELSE IF Len(ordered)<q.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "PageFromOtherParent",
+          "edits": [
+            {
+              "old": "Ordered(s.rows,q.pool,after)",
+              "new": "Ordered(s.rows,(IF q.pool=\"H\" THEN \"S\" ELSE q.pool),after)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "CommitDespiteCancel",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CommitDespiteDeadline",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"deadline\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CommitDespiteFailed",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "DiscardCommittedCreateAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"create\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DiscardCommittedUpdateAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"update\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "DiscardCommittedDeleteAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"delete\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "LeakRowOnLostResponse",
+          "edits": [
+            {
+              "old": "/\\ status=\"ok\"\n                 THEN s.rows",
+              "new": "/\\ status \\in {\"ok\",\"lost\"}\n                 THEN s.rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ExposeStagedWrite",
+          "edits": [
+            {
+              "old": "UNCHANGED <<path,pos,state,last>>",
+              "new": "state'=pending'.staged /\\ UNCHANGED <<path,pos,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InFlight"
+        }
+      ]
+    },
+    {
+      "id": "CognitoDirectoryMembership",
+      "model": "formal/CognitoDirectoryMembership.tla",
+      "config": "formal/CognitoDirectoryMembership.cfg",
+      "bounds": "Selected finite administrator histories with two physical users and three groups in each of two owner pools and one populated peer DB; two subject and group incarnations, two memberships per user, one retained restricted cursor, two actors, real staged and committed state.",
+      "properties": [
+        "Reply",
+        "ReadViews",
+        "NoOrphan",
+        "Frame",
+        "ReservedSubjects",
+        "InFlight"
+      ],
+      "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity.",
+      "source_scope": [
+        "internal/aws/cognitoidp/directory_http.go",
+        "internal/aws/cognitoidp/directory_store.go",
+        "internal/aws/cognitoidp/membership_page.go",
+        "internal/aws/cognitoidp/groups.go",
+        "internal/aws/cognitoidp/groups_pagination.go",
+        "internal/aws/cognitoidp/http.go",
+        "internal/aws/cognitoidp/pools.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptWrongPoolForCreate",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"create\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForGet",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"get\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForDelete",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"delete\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForAdd",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"add\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForRemove",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"remove\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForByUser",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"byUser\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptWrongPoolForByGroup",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "(q.grant \\notin {q.p,\"*\"} /\\ q.op#\"byGroup\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ReuseDeletedSubjectAsLogin",
+          "edits": [
+            {
+              "old": "\\/ <<q.p,q.literalOwner,q.literalSub>> \\in d.reserved",
+              "new": "\\/ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ScopeReservedSubjectToNewName",
+          "edits": [
+            {
+              "old": "<<q.p,q.literalOwner,q.literalSub>>",
+              "new": "<<q.p,q.u,q.literalSub>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RefuseUnissuedUUIDName",
+          "edits": [
+            {
+              "old": "<<q.p,q.literalOwner,q.literalSub>> \\in d.reserved",
+              "new": "q.literalSub>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RefuseLegitimateIAMWildcard",
+          "edits": [
+            {
+              "old": "q.grant \\notin {q.p,\"*\"}",
+              "new": "q.grant#q.p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "\\/ q.explicitDeny",
+              "new": "\\/ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseReadGrantForMembershipRemoval",
+          "edits": [
+            {
+              "old": "q.right#q.op",
+              "new": "(q.right#q.op /\\ ~(q.op=\"remove\" /\\ q.right=\"get\"))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ForgetIssuedSubject",
+          "edits": [
+            {
+              "old": "!.reserved=@ \\cup {<<q.p,q.u,2>>}",
+              "new": "!.reserved=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReservedSubjects"
+        },
+        {
+          "id": "EraseRetiredSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=0,!.edges=@ \\ Owned(d,q)",
+              "new": "!.users[<<q.p,q.u>>]=0,!.edges=@ \\ Owned(d,q),!.reserved=@ \\ {<<q.p,q.u,UsersAt(d,q)>>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReservedSubjects"
+        },
+        {
+          "id": "ReissueFormerSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=2,!.reserved",
+              "new": "!.users[<<q.p,q.u>>]=1,!.reserved",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AllowStalePhysicalSelector",
+          "edits": [
+            {
+              "old": "(q.subject>0 /\\ q.subject#UsersAt(d,q))",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ListMissingUserAsEmpty",
+          "edits": [
+            {
+              "old": "q.op#\"byGroup\" /\\ (UsersAt",
+              "new": "q.op \\notin {\"byGroup\",\"byUser\"} /\\ (UsersAt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ListMissingGroupAsEmpty",
+          "edits": [
+            {
+              "old": "q.op \\in {\"add\",\"remove\",\"byGroup\"}",
+              "new": "q.op \\in {\"add\",\"remove\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AdmitThirdDistinctGroup",
+          "edits": [
+            {
+              "old": "Cardinality(Owned(d,q))>=2",
+              "new": "Cardinality(Owned(d,q))>2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ChargeRepeatedAddAtCapacity",
+          "edits": [
+            {
+              "old": "CurrentEdge(d,q) \\notin d.edges /\\ Cardinality",
+              "new": "TRUE /\\ Cardinality",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "CountOtherUsersMemberships",
+          "edits": [
+            {
+              "old": "Cardinality(Owned(d,q))>=2",
+              "new": "Cardinality({e \\in d.edges:e[1]=q.p})>=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RetainRemovedEdge",
+          "edits": [
+            {
+              "old": "q.op=\"remove\" -> [d EXCEPT !.edges=@ \\ {CurrentEdge(d,q)}]",
+              "new": "q.op=\"remove\" -> d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AddWrongMembership",
+          "edits": [
+            {
+              "old": "q.op=\"add\" -> [d EXCEPT !.edges=@ \\cup {CurrentEdge(d,q)}]",
+              "new": "q.op=\"add\" -> [d EXCEPT !.edges=@ \\cup {Edge(q.p,q.u,UsersAt(d,q),3,GroupsAt(d,q))}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "RetainDeletedUserMemberships",
+          "edits": [
+            {
+              "old": "!.edges=@ \\ Owned(d,q)",
+              "new": "!.edges=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphan"
+        },
+        {
+          "id": "RetainDeletedGroupMemberships",
+          "edits": [
+            {
+              "old": "!.edges={e \\in @ : e[1]#q.p \\/ e[4]#q.g \\/ e[5]#GroupsAt(d,q)}",
+              "new": "!.edges=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphan"
+        },
+        {
+          "id": "DeleteOtherOwnersEdges",
+          "edits": [
+            {
+              "old": "!.edges=@ \\ Owned(d,q)",
+              "new": "!.edges={e \\in @ : e[2]#q.u}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "AdoptMembershipForNewSubject",
+          "edits": [
+            {
+              "old": "!.users[<<q.p,q.u>>]=2,!.reserved",
+              "new": "!.users[<<q.p,q.u>>]=2,!.edges=@ \\cup {Edge(q.p,q.u,2,2,1)},!.reserved",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AdoptMembershipForNewGroup",
+          "edits": [
+            {
+              "old": "q.op=\"newGroup\" -> [d EXCEPT !.groups[<<q.p,q.g>>]=2]",
+              "new": "q.op=\"newGroup\" -> [d EXCEPT !.groups[<<q.p,q.g>>]=2,!.edges=@ \\cup {Edge(q.p,1,UsersAt(d,q),q.g,2)}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ProjectOtherUsersGroups",
+          "edits": [
+            {
+              "old": "{e[4] : e \\in Owned(d,q)}",
+              "new": "{e[4] : e \\in {m \\in d.edges:m[1]=q.p}}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ProjectUsersFromDifferentGroups",
+          "edits": [
+            {
+              "old": "m[1]=q.p /\\ m[4]=q.g /\\ m[5]=GroupsAt(d,q)",
+              "new": "m[1]=q.p /\\ m[5]=GroupsAt(d,q)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "AcceptCursorForDifferentPool",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentActor",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentOperation",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForDifferentSelector",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForChangedPageSize",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForPreviousProcess",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.incarnation=current.incarnation /\\ c.limit=current.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptCursorForRecreatedEndpoint",
+          "edits": [
+            {
+              "old": "c=Cursor(q,d,c.after)",
+              "new": "LET current == Cursor(q,d,c.after) IN c.pool=current.pool /\\ c.actor=current.actor /\\ c.op=current.op /\\ c.kindKey=current.kindKey /\\ c.limit=current.limit /\\ c.epoch=current.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnoreContinuationKeyset",
+          "edits": [
+            {
+              "old": "n \\in eligible /\\ n>after",
+              "new": "n \\in eligible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "SkipFirstMembership",
+          "edits": [
+            {
+              "old": "n \\in eligible /\\ n>after",
+              "new": "n \\in eligible /\\ n>after+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ReturnCursorAtEnd",
+          "edits": [
+            {
+              "old": "take<Len(ordered)",
+              "new": "take<=Len(ordered)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "LeakDataForLimitZero",
+          "edits": [
+            {
+              "old": "take == IF Len(ordered)<q.limit",
+              "new": "take == IF q.limit=0 /\\ Len(ordered)>0 THEN 1 ELSE IF Len(ordered)<q.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "DropMembershipsOnReopen",
+          "edits": [
+            {
+              "old": "q.op=\"restart\" -> [d EXCEPT !.epoch=@+1]",
+              "new": "q.op=\"restart\" -> [d EXCEPT !.epoch=@+1,!.edges={}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteCancel",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteDeadline",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"deadline\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishDespiteFailed",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\",\"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "DiscardLostCreate",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"create\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "DiscardLostDelete",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"delete\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "DiscardLostAdd",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"add\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "DiscardLostRemove",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"remove\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadViews"
+        },
+        {
+          "id": "ExposePartiallyStagedWrite",
+          "edits": [
+            {
+              "old": "UNCHANGED <<trace,step,db,last>>",
+              "new": "db'=txn'.staged /\\ UNCHANGED <<trace,step,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InFlight"
+        }
+      ]
+    },
+    {
+      "id": "CognitoPasswordFamilies",
+      "model": "formal/CognitoPasswordFamilies.tla",
+      "config": "formal/CognitoPasswordFamilies.cfg",
+      "bounds": "Selected finite histories over two populated team identities, two pool/client/subject incarnations, three login families, bounded token slots, one-hour access vs longer refresh represented by two/four ticks. Staged issue and revoke have four terminal fault outcomes.",
+      "properties": [
+        "Reply",
+        "Publication",
+        "Frame",
+        "Abort",
+        "Commit"
+      ],
+      "limits": "Symbolic credential type, physical key purpose, closed expiry boundaries, current family and lifecycle only. No RSA/JWT cryptography, hash implementation, password complexity, IAM evaluation, SQLite concurrency, HTTP/SDK, DOM or SAML proof. Inputs are fixed histories, shared regions abstracted, token bytes persist for independent offline verification. Native tests and SDK cover precise protocol behavior.",
+      "source_scope": [
+        "internal/aws/cognito_user_pools.go",
+        "internal/aws/cognitoidp/http.go",
+        "internal/aws/cognitoidp/pools.go",
+        "internal/aws/cognitoidp/directory_store.go",
+        "internal/aws/cognitoidp/password_clients.go",
+        "internal/aws/cognitoidp/password_public.go",
+        "internal/aws/cognitoidp/password_tokens.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptForeignTeamLogin",
+          "edits": [
+            {
+              "old": "q.team#q.perimeter",
+              "new": "(q.team#q.perimeter /\\ q.op#\"login\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ConfirmWithoutSignedRequest",
+          "edits": [
+            {
+              "old": "(~q.signed \\/ ~q.right)",
+              "new": "~q.right",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AllowConfirmationWithoutPoolRight",
+          "edits": [
+            {
+              "old": "(~q.signed \\/ ~q.right)",
+              "new": "~q.signed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IssueBeforeConfirmation",
+          "edits": [
+            {
+              "old": "d.status=\"confirmed\" /\\ q.pass",
+              "new": "d.status \\in {\"pending\",\"confirmed\"} /\\ q.pass",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnorePasswordVerifier",
+          "edits": [
+            {
+              "old": "/\\ q.pass /\\ q.client",
+              "new": "/\\ TRUE /\\ q.client",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseFederationOnlyClient",
+          "edits": [
+            {
+              "old": "q.pass /\\ q.client=\"C\"",
+              "new": "q.pass /\\ q.client \\in {\"C\",\"SAML\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseUnrelatedPublicClient",
+          "edits": [
+            {
+              "old": "q.pass /\\ q.client=\"C\"",
+              "new": "q.pass /\\ q.client \\in {\"C\",\"other\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RenewUnderWrongClient",
+          "edits": [
+            {
+              "old": "IF Live(q,d) /\\ Presented(q,d) \\notin",
+              "new": "IF (Live(q,d) \\/ (q.client=\"other\" /\\ Family(q,d) \\in d.members)) /\\ Family(q,d) \\notin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RevokeWithUnrelatedClient",
+          "edits": [
+            {
+              "old": "IF Live(q,d) THEN \"ok\"",
+              "new": "IF (Live(q,d) \\/ (q.client=\"other\" /\\ Family(q,d) \\in d.members)) THEN \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ReadForeignTeamSignedAccess",
+          "edits": [
+            {
+              "old": "q.team=t.team /\\ q.use",
+              "new": "TRUE /\\ q.use",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptIdTokenAtGet",
+          "edits": [
+            {
+              "old": "q.use=\"access\" /\\ q.scope",
+              "new": "q.use \\in {\"access\",\"id\"} /\\ q.scope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "IgnoreApiAccessScope",
+          "edits": [
+            {
+              "old": "/\\ q.scope /\\ d.status",
+              "new": "/\\ TRUE /\\ d.status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptIdSigningKeyForAccess",
+          "edits": [
+            {
+              "old": "q.key=(IF q.use=\"id\" THEN t.idKey ELSE t.accessKey)",
+              "new": "(q.key=(IF q.use=\"id\" THEN t.idKey ELSE t.accessKey) \\/ (q.use=\"access\" /\\ q.key=\"id\"))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptAccessKeyForOfflineId",
+          "edits": [
+            {
+              "old": "q.key=(IF q.use=\"id\" THEN t.idKey ELSE t.accessKey)",
+              "new": "(q.key=(IF q.use=\"id\" THEN t.idKey ELSE t.accessKey) \\/ (q.use=\"id\" /\\ q.key=\"access\"))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseSharedPurposeKey",
+          "edits": [
+            {
+              "old": "idKey |-> \"id\"",
+              "new": "idKey |-> \"access\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "RefreshAfterRevocation",
+          "edits": [
+            {
+              "old": "Presented(q,d) \\notin d.revoked /\\ m<",
+              "new": "TRUE /\\ m<",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "OnlineAfterFamilyRevoked",
+          "edits": [
+            {
+              "old": "t.origin \\notin d.revoked",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "OnlineRefreshedDescendantAfterRevoke",
+          "edits": [
+            {
+              "old": "t.origin \\notin d.revoked",
+              "new": "(t.origin \\notin d.revoked \\/ t.slot=\"A1\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RevokeAllFamilies",
+          "edits": [
+            {
+              "old": "!.revoked=@ \\cup {Presented(q,d)}",
+              "new": "!.revoked=d.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "EraseFamilyRevocationOnRestart",
+          "edits": [
+            {
+              "old": "[] q.op=\"recreate\" ->",
+              "new": "[] q.op=\"restart\" -> [d EXCEPT !.revoked={}]\n    [] q.op=\"recreate\" ->",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "InvalidateOfflineSignatureOnRevoke",
+          "edits": [
+            {
+              "old": "(q.op=\"offline\" \\/ Online(q,d,t,m))",
+              "new": "((q.op=\"offline\" /\\ t.origin \\notin d.revoked) \\/ Online(q,d,t,m))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ExtendAccessAtExpiryEquality",
+          "edits": [
+            {
+              "old": "m<t.deadline",
+              "new": "m<=t.deadline",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ExtendRefreshAtExpiryEquality",
+          "edits": [
+            {
+              "old": "m<d.expires[q.family]",
+              "new": "m<=d.expires[q.family]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseFirstLoginDeadlineForSecond",
+          "edits": [
+            {
+              "old": "m<d.expires[q.family]",
+              "new": "m<d.expires[\"A\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "RefreshRaisesFamilyExpiry",
+          "edits": [
+            {
+              "old": "[] q.op=\"revoke\" -> [d EXCEPT",
+              "new": "[] q.op=\"refresh\" -> [d EXCEPT !.expires[q.family]=m+4]\n    [] q.op=\"revoke\" -> [d EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "PublishRefreshUnderDifferentOrigin",
+          "edits": [
+            {
+              "old": "origin |-> Family(q,d)",
+              "new": "origin |-> IF q.op=\"refresh\" THEN <<\"other\",d.pool,d.client,d.sub>> ELSE Family(q,d)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "PublishTokenAfterFailedCommit",
+          "edits": [
+            {
+              "old": "issue == status=\"ok\" /\\ q.op",
+              "new": "issue == status \\in {\"ok\",\"failed\"} /\\ q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "ReturnCredentialAfterLostReply",
+          "edits": [
+            {
+              "old": "issue == status=\"ok\" /\\ q.op",
+              "new": "issue == status \\in {\"ok\",\"lost\"} /\\ q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Publication"
+        },
+        {
+          "id": "KeepIssueAfterFailure",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"failed\" /\\ q.op=\"login\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "KeepRevokeAfterFailure",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"failed\" /\\ q.op=\"revoke\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "KeepIssueAfterCancel",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"cancel\" /\\ q.op=\"login\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "KeepRevokeAfterCancel",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"cancel\" /\\ q.op=\"revoke\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "KeepIssueAfterDeadline",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"deadline\" /\\ q.op=\"login\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "KeepRevokeAfterDeadline",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status \\in {\"ok\",\"lost\"} \\/ (status=\"deadline\" /\\ q.op=\"revoke\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "DiscardFamilyOnLostIssue",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"login\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Commit"
+        },
+        {
+          "id": "DiscardCommitOnLostRevoke",
+          "edits": [
+            {
+              "old": "durable == status \\in {\"ok\",\"lost\"}",
+              "new": "durable == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"revoke\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ExposePhysicalRowDuringStage",
+          "edits": [
+            {
+              "old": "phase'=\"staged\" /\\ UNCHANGED <<trace,step,db,clock,issued,last>>",
+              "new": "phase'=\"staged\" /\\ db'=txn'.next /\\ UNCHANGED <<trace,step,clock,issued,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Abort"
+        },
+        {
+          "id": "ChangePeerOnOwnerRevoke",
+          "edits": [
+            {
+              "old": "db'=IF durable THEN txn.next ELSE txn.prior",
+              "new": "db'=IF durable /\\ q.op=\"revoke\" /\\ q.team=\"H\" THEN [txn.next EXCEPT ![\"P\"].revoked=@ \\cup {<<\"A\",1,1,1>>}] ELSE IF durable THEN txn.next ELSE txn.prior",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "RefreshSecretSubstitutesForAccess",
+          "edits": [
+            {
+              "old": "ValidTicket(q,t) /\\ m<t.deadline /\\ (q.op=\"offline\" \\/ Online(q,d,t,m))",
+              "new": "(ValidTicket(q,t) /\\ m<t.deadline /\\ (q.op=\"offline\" \\/ Online(q,d,t,m))) \\/ (q.op=\"get\" /\\ q.use=\"refresh\" /\\ Live(q,d))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "UseAdminSignatureAsUserLogin",
+          "edits": [
+            {
+              "old": "IF q.op \\in Public /\\ q.signed",
+              "new": "IF q.op \\in Public /\\ q.signed /\\ q.op#\"login\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "CutActiveAccessAtRefreshDeadline",
+          "edits": [
+            {
+              "old": "/\\ q.scope /\\ d.status",
+              "new": "/\\ q.scope /\\ m<d.expires[t.origin[1]] /\\ d.status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptTokenOnReplacementPool",
+          "edits": [
+            {
+              "old": "t.origin \\in d.members /\\ t.origin",
+              "new": "(\\E k \\in d.members: k[1]=t.origin[1] /\\ k[3]=t.origin[3] /\\ k[4]=t.origin[4]) /\\ t.origin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptTokenOnReplacementClient",
+          "edits": [
+            {
+              "old": "t.origin \\in d.members /\\ t.origin",
+              "new": "(\\E k \\in d.members: k[1]=t.origin[1] /\\ k[2]=t.origin[2] /\\ k[4]=t.origin[4]) /\\ t.origin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "AcceptTokenOnReplacementSubject",
+          "edits": [
+            {
+              "old": "t.origin \\in d.members /\\ t.origin",
+              "new": "(\\E k \\in d.members: k[1]=t.origin[1] /\\ k[2]=t.origin[2] /\\ k[3]=t.origin[3]) /\\ t.origin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "ExposeStagedLogin",
+          "edits": [
+            {
+              "old": "phase'=\"staged\" /\\ UNCHANGED <<trace,step,db,clock,issued,last>>",
+              "new": "phase'=\"staged\" /\\ db'=(IF txn'.q.op=\"login\" THEN txn'.next ELSE db) /\\ UNCHANGED <<trace,step,clock,issued,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Abort"
+        },
+        {
+          "id": "ExposeStagedRevoke",
+          "edits": [
+            {
+              "old": "phase'=\"staged\" /\\ UNCHANGED <<trace,step,db,clock,issued,last>>",
+              "new": "phase'=\"staged\" /\\ db'=(IF txn'.q.op=\"revoke\" THEN txn'.next ELSE db) /\\ UNCHANGED <<trace,step,clock,issued,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Abort"
+        },
+        {
+          "id": "RebindRetiredRefreshToRecreatedOwner",
+          "edits": [
+            {
+              "old": "Presented(q,d) \\in d.members",
+              "new": "Family(q,d) \\in d.members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
+        },
+        {
+          "id": "HonorOtherTeamRefreshDigest",
+          "edits": [
+            {
+              "old": "q.digestTeam=q.team /\\ Presented",
+              "new": "TRUE /\\ Presented",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reply"
         }
       ]
     }
