@@ -128,8 +128,17 @@ func TestSSMInventoryExactSnapshotAndEncodedByteLimits(t *testing.T) {
 	const ceiling = 8 << 20
 	totals(256, ceiling)
 	target := "Custom:Quota15"
-	submitInventoryItem(t, own, nodes[0], sizedInventoryItem(t, target, "b", perSnapshot), "")
+	original := inventoryFaultRead(t, own, "role-one", inventoryRequest{TypeName: target, MaxResults: 1})
+	if !reflect.DeepEqual(original["Entries"], sizedInventoryItem(t, target, "a", perSnapshot).Content[:1]) || original["NextToken"] == nil {
+		t.Fatal("expected the original first entry and its continuation")
+	}
+	replacement := sizedInventoryItem(t, target, "b", perSnapshot)
+	submitInventoryItem(t, own, nodes[0], replacement, "")
 	totals(256, ceiling)
+	got := inventoryFaultRead(t, own, "role-one", inventoryRequest{TypeName: target, MaxResults: 1})
+	if !reflect.DeepEqual(got["Entries"], replacement.Content[:1]) || got["NextToken"] == nil || got["NextToken"] == original["NextToken"] {
+		t.Fatal("same-size replacement did not publish the new entry and snapshot")
+	}
 	before := inventoryFaultFrame(t, own.api.db)
 	submitInventoryItem(t, own, nodes[0], sizedInventoryItem(t, target, "b", perSnapshot+1), "TotalSizeLimitExceededException")
 	if !reflect.DeepEqual(before, inventoryFaultFrame(t, own.api.db)) {
@@ -152,7 +161,7 @@ func TestSSMInventoryExactSnapshotAndEncodedByteLimits(t *testing.T) {
 	submitInventoryItem(t, own, nodes[0], small, "")
 	own.reopen(t)
 	totals(256, ceiling-perSnapshot+len(ssmEncode(small)))
-	got := inventoryFaultRead(t, own, "role-one", inventoryRequest{TypeName: small.TypeName, MaxResults: 1})
+	got = inventoryFaultRead(t, own, "role-one", inventoryRequest{TypeName: small.TypeName, MaxResults: 1})
 	if !reflect.DeepEqual(got["Entries"], small.Content) || !reflect.DeepEqual(peerBefore, inventoryFaultFrame(t, peer.api.db)) {
 		t.Fatal("reopen did not preserve the accepted replacement and independent peer")
 	}
