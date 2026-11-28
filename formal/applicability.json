@@ -786,6 +786,13 @@
       "models": []
     },
     {
+      "path": "test/console/cloudwatch-metrics.test.mjs",
+      "sha256": "c8a3c55cff4cedbb2c1cf337bdf861e47295c7052652237a0d0d97a7f0b0e815",
+      "disposition": "test-support",
+      "reason": "Require the exact Cognito link in its reviewed position and verify the entire previous CloudWatch navigation against its original digest.",
+      "models": []
+    },
+    {
       "path": "test/console/cognito-password-reference.test.mjs",
       "sha256": "9df4bffcc7e593cd4ccf19121cc78f25470090674b6b4eba9ae3caa6e0288454",
       "disposition": "test-support",
