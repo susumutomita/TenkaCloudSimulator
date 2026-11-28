@@ -201,7 +201,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/directory_store.go",
-      "sha256": "3b7a9a27e5d12a808c709a67f231c83c8bea52700c20c80d6ce3b90220e3b6ad",
+      "sha256": "01a753c0861ea68057403622394ef74cac93f8eb40fc5626ba90d7a9f15fd67c",
       "disposition": "modeled",
       "reason": "Bind the local Cognito public-client and family transitions, separate management gate and current scope. Native SQLite, SDK and cryptographic behavior have independent tests.",
       "models": [

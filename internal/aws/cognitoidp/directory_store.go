@@ -52,10 +52,10 @@ func reserveExistingSubjects(tx *sql.Tx) error {
 	const missing = `SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
 	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`
 	var needsMigration bool
-	if err := tx.QueryRow("SELECT EXISTS("+missing+")").Scan(&needsMigration); err != nil || !needsMigration {
+	if err := tx.QueryRow("SELECT EXISTS(" + missing + ")").Scan(&needsMigration); err != nil || !needsMigration {
 		return err
 	}
-	_, err := tx.Exec("INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) "+missing)
+	_, err := tx.Exec("INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) " + missing)
 	return err
 }
 
