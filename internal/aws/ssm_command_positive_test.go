@@ -173,4 +173,24 @@ func TestSignedNativeCommandCanonicalMemoryRoundTrip(t *testing.T) {
 	if peer.starts.Load() != 1 {
 		t.Fatal("recovery or failed auth redispatched")
 	}
+
+	// The same qualified instance can hold customer-supplied inventory without
+	// starting another guest command. The backing service must retain the rows.
+	policy.Statement = append(policy.Statement, core.Statement{
+		Effect: "Allow", Action: core.StringList{"ssm:PutInventory", "ssm:ListInventoryEntries"},
+		Resource: core.StringList{"*"},
+	})
+	inventoryCredentials := issue("inventory")
+	put := fmt.Sprintf(`{"InstanceId":%q,"Items":[{"TypeName":"Custom:Rack","SchemaVersion":"1.0","CaptureTime":"2026-10-04T01:02:03Z","Content":[{"Rack":"North"},{"Rack":"South"}]}]}`, owner.Instance)
+	call(inventoryCredentials, "PutInventory", put)
+	first := call(inventoryCredentials, "ListInventoryEntries", fmt.Sprintf(`{"InstanceId":%q,"TypeName":"Custom:Rack","MaxResults":1}`, owner.Instance))
+	var token string
+	if json.Unmarshal(first["NextToken"], &token) != nil || token == "" || string(first["Entries"]) != `[{"Rack":"North"}]` {
+		t.Fatalf("first inventory page: %s", first)
+	}
+	second := call(inventoryCredentials, "ListInventoryEntries", fmt.Sprintf(`{"InstanceId":%q,"TypeName":"Custom:Rack","MaxResults":1,"NextToken":%q}`, owner.Instance, token))
+	if _, next := second["NextToken"]; next || string(second["Entries"]) != `[{"Rack":"South"}]` || string(second["CaptureTime"]) != `"2026-10-04T01:02:03Z"` || peer.starts.Load() != 1 {
+		t.Fatalf("second inventory page: %s, command count %d", second, peer.starts.Load())
+	}
+	verifyInventoryBrowserBinding(t, api, authority, inventoryCredentials, &policy, owner.Instance)
 }

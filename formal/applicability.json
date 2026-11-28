@@ -1,19 +1,466 @@
 {
   "version": 1,
-  "base_sha": "1738e251fd18ee850df9b41deca4da56b67bd7c4",
+  "base_sha": "4cbfdeec9d2a03ca4d4cf2bfe16446d9e4f5d63a",
   "changes": [
     {
-      "path": "test/e2e/ec2_readonly_console.py",
-      "sha256": "82e3a788defc886bcc6abe3dd27be4eb14ab5502e7f1fd24d6baed565c9b671d",
-      "disposition": "test-support",
-      "reason": "Verify current invalid-CIDR UI prevention separately from real native range refusal, actual valid-form participant denial and cleanup; scope resource readback to exact owning English/Japanese tables and preserve full native lifecycle.",
+      "path": "README.md",
+      "sha256": "7290a4c6787905777b0e7e9b9d9409b2ae3f9e37493fcdf5b9da7216ced0cd9c",
+      "disposition": "documentation",
+      "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
       "models": []
     },
     {
-      "path": "test/e2e/console_language.py",
-      "sha256": "e5652bdb539a3bff1078f5bd4ef016c316e9c8203791a49d2bc503c4967ccfcf",
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "219e6c36a351862f7af2ce872fd93011d4b2c6053c134aece6265634408f1c1a",
+      "disposition": "documentation",
+      "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
+      "models": []
+    },
+    {
+      "path": "docs/ssm-custom-inventory.md",
+      "sha256": "49ad7fdd029100f6ecfcc00a4eb568cdf8a87e0ff673a8f6ff24141013815808",
+      "disposition": "documentation",
+      "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
+      "models": []
+    },
+    {
+      "path": "formal/SSMInventorySnapshots.cfg",
+      "sha256": "eb73786ed5886b2e77201363f71f4b6a194e405a09b306d06845324a9e2b9b5e",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "formal/SSMInventorySnapshots.tla",
+      "sha256": "845a159c1fddc224d41642509eecf2bd33f43f96f4c3e9a44c16e3bf0ec7e34c",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "035f7b0c33a8cc9f57a079a9b0f5ea18d58ebd32f2f570ba9e2b15a847fd86a5",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers and independently protects the finite inventory snapshot specification and its declared mutations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_command_backend_unix.go",
+      "sha256": "6437e505ecf1b96700f1978a6e51762c510bdf7a3471b6594f9a7263358fd753",
+      "disposition": "modeled",
+      "reason": "Returns the canonical plan and lease from the same retained instance entry used by native guest commands.",
+      "models": [
+        {
+          "id": "NativeCommandIssuer",
+          "properties": [
+            "CurrentOwnerFence",
+            "ReservationBeforeEffect"
+          ],
+          "limits": "Retains the existing canonical receipt and plan lookup. Physical guest readiness and SQLite checks are separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm.go",
+      "sha256": "e411e331ae02eeecd8af40a9aa9f5a5f52f5c0116fd95fba06ad51e754a62209",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_command_positive_test.go",
+      "sha256": "61006438e5dfd51d259afc344bd7bcc87f9eb303206745aa3cf86ce5ce75cb28",
       "disposition": "test-support",
-      "reason": "Verify actual AWS S3 search navigation across CloudFront and its favorite control, exact Google Cloud ordering, both locales and two widths while preserving native authority, focus and accessibility checks.",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_commands_native_state.go",
+      "sha256": "d489d8839c937664ee11214b05dabfc8374b16da20d8b86be6a79a7e57bebc15",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_inventory.go",
+      "sha256": "1ddc9c4b8a95130932b14223700e82bd324e6d636037e06ca8ea36de4a1b7610",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_inventory_binding.go",
+      "sha256": "6339e1d4b22367c2df58d97e2716095fc5cc2bd98974b6108110bf7b77f5d9d0",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_inventory_binding_test.go",
+      "sha256": "9333953f14cfe365945e888f4396f01ac9d665a3249730be3e5feb78081a2a57",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_plan_test.go",
+      "sha256": "cb5219fce9aaa2921946bfa9a5693339fba8156d5934040a2945d3053d2e011c",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_storage_faults_test.go",
+      "sha256": "af588a9216b0d6c807c43aaf3a49d67dbc94f02181dd5d71988fbe69bec4ff6c",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_store.go",
+      "sha256": "edab7d17ef33cbabcf386d0064110ce8ce2932ce0fe96342f421ddaf782e60dd",
+      "disposition": "modeled",
+      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "OwnedNode",
+            "CommitSnapshot",
+            "PostWriteFence",
+            "ReadProjection",
+            "ScopedRead",
+            "AbortFrame",
+            "Lifetime"
+          ],
+          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_inventory_validation_test.go",
+      "sha256": "1c960189865d6e1e955539d998c74bd27aa1f9f1e886b8cb0f80c8f1d3600d30",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/ssm-inventory-init.js",
+      "sha256": "19f3aeee5456b32eb5bc72b674d9f80efa09f6359d0c7187211dbb8cff7242c5",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/ssm-inventory.html",
+      "sha256": "02b5115e10ce984d8a34c6ef8f84b35e0ee605ab2a87d9bb96e4172b208b5ffa",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/ssm-inventory.json",
+      "sha256": "2e96c1d6c139f51ff8ca6372742d17485169d29ef56a1c9b61fc53149333b4f3",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "internal/server/console_handoff.go",
+      "sha256": "66a4ca1b819c234005de72acc2a5542401037a3f47045cc961c7bd5e0d509cd4",
+      "disposition": "modeled",
+      "reason": "Issues and redeems a dedicated one-use inventory binding and permits only its native operations.",
+      "models": [
+        {
+          "id": "ConsoleHandoff",
+          "properties": [
+            "OperatorRefused",
+            "OneTimeRedemption",
+            "UseRequiresFreshAuthority",
+            "ExactDestination",
+            "SDKAuthorityPreserved"
+          ],
+          "limits": "The model checks the bounded parent and destination lifecycle. Inventory scope, stored lease/plan/ownership and the HTTP cookie are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "2379f4a852c30696dc67612ee3c5b87927fb61105743b30efeca25cf2eade5df",
+      "disposition": "modeled",
+      "reason": "Connects the managed-node handoff only when the gateway has an actual command backend.",
+      "models": [
+        {
+          "id": "ConsoleHandoff",
+          "properties": [
+            "OperatorRefused",
+            "OneTimeRedemption",
+            "UseRequiresFreshAuthority",
+            "ExactDestination",
+            "SDKAuthorityPreserved"
+          ],
+          "limits": "The model checks the bounded parent and destination lifecycle. Inventory scope, stored lease/plan/ownership and the HTTP cookie are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/ssm_inventory_access_test.go",
+      "sha256": "545391e8455c79b39a398b5e0171600e186960279cfe754ae811cbcb9a251386",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/server/ssm_runtime_capabilities.go",
+      "sha256": "6b4e7e47dcf5ce1e34b217cbd6ae4d352f2aa262169f59b550603ddd63a17443",
+      "disposition": "modeled",
+      "reason": "Advertises the two custom inventory operations when a managed runtime is configured.",
+      "models": [
+        {
+          "id": "CanonicalVMComposition",
+          "properties": [
+            "PinnedPlan",
+            "ConfigurationAdmission",
+            "ConfiguredIsNotReady"
+          ],
+          "limits": "Capability advertisement identifies configured runtime support. It does not establish a live guest."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "e8faffe32d513d9e9bbec90952a0f2d6085eb2581c48d4b51a5e03598d7fd54d",
+      "disposition": "modeled",
+      "reason": "Embeds the same scoped Cloudscape view into the standalone binary.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "NoUnmountedAcceptance",
+            "FailureVisible"
+          ],
+          "limits": "The model supplies mounted request and navigation constraints. Actual inventory routes, IAM, translations and UI interactions are outside its bounds."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "f885707bf9e45eaa2ca0bf1506cecb293cf032423390ffd051febc9582774dda",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers and independently protects the finite inventory snapshot specification and its declared mutations.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "07c596e1ca27ae6bea50653e603aa50dee99133712f6c2f6ba2e6f3eb8475218",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers and independently protects the finite inventory snapshot specification and its declared mutations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/rehearsal.py",
+      "sha256": "29dcd498d1ea2282b12183d7effced4f58d9ae5a39eb4adb64f69306008a5408",
+      "disposition": "modeled",
+      "reason": "Runs the optional inventory witness after an actual initialized managed node and uses the existing protected shutdown path.",
+      "models": [
+        {
+          "id": "BattleDisruptionRoleCleanup",
+          "properties": [
+            "ForeignStatePreserved",
+            "NoUnconfirmedCleanupReport",
+            "NoFailedGradeReport"
+          ],
+          "limits": "The existing game cleanup/report obligations remain. The optional inventory pair creates a separate temporary role per team and requires physical cleanup at execution."
+        }
+      ]
+    },
+    {
+      "path": "test/battle/ssm_command_session_probe.py",
+      "sha256": "f15c6ef90e62e66c9a1a90822defb55a2b2d66fca3006a67892a9ba627ccc3e0",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_browser.py",
+      "sha256": "4725dc2f6babc229edfe1d67cb1af05804aa64d05b4140bb3b0917085f110aa2",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_pair.py",
+      "sha256": "918e868fa4c838a07089eb9b324b26b6952f235c0b5197ab0666c878de339177",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/battle/ssm_inventory_probe.py",
+      "sha256": "7106929bc7be7ac0e25fe124b7fc7a75b1f7f7bc5ae30a2a0dc55d9fb232b4d5",
+      "disposition": "test-support",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ssm_batch_delete.py",
+      "sha256": "bebfb09c7f6722379a76398d3cbcdc847572d4fd33c5ffa2b9e68b7308f7fbe4",
+      "disposition": "test-support",
+      "reason": "Require all fourteen parameter/document operations and independently check the full original document subset including ListDocumentVersions.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ssm_document_versions_scalar.py",
+      "sha256": "b85555dfe53fbd2a17b69a8d80a5dbc6e750719ae5723d99507cc0a51e1ede99",
+      "disposition": "test-support",
+      "reason": "Exercise the served ListDocumentVersions preset through the current Scalar controls and verify its two native cookie-authenticated responses.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "3afe4d06ecba27b161f1429810d4c700054502cfce521449a2662bc83c344e26",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "253895f1b486755e58acc24d08e5cc805f7bc3d10e1fadf301506379be8aa9d8",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "dc2289199a99a96eead30426d09c2bca7784df446cc469cccd8fa46a12e62fb5",
+      "disposition": "modeled",
+      "reason": "Limits discovery and navigation to the dedicated managed inventory scope.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "NoUnmountedAcceptance",
+            "FailureVisible"
+          ],
+          "limits": "The model supplies mounted request and navigation constraints. Actual inventory routes, IAM, translations and UI interactions are outside its bounds."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "467ae698c14b782186ef4923bb85e29a75248762751500614f35740911d8a9a2",
+      "disposition": "modeled",
+      "reason": "Mounts the local inventory view for the current bound session.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "NoUnmountedAcceptance",
+            "FailureVisible"
+          ],
+          "limits": "The model supplies mounted request and navigation constraints. Actual inventory routes, IAM, translations and UI interactions are outside its bounds."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ssm-inventory.jsx",
+      "sha256": "1e7d81d0bd87eeaf47f3237286348d3dcace89c5d87dae92908df3012184be32",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ssm-inventory-navigation.test.mjs",
+      "sha256": "66eae1d9ccb3d190b015e44faf84707ff665093af4d54f9c2c1fde631b9ea2ee",
+      "disposition": "presentation",
+      "reason": "Provides or verifies the served inventory controls, API examples and reproducible embedded console assets.",
       "models": []
     }
   ]
