@@ -4925,7 +4925,8 @@ PCS_CLUSTER_RETIREMENT_MUTATIONS = [{'id': 'IgnoreRetainedReceipt',
   'expect_invariant': 'PhysicalTarget'},
  {'id': 'UseLaterPolicy',
   'edits': [{'old': 'ActualPolicy(i) == i.captured',
-             'new': 'ActualPolicy(i) == i.later',
+             'new': 'ActualPolicy(i) == IF (ActualTarget(i) \\in i.captured) # (ActualTarget(i) '
+                    '\\in i.later) THEN i.later ELSE i.captured',
              'count': 1}],
   'expect_invariant': 'CapturedPolicy'},
  {'id': 'SkipActor',
@@ -4937,9 +4938,18 @@ PCS_CLUSTER_RETIREMENT_MUTATIONS = [{'id': 'IgnoreRetainedReceipt',
   'edits': [{'old': ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
                     ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
                     ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
+             'new': ' ELSE IF Retained(i) /\\ HashOK(i) /\\ ~i.same THEN "conflict"\n'
+                    ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"',
+             'count': 1}],
+  'expect_invariant': 'ActorBoundary'},
+ {'id': 'MalformedFingerprintBeforeActor',
+  'edits': [{'old': ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
+                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
              'new': ' ELSE IF Retained(i) /\\ ~HashOK(i) THEN "unavailable"\n'
-                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"\n'
-                    ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"',
+                    ' ELSE IF ~Allowed(i,ActualTarget(i)) THEN "denied"\n'
+                    ' ELSE IF Retained(i) /\\ ~i.same THEN "conflict"',
              'count': 1}],
   'expect_invariant': 'ActorBoundary'},
  {'id': 'IgnoreMalformedReceipt',
@@ -5049,6 +5059,7 @@ REQUIRED_MUTANTS['PCSClusterRetirement'] = {'AcceptChangedRequest',
  'IgnoreRetainedReceipt',
  'ImportForeignNamespace',
  'KeepDeletedResource',
+ 'MalformedFingerprintBeforeActor',
  'MutateLiveSibling',
  'MutatePeer',
  'NeverExpire',

@@ -162,7 +162,7 @@ No response is mocked or replaced, and this supplies no scheduler execution.
 
 `PCSClusterRetirement` is a separate seeded finite classifier: 22 named inputs
 crossed with four captured and four later two-target permission sets (352
-inputs). Its 20 literal controls distinguish retained identity, authorization
+inputs). Its 21 literal controls distinguish retained identity, authorization
 order, separate child kinds, atomic retirement/receipt, interruption, expiry and
 live sibling/peer preservation. The retired/replacement inputs and receipt
 classifications are supplied, not derived Delete→Create, SQL, disk restart,

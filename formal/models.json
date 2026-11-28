@@ -30751,7 +30751,7 @@
           "edits": [
             {
               "old": "ActualPolicy(i) == i.captured",
-              "new": "ActualPolicy(i) == i.later",
+              "new": "ActualPolicy(i) == IF (ActualTarget(i) \\in i.captured) # (ActualTarget(i) \\in i.later) THEN i.later ELSE i.captured",
               "count": 1
             }
           ],
@@ -30773,7 +30773,18 @@
           "edits": [
             {
               "old": " ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"\n ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"",
-              "new": " ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"\n ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"",
+              "new": " ELSE IF Retained(i) /\\ HashOK(i) /\\ ~i.same THEN \"conflict\"\n ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"\n ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActorBoundary"
+        },
+        {
+          "id": "MalformedFingerprintBeforeActor",
+          "edits": [
+            {
+              "old": " ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"\n ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"",
+              "new": " ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"",
               "count": 1
             }
           ],

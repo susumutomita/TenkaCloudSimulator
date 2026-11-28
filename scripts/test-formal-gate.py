@@ -2498,7 +2498,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         baseline = next(m for m in json.loads(original)['models'] if m['id'] == 'PCSClusterRetirement')
-        self.assertEqual(len(baseline['mutants']), 20)
+        self.assertEqual(len(baseline['mutants']), 21)
         try:
             for field in ('source_scope', 'mutants', 'properties'):
                 changed = json.loads(original)
