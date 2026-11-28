@@ -691,7 +691,7 @@ func TestPasswordPublicTLSDiscoveryAndWireLimits(t *testing.T) {
 			}
 			defer resp.Body.Close()
 			body, err := io.ReadAll(resp.Body)
-			if err != nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Amzn-Errortype") != "" || json.Valid(body) {
+			if err != nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Amzn-Errortype") != "" || string(body) != "404 page not found\n" {
 				t.Fatal("wrong discovery route did not return a plain HTTP 404")
 			}
 			assertUnchanged(t)
@@ -723,8 +723,8 @@ func TestPasswordPublicTLSDiscoveryAndWireLimits(t *testing.T) {
 		})
 	}
 
-	// Moving the listener preserves the pool and public keys but changes the
-	// issuer. Only a login on the new listener can establish its own session.
+	// Both listeners publish the same pool keys. The second rejects the first
+	// listener's access token and accepts an access token it issues itself.
 	moved := httptest.NewTLSServer(public)
 	defer moved.Close()
 	if srv.URL == moved.URL || !reflect.DeepEqual(keys, passwordPublicKeys(t, moved, pool.ID, 200)) {
