@@ -55,6 +55,7 @@ func (a Actor) valid() bool {
 }
 
 type Store struct {
+	authClock        func() time.Time
 	db               *sql.DB
 	cursorKey        [32]byte
 	nativeFederation bool
@@ -95,6 +96,12 @@ func newStore(db *sql.DB, nativeFederation bool) (*Store, error) {
 		if _, err := tx.Exec(ddl); err != nil {
 			return nil, err
 		}
+	}
+	if err := reserveExistingSubjects(tx); err != nil {
+		return nil, err
+	}
+	if err := ensurePasswordSchema(tx); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

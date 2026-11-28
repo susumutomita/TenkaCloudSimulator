@@ -273,6 +273,7 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 	}
 	mux.HandleFunc("/_simulator/", serveLanding)
 	mux.Handle("/_simulator/cloudfront/distributions/", gateway)
+	mux.Handle(cognitoidp.PasswordIssuerPath, gateway)
 	mux.Handle("/_simulator/licenses/", http.StripPrefix("/_simulator/licenses/", legal.Handler()))
 	mux.Handle(provider.Prefix, registry)
 	docs, _ := fs.Sub(assets, "apidocs")

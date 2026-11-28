@@ -1,12 +1,9 @@
-# Bounded local Cognito user-pool metadata
+# Local Cognito user pools
 
-Scope for [#253](https://github.com/susumutomita/TenkaCloudSimulator/issues/253):
-the default AWS Cognito pool, group and administrator directory operations below. The default
-surface creates no identity, credential, session, signing key, app client,
-or login endpoint. It contacts no external service.
-
-The ordinary local simulator binary accepts only its already verified local
-SigV4 credentials, signed for `cognito-idp` in one configured simulator region.
+The default AWS Cognito surface supports pool and directory management, a public
+password app client, administrator-confirmed registration and revocable sessions.
+Each team owns its SQLite directory and signing keys. The management operations
+require verified local SigV4 credentials signed for `cognito-idp` in one configured region.
 Use a numeric loopback endpoint and POST AWS JSON 1.1 to `/` with target
 `AWSCognitoIdentityProviderService.<operation>`. A cookie, an unsigned local
 header token, dummy signing header, or upstream issuer JWT is not a Cognito
@@ -38,8 +35,7 @@ Continuations are not a snapshot of concurrent changes. Restart preserves
 pool rows, not continuations. Deleting a pool also deletes its groups, users and memberships in the same SQLite transaction.
 
 Other fields and operations are explicit errors, including active deletion
-protection, app clients, self-service users, group IAM roles, metadata/IdP configuration, OAuth/SAML,
-token issuance, managed login, MFA, triggers and CloudFormation resources.
+protection, group IAM roles, managed login, MFA, triggers and CloudFormation resources.
 There is no browser, console, Scalar, or ProtoShip compatibility claim.
 The explicit local management opt-in is documented separately in
 [bounded federation configuration](cognito-federation-configuration.md);
@@ -87,6 +83,40 @@ Each operation uses signed Cognito JSON 1.1 and checks its own IAM action on the
 | [AdminListGroupsForUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminListGroupsForUser.html) | Returns full current group records for the selected subject, sorted by group name. |
 | [ListUsersInGroup](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ListUsersInGroup.html) | Returns full current users with `Attributes`, sorted by username. Removing a group removes its memberships while retaining its users. |
 
-Names use the same 1–128-character rules as group names. A supplied temporary password must contain 8–256 characters, including an ASCII uppercase letter, lowercase letter, digit and punctuation character, without whitespace. If the password is omitted, the simulator generates one. Creation stores an individual random salt and a PBKDF2-SHA256 verifier. The management profile delivers no message or password. The user-pool sign-in, password-change challenge, password expiry, self-registration, confirmation, group-token claims and revocation APIs remain outside this profile. AdminCreateUser accepts up to 32 KiB of signed JSON.
+Names use the same 1–128-character rules as group names. A supplied temporary password must contain 8–256 characters, including an ASCII uppercase letter, lowercase letter, digit and punctuation character, without whitespace. If the password is omitted, the simulator generates one. Creation stores an individual random salt and a PBKDF2-SHA256 verifier. The management profile delivers no message or password. Invited accounts require a password-change challenge, which this implementation does not serve. The public registration flow below creates a separate kind of account. AdminCreateUser accepts up to 32 KiB of signed JSON.
 
 Both membership lists accept `Limit=0..60`, defaulting to 60. Zero returns an empty list after authorization and resource lookup. An opaque continuation binds the current caller, process, scope, operation, page size and physical user or group. A new process or a same-name replacement requires a fresh first page. A missing user returns `UserNotFoundException`. A missing pool or group returns `ResourceNotFoundException`. A duplicate username returns `UsernameExistsException`. User and membership deletes return empty HTTP 200 on success.
+
+## Password registration, sign-in and revocation
+
+A signed administrator creates a public app client in an existing pool with
+`CreateUserPoolClient`. Provide `ClientName` and both `ALLOW_USER_PASSWORD_AUTH`
+and `ALLOW_REFRESH_TOKEN_AUTH` in `ExplicitAuthFlows`. The local profile accepts an
+ASCII client name of 1–128 characters, optional `GenerateSecret=false`,
+`EnableTokenRevocation=true`, and `PreventUserExistenceErrors` set to `ENABLED` or
+the default `LEGACY`. `DescribeUserPoolClient`, `DeleteUserPoolClient` and
+`AdminConfirmSignUp` each require their own IAM action on the same pool ARN.
+Deleting the client removes its refresh families. [App clients](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html)
+
+The following unsigned JSON 1.1 operations require the simulator's local team
+session or token at its numeric loopback listener. AWS user-pool management
+credentials and the registered user's password have distinct roles in this flow.
+
+| Operation | Request and observable state |
+| --- | --- |
+| SignUp | Supply the app client ID, username and password. The password follows the directory complexity rules above. Returns the persistent subject and `UserConfirmed=false`. Delivery, custom attributes and confirmation codes are unavailable. |
+| AdminConfirmSignUp | A signed administrator confirms the existing self-registered subject. `AdminGetUser` then reports `CONFIRMED`. |
+| InitiateAuth | `USER_PASSWORD_AUTH` verifies the confirmed user's saved password and returns access, ID and refresh tokens. `REFRESH_TOKEN_AUTH` uses the original refresh token to issue new access and ID tokens in the same family. |
+| GetUser | Verifies the access token and checks its current family, app client and subject. Returns the saved username and subject. |
+| RevokeToken | The matching client ID and opaque refresh token revoke the original and refreshed access tokens from that login. A second independent login remains valid. |
+
+The one-hour access and ID tokens use separate pool-owned RSA signing keys.
+Verify each RS256 signature using the public keys served at the trusted local
+issuer's `/.well-known/jwks.json`. The issuer is the numeric listener origin
+followed by `/_simulator/cognito/pools/{UserPoolId}`. Reopening the database on
+the same listener preserves the issuer and keys. A different listener changes
+the issuer. Access tokens carry `client_id` and `aws.cognito.signin.user.admin`;
+ID tokens carry `aud`. Group claims reflect current membership at issuance.
+SQLite retains a digest of each refresh token and its original 30-day expiry.
+Offline signature verification alone cannot establish current online revocation.
+[Verifying JWTs](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html) · [Token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html)

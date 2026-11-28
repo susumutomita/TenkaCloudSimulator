@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -61,18 +62,30 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 		groupOp := isGroupOperation(op)
 		directoryOp := isDirectoryOperation(op)
 		federation := store.nativeFederation && localFederationOperation(op)
-		if !matches || (!supportedOperation(op) && !groupOp && !directoryOp && !federation) {
+		if !matches || (!supportedOperation(op) && !groupOp && !directoryOp && !federation && !slices.Contains(PasswordManagementOperations(), op)) {
 			writeError(w, http.StatusBadRequest, "UnknownOperationException", "This service only implements local pool metadata operations.")
 			return
 		}
-		if federation && !directLocalFederationRequest(r) {
-			RejectAuthentication(w)
-			return
-		}
+
 		ctx := r.Context()
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimitForTarget(r.Header.Get("X-Amz-Target"))))
 		if err != nil {
 			operationError(w, errInvalid)
+			return
+		}
+		if slices.Contains(PasswordManagementOperations(), op) {
+			fields := boundedObjectFields(raw, 8)
+			if passwordManagementRequest(op, fields) {
+				store.passwordManagement(w, ctx, scope, authorize, op, fields)
+				return
+			}
+			if !federation {
+				writeError(w, 400, "UnknownOperationException", "Unsupported app client profile.")
+				return
+			}
+		}
+		if federation && !directLocalFederationRequest(r) {
+			RejectAuthentication(w)
 			return
 		}
 		if directoryOp {

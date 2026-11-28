@@ -34,9 +34,6 @@ var directorySchema = []string{
 	created_ms INTEGER NOT NULL,enabled INTEGER NOT NULL,status TEXT NOT NULL,salt BLOB NOT NULL,verifier BLOB NOT NULL,
 	PRIMARY KEY(account,region,pool_id,sub),UNIQUE(account,region,pool_id,username),
 	FOREIGN KEY(account,region,pool_id) REFERENCES aws_cognito_user_pools(account,region,pool_id) ON DELETE CASCADE)`,
-	`INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub)
-	SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
-	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`,
 	`CREATE TABLE IF NOT EXISTS aws_cognito_membership_groups (
 	account TEXT NOT NULL,region TEXT NOT NULL,pool_id TEXT NOT NULL,name TEXT NOT NULL,generation TEXT NOT NULL,
 	PRIMARY KEY(account,region,pool_id,name),UNIQUE(account,region,pool_id,generation),
@@ -47,6 +44,19 @@ var directorySchema = []string{
 	FOREIGN KEY(account,region,pool_id,generation) REFERENCES aws_cognito_membership_groups(account,region,pool_id,generation) ON DELETE CASCADE,
 	FOREIGN KEY(account,region,pool_id,sub) REFERENCES aws_cognito_native_users(account,region,pool_id,sub) ON DELETE CASCADE)`,
 	`CREATE INDEX IF NOT EXISTS aws_cognito_memberships_by_user ON aws_cognito_memberships(account,region,pool_id,sub,generation)`,
+}
+
+// Existing read-only directories need a transaction only for reading. SQLite
+// treats INSERT ... SELECT as a write even when it would select zero rows.
+func reserveExistingSubjects(tx *sql.Tx) error {
+	const missing = `SELECT u.account,u.region,u.pool_id,u.sub FROM aws_cognito_native_users u
+	WHERE NOT EXISTS (SELECT 1 FROM aws_cognito_directory_subjects d WHERE d.account=u.account AND d.region=u.region AND d.pool_id=u.pool_id AND d.sub=u.sub)`
+	var needsMigration bool
+	if err := tx.QueryRow("SELECT EXISTS("+missing+")").Scan(&needsMigration); err != nil || !needsMigration {
+		return err
+	}
+	_, err := tx.Exec("INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) "+missing)
+	return err
 }
 
 func newDirectoryID() string {
@@ -60,22 +70,23 @@ func newDirectoryID() string {
 type directoryUser struct {
 	name, sub string
 	created   int64
+	modified  int64
 	enabled   bool
 	status    string
 }
 
-const userCols = "username,sub,created_ms,enabled,status"
+const userCols = "username,sub,created_ms,enabled,status,modified_ms"
 
 func (u directoryUser) wire(attr string) map[string]any {
 	when := float64(u.created) / 1000
-	return map[string]any{"Username": u.name, attr: []map[string]string{{"Name": "sub", "Value": u.sub}}, "Enabled": u.enabled, "UserStatus": u.status, "UserCreateDate": when, "UserLastModifiedDate": when}
+	return map[string]any{"Username": u.name, attr: []map[string]string{{"Name": "sub", "Value": u.sub}}, "Enabled": u.enabled, "UserStatus": u.status, "UserCreateDate": when, "UserLastModifiedDate": float64(u.modified) / 1000}
 }
 func readDirectoryUser(row interface{ Scan(...any) error }) (directoryUser, error) {
 	var u directoryUser
-	if err := row.Scan(&u.name, &u.sub, &u.created, &u.enabled, &u.status); err != nil {
+	if err := row.Scan(&u.name, &u.sub, &u.created, &u.enabled, &u.status, &u.modified); err != nil {
 		return u, err
 	}
-	if !groupNameRE.MatchString(u.name) || !subPattern.MatchString(u.sub) || u.created < 0 || !u.enabled || u.status != "FORCE_CHANGE_PASSWORD" {
+	if !groupNameRE.MatchString(u.name) || !subPattern.MatchString(u.sub) || u.created < 0 || !u.enabled || u.modified < u.created || (u.status != "FORCE_CHANGE_PASSWORD" && u.status != "UNCONFIRMED" && u.status != "CONFIRMED") {
 		return u, errDirectoryMutation
 	}
 	return u, nil
@@ -104,6 +115,9 @@ func exactDirectoryChanges(ctx context.Context, tx *sql.Tx, before, delta int64)
 }
 
 func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryInput) (directoryUser, error) {
+	return persistDirectoryUser(ctx, tx, s, in, "FORCE_CHANGE_PASSWORD", time.Now().UnixMilli())
+}
+func persistDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryInput, status string, now int64) (directoryUser, error) {
 	var empty directoryUser
 	if _, err := findDirectoryUser(ctx, tx, s, in.pool, in.username); err == nil {
 		return empty, errUserExists
@@ -119,7 +133,7 @@ func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryI
 	if reserved {
 		return empty, errUserExists
 	}
-	u := directoryUser{name: in.username, sub: newDirectoryID(), created: time.Now().UnixMilli(), enabled: true, status: "FORCE_CHANGE_PASSWORD"}
+	u := directoryUser{name: in.username, sub: newDirectoryID(), created: now, modified: now, enabled: true, status: status}
 	if _, err := findDirectoryUser(ctx, tx, s, in.pool, u.sub); err == nil || u.sub == in.username {
 		return empty, errDirectoryMutation
 	} else if !errors.Is(err, errNoUser) {
@@ -142,7 +156,7 @@ func createDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, in directoryI
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_cognito_directory_subjects(account,region,pool_id,sub) VALUES(?,?,?,?)", s.Account, s.Region, in.pool, u.sub); err != nil {
 		return empty, err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO aws_cognito_native_users(account,region,pool_id,username,sub,created_ms,enabled,status,salt,verifier) VALUES(?,?,?,?,?,?,?,?,?,?)", s.Account, s.Region, in.pool, u.name, u.sub, u.created, u.enabled, u.status, salt[:], digest)
+	_, err = tx.ExecContext(ctx, "INSERT INTO aws_cognito_native_users(account,region,pool_id,username,sub,created_ms,enabled,status,salt,verifier,modified_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)", s.Account, s.Region, in.pool, u.name, u.sub, u.created, u.enabled, u.status, salt[:], digest, u.modified)
 	if err != nil {
 		return empty, err
 	}
@@ -178,6 +192,10 @@ func deleteDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, pool string, 
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_cognito_memberships WHERE "+groupParent+" AND sub=?", s.Account, s.Region, pool, u.sub).Scan(&edges); err != nil {
 		return err
 	}
+	var families int64
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_cognito_password_families WHERE "+groupParent+" AND sub=?", s.Account, s.Region, pool, u.sub).Scan(&families); err != nil {
+		return err
+	}
 	before, err := directoryChanges(ctx, tx)
 	if err != nil {
 		return err
@@ -185,7 +203,7 @@ func deleteDirectoryUser(ctx context.Context, tx *sql.Tx, s Scope, pool string, 
 	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_cognito_native_users WHERE "+groupParent+" AND sub=?", s.Account, s.Region, pool, u.sub); err != nil {
 		return err
 	}
-	if err = exactDirectoryChanges(ctx, tx, before, 1+edges); err != nil {
+	if err = exactDirectoryChanges(ctx, tx, before, 1+edges+families); err != nil {
 		return err
 	}
 	if _, err = findDirectoryUser(ctx, tx, s, pool, u.sub); !errors.Is(err, errNoUser) {

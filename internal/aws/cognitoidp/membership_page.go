@@ -21,7 +21,7 @@ func (s *Store) listMemberships(ctx context.Context, tx *sql.Tx, scope Scope, ac
 			return nil, err
 		}
 		field = "Users"
-		query = `SELECT u.username,u.sub,u.created_ms,u.enabled,u.status FROM aws_cognito_memberships e
+		query = `SELECT u.username,u.sub,u.created_ms,u.enabled,u.status,u.modified_ms FROM aws_cognito_memberships e
 		JOIN aws_cognito_native_users u USING(account,region,pool_id,sub)
 		WHERE e.account=? AND e.region=? AND e.pool_id=? AND e.generation=? AND u.username>? ORDER BY u.username LIMIT ?`
 	}
