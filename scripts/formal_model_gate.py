@@ -3713,6 +3713,63 @@ REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'] = {
 # Cognito local pool metadata only: immutable bounds and independent controls.
 COGNITO_METADATA_BOUNDS = 'Four consecutive actions including at most one restart; two signed-region labels, one runtime account and a peer-store fixture, three ordered ID suffixes, local capacity two, MaxResults 1/2/60 and invalid boundary values, one retained cursor, independent credential/exercise/region/account/integrity/page-size/restart challenges.'
 COGNITO_METADATA_CONFIG = 'INIT Init\nNEXT Next\nCONSTANTS\n  StepLimit = 4\n  Capacity = 2\n  None = noValue\nINVARIANTS TypeOK AdmissionBeforeStorage ScopedCRUD ExactOrderedPage ExactNextToken RestartPersistsRows\nCHECK_DEADLOCK FALSE\n'
+BASE_MODELS.add('CognitoParticipantConsole')
+BASE_INVARIANTS['CognitoParticipantConsole'] = {
+    'IdentityView',
+    'HeldGrant',
+    'CurrentScope',
+    'CommandCounts',
+    'ReportedOutcome',
+}
+REQUIRED_MUTANTS['CognitoParticipantConsole'] = {
+    'TreatSignUpAsVerified',
+    'PublishOnIssue',
+    'ReusePriorAccessOnRenew',
+    'ExposeDeniedCredential',
+    'PublishWrongGetUser',
+    'KeepMismatchedCredential',
+    'SendAfterRetiredDecode',
+    'ReplacePendingIntent',
+    'ResendLostCommand',
+    'AcknowledgeLostRevocation',
+    'ForgetUncommittedLiveFamily',
+    'RestoreCommittedRevocation',
+    'PermitUnknownWrite',
+    'AttributeRecoveryToLostWrite',
+    'AutomaticallyVerifyScalarGrant',
+    'OmitConsoleRevocationCheck',
+    'VerifyScalarRevocationFromAck',
+    'ReissueAfterVerificationError',
+    'RetainGrantAfterDiscard',
+    'PublishRetiredRead',
+    'RetainRetiredIssuedHandle',
+    'AcceptGrantForSignup',
+    'UnlockUnverifiedIssuance',
+    'KeepVerifiedAfterCurrentRefusal',
+    'PreserveRetiredScope',
+    'FabricateHandleAfterLostLogin',
+    'SubstituteOldScalarReadHandle',
+    'SubstituteOldConsoleReadHandle',
+    'AcceptFormerIssueDuringNewCommand',
+    'PublishFormerReadDuringNewRead',
+    'EnterMissingSurface',
+    'SubmitAfterScopeDiscoveryChanged',
+    'SendAfterDiscoveryFailure',
+    'RetainOldScopeOnRemount',
+}
+REQUIRED_SOURCE_SCOPES['CognitoParticipantConsole'] = {
+    'internal/server/cognito_user_pools_capabilities.go',
+    'internal/server/server.go',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/console-home.jsx',
+    'internal/server/apidocs/cognito-password.html',
+    'tools/console/src/cognito-password.jsx',
+    'tools/console/src/cognito-password.mjs',
+    'tools/console/src/main.jsx',
+    'internal/server/apidocs/cognito-password-init.js',
+    'internal/server/web/app.js',
+}
+
 BASE_MODELS.add('CognitoPasswordFamilies')
 BASE_INVARIANTS['CognitoPasswordFamilies'] = {
     'Reply',

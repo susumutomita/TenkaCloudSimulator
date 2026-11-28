@@ -36,7 +36,7 @@ pool rows, not continuations. Deleting a pool also deletes its groups, users and
 
 Other fields and operations are explicit errors, including active deletion
 protection, group IAM roles, managed login, MFA, triggers and CloudFormation resources.
-There is no browser, console, Scalar, or ProtoShip compatibility claim.
+Use signed SDK requests for pool and directory management. The [participant Console and Scalar reference](#application-user-console-and-api-reference) provide the application session operations.
 The explicit local management opt-in is documented separately in
 [bounded federation configuration](cognito-federation-configuration.md);
 it does not enable a login flow.
@@ -97,19 +97,17 @@ ASCII client name of 1–128 characters, optional `GenerateSecret=false`,
 the default `LEGACY`. `DescribeUserPoolClient`, `DeleteUserPoolClient` and
 `AdminConfirmSignUp` each require their own IAM action on the same pool ARN.
 Deleting a password client removes its refresh families. A federation-only client
-ID returns `UnknownOperationException` for this delete operation. [App clients](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html)
+ID returns `UnknownOperationException` for this delete operation. [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) · [DescribeUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_DescribeUserPoolClient.html) · [DeleteUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_DeleteUserPoolClient.html)
 
-The following unsigned JSON 1.1 operations require the simulator's local team
-session or token at its numeric loopback listener. AWS user-pool management
-credentials and the registered user's password have distinct roles in this flow.
+SignUp, InitiateAuth, GetUser and RevokeToken use unsigned JSON 1.1 requests within the local team's session at its numeric loopback listener. AdminConfirmSignUp requires the administrator's signed request on the same user pool.
 
 | Operation | Request and observable state |
 | --- | --- |
-| SignUp | Supply the app client ID, username and password. The password follows the directory complexity rules above. Returns the persistent subject and `UserConfirmed=false`. Delivery, custom attributes and confirmation codes are unavailable. |
-| AdminConfirmSignUp | A signed administrator confirms the existing self-registered subject. `AdminGetUser` then reports `CONFIRMED`. |
-| InitiateAuth | `USER_PASSWORD_AUTH` verifies the confirmed user's saved password and returns access, ID and refresh tokens. `REFRESH_TOKEN_AUTH` uses the original refresh token to issue new access and ID tokens in the same family. |
-| GetUser | Verifies the access token and checks its current family, app client and subject. Returns the saved username and subject. |
-| RevokeToken | The matching client ID and opaque refresh token revoke the original and refreshed access tokens from that login. A second independent login remains valid. |
+| [SignUp](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_SignUp.html) | Supply the app client ID, username and password. The password follows the directory complexity rules above. Returns the persistent subject and `UserConfirmed=false`. Delivery, custom attributes and confirmation codes are unavailable. |
+| [AdminConfirmSignUp](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminConfirmSignUp.html) | A signed administrator confirms the existing self-registered subject. `AdminGetUser` then reports `CONFIRMED`. |
+| [InitiateAuth](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_InitiateAuth.html) | `USER_PASSWORD_AUTH` verifies the confirmed user's saved password and returns access, ID and refresh tokens. `REFRESH_TOKEN_AUTH` uses the original refresh token to issue new access and ID tokens in the same family. |
+| [GetUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_GetUser.html) | Verifies the access token and checks its current family, app client and subject. Returns the saved username and subject. |
+| [RevokeToken](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_RevokeToken.html) | The matching client ID and opaque refresh token revoke the original and refreshed access tokens from that login. A second independent login remains valid. |
 
 The one-hour access and ID tokens use separate pool-owned RSA signing keys.
 Verify each RS256 signature using the public keys served at the trusted local
@@ -121,3 +119,11 @@ ID tokens carry `aud`. Group claims reflect current membership at issuance.
 SQLite retains a digest of each refresh token and its original 30-day expiry.
 An access token issued just before the refresh deadline retains its own one-hour lifetime, subject to explicit revocation and its client and subject remaining active. An unknown client or mismatched refresh secret returns HTTP 400 `UnauthorizedException` on revocation. A supplied ID or access JWT returns `UnsupportedTokenTypeException`. Offline signature verification alone cannot establish current online revocation.
 [Verifying JWTs](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html) · [Token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html)
+
+### Application user Console and API reference
+
+In an authenticated simulator on numeric loopback, open **Amazon Cognito** from Console Home. Enter the public app client ID supplied by the pool administrator, a username and a password. The client ID selects its pool and region. **Sign up** returns the pending user's subject. A pool administrator confirms that username with the signed `AdminConfirmSignUp` operation. **Sign in to application** then calls `InitiateAuth` followed by `GetUser` and displays the verified username and subject.
+
+**Refresh session** uses the original refresh token and checks the new access token with `GetUser`. **Revoke session** submits the current family's refresh token and verifies that Cognito refuses its former access token. **Discard local credentials** clears the form's retained credentials. Closing the view or switching Console scope also clears them. Each manual action checks the advertised participant capability and the authenticated simulator identity before it sends application credentials. The simulator team session continues to govern access to the simulator itself.
+
+The panel links to `/_simulator/docs/cognito-password.html`. The reference sends the same four unsigned AWS JSON 1.1 operations through the authenticated simulator session. Choose a matching target and example. Enter the client, username and one-use password in the fields above Scalar. Each Send replaces the displayed placeholders in the native request. The reference displays token type and lifetime from a successful authentication and keeps the access and refresh values in page memory for explicit subsequent Sends. Changing the selection or leaving the page discards that state. A transport failure can leave a write outcome unknown. Check the existing subject or contact the pool administrator before starting again.

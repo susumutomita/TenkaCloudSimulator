@@ -157,7 +157,7 @@ console, CloudFormation adapter or Challenge integration.
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).
 - **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4
-  supports pool creation, description, listing and deletion, plus groups, administrator-created users and group membership. The team database retains immutable user subjects and both membership views across restart. A public app client supports registration, administrator confirmation, password login, refresh and revocation. Each pool publishes its signing keys at its local issuer. Explicit
+  supports pool creation, description, listing and deletion, plus groups, administrator-created users and group membership. The team database retains immutable user subjects and both membership views across restart. A public app client supports registration, administrator confirmation, password login, refresh and revocation. Each pool publishes its signing keys at its local issuer. A signed-in participant can open **Amazon Cognito** in the Console or its linked Scalar reference to register, sign in, inspect the current subject, refresh or revoke an application session. Explicit
   [local configuration opt-in](docs/design/cognito-federation-configuration.md) adds Create/Describe for
   synthetic SAML providers and public clients; that mode does not enable sign-in,
   issuance, Console or Scalar support. The separate [local SSO sample](docs/local-sso.md)

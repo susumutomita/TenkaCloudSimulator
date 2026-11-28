@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "de927b6fdb883ee7d9cfef1adca80e9b6834bafeb16088936ddd9319510f9fac",
+      "sha256": "9148005513ed2078555c21cf1256105d33f72bb368c1d7344180c54901af8826",
       "disposition": "documentation",
-      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries.",
+      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries. Summarize participant access through the Console and its Scalar reference.",
       "models": []
     },
     {
@@ -18,9 +18,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "34ffc8433b1c2e0f74ca69d8b803dd78098bc01c8388be217626b9e8520bf033",
+      "sha256": "120a05febc6c4e8c0456f01761ee7b715ecb6cb255cd40b2f76921481046ce35",
       "disposition": "documentation",
-      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries.",
+      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries. Summarize participant access through the Console and its Scalar reference.",
       "models": []
     },
     {
@@ -32,9 +32,9 @@
     },
     {
       "path": "docs/design/cognito-user-pools.md",
-      "sha256": "49fc961557b22b37d912e0e0d515080239536dd1ac605b68ce24e97a8547c09a",
+      "sha256": "9dda27a70dcb6aa9c6072c101a39172bc8b7609a97dab9a21a43de7934506cd4",
       "disposition": "documentation",
-      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries.",
+      "reason": "Document the native Cognito directory and confirmed password client, revocation and local issuer, retaining opt-in SAML boundaries. Document the participant operations, external administrator confirmation, published identity and lifetime of page-held application credentials.",
       "models": []
     },
     {
@@ -74,6 +74,44 @@
             "InFlight"
           ],
           "limits": "Checks a fixed set of labeled histories. Real AWS JSON1.1, IAM/STS signing, password input and hashes, exact quotas, SQLite concurrency, clock, UUID randomness and UTF-8 are independently tested. No membership-derived token claims, hosted/self-service authentication, federation, triggers, or UI. Regions/accounts are abstracted into physical pool identity."
+        }
+      ]
+    },
+    {
+      "path": "formal/CognitoParticipantConsole.cfg",
+      "sha256": "c281fc2f31ca353079499d458ec8c3102706567b1dfc062d4de9a61e593c59e4",
+      "disposition": "modeled",
+      "reason": "Check the finite participant surface properties over every registered scenario.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "formal/CognitoParticipantConsole.tla",
+      "sha256": "7eb2d00faf357f7c4bed3c5c12fc39523383b38580114a188f62b4f8241bf003",
+      "disposition": "modeled",
+      "reason": "Distinguish scoped admission, an acknowledged grant handle, a verified user, ambiguous native effects and deliberate current-state checks.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
@@ -155,9 +193,9 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "f7fc6bc757fede96b55c6b992738577e4e58dfe09a9883e0797b4349e0200f2b",
+      "sha256": "2823c1e31d8102bd44829cf3260313697aa47aff9f0da152770d56a941c2a251",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry. Register the bounded Cognito participant UI model, its exact properties, runtime scope and literal mutation controls.",
       "models": []
     },
     {
@@ -595,6 +633,48 @@
       ]
     },
     {
+      "path": "internal/server/apidocs/cognito-password-init.js",
+      "sha256": "76189bb44cf2da6433ba5c35664d0f27cefdfa31e884cf4932397c071d4ee9ab",
+      "disposition": "modeled",
+      "reason": "Gate each real Scalar submission on its captured selection and live participant capability. Retain validated grants in that mount and project native GetUser and revocation results.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/cognito-password.html",
+      "sha256": "bacd9f621c072dc5d79405477db1f5e85bf51c39bffd88cfe2c43f88a4e7524f",
+      "disposition": "modeled",
+      "reason": "Keep the reference selection disabled until current authenticated discovery admits the participant surface. The other controls supply bounded page-local input.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/cognito-password.json",
+      "sha256": "42a9f44047f2edb6dd3d18798d737f585848fb9accaf84e7d5730bd7caea027c",
+      "disposition": "presentation",
+      "reason": "Describe the four genuine participant targets, request examples, native outputs and the reference response projection.",
+      "models": []
+    },
+    {
       "path": "internal/server/cognito_federation_config_test.go",
       "sha256": "30c813ccb7b52e3fb2d53ca9dbbaf2d31abd7ca461be51e95ae44f14d5ed7077",
       "disposition": "test-support",
@@ -609,10 +689,17 @@
       "models": []
     },
     {
+      "path": "internal/server/cognito_password_presentation_test.go",
+      "sha256": "dd6610280c6f508de3a32fb2ccb1c3fb183f792148338d831092dcd0174245c1",
+      "disposition": "test-support",
+      "reason": "Exercise supported numeric-loopback and excluded handoff, bare composition, alternate host and nonlocal peer discovery on independent test contexts.",
+      "models": []
+    },
+    {
       "path": "internal/server/cognito_user_pools_capabilities.go",
-      "sha256": "53fbc5520fda8f4fafc0324b49f78aeebc3c0d933a9e1f951e822230e12308f1",
+      "sha256": "c51d038c2512dc8a925196c5abc81f32dc337ba3e9709e858db9e0b8a345284f",
       "disposition": "modeled",
-      "reason": "Retains signed parent-pool admission when registering the additional group management targets.",
+      "reason": "Retains signed parent-pool admission when registering the additional group management targets. Derive the participant Console and Scalar advertisements from the trusted simulator actor, socket and session context. Keep the independent federation profile separate.",
       "models": [
         {
           "id": "CognitoUserPoolMetadata",
@@ -620,6 +707,14 @@
             "AdmissionBeforeStorage"
           ],
           "limits": "Covers existing admission ordering only. The two target-specific request size limits and group capabilities are independently checked by actual signed native requests and SDK tests."
+        },
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
@@ -632,9 +727,9 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "2fa8b40d68f64702889fe0e2d7ef0bb1ef99c291c7a92efd941387ce2e07f36f",
+      "sha256": "16cb65743d375cb3713b5e676f55e42bda5620e0c24a942ca3fcea16f6648a2d",
       "disposition": "modeled",
-      "reason": "Bind the local Cognito public-client and family transitions, separate management gate and current scope. Native SQLite, SDK and cryptographic behavior have independent tests.",
+      "reason": "Bind the local Cognito public-client and family transitions, separate management gate and current scope. Native SQLite, SDK and cryptographic behavior have independent tests. Pass the current request and server configuration into Cognito participant discovery at the existing capabilities endpoint.",
       "models": [
         {
           "id": "CognitoPasswordFamilies",
@@ -646,21 +741,62 @@
             "Commit"
           ],
           "limits": "Symbolic credential type, physical key purpose, closed expiry boundaries, current family and lifecycle only. No RSA/JWT cryptography, hash implementation, password complexity, IAM evaluation, SQLite concurrency, HTTP/SDK, DOM or SAML proof. Inputs are fixed histories, shared regions abstracted, token bytes persist for independent offline verification. Native tests and SDK cover precise protocol behavior."
+        },
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "abb882a4692cec195c7ab55b55665b401515a61ad4eb08ee8ff213acf5d68e9e",
+      "disposition": "modeled",
+      "reason": "Embed the released participant controls and their read, credential, and selected-scope transitions in the standalone Cloudscape asset.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "44f9e3ad17fd40b9ea76f098fd6be300acc4496c00846ccd0c745a716bba2813",
+      "sha256": "f9e913eeca16a88570a5fb8537824d301ec39c47910e35c63ce665cff3dc5324",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry. Require the new participant model, named invariants, exact source scope and independent literal negative controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e2413278f0a107e95c5043eb121ccf5ddbbc3aeec0c9a7a73793e00d38937b20",
+      "sha256": "4733d0dedbec085c0212947b6f6281e6e8d4e4506af26cfab8e7f25982b621d7",
       "disposition": "formal-infrastructure",
-      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry.",
+      "reason": "Require the scoped finite model, source correspondence and named negative controls in the normal registry. Require every registered Cognito participant control and verify removals fail without changing the existing Cloud Trace checks.",
+      "models": []
+    },
+    {
+      "path": "test/console/cognito-password-reference.test.mjs",
+      "sha256": "9df4bffcc7e593cd4ccf19121cc78f25470090674b6b4eba9ae3caa6e0288454",
+      "disposition": "test-support",
+      "reason": "Exercise actual Scalar customFetch with a delayed request body, changed selection and authenticated participant, checking the native call count and captured input.",
+      "models": []
+    },
+    {
+      "path": "test/console/cognito-password.test.mjs",
+      "sha256": "ccf99ce6fb10f09c7e05d81c456f45bf7e01308a3ae191bec1fc49a6e3759613",
+      "disposition": "test-support",
+      "reason": "Exercise the actual participant request encoder, response validation, empty revocation acknowledgement and required capability membership.",
       "models": []
     },
     {
@@ -690,6 +826,113 @@
       "disposition": "test-support",
       "reason": "Verify bounded native Cognito client, account and session lifecycle and retained family authority.",
       "models": []
+    },
+    {
+      "path": "test/e2e/cognito_password_console.py",
+      "sha256": "dcb45fc568dff00f3f75100c741a3c7f9c686a37726b960e599360a8c2df2061",
+      "disposition": "test-support",
+      "reason": "Exercise the real mounted participant Console and Scalar, two team databases, one-use secrets, independent client, membership of returned subjects and original/renewed/revoked session checks.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "c1dd6e13e9dd0a8156ba935bc73778e241dabddc70cf8f0a75aa7812c96ca57a",
+      "disposition": "presentation",
+      "reason": "Record SHA-256 digests for the generated standalone Console assets.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "f2cf069d7dcb8ae32438b59194b773f628a3f1731fc65c765ead5e9f02dc97c2",
+      "disposition": "presentation",
+      "reason": "Record the release bundler input graph and output contributions for the participant Console.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cognito-password.jsx",
+      "sha256": "e740336438ec063bb34513be56d493baac99a47cb4e0fb70d0df4f416d5c5bc2",
+      "disposition": "modeled",
+      "reason": "Mount the localized participant form and separate held application handles, verified subjects, manual commands and uncertain or retired outcomes.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cognito-password.mjs",
+      "sha256": "17ae3683045b54dc2f3b9c27cd2afd02e3093251e36a1a80dbbc8704023f1478",
+      "disposition": "modeled",
+      "reason": "Admit only advertised participant scopes and convert genuine Cognito replies to bounded enrollment, handle, user and revocation inputs.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console-home.jsx",
+      "sha256": "6d460829d0f032644b47764e3ca4d25109ba31cb9a18f26bbfe3fbdc7fc6e93e",
+      "disposition": "modeled",
+      "reason": "Offer the Cognito application-user entry through the existing capability-filtered service index.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "16455befacfd7c012678133157ba7e4f508de94ce5d35e624898aff85ab58d8d",
+      "disposition": "modeled",
+      "reason": "Admit the Cognito navigation route only for the eligible participant capability and preserve existing handoff restrictions.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "CommandCounts"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "e2b170c7f725e102765eba68c0eb815f54055bf628bfcf938bd21f76d13cffec",
+      "disposition": "modeled",
+      "reason": "Route the advertised participant surface to an instance keyed to the current region, exercise selection and navigation generation.",
+      "models": [
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "CurrentScope",
+            "IdentityView"
+          ],
+          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
+        }
+      ]
     }
   ]
 }
