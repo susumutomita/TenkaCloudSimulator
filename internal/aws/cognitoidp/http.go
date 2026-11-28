@@ -17,6 +17,17 @@ const TargetPrefix = "AWSCognitoIdentityProviderService."
 const JSONMediaType = "application/x-amz-json-1.1"
 const RequestLimit = 4096
 
+// RequestLimitForTarget allows the largest SDK-escaped Unicode name and
+// description on the two group writes that accept them.
+func RequestLimitForTarget(target string) int64 {
+	switch target {
+	case TargetPrefix + "CreateGroup", TargetPrefix + "UpdateGroup":
+		return 32 << 10
+	default:
+		return RequestLimit
+	}
+}
+
 // Authorize must evaluate only the trusted local caller, not a body value, a
 // legacy dummy SDK signing hint, or an upstream identity-provider credential.
 type Authorize func(context.Context, string, string) bool
@@ -47,8 +58,9 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 			return
 		}
 		op, matches := strings.CutPrefix(r.Header.Get("X-Amz-Target"), TargetPrefix)
+		groupOp := isGroupOperation(op)
 		federation := store.nativeFederation && localFederationOperation(op)
-		if !matches || (!supportedOperation(op) && !federation) {
+		if !matches || (!supportedOperation(op) && !groupOp && !federation) {
 			writeError(w, http.StatusBadRequest, "UnknownOperationException", "This service only implements local pool metadata operations.")
 			return
 		}
@@ -57,9 +69,13 @@ func NewHTTPHandler(store *Store, scope Scope, actor Actor, authorize Authorize)
 			return
 		}
 		ctx := r.Context()
-		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimit))
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, RequestLimitForTarget(r.Header.Get("X-Amz-Target"))))
 		if err != nil {
 			operationError(w, errInvalid)
+			return
+		}
+		if groupOp {
+			serveGroup(w, ctx, store, scope, actor, authorize, op, raw)
 			return
 		}
 		if federation {

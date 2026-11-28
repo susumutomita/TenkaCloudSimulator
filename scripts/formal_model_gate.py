@@ -3429,6 +3429,63 @@ REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'] = {
 # Cognito local pool metadata only: immutable bounds and independent controls.
 COGNITO_METADATA_BOUNDS = 'Four consecutive actions including at most one restart; two signed-region labels, one runtime account and a peer-store fixture, three ordered ID suffixes, local capacity two, MaxResults 1/2/60 and invalid boundary values, one retained cursor, independent credential/exercise/region/account/integrity/page-size/restart challenges.'
 COGNITO_METADATA_CONFIG = 'INIT Init\nNEXT Next\nCONSTANTS\n  StepLimit = 4\n  Capacity = 2\n  None = noValue\nINVARIANTS TypeOK AdmissionBeforeStorage ScopedCRUD ExactOrderedPage ExactNextToken RestartPersistsRows\nCHECK_DEADLOCK FALSE\n'
+BASE_MODELS.add('CognitoPoolGroupLifecycle')
+BASE_INVARIANTS['CognitoPoolGroupLifecycle'] = {
+    'ExpectedReply',
+    'ExpectedValue',
+    'ExpectedPage',
+    'Frame',
+    'InFlight',
+}
+REQUIRED_MUTANTS['CognitoPoolGroupLifecycle'] = {
+    'AuthorizeForeignPoolForCreate',
+    'AuthorizeForeignPoolForGet',
+    'AuthorizeForeignPoolForUpdate',
+    'AuthorizeForeignPoolForDelete',
+    'AuthorizeForeignPoolForList',
+    'UseGetGrantForContinuation',
+    'AcceptRetiredPhysicalParent',
+    'PermitDuplicate',
+    'AdmitThirdDistinctName',
+    'ChargePeerGroupToOwner',
+    'DropEmptyDescription',
+    'TreatZeroAsAbsent',
+    'ErasePrecedenceOnPatch',
+    'ReplaceCreationOnUpdate',
+    'FreezeModifiedOnUpdate',
+    'RetainRemovedGroup',
+    'CascadeAcrossPoolBoundary',
+    'RetainChildOfRemovedPool',
+    'CopyOldGroupsIntoNewPool',
+    'DropPeerOnRestart',
+    'ReuseCursorAfterRestart',
+    'AllowCursorFromPeerTeam',
+    'AllowCursorFromOtherPool',
+    'AcceptCursorUnderRecreatedPool',
+    'PermitDifferentCursorActor',
+    'PermitChangedCursorSize',
+    'ResumeFromFirstName',
+    'RequireAnchorRowToStayLive',
+    'ReturnCursorAtEnd',
+    'ReturnANameForLimitZero',
+    'PageFromOtherParent',
+    'CommitDespiteCancel',
+    'CommitDespiteDeadline',
+    'CommitDespiteFailed',
+    'DiscardCommittedCreateAfterLostResponse',
+    'DiscardCommittedUpdateAfterLostResponse',
+    'DiscardCommittedDeleteAfterLostResponse',
+    'LeakRowOnLostResponse',
+    'ExposeStagedWrite',
+}
+REQUIRED_SOURCE_SCOPES['CognitoPoolGroupLifecycle'] = {
+    'internal/aws/cognitoidp/groups.go',
+    'internal/aws/cognitoidp/groups_http.go',
+    'internal/aws/cognitoidp/groups_pagination.go',
+    'internal/aws/cognitoidp/pools.go',
+    'internal/aws/cognitoidp/pagination.go',
+}
+
 BASE_MODELS.add('CognitoUserPoolMetadata')
 BASE_INVARIANTS['CognitoUserPoolMetadata'] = {
     'TypeOK', 'AdmissionBeforeStorage', 'ScopedCRUD', 'ExactOrderedPage', 'ExactNextToken',

@@ -34352,6 +34352,458 @@
           "expect_invariant": "LinkFrame"
         }
       ]
+    },
+    {
+      "id": "CognitoPoolGroupLifecycle",
+      "model": "formal/CognitoPoolGroupLifecycle.tla",
+      "config": "formal/CognitoPoolGroupLifecycle.cfg",
+      "bounds": "Scripted native group histories over a home pool, its replacement, another same-team pool and a populated peer, three ordered names, two groups per pool, page sizes 0/1/2, two actors, one retained cursor and a restarted owner. A state between request admission and write publication exposes durability and lost-response boundaries.",
+      "properties": [
+        "ExpectedReply",
+        "ExpectedValue",
+        "ExpectedPage",
+        "Frame",
+        "InFlight"
+      ],
+      "limits": "Already-authenticated metadata only. Group limits, physical identities, timestamps, policy decisions, cursor integrity, and private DBs are abstract. This does not explore arbitrary operation schedules, verify Go/SQL/HMAC/SigV4/Unicode encodings, or model users, memberships, roles, federation, app login, token revocation, or presentation.",
+      "source_scope": [
+        "internal/aws/cognitoidp/groups.go",
+        "internal/aws/cognitoidp/groups_http.go",
+        "internal/aws/cognitoidp/groups_pagination.go",
+        "internal/aws/cognitoidp/pools.go",
+        "internal/aws/cognitoidp/pagination.go"
+      ],
+      "mutants": [
+        {
+          "id": "AuthorizeForeignPoolForCreate",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"create\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForGet",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"get\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForUpdate",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"update\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForDelete",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"delete\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AuthorizeForeignPoolForList",
+          "edits": [
+            {
+              "old": "q.grant=q.pool /\\ q.right=q.op",
+              "new": "(q.grant=q.pool \\/ q.op=\"list\") /\\ q.right=q.op",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "UseGetGrantForContinuation",
+          "edits": [
+            {
+              "old": "q.right=q.op",
+              "new": "(q.right=q.op \\/ (q.op=\"list\" /\\ q.resume /\\ q.right=\"get\"))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AcceptRetiredPhysicalParent",
+          "edits": [
+            {
+              "old": "q.pool \\notin s.live THEN \"missingPool\"",
+              "new": "q.pool \\notin s.live /\\ q.op#\"create\" THEN \"missingPool\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitDuplicate",
+          "edits": [
+            {
+              "old": "THEN \"duplicate\"",
+              "new": "THEN \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AdmitThirdDistinctName",
+          "edits": [
+            {
+              "old": "Count(s.rows,q.pool)>=2",
+              "new": "Count(s.rows,q.pool)>2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ChargePeerGroupToOwner",
+          "edits": [
+            {
+              "old": "Count(s.rows,q.pool)>=2",
+              "new": "Count(s.rows,q.pool)+Count(s.rows,\"P\")>=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DropEmptyDescription",
+          "edits": [
+            {
+              "old": "q.description=Empty THEN old.description",
+              "new": "(q.description=Empty \\/ q.description=\"\") THEN old.description",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "TreatZeroAsAbsent",
+          "edits": [
+            {
+              "old": "q.precedence=Empty THEN old.precedence",
+              "new": "(q.precedence=Empty \\/ q.precedence=0) THEN old.precedence",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ErasePrecedenceOnPatch",
+          "edits": [
+            {
+              "old": "THEN old.precedence ELSE q.precedence",
+              "new": "THEN Empty ELSE q.precedence",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ReplaceCreationOnUpdate",
+          "edits": [
+            {
+              "old": "old.created,q.tick",
+              "new": "q.tick,q.tick",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "FreezeModifiedOnUpdate",
+          "edits": [
+            {
+              "old": "old.created,q.tick",
+              "new": "old.created,old.modified",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "RetainRemovedGroup",
+          "edits": [
+            {
+              "old": "q.op=\"delete\" -> [s EXCEPT !.rows[k] = Empty]",
+              "new": "q.op=\"delete\" -> s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "CascadeAcrossPoolBoundary",
+          "edits": [
+            {
+              "old": "IF j[1]=q.pool THEN Empty ELSE s.rows[j]",
+              "new": "IF j[1] \\in {q.pool,\"P\"} THEN Empty ELSE s.rows[j]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "RetainChildOfRemovedPool",
+          "edits": [
+            {
+              "old": "IF j[1]=q.pool THEN Empty ELSE s.rows[j]",
+              "new": "s.rows[j]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CopyOldGroupsIntoNewPool",
+          "edits": [
+            {
+              "old": "q.op=\"new\" -> [s EXCEPT !.live = @ \\cup {q.pool}]",
+              "new": "q.op=\"new\" -> [s EXCEPT !.live = @ \\cup {q.pool}, !.rows[<<q.pool,1>>]=BaseRow]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DropPeerOnRestart",
+          "edits": [
+            {
+              "old": "q.op=\"restart\" -> [s EXCEPT !.epoch = @+1]",
+              "new": "q.op=\"restart\" -> [s EXCEPT !.epoch = @+1,!.rows[<<\"P\",1>>]=Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "ReuseCursorAfterRestart",
+          "edits": [
+            {
+              "old": "c.epoch=s.epoch",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AllowCursorFromPeerTeam",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"P\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AllowCursorFromOtherPool",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"S\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "AcceptCursorUnderRecreatedPool",
+          "edits": [
+            {
+              "old": "c.pool=q.pool",
+              "new": "(c.pool=q.pool \\/ q.pool=\"N\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitDifferentCursorActor",
+          "edits": [
+            {
+              "old": "c.actor=q.actor",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "PermitChangedCursorSize",
+          "edits": [
+            {
+              "old": "c.limit=q.limit",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ResumeFromFirstName",
+          "edits": [
+            {
+              "old": "IF q.resume THEN c.after ELSE 0",
+              "new": "IF q.resume THEN 0 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "RequireAnchorRowToStayLive",
+          "edits": [
+            {
+              "old": "c.epoch=s.epoch",
+              "new": "c.epoch=s.epoch /\\ s.rows[<<q.pool,c.after>>]#Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "ReturnCursorAtEnd",
+          "edits": [
+            {
+              "old": "take<Len(ordered)",
+              "new": "take<=Len(ordered)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "ReturnANameForLimitZero",
+          "edits": [
+            {
+              "old": "take == IF Len(ordered)<q.limit",
+              "new": "take == IF q.limit=0 /\\ Len(ordered)>0 THEN 1 ELSE IF Len(ordered)<q.limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "PageFromOtherParent",
+          "edits": [
+            {
+              "old": "Ordered(s.rows,q.pool,after)",
+              "new": "Ordered(s.rows,(IF q.pool=\"H\" THEN \"S\" ELSE q.pool),after)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedPage"
+        },
+        {
+          "id": "CommitDespiteCancel",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CommitDespiteDeadline",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"deadline\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "CommitDespiteFailed",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status \\in {\"ok\",\"lost\",\"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Frame"
+        },
+        {
+          "id": "DiscardCommittedCreateAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"create\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "DiscardCommittedUpdateAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"update\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "DiscardCommittedDeleteAfterLostResponse",
+          "edits": [
+            {
+              "old": "publish == status \\in {\"ok\",\"lost\"}",
+              "new": "publish == status=\"ok\" \\/ (status=\"lost\" /\\ q.op#\"delete\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedReply"
+        },
+        {
+          "id": "LeakRowOnLostResponse",
+          "edits": [
+            {
+              "old": "/\\ status=\"ok\"\n                 THEN s.rows",
+              "new": "/\\ status \\in {\"ok\",\"lost\"}\n                 THEN s.rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpectedValue"
+        },
+        {
+          "id": "ExposeStagedWrite",
+          "edits": [
+            {
+              "old": "UNCHANGED <<path,pos,state,last>>",
+              "new": "state'=pending'.staged /\\ UNCHANGED <<path,pos,last>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InFlight"
+        }
+      ]
     }
   ]
 }

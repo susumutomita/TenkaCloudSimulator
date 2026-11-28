@@ -168,7 +168,7 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 			t.Fatal("invalid manifest response")
 		}
 		got := manifest.Services[federationService]
-		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool"}
+		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups"}
 		if enable {
 			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient")
 		}
