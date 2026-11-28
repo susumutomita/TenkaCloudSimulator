@@ -133,6 +133,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AmazonSSM.") {
+		switch r.Header.Get("X-Amz-Target") {
+		case "AmazonSSM.PutInventory", "AmazonSSM.ListInventoryEntries":
+			g.Commands.serveInventory(w, r)
+			return
+		}
 		if isNativeRunCommand(r) {
 			g.Commands.ServeNative(w, r)
 			return
