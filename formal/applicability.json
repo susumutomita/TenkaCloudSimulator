@@ -111,7 +111,7 @@
     },
     {
       "path": "internal/aws/ssm_command_positive_test.go",
-      "sha256": "61006438e5dfd51d259afc344bd7bcc87f9eb303206745aa3cf86ce5ce75cb28",
+      "sha256": "73e5a10d77758a22423bded1b910bbd1a287dbfe713d17145fb00ae9a7d2ae7e",
       "disposition": "test-support",
       "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
       "models": []
@@ -187,6 +187,13 @@
       "models": []
     },
     {
+      "path": "internal/aws/ssm_inventory_capacity_lifecycle_test.go",
+      "sha256": "370205eede91e2c749c173a123a2183028641c6d954177df4724b3b801b470ca",
+      "disposition": "test-support",
+      "reason": "Check shared inventory quotas, exact-size replacement, lease retirement, restart and isolation using the durable store.",
+      "models": []
+    },
+    {
       "path": "internal/aws/ssm_inventory_plan_test.go",
       "sha256": "cb5219fce9aaa2921946bfa9a5693339fba8156d5934040a2945d3053d2e011c",
       "disposition": "test-support",
@@ -226,6 +233,13 @@
       "sha256": "1c960189865d6e1e955539d998c74bd27aa1f9f1e886b8cb0f80c8f1d3600d30",
       "disposition": "test-support",
       "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_wire_recovery_test.go",
+      "sha256": "9775cdf9be3a65d25ee006a24521b6b1d5c1f57a6544ef7764793b88c5992693",
+      "disposition": "test-support",
+      "reason": "Exercise the signed inventory API at its validation limits, then recover the original ordered inventory and bound browser read after permission restoration.",
       "models": []
     },
     {
