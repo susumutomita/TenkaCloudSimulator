@@ -535,11 +535,17 @@
     "UpdateReportGroup"
   ],
   "codecommit": [
+    "CreateBranch",
     "CreateRepository",
     "DeleteRepository",
+    "GetBranch",
+    "GetCommit",
+    "GetFile",
     "GetRepository",
+    "ListBranches",
     "ListRepositories",
     "ListTagsForResource",
+    "PutFile",
     "TagResource",
     "UntagResource",
     "UpdateRepositoryDescription"
@@ -2163,6 +2169,17 @@
     "ListApplications",
     "PutApplicationPolicy",
     "UpdateApplication"
+  ],
+  "service-quotas": [
+    "GetAWSDefaultServiceQuota",
+    "GetRequestedServiceQuotaChange",
+    "GetServiceQuota",
+    "ListAWSDefaultServiceQuotas",
+    "ListRequestedServiceQuotaChangeHistory",
+    "ListRequestedServiceQuotaChangeHistoryByQuota",
+    "ListServiceQuotas",
+    "ListServices",
+    "RequestServiceQuotaIncrease"
   ],
   "servicecatalog": [
     "CreatePortfolio",

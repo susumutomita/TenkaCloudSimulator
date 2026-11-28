@@ -105,11 +105,14 @@ console, CloudFormation adapter or Challenge integration.
   List versions through the native read-only API or compare saved definitions in the console.
   This does not execute the documents.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md),
-  [SQS](docs/sqs.md), [SNS](docs/sns.md) (local HTTP/HTTPS subscription Console and reference; no external delivery),
+  [SQS](docs/sqs.md), [SNS](docs/sns.md) (local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
   [CloudWatch Logs](docs/cloudwatch-logs.md).
+- [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
 - [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database.
+- [CodeCommit](docs/aws-codecommit.md) stores local Git files, commits and branch tips in the owning repository. Open its Console details to edit a file, inspect a parent commit or create a branch at that revision.
 - **Identity and secrets:** [IAM](docs/iam.md), [native SDK / STS](docs/sts-native.md),
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
+  A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.
 - **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
@@ -125,8 +128,10 @@ console, CloudFormation adapter or Challenge integration.
   [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
-  [Elastic Load Balancing](docs/elb.md) (Lambda targets),
-  [CloudFront VPC origins](docs/cloudfront-vpc-origin.md), [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
+  [Elastic Load Balancing](docs/elb.md) (Console placement, listener and Lambda target health views, editable health check paths, and 13 Query presets),
+  [CloudFront VPC origins](docs/cloudfront-vpc-origin.md),
+  [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),
+  [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
@@ -186,6 +191,7 @@ console, CloudFormation adapter or Challenge integration.
   To delete a compute environment, disable it and remove it from every job queue in the same Region.
   Batch also stores and deregisters bounded EC2 single-container job definition
   revisions; it does not pull images, run containers, or submit jobs.
+  Service Quotas shows the AWS default and the enforced local limit for regional B2B Data Interchange Profiles. It stores account-level increase requests that you can retrieve by ID or filter by status. [Supported quota and request lifecycle](docs/aws-catalog.md#b2b-data-interchange-profile-quota).
   Resource Groups shows local ECR repository ARNs matching a named group’s tag key and value. Open the group in the service catalog to edit its saved filter.
   Policies for `CreateGroup` and `ListGroups` require `Resource: "*"`, including when all groups share an ARN pattern. All eleven supported operations return HTTP 403 `ForbiddenException` on IAM denial. Plain and tag-query groups omit `ApplicationTag`. [Resource Groups workflow and IAM requirements](docs/aws-catalog.md#ecr-repository-group-membership)
   The AWS catalog console registers a name, image name, vCPUs and memory,

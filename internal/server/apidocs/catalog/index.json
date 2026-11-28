@@ -275,7 +275,7 @@
  {
   "model": "codecommit",
   "official": 79,
-  "operations": 8,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS CodeCommit"
  },
@@ -1055,6 +1055,13 @@
   "operations": 7,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
+ },
+ {
+  "model": "service-quotas",
+  "official": 24,
+  "operations": 9,
+  "protocol": "json",
+  "title": "Service Quotas"
  },
  {
   "model": "servicecatalog",

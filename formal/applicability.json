@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "05373eeb6653ffa6a705f3d7308a3594c571750f",
+  "base_sha": "2c977711336ba8af01e16b904a573035a5c671e0",
   "changes": [
     {
       "path": "README.md",
       "disposition": "documentation",
-      "sha256": "1a9cadcf8c52e2959b49bf3af9be94fd1164c9b30a6979948b149ccc3e177461",
+      "sha256": "40d1036488bf9e1a91bef22010fe4c8130da11092f577bd496bdc4a1f2179045",
       "reason": "Documents custom MSK configurations, immutable revision readback, cluster attachment and the shared native surface.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "6b6186b4aa1333ea94b20359af364cee58ff6378afcd166c6338234f52f62ce5",
+      "sha256": "bf76365952c9e57e7a71227bcb7ae576dfc768194248294c53556cdb473c5ba3",
       "disposition": "documentation",
       "reason": "Regenerates the reviewed Kafka operations and bounds for configuration storage, attachment and deletion.",
       "models": []
@@ -19,14 +19,14 @@
     {
       "path": "docs/aws-catalog.md",
       "disposition": "documentation",
-      "sha256": "04c7412ea2e553dd4470084cdd6283c01a02b694e336eea37091bc181f226137",
+      "sha256": "40a90e57edbf066bff9e4854b72c7792deae0e1c7f69b7f6dca003132a665a1b",
       "reason": "Documents Kafka configuration fields, IAM and attachment semantics, cleanup order, and same-origin unsigned Scalar routing.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
       "disposition": "documentation",
-      "sha256": "a5547010e908787dab6a669090beaeb9272d4e1f1a27304b02de2b181d63a9b4",
+      "sha256": "b0a0bae8b7e1f404f13c1d56719b2fcd80435cb4521f1a8ad47315e7382f57c8",
       "reason": "Records immutable storage, the transactional cluster dependency and shared authenticated reference routing.",
       "models": []
     },
@@ -35,7 +35,7 @@
       "models": [],
       "reason": "Register the MSK authorization and context-bound SQLite queries in the existing CatalogResourceLifecycle source scope.",
       "disposition": "formal-infrastructure",
-      "sha256": "0ec7b1ed9d4fed8ff1db730e2ac0d8fc2680bf1028deb87e4e114fc479c744bd"
+      "sha256": "a4fc529e325050f5e9af845f3ce38156aa72be52a08894549972752b5467efe3"
     },
     {
       "path": "internal/aws/catalog/engine.go",
@@ -52,7 +52,7 @@
       ],
       "reason": "Choose the declared MSK ForbiddenException after an identity-policy refusal while retaining existing Resource Groups targets and other services.",
       "disposition": "modeled",
-      "sha256": "cb9a2cc2855473d9852e39b1d2391c165bfe1a075c9aec7c85c34c2f3a2cecb5"
+      "sha256": "8e601e364ef06f5be70fecf2d56d10f7e6b58aed49a865028ad4b6127d746267"
     },
     {
       "path": "internal/aws/catalog/models/kafka.json",
@@ -115,7 +115,7 @@
     {
       "path": "internal/aws/catalog/openapi.go",
       "disposition": "modeled",
-      "sha256": "c3fda4f1675b8b45926773a6a61e0d245412cff2d8a09a8ed912b07eca1d6f98",
+      "sha256": "42f396c7226a5b5ef446246e53a7fe41e85c7f61c20995a6b372b04985e3712a",
       "reason": "Provides the Kafka routing header value to the unsigned MSK reference without changing the runtime handler.",
       "models": [
         {
@@ -164,7 +164,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "4c28ab26977779810407f4d02b1903c368dd41277d1808406e3e2630d14ba3fe",
+      "sha256": "edcdb2cfe63487ed7894d6c88737189adce46890e832f9026c815c8952d870c2",
       "disposition": "modeled",
       "reason": "Registers the five supported configuration operations in the reviewed Kafka selection.",
       "models": [
@@ -184,7 +184,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "4bf0f1d3b35d673f1f0584857bc1158197e0f90e02d507255d955552ea195e42",
+      "sha256": "26df9f207a530bab9ea0aae9f6aee139a5e9ad3ebe8705358f06ea3e3eed5a27",
       "disposition": "modeled",
       "reason": "Derives creation metadata, uses wildcard authorization for the configured list, authorizes related create resources and validates references transactionally.",
       "models": [
@@ -226,7 +226,7 @@
     },
     {
       "path": "internal/aws/catalog/spec.go",
-      "sha256": "9c1fb6fa286924a26df1a71f95b46e9bcac39e0e428d23625ca4b3548f448865",
+      "sha256": "a5e5d15d42d30a633402d891fe93dacf596e38bc22e3676f94ff281ee91874cb",
       "disposition": "modeled",
       "reason": "Declares opt-in creation metadata initialization, wildcard list authorization, create authorization on referenced ARNs and reference compatibility checks.",
       "models": [
@@ -247,7 +247,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ad2589ae18e7c77c79a41b187bb6ae7345b998150d52a76acc869543c1925756",
+      "sha256": "032d20ae7785840a08a97d66ed19f0cd671d651c93fb4b40e8b8e559deadf109",
       "disposition": "presentation",
       "reason": "Regenerates the native catalog reference index for the additional Kafka methods.",
       "models": []
@@ -262,7 +262,7 @@
     {
       "path": "test/e2e/aws_catalog_console.py",
       "disposition": "test-support",
-      "sha256": "6c85a890dd35f8c9d2225113d25e27b7298c28c05e652de98d4d7900f7b0d5e7",
+      "sha256": "855a26e12c272bb98ea0677aec25ee0288b9f87a8ae546a9740b19c8a716dcc0",
       "reason": "Runs the MSK shared-state Scalar lifecycle in the existing native catalog browser suite.",
       "models": []
     },

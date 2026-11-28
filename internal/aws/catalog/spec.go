@@ -27,6 +27,9 @@ const (
 // rendered when the official list output is a list of strings.
 type Op struct {
 	Name string
+	// Handle implements a service-owned operation against its own state.
+	// Such operations are advertised separately from generic resource CRUD.
+	Handle func(*request) (map[string]any, error)
 	// Merged runs on the merged stored document of an update before it is
 	// committed, with the members the request supplied. It may normalize the
 	// document (for example drop settings a transition makes inapplicable)
@@ -184,6 +187,13 @@ type Resource struct {
 	// FirewallPolicyResponse metadata); an output returns one in its
 	// top-level member of the same name.
 	Beside []string
+}
+
+func (r *Resource) liveLimit() int {
+	if r.Limit == 0 {
+		return defaultKindLimit
+	}
+	return r.Limit
 }
 
 // Service is a reviewed bounded specification of one official AWS service.

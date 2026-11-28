@@ -16,12 +16,18 @@ import (
 // It returns the simulator decision string, where only "allowed" permits.
 type Authorizer func(ctx context.Context, principal, action, resource string) (string, error)
 
+type CodeCommitRefChange struct {
+	Region, RepositoryARN, RepositoryID, Branch, OldCommit, Commit string
+}
+
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
-	Regions          []string
-	Account          string
-	DefaultPrincipal string
-	Authorize        Authorizer
+	// RecordCodeCommitRef records a real branch change before the Git commit.
+	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
+	Regions             []string
+	Account             string
+	DefaultPrincipal    string
+	Authorize           Authorizer
 	// AuthorizeSnapshot returns one evaluator for an operation with several
 	// dependent IAM checks. Every membership page requests a fresh evaluator.
 	AuthorizeSnapshot func(context.Context, string) (func(action, resource string) string, error)
@@ -48,6 +54,7 @@ type Engine struct {
 	bySigning map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
 	byQuery         map[string]*binding
+	quotaHistoryKey [32]byte
 	ownedPrivateRDS privateRDSLifecycle // installed only by trusted native composition
 }
 
@@ -71,11 +78,21 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, fmt.Errorf("catalog service %s is registered twice", spec.Model)
 		}
 		seen[spec.Model] = true
+		if spec.Model == "codecommit" {
+			if _, err := db.Exec(gitSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
 		}
 		if err := e.add(b); err != nil {
+			return nil, err
+		}
+	}
+	if seen["service-quotas"] {
+		if err := e.initQuotaRequestHistory(); err != nil {
 			return nil, err
 		}
 	}
@@ -327,10 +344,19 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // run validates a decoded raw input tree against the official input shape,
 // then authorizes, executes and encodes one operation in any protocol.
 func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op, region string, raw map[string]any) {
+	if b.spec.Model == "service-quotas" {
+		if err := validateQuotaJSON(raw); err != nil {
+			e.fail(w, b, op, err)
+			return
+		}
+	}
 	official := b.model.Operations[op.Name]
 	input := map[string]any{}
 	if official.Input != "" {
 		d := &decoder{model: b.model}
+		if b.spec.Model == "codecommit" && op.Handle != nil {
+			d.requiredErrors = gitRequiredErrors
+		}
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil {
 			e.fail(w, b, op, err)
@@ -446,6 +472,10 @@ func (b *binding) usesModeledForbidden(name string) bool {
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
 func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
+	if errors.Is(err, ErrCodeCommitRefCapacity) {
+		writeError(w, b.model, "ServiceUnavailable", http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
@@ -574,6 +604,11 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 }
 
 func (b *binding) status(code, kind string) int {
+	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
+	// model names the exception without recording its HTTP status.
+	if b.spec.Model == "service-quotas" && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
 	if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
 		return shape.Error.HTTPStatus
 	}
