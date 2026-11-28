@@ -16,21 +16,33 @@ type groupCursor struct {
 	Pool, After string
 }
 
-func (s *Store) groupPage(ctx context.Context, tx *sql.Tx, scope Scope, actor Actor, in groupRequest) (map[string]any, error) {
-	expected := groupCursor{Scope: scope, Actor: actor, Limit: in.limit, Pool: in.pool}
-	if in.token != "" {
-		body, mac, ok := strings.Cut(in.token, ".")
+func (s *Store) groupCursorFor(purpose, token string, expected groupCursor) (groupCursor, error) {
+	if token != "" {
+		body, mac, ok := strings.Cut(token, ".")
 		raw, err := base64.RawURLEncoding.Strict().DecodeString(body)
 		signature, macErr := base64.RawURLEncoding.Strict().DecodeString(mac)
 		var got groupCursor
-		if !ok || err != nil || macErr != nil || !hmac.Equal(signature, s.cursorMAC("ListGroups", raw)) ||
+		if !ok || err != nil || macErr != nil || !hmac.Equal(signature, s.cursorMAC(purpose, raw)) ||
 			json.Unmarshal(raw, &got) != nil || !groupNameRE.MatchString(got.After) {
-			return nil, errInvalid
+			return expected, errInvalid
 		}
 		expected.After = got.After
 		if got != expected {
-			return nil, errInvalid
+			return expected, errInvalid
 		}
+	}
+	return expected, nil
+}
+
+func (s *Store) encodeGroupCursor(purpose string, c groupCursor) string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b) + "." + base64.RawURLEncoding.EncodeToString(s.cursorMAC(purpose, b))
+}
+
+func (s *Store) groupPage(ctx context.Context, tx *sql.Tx, scope Scope, actor Actor, in groupRequest) (map[string]any, error) {
+	expected, err := s.groupCursorFor("ListGroups", in.token, groupCursor{Scope: scope, Actor: actor, Limit: in.limit, Pool: in.pool})
+	if err != nil {
+		return nil, err
 	}
 	groups := make([]map[string]any, 0, in.limit)
 	out := map[string]any{"Groups": groups}
@@ -48,11 +60,7 @@ func (s *Store) groupPage(ctx context.Context, tx *sql.Tx, scope Scope, actor Ac
 			return nil, err
 		}
 		if len(groups) == in.limit {
-			b, err := json.Marshal(expected)
-			if err != nil {
-				return nil, err
-			}
-			out["NextToken"] = base64.RawURLEncoding.EncodeToString(b) + "." + base64.RawURLEncoding.EncodeToString(s.cursorMAC("ListGroups", b))
+			out["NextToken"] = s.encodeGroupCursor("ListGroups", expected)
 			break
 		}
 		groups = append(groups, g.detail())

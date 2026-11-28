@@ -91,6 +91,11 @@ func newStore(db *sql.DB, nativeFederation bool) (*Store, error) {
 	if _, err := tx.Exec(groupSchema); err != nil {
 		return nil, err
 	}
+	for _, ddl := range directorySchema {
+		if _, err := tx.Exec(ddl); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}

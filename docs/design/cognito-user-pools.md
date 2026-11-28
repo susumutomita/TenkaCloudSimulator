@@ -1,7 +1,7 @@
 # Bounded local Cognito user-pool metadata
 
 Scope for [#253](https://github.com/susumutomita/TenkaCloudSimulator/issues/253):
-the default AWS Cognito pool and group operations below. The default
+the default AWS Cognito pool, group and administrator directory operations below. The default
 surface creates no identity, credential, session, signing key, app client,
 or login endpoint. It contacts no external service.
 
@@ -35,10 +35,10 @@ accepted). Requests for the four pool operations are capped at 4 KiB.
 ListUserPools uses an opaque signed keyset continuation. It is tied to the current
 server process, scope, authenticated and exercise identities, and page size.
 Continuations are not a snapshot of concurrent changes. Restart preserves
-pool rows, not continuations. Deleting a pool also deletes its groups in the same SQLite transaction.
+pool rows, not continuations. Deleting a pool also deletes its groups, users and memberships in the same SQLite transaction.
 
 Other fields and operations are explicit errors, including active deletion
-protection, app clients, users, group membership, group IAM roles, metadata/IdP configuration, OAuth/SAML,
+protection, app clients, self-service users, group IAM roles, metadata/IdP configuration, OAuth/SAML,
 token issuance, managed login, MFA, triggers and CloudFormation resources.
 There is no browser, console, Scalar, or ProtoShip compatibility claim.
 The explicit local management opt-in is documented separately in
@@ -60,7 +60,7 @@ Each action, including listing, requires its own permission on the exact parent 
 The limit is 10,000 groups per pool. Names accept 1–128 Unicode letters, combining marks,
 symbols, numbers or punctuation. A description can be empty or up to 2,048 characters,
 and precedence can be zero or another nonnegative signed 32-bit integer. CreateGroup and UpdateGroup accept up to 32 KiB of signed JSON so escaped Unicode values fit. Other group requests accept up to 4 KiB. A missing
-optional field stays absent in the response. Groups have no membership or role assignment in this profile.
+optional field stays absent in the response. Administrator-owned memberships are described below. Group IAM role assignment remains unsupported.
 [Service authorization](https://docs.aws.amazon.com/service-authorization/latest/reference/list_cognito-idp.html) · [Service quotas](https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html)
 
 ListGroups accepts limits from zero to 60. The local default is 60. Zero returns an
@@ -72,3 +72,21 @@ An absent pool or group returns `ResourceNotFoundException`, an unsupported fiel
 (including `RoleArn`) returns `InvalidParameterException`, and creating a new group
 in a full pool returns `LimitExceededException`. These errors are HTTP 400.
 The signed caller's policy can refuse an operation with HTTP 403 `AccessDeniedException`.
+
+## Administrator-created users and group membership
+
+Each operation uses signed Cognito JSON 1.1 and checks its own IAM action on the exact parent pool ARN. Each team stores its own directory. Users have a service-generated UUID `sub`, an immutable username, creation time, enabled flag and `FORCE_CHANGE_PASSWORD` status. Administrative lookups accept a native username or its `sub`. Deleting and recreating a username produces a new subject.
+
+| Operation | Local contract |
+| --- | --- |
+| [AdminCreateUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminCreateUser.html) | Requires `UserPoolId`, `Username` and `MessageAction=SUPPRESS`. Accepts an optional temporary password. The returned `User.Attributes` contains the generated `sub`. A nonempty supplied attribute list, resend, delivery settings and trigger metadata are unsupported. |
+| [AdminGetUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminGetUser.html) | Returns the saved user with `UserAttributes`, status, enabled flag and timestamps. |
+| [AdminDeleteUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminDeleteUser.html) | Removes that subject and all its memberships. |
+| [AdminAddUserToGroup](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminAddUserToGroup.html) | Requires an existing group and user in this pool. An existing membership succeeds without changing the row. A user may belong to 100 groups. The local 101st distinct addition returns HTTP 400 `InvalidParameterException`. |
+| [AdminRemoveUserFromGroup](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminRemoveUserFromGroup.html) | Removes a membership. A repeated removal succeeds while both endpoints still exist. |
+| [AdminListGroupsForUser](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminListGroupsForUser.html) | Returns full current group records for the selected subject, sorted by group name. |
+| [ListUsersInGroup](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ListUsersInGroup.html) | Returns full current users with `Attributes`, sorted by username. Removing a group removes its memberships while retaining its users. |
+
+Names use the same 1–128-character rules as group names. A supplied temporary password must contain 8–256 characters, including an ASCII uppercase letter, lowercase letter, digit and punctuation character, without whitespace. If the password is omitted, the simulator generates one. Creation stores an individual random salt and a PBKDF2-SHA256 verifier. The management profile delivers no message or password. The user-pool sign-in, password-change challenge, password expiry, self-registration, confirmation, group-token claims and revocation APIs remain outside this profile. AdminCreateUser accepts up to 32 KiB of signed JSON.
+
+Both membership lists accept `Limit=0..60`, defaulting to 60. Zero returns an empty list after authorization and resource lookup. An opaque continuation binds the current caller, process, scope, operation, page size and physical user or group. A new process or a same-name replacement requires a fresh first page. A missing user returns `UserNotFoundException`. A missing pool or group returns `ResourceNotFoundException`. A duplicate username returns `UsernameExistsException`. User and membership deletes return empty HTTP 200 on success.

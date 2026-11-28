@@ -38,7 +38,7 @@ func TestCognitoUserPoolsCapabilitiesAndExactSDKAdmission(t *testing.T) {
 			PoolLimitPerAccountRegion int
 		}
 	}
-	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups"}
+	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups", "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminAddUserToGroup", "AdminRemoveUserFromGroup", "AdminListGroupsForUser", "ListUsersInGroup"}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &manifest) != nil {
 		t.Fatal("could not read real simulator capabilities")
 	}

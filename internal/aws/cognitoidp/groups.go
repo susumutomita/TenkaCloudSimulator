@@ -102,6 +102,7 @@ func (s *Store) operateGroup(ctx context.Context, scope Scope, actor Actor, op s
 	}
 
 	var result sql.Result
+	expectedChanges := int64(1)
 	var before int64
 	if op != "GetGroup" {
 		if err := tx.QueryRowContext(ctx, "SELECT total_changes()").Scan(&before); err != nil {
@@ -126,6 +127,10 @@ func (s *Store) operateGroup(ctx context.Context, scope Scope, actor Actor, op s
 		result, err = tx.ExecContext(ctx, "UPDATE aws_cognito_groups SET description=?,precedence=?,modified_ms=? WHERE "+groupParent+" AND name=?",
 			g.description, g.precedence, g.modified, scope.Account, scope.Region, g.pool, g.name)
 	case "DeleteGroup":
+		expectedChanges, err = groupDeleteChanges(ctx, tx, scope, in.pool, in.name)
+		if err != nil {
+			return nil, err
+		}
 		result, err = tx.ExecContext(ctx, "DELETE FROM aws_cognito_groups WHERE "+groupParent+" AND name=?", scope.Account, scope.Region, g.pool, g.name)
 	case "GetGroup":
 	default:
@@ -153,7 +158,7 @@ func (s *Store) operateGroup(ctx context.Context, scope Scope, actor Actor, op s
 		if err := tx.QueryRowContext(ctx, "SELECT total_changes()").Scan(&after); err != nil {
 			return nil, err
 		}
-		if changed != 1 || after-before != 1 {
+		if changed != 1 || after-before != expectedChanges {
 			return nil, errors.New("unexpected group mutation count")
 		}
 		got, err := fetchGroup(ctx, tx, scope, in.pool, in.name)

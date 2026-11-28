@@ -2,7 +2,7 @@
 
 This [#253](https://github.com/susumutomita/TenkaCloudSimulator/issues/253)
 slice stores and inspects local test configuration. It does **not** enable
-federation sign-in. Normal launches support the [pool and group metadata operations](cognito-user-pools.md).
+federation sign-in. Normal launches support the [pool, group and administrator directory operations](cognito-user-pools.md).
 
 Launch the ordinary simulator with `--cognito-local-federation-config` to
 enable this configuration slice. The flag requires authenticated numeric
