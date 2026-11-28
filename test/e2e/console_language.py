@@ -104,7 +104,17 @@ def run_console_language():
                         assert search.evaluate('(el)=>el.selectionStart===el.value.length && el.selectionEnd===el.value.length'), 'End must retain native search cursor editing'
                         expect(search).to_have_value(service_name)
                         item = page.get_by_role('menuitem', name=service_name, exact=True)
-                        search.press('ArrowDown'); expect(item).to_be_focused()
+                        search.press('ArrowDown')
+                        if provider_name == 'AWS' and service_name == 'S3':
+                            # CloudFront includes S3 as an origin keyword. AWS
+                            # sorts matches by label and exposes each favorite
+                            # toggle immediately after its service entry.
+                            cloudfront = page.get_by_role('menuitem', name='CloudFront', exact=True)
+                            favorite = page.get_by_role('menuitemcheckbox', name=re.compile(r'CloudFront$'))
+                            expect(cloudfront).to_be_focused()
+                            cloudfront.press('ArrowDown'); expect(favorite).to_be_focused()
+                            favorite.press('ArrowDown')
+                        expect(item).to_be_focused()
                         item.press('Enter')
                         expect(services).to_have_attribute('aria-expanded', 'false')
                         expect(services).to_be_focused()  # Selection removed the old menu item.
