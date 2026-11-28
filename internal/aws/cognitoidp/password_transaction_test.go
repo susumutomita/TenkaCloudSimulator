@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -894,7 +895,7 @@ func TestPasswordClaimsReadFailureKeepsExistingFamilies(t *testing.T) {
 					}
 				})
 				return c.SetAuthorizer(func(op sqlite3.AuthorizerActionCode, table, _, _, _ string) sqlite3.AuthorizerReturnCode {
-					if fault == "query unavailable" && op == sqlite3.AUTH_READ && table == "aws_cognito_membership_groups" {
+					if fault == "query unavailable" && staged && op == sqlite3.AUTH_READ && table == "aws_cognito_membership_groups" {
 						fired = true
 						return sqlite3.AUTH_DENY
 					}
@@ -954,6 +955,7 @@ func TestPasswordClaimsReadFailureKeepsExistingFamilies(t *testing.T) {
 func TestPasswordRejectedSavedUserAndClientReadsRecover(t *testing.T) {
 	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
 	pool, client, tokens := owner.seed(t, "saved-user-owner")
+	identity := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
 	_, _, sibling := owner.seed(t, "saved-user-sibling")
 	_, _, other := peer.seed(t, "saved-user-peer")
 	var salt, verifier []byte
@@ -1038,9 +1040,13 @@ func TestPasswordRejectedSavedUserAndClientReadsRecover(t *testing.T) {
 				t.Fatal("targeted repair did not restore original saved data")
 			}
 			owner.reopen(t)
-			owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
+			if restored := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, ""); !reflect.DeepEqual(restored, identity) {
+				t.Fatal("repaired original access changed actual subject identity")
+			}
 			issued := owner.call(t, "InitiateAuth", passwordRecoveryLogin(client), 200, "")["AuthenticationResult"].(map[string]any)
-			owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, "")
+			if current := owner.call(t, "GetUser", map[string]any{"AccessToken": issued["AccessToken"]}, 200, ""); !reflect.DeepEqual(current, identity) {
+				t.Fatal("repaired newly issued access changed actual subject identity")
+			}
 			if passwordRowsDigest(t, peer.store.db) != peerBefore {
 				t.Fatal("saved-data repair changed peer")
 			}
@@ -1051,6 +1057,7 @@ func TestPasswordRejectedSavedUserAndClientReadsRecover(t *testing.T) {
 func TestPasswordMalformedActualRefreshFamilyReadRecovery(t *testing.T) {
 	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
 	_, client, tokens := owner.seed(t, "family-owner")
+	identity := owner.call(t, "GetUser", map[string]any{"AccessToken": tokens["AccessToken"]}, 200, "")
 	_, _, sibling := owner.seed(t, "family-sibling")
 	_, _, other := peer.seed(t, "family-peer")
 	digest := sha256.Sum256([]byte(tokens["RefreshToken"].(string)))
@@ -1080,7 +1087,9 @@ func TestPasswordMalformedActualRefreshFamilyReadRecovery(t *testing.T) {
 		t.Fatal("actual family repair changed unrelated persisted values")
 	}
 	recovered := owner.call(t, "InitiateAuth", refresh, 200, "")["AuthenticationResult"].(map[string]any)
-	owner.call(t, "GetUser", map[string]any{"AccessToken": recovered["AccessToken"]}, 200, "")
+	if current := owner.call(t, "GetUser", map[string]any{"AccessToken": recovered["AccessToken"]}, 200, ""); !reflect.DeepEqual(current, identity) {
+		t.Fatal("recovered refresh changed the actual original subject identity")
+	}
 	if passwordRowsDigest(t, owner.store.db) != before || passwordRowsDigest(t, peer.store.db) != peerBefore {
 		t.Fatal("healthy refresh should retain the same actual family and peer")
 	}
