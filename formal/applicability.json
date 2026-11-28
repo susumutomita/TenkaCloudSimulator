@@ -455,9 +455,9 @@
     },
     {
       "path": "test/battle/ssm_command_session_probe.py",
-      "sha256": "10f4b36accd865df444f9fb635090448a88750c57ef3ac350aeec75d3fb9b8ea",
+      "sha256": "3eda7cd466a322c53b3bc3b19cd6f6d9e2aded84579b8602ae10d46c947ec7f5",
       "disposition": "test-support",
-      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations. Observe the same browser fetch response through an immediate passive clone, preserving single UI submissions and exact request/status/session assertions when protocol body collection is unavailable. Clone failures remain test failures; this fixture does not prove native or physical behavior.",
       "models": []
     },
     {

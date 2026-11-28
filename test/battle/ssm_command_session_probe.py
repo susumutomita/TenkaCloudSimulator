@@ -191,6 +191,62 @@ def _saved_frame(work, identifier):
     return hashlib.sha256(json.dumps(rows[0], separators=(',', ':')).encode()).hexdigest()
 
 
+def _terminal_response_observer(endpoint):
+    # Observe the page's own fetch response while it still owns the body. The
+    # original request arguments and Response are never changed or replayed.
+    return r"""((endpoint) => {
+      const nativeFetch = window.fetch;
+      const observations = {StartSession: [], TerminateSession: []};
+      Object.defineProperty(window, '__ssmAcceptanceResponses', {value: observations});
+      window.fetch = function(...args) {
+        const input = args[0], init = args[1] || {};
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+        const method = init.method || (input instanceof Request ? input.method : 'GET');
+        const target = headers.get('x-amz-target');
+        const operation = target === 'AmazonSSM.StartSession' ? 'StartSession' :
+          target === 'AmazonSSM.TerminateSession' ? 'TerminateSession' : null;
+        if (url.href !== endpoint + '/_simulator/v1/terminal-control' || !operation)
+          return nativeFetch.apply(this, args);
+        let finish;
+        const capture = {method, target, url: url.href, body: new Promise(resolve => {finish = resolve;})};
+        observations[operation].push(capture);
+        return nativeFetch.apply(this, args).then(response => {
+          capture.status = response.status;
+          capture.redirected = response.redirected;
+          try {
+            response.clone().json().then(value => finish({available: true,
+              value: operation === 'StartSession' ? {SessionId: value && typeof value === 'object' ? value.SessionId : undefined} : value}),
+              error => finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'}));
+          } catch (error) {
+            finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'});
+          }
+          return response;
+        }, error => {
+          finish({available: false, errorType: error instanceof Error ? error.name : 'UnknownError'});
+          throw error;
+        });
+      };
+    })(""" + json.dumps(endpoint) + ')'
+
+
+def _observed_terminal_body(page, endpoint, operation):
+    observed = page.evaluate("""async operation => {
+      const entries = window.__ssmAcceptanceResponses?.[operation];
+      if (!entries || entries.length !== 1 || !entries[0].body)
+        return {available: false, errorType: 'MissingOrRepeatedObservation'};
+      const capture = entries[0];
+      const body = await capture.body;
+      return {method: capture.method, target: capture.target, url: capture.url,
+        status: capture.status, redirected: capture.redirected, body};
+    }""", operation)
+    assert observed.get('url') == endpoint + '/_simulator/v1/terminal-control'
+    assert observed.get('method') == 'POST' and observed.get('target') == 'AmazonSSM.' + operation
+    assert observed.get('status') == 200 and observed.get('redirected') is False
+    assert observed['body'].get('available') is True, 'actual browser response clone unavailable'
+    return observed['body']['value']
+
+
 def _session(endpoint, region, instance_id, viewer):
     from playwright.sync_api import expect, sync_playwright
 
@@ -215,6 +271,7 @@ def _session(endpoint, region, instance_id, viewer):
                 destination = '/_simulator/console/#/home?region=' + region
                 assert login.status == 303 and login.headers['location'] == destination
                 login.dispose()
+                context.add_init_script(_terminal_response_observer(endpoint))
                 page = context.new_page()
                 outside = []
 
@@ -249,7 +306,7 @@ def _session(endpoint, region, instance_id, viewer):
                     headers = res.request.all_headers()
                     assert res.status == 200 and res.request.method == 'POST' and res.request.redirected_from is None
                     assert headers.get('cookie') and 'authorization' not in headers and 'x-simulator-token' not in headers
-                    return res.request.post_data_json, res.json()
+                    return res.request.post_data_json, _observed_terminal_body(page, endpoint, operation)
 
                 body, start = action('StartSession', 'Start session')
                 assert body == {'Target': instance_id, 'DocumentName': 'SSM-SessionManagerRunShell'}
@@ -263,6 +320,7 @@ def _session(endpoint, region, instance_id, viewer):
                     body, ended = action('TerminateSession', 'Terminate')
                     assert body == ended == {'SessionId': sid}
                     expect(page.get_by_role('heading', name=instance_id + ' · terminated', exact=True)).to_be_visible()
+                    assert page.evaluate("Object.fromEntries(Object.entries(window.__ssmAcceptanceResponses).map(([key, values]) => [key, values.length]))") == {'StartSession': 1, 'TerminateSession': 1}
                 finally:
                     if not attempted_termination:
                         # An interrupted UI assertion must release the one known session.
