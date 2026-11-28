@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = susumutomita/TenkaCloudSimulator
-          test "$GITHUB_REF" = refs/heads/verify/617-38fd5b0-standard-sdk
+          test "$GITHUB_REF" = refs/heads/verify/617-38fd5b0-standard-sdk-browser
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           test "$(git rev-parse 'HEAD^{tree}')" = 1f705b98e72a2bd2bb29419ecd3e5078d28e0cb3
           test -z "$(git status --porcelain)"
@@ -214,7 +214,7 @@ jobs:
 
           def main():
               report={'source':'38fd5b062274a9d6cd8c7756fdbf9d129049b4b1','scenarios':[]}
-              with TemporaryDirectory() as directory, ExitStack() as peers, sync_playwright() as pw:
+              with TemporaryDirectory() as directory, sync_playwright() as pw, ExitStack() as peers:
                   root=Path(directory)
                   browser=peers.enter_context(pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')))
                   peer_url,peer_token=peers.enter_context(running(root/'peer.db',authenticated=True))
@@ -248,8 +248,10 @@ jobs:
                   main()
               except Exception as error:
                   import traceback
-                  frames=[(Path(frame.filename).name,frame.lineno) for frame in traceback.extract_tb(error.__traceback__)]
-                  print(json.dumps({'exception':type(error).__name__,'frames':frames[-12:]}),file=sys.stderr)
+                  for item in (error.__context__, error):
+                      if item is not None:
+                          frames=[(Path(frame.filename).name,frame.lineno) for frame in traceback.extract_tb(item.__traceback__)]
+                          print(json.dumps({'exception':type(item).__name__,'frames':frames[-12:]}),file=sys.stderr)
                   raise SystemExit(1)
           PY
           "$RUNNER_TEMP/acl-sdk/bin/python" "$RUNNER_TEMP/acl-browser.py" > "$RUNNER_TEMP/acl-receipts/browser.json"

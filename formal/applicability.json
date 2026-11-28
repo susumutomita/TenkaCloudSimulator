@@ -11,7 +11,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "b3f5f1eff6dc9c604e30b5e7e7dbb01206639632a418e75730defc599f89d427",
+      "sha256": "ad19e1e223f91708b4829438c7229b965ed3786a0dd1b670055bcf0ee7391c0c",
       "disposition": "formal-infrastructure",
       "reason": "Pin the standard repository gate and the native SDK and browser fixtures to this complete candidate.",
       "models": []
