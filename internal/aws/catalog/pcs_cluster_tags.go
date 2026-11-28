@@ -57,8 +57,9 @@ func (q *request) pcsTaggedClusterReplay(saved row, arn string) error {
 	if saved.Service != "pcs" || saved.Region != q.region || saved.Kind != "cluster" || saved.Parent != "" || saved.ARN != arn {
 		return fmt.Errorf("PCS saved cluster receipt targets a different resource")
 	}
-	requestedName := str(q.input["clusterName"])
-	if requestedName == "" || saved.Name != requestedName || str(saved.Document["name"]) != requestedName {
+	requestedName, _ := q.input["clusterName"].(string)
+	savedName, _ := saved.Document["name"].(string)
+	if requestedName == "" || saved.Name != requestedName || savedName != requestedName {
 		return fmt.Errorf("PCS saved cluster receipt has a different immutable name")
 	}
 	canonical, err := q.pcsStoredARN(saved)

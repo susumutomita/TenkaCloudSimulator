@@ -312,7 +312,7 @@
     },
     {
       "path": "internal/aws/catalog/pcs_cluster_tags.go",
-      "sha256": "1af6670b0ea72ac26b874144bea2a503a8c4e32b021a7a06fe44489e823ae58c",
+      "sha256": "69121c9bd15b957bb4079d305efed3459e5d99823d2799f3b93b8dd3e7ad95fa",
       "disposition": "modeled",
       "reason": "Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": [
