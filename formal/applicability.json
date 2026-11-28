@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "base_sha": "07738449f699a52bbb640b97335cf6647ee681ba",
+  "base_sha": "0ff0fd1083b97b96e4d5c591f9b038c4d65c614e",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
       "sha256": "f81ba1bde8a806a1013dbb42d2328c8f0a19a6b82155bde2257431dab3c02667",
       "disposition": "formal-infrastructure",
-      "reason": "Evidence-only manual workflow pins the reviewed exact SSM product and runs unchanged stock document fixtures followed by opt-in two-team held-node inventory/command/session acceptance. Preserves failures, standard browser sandbox, original SDK isolation and private raw logs. This workflow and its action lock do not implement or prove native behavior.",
+      "reason": "Evidence-only fixed-source manual qualification: original unfiltered make before-commit and canonical coverage floors, stock prechecks and original paired physical SDK/Console/Scalar/session acceptance. Preserve failures and private logs; no implementation or physical proof from this workflow source.",
       "models": []
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5fbd519a29e6d23b25119db217c7b4e431ac9087fd03567d54d9c64861fb1ba1",
+      "sha256": "5da7858c27852f11fdd02d7162021a8acc5b36f255e1221192baef864f3af223",
       "disposition": "formal-infrastructure",
-      "reason": "Evidence-only manual workflow pins the reviewed exact SSM product and runs unchanged stock document fixtures followed by opt-in two-team held-node inventory/command/session acceptance. Preserves failures, standard browser sandbox, original SDK isolation and private raw logs. This workflow and its action lock do not implement or prove native behavior.",
+      "reason": "Evidence-only fixed-source manual qualification: original unfiltered make before-commit and canonical coverage floors, stock prechecks and original paired physical SDK/Console/Scalar/session acceptance. Preserve failures and private logs; no implementation or physical proof from this workflow source.",
       "models": []
     }
   ]

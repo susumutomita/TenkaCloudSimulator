@@ -28,7 +28,7 @@
   {"op": "tag_resource", "args": {"ResourceArn": "arn:aws:ses:us-east-1:000000000000:contact-list/newsletter", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "arn:aws:ses:us-east-1:000000000000:contact-list/newsletter", "TagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:ses:us-east-1:000000000000:configuration-set/transactional"}, "expect": {"Tags#count": 1, "Tags[0].Value": "a"}},
-  {"op": "send_email", "args": {"FromEmailAddress": "sender@example.invalid", "Destination": {"ToAddresses": ["to@example.invalid"]}, "Content": {"Simple": {"Subject": {"Data": "Hi"}, "Body": {"Text": {"Data": "Hello"}}}}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "send_email", "args": {"FromEmailAddress": "sender@example.invalid", "Destination": {"ToAddresses": ["to@example.invalid"]}, "Content": {"Simple": {"Subject": {"Data": "Hi"}, "Body": {"Text": {"Data": "Hello"}}}}}, "error": "BadRequestException", "status": 400},
   {"op": "get_email_template", "args": {"TemplateName": "missing"}, "error": "NotFoundException"}
  ],
  "isolation": [
