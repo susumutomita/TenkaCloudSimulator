@@ -40,9 +40,10 @@ export function passwordClient(send = globalThis.fetch) {
       error.definitive = response.status >= 400 && response.status < 500;
       throw error;
     }
-    const value = await response.json();
+    const text = await response.text();
     signal.throwIfAborted();
-    return value;
+    if (operation === 'RevokeToken' && text === '') return {};
+    return JSON.parse(text);
   }
   return {
     async signUp(client, username, password, signal) {

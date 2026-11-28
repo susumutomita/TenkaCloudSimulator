@@ -87,7 +87,9 @@
     try {
       const response = await fetch(url, {method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store",
         headers:{"Content-Type":"application/x-amz-json-1.1", "X-Amz-Target":target}, body:JSON.stringify(body), signal});
-      const data = await response.json();
+      const raw = await response.text();
+      const emptyRevoke = op === "RevokeToken" && response.ok && raw === "";
+      const data = emptyRevoke ? {} : JSON.parse(raw);
       if (active !== controller || signal.aborted || chosenClient !== client.value || chosenUser !== username.value)
         throw Error("The selected session changed.");
       if (!response.ok) {
@@ -126,7 +128,7 @@
         if (!keys(data, [])) throw Error("Invalid revocation response.");
         status.textContent = "Cognito acknowledged revocation. Send GetUser to check the previous access token.";
       }
-      return presented(response, data);
+      return emptyRevoke ? new Response(null,{status:response.status, headers:response.headers}) : presented(response, data);
     } catch (error) {
       if (active === controller && op !== "GetUser") {
         uncertain = true;

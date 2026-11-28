@@ -72,3 +72,10 @@ test('service discovery requires all four actions, both flows and an enabled par
   for (const flow of flows) assert.equal(available(ops,flows.filter(v=>v!==flow)),false);
   assert.equal(available(ops,flows,false),false);
 });
+
+
+test('native RevokeToken acknowledges with an empty 200 body', async () => {
+  const api = passwordClient(async () => new Response(null,{status:200}));
+  await api.revoke('client','refresh',signal());
+  await assert.rejects(api.signIn('client','user','input',signal()));
+});

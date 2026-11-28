@@ -35596,7 +35596,7 @@
       "format": "esm"
     },
     "src/cognito-password.mjs": {
-      "bytes": 4041,
+      "bytes": 4114,
       "imports": [],
       "format": "esm"
     },
@@ -40796,7 +40796,7 @@
           "bytesInOutput": 64
         },
         "src/cognito-password.mjs": {
-          "bytesInOutput": 2608
+          "bytesInOutput": 2649
         },
         "src/support-client.mjs": {
           "bytesInOutput": 3544
@@ -40928,7 +40928,7 @@
           "bytesInOutput": 10107
         }
       },
-      "bytes": 2990416
+      "bytes": 2990457
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
