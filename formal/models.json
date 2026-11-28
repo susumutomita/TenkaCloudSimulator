@@ -30562,7 +30562,7 @@
         "StorageFailureNoAck",
         "PeerUnchanged"
       ],
-      "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path.",
+      "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification.",
       "source_scope": [
         "internal/aws/catalog/pcs_cluster_tags.go",
         "internal/aws/catalog/pcs_queue_references.go",

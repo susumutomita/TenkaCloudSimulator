@@ -39,9 +39,9 @@
     },
     {
       "path": "docs/pcs-queue-associations.md",
-      "sha256": "8d1cda53b1e63283aaeebb4537d858b9976a71b3450149fde302961e6b2dd25c",
+      "sha256": "99efc77e9012c98ea3420d1482f5ee880ea118a92b16a5e5999a67441424293d",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": []
     },
     {
@@ -210,7 +210,7 @@
             "StorageFailureNoAck",
             "PeerUnchanged"
           ],
-          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path."
+          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
         }
       ]
     },
@@ -236,15 +236,15 @@
             "StorageFailureNoAck",
             "PeerUnchanged"
           ],
-          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path."
+          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "b9da99e9eb5a6a3b7253fd9311abac97d80ea8d5dd54aa1d0dc475697f95aca3",
+      "sha256": "b0cb80a6a35137f2307960cb7ef1d22190e19d75a569698a19f55156671501c1",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": []
     },
     {
@@ -312,9 +312,9 @@
     },
     {
       "path": "internal/aws/catalog/pcs_cluster_tags.go",
-      "sha256": "c3ae1744dad0689f97f4ef65317597feedca90c6dc8b79cc254ad2b09085773d",
+      "sha256": "1af6670b0ea72ac26b874144bea2a503a8c4e32b021a7a06fe44489e823ae58c",
       "disposition": "modeled",
-      "reason": "Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": [
         {
           "id": "PCSTaggedCreateAdmission",
@@ -332,15 +332,15 @@
             "StorageFailureNoAck",
             "PeerUnchanged"
           ],
-          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path."
+          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/pcs_cluster_tags_test.go",
-      "sha256": "fb54185bb827223d0047dbdf03634cea8b511e498108da83db4f2a37cce02fe7",
+      "sha256": "a59a2fef6955b9bcee2fe8259f409e5b79443ccce6092f1fd4df695562673baa",
       "disposition": "test-support",
-      "reason": "Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": []
     },
     {
@@ -390,7 +390,7 @@
             "StorageFailureNoAck",
             "PeerUnchanged"
           ],
-          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path."
+          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
         }
       ]
     },
@@ -424,9 +424,9 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "82f097daaeeaaa050019cd0c8d38b4af0fdaf78491aca835dc275751de93426b",
+      "sha256": "436813849d7baece18c28a8aacfc37af024d36cdd37c99288d347acebd9147c8",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -455,7 +455,7 @@
             "StorageFailureNoAck",
             "PeerUnchanged"
           ],
-          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path."
+          "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
         }
       ]
     },

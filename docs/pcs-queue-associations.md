@@ -42,7 +42,8 @@ PCS IAM uses the official action/resource table:
 When `CreateCluster` supplies nonempty tags, the caller also needs
 `pcs:TagResource` on the actual cluster ARN. One captured policy evaluates both
 that dependent action and `pcs:CreateCluster` on `*`. A token replay checks the
-saved physical ARN before comparing the request fingerprint; revoking that
+saved physical ARN before comparing the request fingerprint, then checks the
+immutable saved cluster name against the original request; revoking that
 grant refuses both identical and changed requests without disclosing the saved
 response. Retiring a cluster does not let its old receipt recreate it. A new
 token can create a distinct physical cluster with the same name. Omitting tags
@@ -62,7 +63,10 @@ literal controls distinguish captured policy, saved-resource authorization,
 conflicting/retired receipts, failed/canceled publication and peer preservation.
 It assumes Boolean IAM decisions and atomic storage outcomes, not Go, SQL,
 policy parsing, deadline timing, restart or protocol correctness. The retired
-receipt is an input, not a modeled Delete transition. Native transaction tests
+receipt is an input, not a modeled Delete transition. The invalid-receipt class
+represents a malformed or foreign-scope ARN. Canonical wrong-name rejection is
+a separate native guard after dependent authorization and matching fingerprint;
+its precedence is not modeled. Native transaction tests
 and the stock SDK fixture remain separate evidence.
 
 New child ARNs are `arn:aws:pcs:<region>:<account>:cluster/<clusterId>/computenodegroup/<groupId>`

@@ -57,6 +57,10 @@ func (q *request) pcsTaggedClusterReplay(saved row, arn string) error {
 	if saved.Service != "pcs" || saved.Region != q.region || saved.Kind != "cluster" || saved.Parent != "" || saved.ARN != arn {
 		return fmt.Errorf("PCS saved cluster receipt targets a different resource")
 	}
+	requestedName := str(q.input["clusterName"])
+	if requestedName == "" || saved.Name != requestedName || str(saved.Document["name"]) != requestedName {
+		return fmt.Errorf("PCS saved cluster receipt has a different immutable name")
+	}
 	canonical, err := q.pcsStoredARN(saved)
 	if err != nil {
 		return err
@@ -70,13 +74,22 @@ func (q *request) pcsTaggedClusterReplay(saved row, arn string) error {
 // pcsTaggedClusterReadback refuses successful acknowledgement if SQLite did
 // not retain the intended row, or a trigger added unaccounted writes. This is
 // scoped to the new tagged-create boundary, not a generic catalog guarantee.
-func (q *request) pcsTaggedClusterReadback(tx *sql.Tx, want row, before, expected int64) error {
+func (q *request) pcsTaggedClusterReadback(tx *sql.Tx, want row, before, expected int64, token, fingerprint string) error {
 	var after int64
 	if err := tx.QueryRow("SELECT total_changes()").Scan(&after); err != nil {
 		return err
 	}
 	if after-before != expected {
 		return fmt.Errorf("PCS tagged creation has unexpected storage changes")
+	}
+	if token != "" {
+		var savedFingerprint, savedARN string
+		if err := tx.QueryRow("SELECT fingerprint,arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=?", want.Service, want.Region, q.op.Name, token).Scan(&savedFingerprint, &savedARN); err != nil {
+			return err
+		}
+		if savedFingerprint != fingerprint || savedARN != want.ARN {
+			return fmt.Errorf("PCS tagged creation receipt differs from its request")
+		}
 	}
 	var next int64
 	if err := tx.QueryRow("SELECT next FROM aws_catalog_sequence WHERE id=1").Scan(&next); err != nil {

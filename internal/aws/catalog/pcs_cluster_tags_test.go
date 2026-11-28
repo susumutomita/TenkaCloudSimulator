@@ -251,7 +251,9 @@ func TestPCSTaggedClusterUnavailableSnapshotAndUntaggedCompatibility(t *testing.
 			if err := core.NewIdentities(owner).Set("fixture", pcsClusterTagPolicy("*")); err != nil {
 				t.Fatal(err)
 			}
-			out := h.json1("pcs", "CreateCluster", pcsClusterTagInput("repaired-tags"))
+			repairedInput := pcsClusterTagInput("repaired-tags")
+			delete(repairedInput, "clientToken")
+			out := h.json1("pcs", "CreateCluster", repairedInput)
 			expect(t, out, 200, "")
 			expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": out.body["cluster"].(map[string]any)["id"]}), 200, "")
 		})
@@ -538,4 +540,80 @@ func TestPCSTaggedClusterRealStagedCancellationAndDeadline(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestPCSTaggedClusterRejectsCrossLinkedReceipt(t *testing.T) {
+	owner, h := pcsContextTeam(t, t.TempDir()+"/owner.sqlite")
+	peerOwner, peer := pcsContextTeam(t, t.TempDir()+"/peer.sqlite")
+	for _, store := range []*core.Store{owner, peerOwner} {
+		if err := core.NewIdentities(store).Set("fixture", pcsClusterTagPolicy("*")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	peerOut := peer.json1("pcs", "CreateCluster", pcsClusterTagInput("receipt-peer"))
+	expect(t, peerOut, 200, "")
+	peerBefore := pcsContextFrame(t, peer.db)
+	input := pcsClusterTagInput("receipt-original")
+	original := h.json1("pcs", "CreateCluster", input)
+	expect(t, original, 200, "")
+	other := h.json1("pcs", "CreateCluster", pcsClusterTagInput("receipt-other"))
+	expect(t, other, 200, "")
+	originalCluster := original.body["cluster"].(map[string]any)
+	otherCluster := other.body["cluster"].(map[string]any)
+	if _, err := h.db.Exec("UPDATE aws_catalog_idempotency SET arn=? WHERE service='pcs' AND operation='CreateCluster' AND token=?", otherCluster["arn"], input["clientToken"]); err != nil {
+		t.Fatal(err)
+	}
+	before := pcsContextFrame(t, h.db)
+	bad := h.json1("pcs", "CreateCluster", input)
+	expect(t, bad, 500, "InternalServerException")
+	if bad.body["cluster"] != nil || !reflect.DeepEqual(before, pcsContextFrame(t, h.db)) || !reflect.DeepEqual(peerBefore, pcsContextFrame(t, peer.db)) {
+		t.Fatal("cross-linked canonical receipt acknowledged or changed state")
+	}
+	if _, err := h.db.Exec("UPDATE aws_catalog_idempotency SET arn=? WHERE service='pcs' AND operation='CreateCluster' AND token=?", originalCluster["arn"], input["clientToken"]); err != nil {
+		t.Fatal(err)
+	}
+	for _, damage := range []string{"name", "document"} {
+		var savedName, savedDocument string
+		if err := h.db.QueryRow("SELECT name,document FROM aws_catalog_resources WHERE arn=?", originalCluster["arn"]).Scan(&savedName, &savedDocument); err != nil {
+			t.Fatal(err)
+		}
+		name, document := savedName, savedDocument
+		if damage == "name" {
+			name = "unrelated-name"
+		} else {
+			var value map[string]any
+			if err := json.Unmarshal([]byte(document), &value); err != nil {
+				t.Fatal(err)
+			}
+			value["name"] = "unrelated-name"
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			document = string(encoded)
+		}
+		if _, err := h.db.Exec("UPDATE aws_catalog_resources SET name=?,document=? WHERE arn=?", name, document, originalCluster["arn"]); err != nil {
+			t.Fatal(err)
+		}
+		before = pcsContextFrame(t, h.db)
+		bad = h.json1("pcs", "CreateCluster", input)
+		expect(t, bad, 500, "InternalServerException")
+		if bad.body["cluster"] != nil || !reflect.DeepEqual(before, pcsContextFrame(t, h.db)) || !reflect.DeepEqual(peerBefore, pcsContextFrame(t, peer.db)) {
+			t.Fatal("damaged immutable receipt name acknowledged or changed state")
+		}
+		if _, err := h.db.Exec("UPDATE aws_catalog_resources SET name=?,document=? WHERE arn=?", savedName, savedDocument, originalCluster["arn"]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Mutable tag edits do not invalidate the immutable create identity.
+	expect(t, h.json1("pcs", "TagResource", map[string]any{"resourceArn": originalCluster["arn"], "tags": map[string]any{"later": "green"}}), 200, "")
+	repaired := h.json1("pcs", "CreateCluster", input)
+	expect(t, repaired, 200, "")
+	if !reflect.DeepEqual(original.body, repaired.body) || !reflect.DeepEqual(peerBefore, pcsContextFrame(t, peer.db)) {
+		t.Fatal("repaired receipt did not return its original cluster")
+	}
+	for _, cluster := range []map[string]any{originalCluster, otherCluster} {
+		expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": cluster["id"]}), 200, "")
+	}
+	expect(t, peer.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": peerOut.body["cluster"].(map[string]any)["id"]}), 200, "")
 }

@@ -904,7 +904,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if dependent != nil {
-		if err := q.pcsTaggedClusterReadback(tx, r, changesBefore, expectedChanges); err != nil {
+		if err := q.pcsTaggedClusterReadback(tx, r, changesBefore, expectedChanges, token, request); err != nil {
 			return nil, err
 		}
 	}
