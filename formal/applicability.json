@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "8060030cf9757505ab81483703af17bac969c572",
+  "base_sha": "220d1fb009410a39005b1a0f13b74404a575934e",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "6672c19d55eb9fa7edad22b25f19ac60255726b760e14682fb0dc2f6f9826305",
+      "sha256": "98bcad09cade892a66c6fc57ee69cd226b98df792491ed9868a7908069c68420",
       "disposition": "formal-infrastructure",
       "reason": "Temporary exact clean-source neutral stock SDK/browser trial with original guard, sandbox, safe receipt and failure exit preserved.",
       "models": []
