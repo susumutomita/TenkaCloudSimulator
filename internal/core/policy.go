@@ -158,20 +158,7 @@ func EvaluateWithContext(policy Policy, action, resource string, values PolicyCo
 	}
 	allowed := false
 	for _, s := range policy.Statement {
-		aMatch, rMatch := false, false
-		for _, a := range s.Action {
-			if wildcard(strings.ToLower(a), strings.ToLower(action)) {
-				aMatch = true
-				break
-			}
-		}
-		for _, r := range s.Resource {
-			if policyValueMatch(r, resource, values, true) {
-				rMatch = true
-				break
-			}
-		}
-		if aMatch && rMatch && s.Condition.matches(values) {
+		if policyStatementActionMatches(s, action) && policyStatementResourceMatches(s, resource, values) && s.Condition.matches(values) {
 			if s.Effect == "Deny" {
 				return "explicitDeny"
 			}
@@ -280,17 +267,105 @@ func (i *Identities) Names() ([]string, error) {
 
 // DecisionSnapshot reads one principal policy for a group of related checks.
 func (i *Identities) DecisionSnapshot(ctx context.Context, name string) (func(action, resource string) string, error) {
+	decide, err := i.DecisionSnapshotWithContext(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return func(action, resource string) string { return decide(action, resource, nil) }, nil
+}
+
+// DecisionSnapshotWithContext captures one policy for compound decisions whose
+// contexts are assembled by trusted providers from authenticated or persisted
+// state. Context is evaluated synchronously; callers must not mutate it during
+// a decision or populate it from caller-selected wire attributes. The policy
+// cannot change between decisions, even if the stored policy is replaced.
+func (i *Identities) DecisionSnapshotWithContext(ctx context.Context, name string) (func(action, resource string, values PolicyContext) string, error) {
+	return i.decisionSnapshotWithContext(ctx, name, nil)
+}
+
+// DecisionSnapshotWithContextSupport additionally refuses conditions whose
+// required context the owning provider cannot evaluate. The trusted predicate
+// describes supported keys, independently of whether a known key has a value.
+// Unrelated action/resource conditions do not affect this decision. A resource
+// variable with unknown context is conservatively relevant until resolved.
+func (i *Identities) DecisionSnapshotWithContextSupport(ctx context.Context, name string, supports func(action, resource, key string) bool) (func(action, resource string, values PolicyContext) string, error) {
+	if supports == nil {
+		return nil, fmt.Errorf("context support predicate is required")
+	}
+	return i.decisionSnapshotWithContext(ctx, name, supports)
+}
+
+func (i *Identities) decisionSnapshotWithContext(ctx context.Context, name string, supports func(action, resource, key string) bool) (func(action, resource string, values PolicyContext) string, error) {
 	if name == Administrator {
-		return func(string, string) string { return "allowed" }, nil
+		return func(string, string, PolicyContext) string { return "allowed" }, nil
 	}
 	policy, found, err := i.PolicyContext(ctx, name)
 	if err != nil {
 		return nil, err
 	}
 	if !found {
-		return func(string, string) string { return "implicitDeny" }, nil
+		return func(string, string, PolicyContext) string { return "implicitDeny" }, nil
 	}
-	return func(action, resource string) string { return Evaluate(policy, action, resource) }, nil
+	return func(action, resource string, values PolicyContext) string {
+		seen := map[string]bool{}
+		for key := range values {
+			lower := strings.ToLower(key)
+			if seen[lower] {
+				return "implicitDeny"
+			}
+			seen[lower] = true
+		}
+		decision := EvaluateWithContext(policy, action, resource, values)
+		if supports == nil || decision == "implicitDeny" {
+			return decision
+		}
+		for _, statement := range policy.Statement {
+			if !policyStatementActionMatches(statement, action) {
+				continue
+			}
+			supportedPattern := func(pattern string) bool {
+				return !strings.Contains(strings.ToLower(pattern), "${aws:userid}") || supports(action, resource, "aws:userid")
+			}
+			for _, pattern := range statement.Resource {
+				if !supportedPattern(pattern) {
+					return "implicitDeny"
+				}
+			}
+			if !policyStatementResourceMatches(statement, resource, values) {
+				continue
+			}
+			for _, terms := range statement.Condition {
+				for key, patterns := range terms {
+					if !supports(action, resource, key) {
+						return "implicitDeny"
+					}
+					for _, pattern := range patterns {
+						if !supportedPattern(pattern) {
+							return "implicitDeny"
+						}
+					}
+				}
+			}
+		}
+		return decision
+	}, nil
+}
+
+func policyStatementActionMatches(statement Statement, action string) bool {
+	for _, pattern := range statement.Action {
+		if wildcard(strings.ToLower(pattern), strings.ToLower(action)) {
+			return true
+		}
+	}
+	return false
+}
+func policyStatementResourceMatches(statement Statement, resource string, values PolicyContext) bool {
+	for _, pattern := range statement.Resource {
+		if policyValueMatch(pattern, resource, values, true) {
+			return true
+		}
+	}
+	return false
 }
 
 func (i *Identities) Decision(name, action, resource string) (string, error) {

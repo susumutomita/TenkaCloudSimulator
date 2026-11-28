@@ -5984,6 +5984,32 @@ class EC2LaunchTemplateV1RegistryTests(unittest.TestCase):
                 load_registry(ROOT)
 
 
+class PCSProfileAdmissionRegistryTests(unittest.TestCase):
+    def test_exact_capture_lifetime_and_context_controls(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == 'PCSProfileAdmission')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'CurrentIncarnations', 'TrustBoundary', 'ExactRole',
+            'ProviderServiceOnly', 'ContextCoverage', 'SnapshotAuthority',
+            'RoleAuthority', 'OwnerFrame', 'PeerFrame', 'PositiveWitness', 'CapturedPolicy'})
+        self.assertEqual(len(model['mutants']), 18)
+        load_registry(ROOT)
+        for field in ('properties', 'mutants', 'source_scope'):
+            for entry in model[field]:
+                with self.subTest(field=field, entry=entry):
+                    changed = json.loads(json.dumps(registry))
+                    target = next(m for m in changed['models'] if m['id'] == model['id'])
+                    target[field].remove(entry)
+                    with patch('formal_model_gate.load_json', return_value=changed):
+                        with self.assertRaises(GateError):
+                            load_registry(ROOT)
+        changed = json.loads(json.dumps(registry))
+        changed['models'] = [m for m in changed['models'] if m['id'] != model['id']]
+        with patch('formal_model_gate.load_json', return_value=changed):
+            with self.assertRaises(GateError):
+                load_registry(ROOT)
+
+
 if __name__ == '__main__':
     workers = int(os.environ.get('FORMAL_GATE_TEST_WORKERS', '1'))
     if workers > 1:

@@ -30279,6 +30279,232 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "PCSProfileAdmission",
+      "model": "formal/PCSProfileAdmission.tla",
+      "config": "formal/PCSProfileAdmission.cfg",
+      "bounds": "Thirty immutable finite witnesses, four capture/transaction/decision phases, original/replacement profile and role IDs, a captured and a later policy, one fixed EC2 service context and one independent populated peer. Abstract IAM permission and canonical resource outcomes are input classes, not an IAM evaluator.",
+      "properties": [
+        "TypeOK",
+        "CurrentIncarnations",
+        "TrustBoundary",
+        "ExactRole",
+        "ProviderServiceOnly",
+        "ContextCoverage",
+        "SnapshotAuthority",
+        "RoleAuthority",
+        "OwnerFrame",
+        "PeerFrame",
+        "PositiveWitness",
+        "CapturedPolicy"
+      ],
+      "limits": "Bounded snapshot, current incarnation/membership, unconditional EC2 trust and read-only consumer admission only. Assumes normalized genuine scoped native inputs and supplied abstract IAM outcomes; no SQL/Go/JSON/ARN/parser/signature refinement, timing/ABA, native PCS writes, allocation, readiness or scheduler proof. Relevant unsupported context is distinct from a known absent value; old nil-context callers remain a separate runtime regression obligation.",
+      "source_scope": [
+        "internal/core/policy.go",
+        "internal/core/policy_conditions.go",
+        "internal/aws/pcs_native_profile_admission.go"
+      ],
+      "mutants": [
+        {
+          "id": "RereadChangedPolicy",
+          "edits": [
+            {
+              "old": "!.accepted=s.captured=\"allow\"",
+              "new": "!.accepted=s.input.currentPolicy=\"allow\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveWitness"
+        },
+        {
+          "id": "IgnoreCapturedAuthority",
+          "edits": [
+            {
+              "old": "!.accepted=s.captured=\"allow\" /\\",
+              "new": "!.accepted=TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotAuthority"
+        },
+        {
+          "id": "IgnoreRetiredProfile",
+          "edits": [
+            {
+              "old": "Current(i) == i.profileLive /\\",
+              "new": "Current(i) ==",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentIncarnations"
+        },
+        {
+          "id": "IgnoreRetiredRole",
+          "edits": [
+            {
+              "old": "i.roleLive /\\ i.membership",
+              "new": "i.membership",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentIncarnations"
+        },
+        {
+          "id": "IgnoreMembership",
+          "edits": [
+            {
+              "old": "i.membership /\\ i.profileValid",
+              "new": "i.profileValid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentIncarnations"
+        },
+        {
+          "id": "AdoptReplacedIdentity",
+          "edits": [
+            {
+              "old": "(~i.expected \\/ (i.profileID=1 /\\ i.roleID=1))",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentIncarnations"
+        },
+        {
+          "id": "IgnoreTrustDeny",
+          "edits": [
+            {
+              "old": "Trust(i) == i.trustAllow /\\ ~i.trustDeny /\\",
+              "new": "Trust(i) == i.trustAllow /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrustBoundary"
+        },
+        {
+          "id": "IgnoreConditionalTrust",
+          "edits": [
+            {
+              "old": "Trust(i) == i.trustAllow /\\ ~i.trustDeny /\\ ~i.trustConditional",
+              "new": "Trust(i) == i.trustAllow /\\ ~i.trustDeny",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrustBoundary"
+        },
+        {
+          "id": "BlockUnrelatedTrustDeny",
+          "edits": [
+            {
+              "old": "Trust(i) == i.trustAllow",
+              "new": "Trust(i) == ~i.unrelatedTrustDeny /\\ i.trustAllow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveWitness"
+        },
+        {
+          "id": "UseOtherRole",
+          "edits": [
+            {
+              "old": "!.usedRole=\"actual-role\"",
+              "new": "!.usedRole=\"other-role\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactRole"
+        },
+        {
+          "id": "TrustWireService",
+          "edits": [
+            {
+              "old": "!.usedService=IF s.input.action=\"passRole\" THEN \"ec2\" ELSE \"none\"",
+              "new": "!.usedService=IF s.input.action=\"passRole\" THEN s.input.wireService ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderServiceOnly"
+        },
+        {
+          "id": "PassServiceToPCS",
+          "edits": [
+            {
+              "old": "!.usedService=IF s.input.action=\"passRole\" THEN \"ec2\" ELSE \"none\"",
+              "new": "!.usedService=\"ec2\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderServiceOnly"
+        },
+        {
+          "id": "IgnoreUnsupportedRelevantKey",
+          "edits": [
+            {
+              "old": "!.accepted=s.captured=\"allow\" /\\ s.input.permission /\\ s.input.relevantSupported",
+              "new": "!.accepted=s.captured=\"allow\" /\\ s.input.permission",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ContextCoverage"
+        },
+        {
+          "id": "PoisonWithUnrelatedKey",
+          "edits": [
+            {
+              "old": "!.accepted=s.captured=\"allow\" /\\ s.input.permission /\\ s.input.relevantSupported",
+              "new": "!.accepted=s.captured=\"allow\" /\\ s.input.permission /\\ s.input.relevantSupported /\\ s.input.unrelatedSupported",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveWitness"
+        },
+        {
+          "id": "IgnoreRolePermission",
+          "edits": [
+            {
+              "old": "!.accepted=s.captured=\"allow\" /\\ s.input.permission /\\",
+              "new": "!.accepted=s.captured=\"allow\" /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleAuthority"
+        },
+        {
+          "id": "IgnorePolicyShape",
+          "edits": [
+            {
+              "old": "IF s.input.snapshotOK /\\ s.input.parsed THEN \"transaction\"",
+              "new": "IF s.input.snapshotOK THEN \"transaction\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotAuthority"
+        },
+        {
+          "id": "MutateOwner",
+          "edits": [
+            {
+              "old": "!.usedRole=\"actual-role\",",
+              "new": "!.usedRole=\"actual-role\", !.owner=\"changed\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerFrame"
+        },
+        {
+          "id": "MutatePeer",
+          "edits": [
+            {
+              "old": "!.usedRole=\"actual-role\",",
+              "new": "!.usedRole=\"actual-role\", !.peer=\"changed\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

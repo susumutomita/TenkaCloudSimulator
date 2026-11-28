@@ -88,7 +88,7 @@ func (c *PolicyConditions) UnmarshalJSON(raw []byte) error {
 }
 func conditionKeySupported(k string) bool {
 	k = strings.ToLower(k)
-	if k == "aws:userid" {
+	if k == "aws:userid" || k == "iam:passedtoservice" {
 		return true
 	}
 	for _, prefix := range []string{"aws:resourcetag/", "ssm:resourcetag/"} {
@@ -119,10 +119,16 @@ func (c PolicyConditions) validate() error {
 				return fmt.Errorf("unsupported or repeated condition key")
 			}
 			seen[lower] = true
+			if lower == "iam:passedtoservice" && op != "StringEquals" {
+				return fmt.Errorf("iam:PassedToService supports only StringEquals locally")
+			}
 			if len(list) == 0 || len(list) > 16 {
 				return fmt.Errorf("invalid condition values")
 			}
 			for _, v := range list {
+				if lower == "iam:passedtoservice" && (v == "" || strings.Contains(v, "${")) {
+					return fmt.Errorf("iam:PassedToService requires a nonempty literal service")
+				}
 				if len(v) > 1024 || strings.ContainsRune(v, 0) {
 					return fmt.Errorf("invalid condition value")
 				}
