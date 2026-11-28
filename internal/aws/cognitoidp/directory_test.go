@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -883,8 +884,12 @@ func TestNativeDirectoryUnavailableTablesAndRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
 		var out fields
-		if resp.StatusCode != 500 || resp.Header.Get("X-Amzn-Errortype") != "InternalErrorException" || json.NewDecoder(resp.Body).Decode(&out) != nil {
+		if resp.StatusCode != 500 || resp.Header.Get("X-Amzn-Errortype") != "InternalErrorException" || json.Unmarshal(raw, &out) != nil {
 			t.Fatal("unavailable signing-key store did not return a typed 500")
 		}
 		wantError(t, out)
@@ -986,8 +991,16 @@ func TestNativeDirectoryUnavailableTablesAndRecovery(t *testing.T) {
 		t.Fatal("reopened store did not retain the original grant, keys and directory rows")
 	}
 	// Retry the refused administration operations against the restored tables.
-	admin(t, owner, pool, "AdminCreateUser", newUser, 200, "")
-	admin(t, owner, pool, "AdminGetUser", fields{"Username": "new"}, 200, "")
+	created := admin(t, owner, pool, "AdminCreateUser", newUser, 200, "")["User"].(fields)
+	attrs := created["Attributes"].([]any)
+	sub := attrs[0].(fields)["Value"].(string)
+	if len(attrs) != 1 || attrs[0].(fields)["Name"] != "sub" || !subPattern.MatchString(sub) || created["Username"] != "new" {
+		t.Fatal("successful retry did not return the new user and subject")
+	}
+	recovered := admin(t, owner, pool, "AdminGetUser", fields{"Username": sub}, 200, "")
+	if recovered["Username"] != "new" || !reflect.DeepEqual(recovered["UserAttributes"], attrs) {
+		t.Fatal("new subject did not resolve to the same saved user after recovery")
+	}
 	admin(t, owner, pool, "DeleteUserPoolClient", app, 200, "")
 	admin(t, owner, pool, "DescribeUserPoolClient", app, 400, "ResourceNotFoundException")
 	admin(t, owner, pool, "AdminDeleteUser", user, 200, "")
