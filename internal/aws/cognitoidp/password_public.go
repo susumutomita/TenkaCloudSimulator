@@ -125,6 +125,19 @@ func (s *Store) ServePasswordPublic(w http.ResponseWriter, r *http.Request, acco
 		operationError(w, errInvalid)
 		return
 	}
+	if op == "RevokeToken" {
+		token := clientString(f["Token"])
+		if !only(f, "Token", "ClientId") || token == "" {
+			operationError(w, errInvalid)
+			return
+		}
+		// This operation only accepts opaque refresh tokens. A compact JWT is
+		// an unsupported input type regardless of its contents or issuer.
+		if strings.Count(token, ".") == 2 {
+			writeError(w, 400, "UnsupportedTokenTypeException", "Only refresh tokens can be revoked.")
+			return
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		operationError(w, err)
@@ -154,6 +167,10 @@ func (s *Store) ServePasswordPublic(w http.ResponseWriter, r *http.Request, acco
 		err = tx.Commit()
 	}
 	if err != nil {
+		if op == "RevokeToken" && (errors.Is(err, errAppDenied) || errors.Is(err, errClientMissing)) {
+			writeError(w, 400, "UnauthorizedException", "The app client and refresh token cannot authorize revocation.")
+			return
+		}
 		passwordError(w, err)
 		return
 	}

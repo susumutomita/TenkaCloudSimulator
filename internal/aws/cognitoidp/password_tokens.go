@@ -124,7 +124,9 @@ func (s *Store) issuePasswordTokens(ctx context.Context, tx *sql.Tx, c passwordC
 	now := s.passwordNow().Unix()
 	result := map[string]any{"TokenType": "Bearer", "ExpiresIn": passwordSessionSeconds}
 	if newFamily {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM aws_cognito_password_families WHERE client_id=? AND sub=? AND expires<=?", c.id, u.sub, now); err != nil {
+		// A refresh in the last second of the refresh lifetime can still issue
+		// an access token for a full hour. Keep its online revocation state.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM aws_cognito_password_families WHERE client_id=? AND sub=? AND expires<=?", c.id, u.sub, now-passwordSessionSeconds); err != nil {
 			return nil, err
 		}
 		refresh := rand.Text() + rand.Text()
@@ -230,7 +232,7 @@ func (s *Store) getPasswordUser(ctx context.Context, tx *sql.Tx, account, origin
 	if err != nil {
 		return nil, err
 	}
-	if f.revoked != 0 || now.Unix() < f.issued || now.Unix() >= f.expires {
+	if f.revoked != 0 || now.Unix() < f.issued {
 		return nil, errAppDenied
 	}
 	u, err := findDirectoryUser(ctx, tx, sc, id, sub)

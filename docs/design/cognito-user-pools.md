@@ -118,5 +118,5 @@ the same listener preserves the issuer and keys. A different listener changes
 the issuer. Access tokens carry `client_id` and `aws.cognito.signin.user.admin`;
 ID tokens carry `aud`. Group claims reflect current membership at issuance.
 SQLite retains a digest of each refresh token and its original 30-day expiry.
-Offline signature verification alone cannot establish current online revocation.
+An access token issued just before the refresh deadline retains its own one-hour lifetime, subject to explicit revocation and its client and subject remaining active. An unknown client or mismatched refresh secret returns HTTP 400 `UnauthorizedException` on revocation. A supplied ID or access JWT returns `UnsupportedTokenTypeException`. Offline signature verification alone cannot establish current online revocation.
 [Verifying JWTs](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html) · [Token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html)
