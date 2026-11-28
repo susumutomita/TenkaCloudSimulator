@@ -93,8 +93,9 @@ jobs:
           import json, os, pathlib, re
           root = pathlib.Path(os.environ['RUNNER_TEMP'])
           output = {}
-          for name in ('ssm_batch_delete', 'ssm_document_versions_scalar', 'pair', 'bundle'):
-              path = root / 'ssm-private' / (name + '.log')
+          logs = {name: root / 'ssm-private' / (name + '.log') for name in ('ssm_batch_delete', 'ssm_document_versions_scalar', 'pair', 'bundle')}
+          logs.update({name: pathlib.Path('/tmp/si54') / (name + '.private.log') for name in ('team-a', 'team-b')})
+          for name, path in logs.items():
               if not path.is_file():
                   continue
               text = path.read_text(errors='replace')
