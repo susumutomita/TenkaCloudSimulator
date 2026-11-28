@@ -35596,7 +35596,7 @@
       "format": "esm"
     },
     "src/cognito-password.mjs": {
-      "bytes": 4114,
+      "bytes": 4851,
       "imports": [],
       "format": "esm"
     },
@@ -36914,7 +36914,7 @@
       "format": "esm"
     },
     "src/cognito-password.jsx": {
-      "bytes": 9233,
+      "bytes": 10335,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -37136,7 +37136,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 63327,
+      "bytes": 63355,
       "imports": [
         {
           "path": "src/ssm-terminal.jsx",
@@ -38237,7 +38237,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 52872
+          "bytesInOutput": 52888
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -38786,13 +38786,13 @@
           "bytesInOutput": 3714
         },
         "node_modules/@cloudscape-design/components/app-layout/visual-refresh-toolbar/state/use-app-layout.js": {
-          "bytesInOutput": 10469
+          "bytesInOutput": 10470
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-intersection-observer/index.js": {
           "bytesInOutput": 433
         },
         "node_modules/@cloudscape-design/components/internal/plugins/helpers/use-global-breadcrumbs.js": {
-          "bytesInOutput": 797
+          "bytesInOutput": 799
         },
         "node_modules/@cloudscape-design/components/app-layout/visual-refresh-toolbar/compute-layout.js": {
           "bytesInOutput": 1510
@@ -39323,7 +39323,7 @@
           "bytesInOutput": 14
         },
         "node_modules/@cloudscape-design/components/breadcrumb-group/index.js": {
-          "bytesInOutput": 255
+          "bytesInOutput": 256
         },
         "node_modules/@cloudscape-design/components/breadcrumb-group/internal.js": {
           "bytesInOutput": 20
@@ -40796,7 +40796,7 @@
           "bytesInOutput": 64
         },
         "src/cognito-password.mjs": {
-          "bytesInOutput": 2649
+          "bytesInOutput": 3061
         },
         "src/support-client.mjs": {
           "bytesInOutput": 3544
@@ -40808,7 +40808,7 @@
           "bytesInOutput": 2807
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 14012
+          "bytesInOutput": 14011
         },
         "src/console-home.jsx": {
           "bytesInOutput": 10343
@@ -40913,7 +40913,7 @@
           "bytesInOutput": 14263
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 7673
+          "bytesInOutput": 8552
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18938
@@ -40928,7 +40928,7 @@
           "bytesInOutput": 10107
         }
       },
-      "bytes": 2990466
+      "bytes": 2991776
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -64,7 +64,7 @@ test('service discovery requires all four actions, both flows and an enabled par
   const ops = ['SignUp','InitiateAuth','GetUser','RevokeToken'];
   const flows = ['USER_PASSWORD_AUTH','REFRESH_TOKEN_AUTH'];
   function available(operations, flowNames=flows, console=true) {
-    return cognitoPasswordAvailable({services:{'cognito-idp':{signIn:true,operations,
+    return cognitoPasswordAvailable({services:{'cognito-idp':{console,signIn:true,operations,
       passwordClient:{flows:flowNames,console}}}});
   }
   assert.equal(available(ops),true);

@@ -12,13 +12,16 @@ function input() {
   return node;
 }
 async function reference() {
-  const fields = Object.fromEntries(['client','username','password','discard','session-status'].map(id=>[id,input()]));
+  const fields = Object.fromEntries(['client','username','password','discard','session-status','selection'].map(id=>[id,input()]));
   const calls = [];
-  let send;
+  let send, principal="learner";
   const context = {URL, Request, Response, AbortController, AbortSignal, window:new EventTarget(),
     location:new URL(origin + '/_simulator/docs/cognito-password.html'), document:{getElementById:id=>fields[id]},
     SimulatorAWSJSONRenderer:()=>({}), Scalar:{createApiReference:(_selector,options)=>{send=options.customFetch;}},
     fetch:async (_url,options)=>{
+      if (_url === '/_simulator/v1/capabilities') return Response.json({principal,identitySelection:false,
+        services:{'cognito-idp':{scalar:true,passwordClient:{scalar:true},operations:['SignUp','InitiateAuth','GetUser','RevokeToken']}}},
+        {headers:{'X-Simulator-Authentication':'required'}});
       if (!options.method) return Response.json({});
       calls.push(JSON.parse(options.body));
       return Response.json({UserConfirmed:false,UserSub:'00000000-0000-4000-8000-000000000001'});
@@ -36,7 +39,7 @@ async function reference() {
       body:new ReadableStream({start(controller){stream=controller;}})}));
     return {pending, finish(){stream.enqueue(new TextEncoder().encode(signup));stream.close();}};
   }
-  return {fields,calls,select,streaming};
+  return {fields,calls,select,streaming,actor:value=>{principal=value;}};
 }
 
 test('a request body completing after a selection change cannot submit against the new client', async () => {
@@ -59,4 +62,17 @@ test('an accepted send uses the password entered at click while retaining any su
   assert.equal((await submit.pending).status,200);
   assert.deepEqual(r.calls,[{ClientId:'first',Username:'a',Password:'first-input'}]);
   assert.equal(r.fields.password.value,'next-input');
+});
+
+
+test('a different authenticated participant invalidates the reference before any native submission', async () => {
+  const r=await reference();
+  r.select('client','a','private-input');
+  r.actor('other-learner');
+  const submit=r.streaming();
+  submit.finish();
+  await assert.rejects(submit.pending);
+  assert.deepEqual(r.calls,[]);
+  assert.equal(r.fields.password.value,'');
+  assert.equal(r.fields.selection.disabled,true);
 });

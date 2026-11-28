@@ -8,14 +8,15 @@ import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import {useLocale} from './i18n.jsx';
-import {passwordClient} from './cognito-password.mjs';
+import {cognitoParticipantScope, currentParticipantScope, passwordClient} from './cognito-password.mjs';
 
 const api = passwordClient();
 
-export default function CognitoPasswordConsole() {
+export default function CognitoPasswordConsole({capabilities}) {
   const {t} = useLocale();
   const [client, setClient] = useState(''), [username, setUsername] = useState(''), [password, setPassword] = useState('');
   const [view, setView] = useState(null), [busy, setBusy] = useState(false), [held, setHeld] = useState(false);
+  const [scopeExpired, setScopeExpired] = useState(false);
   const [notice, setNotice] = useState(null), [uncertain, setUncertain] = useState(false);
   const active = useRef(null), session = useRef(null), enrollment = useRef(null);
   useLayoutEffect(() => () => {
@@ -50,8 +51,20 @@ export default function CognitoPasswordConsole() {
     const existing = session.current, secret = password;
     if (action === 'signup' || action === 'signin') setPassword('');
     const current = () => active.current === controller && !signal.aborted;
-    let acknowledged = false;
+    let acknowledged = false, submitted = false;
     try {
+      const expectedScope = cognitoParticipantScope(capabilities);
+      const actualScope = await currentParticipantScope(signal);
+      if (!current()) return;
+      if (!expectedScope || actualScope !== expectedScope) {
+        clearSession();
+        enrollment.current = null;
+        setScopeExpired(true);
+        feedback('error','The simulator session changed. Reload this page to select an application user.',
+          'シミュレーターのセッションが変わりました。ページを再読み込みしてアプリの利用者を選択してください。');
+        return;
+      }
+      submitted = true;
       if (action === 'signup') {
         const sub = await api.signUp(client, username, secret, signal);
         if (!current()) return;
@@ -98,7 +111,10 @@ export default function CognitoPasswordConsole() {
     } catch (err) {
       if (!current()) return;
       setView(null);
-      if (err.status === 401 || err.status === 403) {
+      if (!submitted) {
+        feedback('error','The simulator session could not be checked. Try again after reconnecting.',
+          'シミュレーターのセッションを確認できません。再接続してからやり直してください。');
+      } else if (err.status === 401 || err.status === 403) {
         clearSession();
         setUncertain(false);
         feedback('error','The simulator session requires authentication.','シミュレーターへの再認証が必要です。');
@@ -119,19 +135,19 @@ export default function CognitoPasswordConsole() {
       if (current()) { active.current = null; setBusy(false); }
     }
   }
-  const canSubmit = !busy && !held && !uncertain && !!client && !!username && !!password;
+  const canSubmit = !scopeExpired && !busy && !held && !uncertain && !!client && !!username && !!password;
   return <SpaceBetween size="l">
     <Header variant="h1">{t('Cognito user pools','Cognito ユーザープール')}</Header>
     <Container header={<Header variant="h2">{t('Application user','アプリの利用者')}</Header>}>
       <SpaceBetween size="m">
         <FormField label={t('App client ID','アプリクライアント ID')} description={t('Use the password-enabled public client issued by the pool administrator.','プール管理者が発行した、パスワード認証に対応する公開クライアントを指定します。')}>
-          <Input value={client} disabled={busy || held || uncertain} onChange={({detail})=>{reset();setClient(detail.value);}}/>
+          <Input value={client} disabled={scopeExpired || busy || held || uncertain} onChange={({detail})=>{reset();setClient(detail.value);}}/>
         </FormField>
         <FormField label={t('Username','ユーザー名')}>
-          <Input value={username} disabled={busy || held || uncertain} onChange={({detail})=>{reset();setUsername(detail.value);}}/>
+          <Input value={username} disabled={scopeExpired || busy || held || uncertain} onChange={({detail})=>{reset();setUsername(detail.value);}}/>
         </FormField>
         {!held && <FormField label={t('Password','パスワード')} description={t('For sign-up, use 8–256 characters with an uppercase letter, a lowercase letter, a digit and a symbol, without spaces.','登録時は空白を除く8～256文字で、英大文字・英小文字・数字・記号をそれぞれ含めます。')}>
-          <Input type="password" autoComplete={false} value={password} disabled={busy || uncertain} onChange={({detail})=>setPassword(detail.value)}/>
+          <Input type="password" autoComplete={false} value={password} disabled={scopeExpired || busy || uncertain} onChange={({detail})=>setPassword(detail.value)}/>
         </FormField>}
         {!held && <SpaceBetween direction="horizontal" size="xs">
           <Button variant="primary" disabled={!canSubmit} onClick={()=>run('signin')}>{t('Sign in to application','アプリにサインイン')}</Button>

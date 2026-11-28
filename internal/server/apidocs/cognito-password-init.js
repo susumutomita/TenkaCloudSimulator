@@ -22,6 +22,25 @@
   document.getElementById("discard").addEventListener("click", discard);
   window.addEventListener("pagehide", discard);
 
+  async function simulatorScope(signal) {
+    const response = await fetch("/_simulator/v1/capabilities", {
+      credentials:"same-origin", redirect:"error", cache:"no-store", signal
+    });
+    if (!response.ok || response.headers.get("X-Simulator-Authentication") !== "required") return null;
+    const caps = await response.json();
+    const service = caps.services?.["cognito-idp"];
+    if (caps.consoleScope || service?.passwordClient?.scalar !== true || service?.scalar !== true ||
+        !operations.every(op => service.operations?.includes(op))) return null;
+    if (caps.identitySelection === true) return "operator";
+    return typeof caps.principal === "string" && caps.principal ? "participant:" + caps.principal : null;
+  }
+  const mountedScope = await simulatorScope();
+  if (!mountedScope) {
+    status.textContent = "This simulator session does not offer the Cognito participant reference.";
+    return;
+  }
+  document.getElementById("selection").disabled = false;
+
   const definition = await fetch(spec, {credentials:"same-origin", redirect:"error"});
   if (!definition.ok) throw Error("The local Cognito definition could not be loaded.");
   const schema = await definition.json();
@@ -87,6 +106,14 @@
       try { value = await request.json(); } catch { throw Error("Choose a valid JSON request example."); }
       if (active !== controller || signal.aborted || chosenClient !== client.value || chosenUser !== username.value)
         throw Error("The selected session changed.");
+      const currentScope = await simulatorScope(signal);
+      if (active !== controller || signal.aborted) throw Error("The selected session changed.");
+      if (currentScope !== mountedScope) {
+        discard();
+        document.getElementById("selection").disabled = true;
+        status.textContent = "The simulator session changed. Reload this reference to select a new application session.";
+        throw Error("The simulator session changed.");
+      }
       const body = nativeBody(op, value, enteredPassword);
       if ((body.Password || body.AuthParameters?.PASSWORD) && password.value === enteredPassword) password.value = "";
       if (op === "GetUser") status.textContent = "Checking the selected user.";

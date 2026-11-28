@@ -8,9 +8,24 @@ const errors = new Set(['InvalidParameterException', 'InvalidPasswordException',
 export function cognitoPasswordAvailable(capabilities) {
   const service = capabilities?.services?.['cognito-idp'];
   const profile = service?.passwordClient;
-  return profile?.console === true && service.signIn === true && Array.isArray(service.operations)
+  return profile?.console === true && service.console === true && service.signIn === true && Array.isArray(service.operations)
     && operations.every(op => service.operations.includes(op))
     && Array.isArray(profile.flows) && ['USER_PASSWORD_AUTH', 'REFRESH_TOKEN_AUTH'].every(flow => profile.flows.includes(flow));
+}
+
+export function cognitoParticipantScope(capabilities) {
+  if (capabilities?.consoleScope || !cognitoPasswordAvailable(capabilities)) return null;
+  if (capabilities.identitySelection === true) return 'operator';
+  return typeof capabilities.principal === 'string' && capabilities.principal
+    ? 'participant:' + capabilities.principal : null;
+}
+
+export async function currentParticipantScope(signal) {
+  const response = await fetch('/_simulator/v1/capabilities', {
+    credentials:'same-origin', redirect:'error', cache:'no-store', signal
+  });
+  if (!response.ok || response.headers.get('X-Simulator-Authentication') !== 'required') return null;
+  return cognitoParticipantScope(await response.json());
 }
 
 function malformed() { return new Error('InvalidResponse'); }
