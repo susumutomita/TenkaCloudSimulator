@@ -4,30 +4,30 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "7290a4c6787905777b0e7e9b9d9409b2ae3f9e37493fcdf5b9da7216ced0cd9c",
+      "sha256": "7b682f64dd619c640ae9186dd07725648a0bba754183f4feecd58727d653087e",
       "disposition": "documentation",
       "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "219e6c36a351862f7af2ce872fd93011d4b2c6053c134aece6265634408f1c1a",
+      "sha256": "767189648bf43a9c26c0ed7ab927c7bedc7e291239a8c01620fcd6a2fae68271",
       "disposition": "documentation",
       "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
       "models": []
     },
     {
       "path": "docs/ssm-custom-inventory.md",
-      "sha256": "49ad7fdd029100f6ecfcc00a4eb568cdf8a87e0ff673a8f6ff24141013815808",
+      "sha256": "2777086357afe4a00280c8fd37aaf868abb49b526fcf050915308edec0871e3f",
       "disposition": "documentation",
       "reason": "Documents the supported local custom inventory scope and its native and browser contracts.",
       "models": []
     },
     {
       "path": "formal/SSMInventorySnapshots.cfg",
-      "sha256": "eb73786ed5886b2e77201363f71f4b6a194e405a09b306d06845324a9e2b9b5e",
+      "sha256": "d937de1a2ac2123ea59bfca601248ab7652a1f6b41af7e2fd3441f4f55d82da8",
       "disposition": "modeled",
-      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "reason": "Extends the same finite inventory model with two-phase physical sealing versus owner-checked CFN commit, failure frames and unchanged irreversible journals; retains prior snapshot histories and strengthens paired mutation controls.",
       "models": [
         {
           "id": "SSMInventorySnapshots",
@@ -38,17 +38,23 @@
             "ReadProjection",
             "ScopedRead",
             "AbortFrame",
-            "Lifetime"
+            "Lifetime",
+            "CFNSealFrame",
+            "CFNReadEligibility",
+            "CFNAdmission",
+            "CFNPrivateCheck",
+            "CFNRefusalFrame",
+            "CFNCommittedFrame"
           ],
-          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+          "limits": "Normalized selected-lifetime admission, transaction-private checks, committed retirement and refusal frame only. Assumes retained owner resolution and SQLite atomicity. Physical shutdown, HTTP/IAM/serialization, driver/SQL rollback, cancellation and clock behavior require separate concrete evidence."
         }
       ]
     },
     {
       "path": "formal/SSMInventorySnapshots.tla",
-      "sha256": "845a159c1fddc224d41642509eecf2bd33f43f96f4c3e9a44c16e3bf0ec7e34c",
+      "sha256": "e615f4943dd9d46354d188d524666bbacb5055520bf9e1949061944d2fcc9b85",
       "disposition": "modeled",
-      "reason": "Implements, specifies or connects the authorized live-node custom inventory store, its transactions and scoped reads.",
+      "reason": "Extends the same finite inventory model with two-phase physical sealing versus owner-checked CFN commit, failure frames and unchanged irreversible journals; retains prior snapshot histories and strengthens paired mutation controls.",
       "models": [
         {
           "id": "SSMInventorySnapshots",
@@ -59,18 +65,44 @@
             "ReadProjection",
             "ScopedRead",
             "AbortFrame",
-            "Lifetime"
+            "Lifetime",
+            "CFNSealFrame",
+            "CFNReadEligibility",
+            "CFNAdmission",
+            "CFNPrivateCheck",
+            "CFNRefusalFrame",
+            "CFNCommittedFrame"
           ],
-          "limits": "Finite custom-type, scope, lease and fault histories only. Real IAM, retained guest-plan equality, SQL and cancellation, browser handoffs and SDK transport are separate checks."
+          "limits": "Normalized selected-lifetime admission, transaction-private checks, committed retirement and refusal frame only. Assumes retained owner resolution and SQLite atomicity. Physical shutdown, HTTP/IAM/serialization, driver/SQL rollback, cancellation and clock behavior require separate concrete evidence."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "035f7b0c33a8cc9f57a079a9b0f5ea18d58ebd32f2f570ba9e2b15a847fd86a5",
+      "sha256": "bf84993d4259ad0c5248b1c1a6122072d1203a33384ac1d701badde5fef8336b",
       "disposition": "formal-infrastructure",
-      "reason": "Registers and independently protects the finite inventory snapshot specification and its declared mutations.",
+      "reason": "Registers and independently protects the same strengthened inventory model ID, its prior snapshot controls and new two-phase CFN retirement programs/invariants/mutants; preserves every other registration.",
       "models": []
+    },
+    {
+      "path": "internal/aws/cloudformation.go",
+      "sha256": "dcd5cf33ad93ec45cae2c301bc53efdc89eb28d1fc04a7c314d00a397de55ed1",
+      "disposition": "modeled",
+      "reason": "Retires all stored types only inside the final successful stack-owned lease-fenced deletion transaction and rechecks after all late event/history writes. Failed teardown preserves inventory despite prior physical sealing; never rewrites the guest-lease journal.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "CFNSealFrame",
+            "CFNReadEligibility",
+            "CFNAdmission",
+            "CFNPrivateCheck",
+            "CFNRefusalFrame",
+            "CFNCommittedFrame"
+          ],
+          "limits": "Normalized selected-lifetime admission, transaction-private checks, committed retirement and refusal frame only. Assumes retained owner resolution and SQLite atomicity. Physical shutdown, HTTP/IAM/serialization, driver/SQL rollback, cancellation and clock behavior require separate concrete evidence."
+        }
+      ]
     },
     {
       "path": "internal/aws/ec2_command_backend_unix.go",
@@ -191,6 +223,33 @@
       "sha256": "370205eede91e2c749c173a123a2183028641c6d954177df4724b3b801b470ca",
       "disposition": "test-support",
       "reason": "Check shared inventory quotas, exact-size replacement, lease retirement, restart and isolation using the durable store.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_cloudformation.go",
+      "sha256": "f293623a42c96fbcc95981d9023ae873f12d956171488075bd83f980974b24f6",
+      "disposition": "modeled",
+      "reason": "Retires all stored types only inside the final successful stack-owned lease-fenced deletion transaction and rechecks after all late event/history writes. Failed teardown preserves inventory despite prior physical sealing; never rewrites the guest-lease journal.",
+      "models": [
+        {
+          "id": "SSMInventorySnapshots",
+          "properties": [
+            "CFNSealFrame",
+            "CFNReadEligibility",
+            "CFNAdmission",
+            "CFNPrivateCheck",
+            "CFNRefusalFrame",
+            "CFNCommittedFrame"
+          ],
+          "limits": "Normalized selected-lifetime admission, transaction-private checks, committed retirement and refusal frame only. Assumes retained owner resolution and SQLite atomicity. Physical shutdown, HTTP/IAM/serialization, driver/SQL rollback, cancellation and clock behavior require separate concrete evidence."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_inventory_cloudformation_test.go",
+      "sha256": "d0434e6ca17aafc085c82daf389012183ad887020230ef9a4095eed13296ab49",
+      "disposition": "test-support",
+      "reason": "Exercises the actual StackStore.Delete path with real SQLite and explicit memory-only physical receipts: failed after-seal authorization/cleanup, ignored/partial/rewritten/late writes, genuine SQL faults/commit rollback, durable retry, unknown/replaced lifetimes and preserved peer/region data. Actual guest/SDK/browser qualification remains a separate hosted fixture.",
       "models": []
     },
     {
@@ -344,9 +403,9 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f885707bf9e45eaa2ca0bf1506cecb293cf032423390ffd051febc9582774dda",
+      "sha256": "b15903801051b913af5d34925785c6365af9753e6e6ec4296ffc12cab9b165f0",
       "disposition": "formal-infrastructure",
-      "reason": "Registers and independently protects the finite inventory snapshot specification and its declared mutations.",
+      "reason": "Registers and independently protects the same strengthened inventory model ID, its prior snapshot controls and new two-phase CFN retirement programs/invariants/mutants; preserves every other registration.",
       "models": []
     },
     {

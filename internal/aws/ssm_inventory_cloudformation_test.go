@@ -158,6 +158,9 @@ func TestSSMInventoryRefusedCFNDeletePreservesAfterSeal(t *testing.T) {
 			if a.afterSeal != cleanupACKFrame(t, f.api.db) || peerBefore != cleanupACKFrame(t, peer.api.db) {
 				t.Fatal("refused teardown changed SQL frames")
 			}
+			if out, err := f.api.inventory(t.Context(), inventoryNode{f.lease, "{}"}, "role-one", inventoryRequest{TypeName: "Custom:Preserved", MaxResults: 1}); err == nil || out != nil {
+				t.Fatal("preserved snapshots made a sealed node readable")
+			}
 			a.waitErr = nil
 			if err := stack.Delete(r.Region, r.ID); err != nil {
 				t.Fatal("healthy retry", err)

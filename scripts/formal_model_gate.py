@@ -5994,6 +5994,12 @@ REQUIRED_SOURCE_SCOPES['KinesisVideoConsole'] = {
 
 BASE_MODELS.add('SSMInventorySnapshots')
 BASE_INVARIANTS['SSMInventorySnapshots'] = {
+    'CFNSealFrame',
+    'CFNReadEligibility',
+    'CFNAdmission',
+    'CFNPrivateCheck',
+    'CFNRefusalFrame',
+    'CFNCommittedFrame',
     'AbortFrame',
     'CommitSnapshot',
     'Delivery',
@@ -6012,6 +6018,28 @@ BASE_INVARIANTS['SSMInventorySnapshots'] = {
     'TypeOK',
 }
 REQUIRED_MUTANTS['SSMInventorySnapshots'] = {
+    'PublishPruneDuringCFNFinalReadback',
+    'PublishCFNJournalDriftBeforeCommit',
+    'CleanInventoryAtPhysicalSeal',
+    'DropLeaseAtPhysicalSeal',
+    'ServeHeldButSealedCFNNode',
+    'UseReplacementStackForStaleDelete',
+    'AcceptForeignLeaseDeployment',
+    'AcceptOneStaleInventoryFence',
+    'StageOnlyOneInventoryType',
+    'AcceptReturnedInventoryBeforeDeleteCommit',
+    'IgnoreChangedJournalBeforeDeleteCommit',
+    'CommitVetoLeavesPrunedInventory',
+    'CommitVetoWritesDeletionHistory',
+    'CommitVetoRestartsSealedRuntime',
+    'AcknowledgeStackWithOldInventory',
+    'CFNDeleteRemovesSiblingInventory',
+    'CFNDeleteRemovesOtherTeamInventory',
+    'CFNDeleteRemovesOtherRegionInventory',
+    'CFNCommitDropsHeldJournal',
+    'OmitCFNOwnershipRemoval',
+    'PublishCFNDeleteWithoutHistory',
+    'PublishCFNDeleteWithLiveStack',
     'AcceptChangedSpelling',
     'AcceptCurrentDifferentLeaseAfterPutPreflight',
     'AcceptCursorFromRetiredIncarnation',
@@ -6067,6 +6095,8 @@ REQUIRED_MUTANTS['SSMInventorySnapshots'] = {
     'WriteDifferentTargetOnCommit',
 }
 REQUIRED_SOURCE_SCOPES['SSMInventorySnapshots'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/ssm_inventory_cloudformation.go',
     'internal/aws/ssm.go',
     'internal/aws/ssm_commands_native_state.go',
     'internal/aws/ssm_inventory.go',
