@@ -46,7 +46,12 @@ saved physical ARN before comparing the request fingerprint, then checks the
 immutable saved cluster name against the original request; revoking that
 grant refuses both identical and changed requests without disclosing the saved
 response. Retiring a cluster does not let its old receipt recreate it. A new
-token can create a distinct physical cluster with the same name. Omitting tags
+token can create a distinct physical cluster with the same name. Changed-body
+and retired-resource token replays use the existing mismatch/conflict mapping
+to the `CreateCluster` modeled HTTP 400 `ConflictException`, with its required
+message and the previously authorized physical cluster ID and type `cluster`.
+This names the local replay conflict rather than claiming every AWS conflict
+condition is reproduced. Omitting tags
 retains the primary-action-only path; an explicit empty tag map remains invalid
 under the pinned input shape.
 

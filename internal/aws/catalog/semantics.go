@@ -826,12 +826,18 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 				}
 			}
 			if previous != request {
+				if dependent != nil {
+					return nil, q.pcsTaggedClusterConflict("mismatch", "The client token was already used with different parameters.", arn)
+				}
 				return nil, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
 			}
 			existing, err := findARN(tx, r.Service, arn)
 			if err != nil {
-				if dependent != nil && !errors.Is(err, sql.ErrNoRows) {
-					return nil, err
+				if dependent != nil {
+					if !errors.Is(err, sql.ErrNoRows) {
+						return nil, err
+					}
+					return nil, q.pcsTaggedClusterConflict("conflict", "The resource created with this client token no longer exists.", arn)
 				}
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}

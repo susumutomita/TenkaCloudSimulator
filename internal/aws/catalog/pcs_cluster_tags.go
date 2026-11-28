@@ -53,6 +53,16 @@ func (q *request) pcsClusterAuthorizationTarget(arn string) error {
 	return nil
 }
 
+// These replay failures use the operation's modeled ConflictException. The
+// dependent grant already authorized this saved physical cluster identity.
+func (q *request) pcsTaggedClusterConflict(kind, message, arn string) error {
+	if err := q.pcsClusterAuthorizationTarget(arn); err != nil {
+		return err
+	}
+	return &pcsResourceError{fault: &fault{kind: kind, message: message},
+		resourceID: arn[strings.LastIndexByte(arn, '/')+1:], resourceType: "cluster"}
+}
+
 func (q *request) pcsTaggedClusterReplay(saved row, arn string) error {
 	if saved.Service != "pcs" || saved.Region != q.region || saved.Kind != "cluster" || saved.Parent != "" || saved.ARN != arn {
 		return fmt.Errorf("PCS saved cluster receipt targets a different resource")

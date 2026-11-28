@@ -133,12 +133,20 @@ func TestPCSTaggedClusterPhysicalReplayAndRetirement(t *testing.T) {
 	expect(t, h.json1("pcs", "CreateCluster", input), 200, "")
 	before = pcsContextFrame(t, h.db)
 	mismatch := h.json1("pcs", "CreateCluster", changed)
+	expect(t, mismatch, 400, "ConflictException")
+	if mismatch.body["resourceId"] != id || mismatch.body["resourceType"] != "cluster" || str(mismatch.body["message"]) == "" {
+		t.Fatal("token mismatch omitted modeled conflict resource", mismatch.body)
+	}
 	if mismatch.status != 400 || mismatch.body["cluster"] != nil || !reflect.DeepEqual(before, pcsContextFrame(t, h.db)) {
 		t.Fatal("token mismatch changed state", mismatch.body)
 	}
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": id}), 200, "")
 	before = pcsContextFrame(t, h.db)
-	expect(t, h.json1("pcs", "CreateCluster", input), 400, "ConflictException")
+	retired := h.json1("pcs", "CreateCluster", input)
+	expect(t, retired, 400, "ConflictException")
+	if retired.body["resourceId"] != id || retired.body["resourceType"] != "cluster" || str(retired.body["message"]) == "" {
+		t.Fatal("retired replay omitted modeled conflict resource", retired.body)
+	}
 	if !reflect.DeepEqual(before, pcsContextFrame(t, h.db)) {
 		t.Fatal("retired token resurrected a cluster")
 	}
