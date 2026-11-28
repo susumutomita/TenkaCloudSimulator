@@ -37546,7 +37546,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 63991,
+      "bytes": 63992,
       "imports": [
         {
           "path": "src/ssm-terminal.jsx",
@@ -38657,7 +38657,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 53322
+          "bytesInOutput": 53323
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -41375,7 +41375,7 @@
           "bytesInOutput": 10108
         }
       },
-      "bytes": 3044179
+      "bytes": 3044180
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

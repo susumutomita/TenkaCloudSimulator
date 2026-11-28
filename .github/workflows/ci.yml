@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: da6bd76c29f71358f7637dfa5b6cf6eb470b4b38
+          ref: f9105d17de116fe4e4d04fd5beab5230dd612f31
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6.5.0
@@ -23,13 +23,13 @@ jobs:
           cache: true
       - name: Verify and build exact clean source before evidence
         run: |
-          test "$(git rev-parse HEAD)" = da6bd76c29f71358f7637dfa5b6cf6eb470b4b38
-          test "$(git rev-parse HEAD^{tree})" = dfebe529fc8a47147c4e6e7c1fa65ca29bf5b944
+          test "$(git rev-parse HEAD)" = f9105d17de116fe4e4d04fd5beab5230dd612f31
+          test "$(git rev-parse HEAD^{tree})" = 8d8a70462d490e2b906cb5803a9778a4931ebf85
           test -z "$(git status --porcelain)"
           test "$(go env GOVERSION)" = go1.26.11
           make build
           go version -m dist/tenkacloud-simulator > "$RUNNER_TEMP/ssm-build.txt"
-          grep -F 'vcs.revision=da6bd76c29f71358f7637dfa5b6cf6eb470b4b38' "$RUNNER_TEMP/ssm-build.txt"
+          grep -F 'vcs.revision=f9105d17de116fe4e4d04fd5beab5230dd612f31' "$RUNNER_TEMP/ssm-build.txt"
           grep -F 'vcs.modified=false' "$RUNNER_TEMP/ssm-build.txt"
           sha256sum dist/tenkacloud-simulator > "$RUNNER_TEMP/ssm-binary.sha256"
           test -z "$(git status --porcelain)"
@@ -108,7 +108,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ssm-inventory-qualification-da6bd76
+          name: ssm-inventory-qualification-f9105d1
           path: |
             ${{ runner.temp }}/ssm-build.txt
             ${{ runner.temp }}/ssm-binary.sha256

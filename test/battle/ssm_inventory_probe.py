@@ -299,15 +299,19 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
             try:
                 iam.delete_role_policy(RoleName=role_name, PolicyName=policy_name)
             except BaseException as error:
-                cleanup_errors.append(type(error).__name__)
+                cleanup_errors.append(('delete-inventory-policy', type(error).__name__))
         if created_role:
+            stage = 'delete-inventory-role'
             try:
                 iam.delete_role(RoleName=role_name)
+                stage = 'verify-inventory-role-absent'
                 _refused('NoSuchEntity', lambda: iam.get_role(RoleName=role_name), 404)
             except BaseException as error:
-                cleanup_errors.append(type(error).__name__)
+                cleanup_errors.append((stage, type(error).__name__))
+        stage = 'delete-stack'
         try:
             client('cloudformation').delete_stack(StackName=stack_id)
+            stage = 'wait-for-stack-deletion'
             deadline = time.monotonic() + 120
             while True:
                 try:
@@ -320,14 +324,18 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
                     break
                 assert time.monotonic() < deadline, 'owned inventory stack cleanup deadline'
                 time.sleep(1)
+            stage = 'verify-guest-stopped'
             deadline = time.monotonic() + 30
             while owned_guest_processes() and time.monotonic() < deadline:
                 time.sleep(.2)
             assert not owned_guest_processes(), 'owned inventory guest remains'
+            stage = 'verify-instance-baseline'
             assert instance_inventory() == baseline_instances, 'native instance cleanup differs'
+            stage = 'verify-stack-roles-absent'
             assert not any(role['RoleName'].startswith(stack_name_prefix) for role in iam.list_roles()['Roles'])
             # Read only this fixture's inventory count, after native retirement.
             # No records, core tables, version pragmas or credentials are written.
+            stage = 'verify-inventory-retirement'
             with sqlite3.connect('file:' + str(work / 'state.db') + '?mode=ro', uri=True) as db:
                 exists = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='aws_ssm_inventory'").fetchone()
                 if exists is None:
@@ -342,8 +350,9 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
                     report['inventoryRowsRemoved'] = True
             report['ownedStackAndGuestCleanup'] = True
         except BaseException as error:
-            cleanup_errors.append(type(error).__name__)
-        report['cleanupErrorTypes'] = cleanup_errors
+            cleanup_errors.append((stage, type(error).__name__))
+        report['cleanupErrorTypes'] = [kind for _, kind in cleanup_errors]
+        report['cleanupFailedSteps'] = [step for step, _ in cleanup_errors]
         report['inventoryRoleCleanup'] = not cleanup_errors
         if cleanup_errors:
             report['result'] = 'FAIL'
@@ -351,6 +360,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
         _write(work / 'inventory-report.json', report)
         if cleanup_errors:
             if original is not None:
-                original.add_note('Owned inventory cleanup failed: ' + ','.join(cleanup_errors))
+                original.add_note('Owned inventory cleanup failed: ' + ', '.join(
+                    f'{step} ({kind})' for step, kind in cleanup_errors))
             else:
                 raise AssertionError('owned inventory cleanup failed')
