@@ -658,7 +658,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/sesv2.json",
-      "sha256": "272b4f39a93b3020e6af04ca4ebdd649c8ef85ab8115a20e278ed49680a6cdb8",
+      "sha256": "c954f1fe18a6a8133e007667e766b1686485f17a101dcf19a2a1c962c4a451b2",
       "disposition": "test-support",
       "reason": "Exercise the complete existing catalog operation set including the three required DNS records and accepted SendEmail.",
       "models": []
