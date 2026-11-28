@@ -1,0 +1,143 @@
+"use strict";
+
+(async () => {
+  const spec = "/_simulator/docs/cognito-password.json";
+  const prefix = "AWSCognitoIdentityProviderService.";
+  const operations = ["SignUp", "InitiateAuth", "GetUser", "RevokeToken"];
+  const client = document.getElementById("client");
+  const username = document.getElementById("username");
+  const password = document.getElementById("password");
+  const status = document.getElementById("session-status");
+  let active, session, subject, uncertain = false;
+
+  function discard() {
+    active?.abort();
+    active = session = subject = undefined;
+    uncertain = false;
+    password.value = "";
+    status.textContent = "No application session selected.";
+  }
+  client.addEventListener("input", discard);
+  username.addEventListener("input", discard);
+  document.getElementById("discard").addEventListener("click", discard);
+  window.addEventListener("pagehide", discard);
+
+  const definition = await fetch(spec, {credentials:"same-origin", redirect:"error"});
+  if (!definition.ok) throw Error("The local Cognito definition could not be loaded.");
+  const schema = await definition.json();
+  schema.servers = [{url:location.origin}];
+
+  function requireInput(valid) {
+    if (!valid) throw Error("Choose the matching target and example, enter the selected client and username, and use the password field for credentials.");
+  }
+  function keys(value, expected) {
+    return value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).sort().join(",") === expected.sort().join(",");
+  }
+  function nativeBody(op, value) {
+    requireInput(client.value && username.value);
+    if (op === "GetUser") {
+      requireInput(keys(value, ["AccessToken"]) && value.AccessToken === "@current-access" && session);
+      return {AccessToken:session.access};
+    }
+    requireInput(value?.ClientId === "@selected-client");
+    if (op === "RevokeToken") {
+      requireInput(keys(value, ["ClientId","Token"]) && value.Token === "@current-refresh" && session && !uncertain);
+      return {ClientId:client.value, Token:session.refresh};
+    }
+    if (op === "InitiateAuth" && value.AuthFlow === "REFRESH_TOKEN_AUTH") {
+      requireInput(keys(value, ["ClientId","AuthFlow","AuthParameters"]) &&
+        keys(value.AuthParameters, ["REFRESH_TOKEN"]) && value.AuthParameters.REFRESH_TOKEN === "@current-refresh" && session && !uncertain);
+      return {ClientId:client.value, AuthFlow:value.AuthFlow, AuthParameters:{REFRESH_TOKEN:session.refresh}};
+    }
+    requireInput(!session && !uncertain && password.value);
+    if (op === "SignUp") {
+      requireInput(keys(value, ["ClientId","Username","Password"]) && value.Username === "@selected-user" && value.Password === "@entered-password");
+      return {ClientId:client.value, Username:username.value, Password:password.value};
+    }
+    requireInput(op === "InitiateAuth" && keys(value, ["ClientId","AuthFlow","AuthParameters"]) &&
+      value.AuthFlow === "USER_PASSWORD_AUTH" && keys(value.AuthParameters, ["USERNAME","PASSWORD"]) &&
+      value.AuthParameters.USERNAME === "@selected-user" && value.AuthParameters.PASSWORD === "@entered-password");
+    return {ClientId:client.value, AuthFlow:value.AuthFlow, AuthParameters:{USERNAME:username.value, PASSWORD:password.value}};
+  }
+
+  function presented(response, data) {
+    return new Response(JSON.stringify(data), {status:response.status, statusText:response.statusText,
+      headers:{"Content-Type":"application/x-amz-json-1.1", "Cache-Control":"no-store"}});
+  }
+  async function send(input, init) {
+    const request = new Request(typeof input === "string" ? new URL(input, location.href) : input, init);
+    const url = new URL(request.url);
+    if (url.origin !== location.origin || url.username || url.password || url.hash || url.search)
+      throw Error("Use this local simulator endpoint.");
+    if (request.method === "GET" && url.pathname === spec)
+      return fetch(url, {credentials:"same-origin", redirect:"error", signal:request.signal});
+    const target = request.headers.get("X-Amz-Target") || "";
+    const op = target.slice(prefix.length);
+    if (request.method !== "POST" || url.pathname !== "/" || !target.startsWith(prefix) || !operations.includes(op))
+      throw Error("Choose a supported participant operation.");
+    const value = await request.json();
+    if (active) throw Error("Another request is in progress.");
+    const body = nativeBody(op, value);
+    const chosenClient = client.value, chosenUser = username.value;
+    if (body.Password || body.AuthParameters?.PASSWORD) password.value = "";
+    const controller = new AbortController();
+    active = controller;
+    const signal = AbortSignal.any([request.signal, controller.signal]);
+    try {
+      const response = await fetch(url, {method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store",
+        headers:{"Content-Type":"application/x-amz-json-1.1", "X-Amz-Target":target}, body:JSON.stringify(body), signal});
+      const data = await response.json();
+      if (active !== controller || signal.aborted || chosenClient !== client.value || chosenUser !== username.value)
+        throw Error("The selected session changed.");
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) discard();
+        if (response.status >= 500 && op !== "GetUser") {
+          uncertain = true;
+          status.textContent = "Request outcome unknown. Check the current user or discard this local session.";
+        }
+        return presented(response, data);
+      }
+      if (op === "InitiateAuth") {
+        const result = data.AuthenticationResult;
+        const first = body.AuthFlow === "USER_PASSWORD_AUTH";
+        const present = text => typeof text === "string" && text.length > 0;
+        if (result?.TokenType !== "Bearer" || result.ExpiresIn !== 3600 || !present(result.AccessToken) ||
+            !present(result.IdToken) || result.IdToken === result.AccessToken ||
+            (first ? !present(result.RefreshToken) : result.RefreshToken !== undefined))
+          throw Error("Invalid authentication response.");
+        session = {access:result.AccessToken, refresh:first ? result.RefreshToken : session.refresh};
+        status.textContent = "Cognito issued credentials for this selection. Send GetUser to verify its identity.";
+        return presented(response, {AuthenticationResult:{TokenType:result.TokenType, ExpiresIn:result.ExpiresIn}});
+      }
+      if (op === "GetUser") {
+        const ids = Array.isArray(data.UserAttributes) ? data.UserAttributes.filter(item => item?.Name === "sub") : [];
+        if (data.Username !== chosenUser || ids.length !== 1 || !ids[0].Value || (subject && ids[0].Value !== subject)) {
+          discard();
+          throw Error("Cognito returned a different identity.");
+        }
+        subject = ids[0].Value;
+        status.textContent = "Cognito verified the selected user.";
+      } else if (op === "SignUp") {
+        if (data.UserConfirmed !== false || typeof data.UserSub !== "string" || !data.UserSub) throw Error("Invalid sign-up response.");
+        subject = data.UserSub;
+        status.textContent = "User registered. A pool administrator must confirm this user before sign-in.";
+      } else {
+        if (!keys(data, [])) throw Error("Invalid revocation response.");
+        status.textContent = "Cognito acknowledged revocation. Send GetUser to check the previous access token.";
+      }
+      return presented(response, data);
+    } catch (error) {
+      if (active === controller && op !== "GetUser") {
+        uncertain = true;
+        status.textContent = "Request outcome unknown. Check the current user or discard this local session.";
+      }
+      throw error;
+    } finally {
+      if (active === controller) active = undefined;
+    }
+  }
+
+  Scalar.createApiReference("#reference", {content:JSON.stringify(schema), plugins:[SimulatorAWSJSONRenderer],
+    withDefaultFonts:false, persistAuth:false, telemetry:false, agent:{disabled:true}, proxyUrl:"", customFetch:send});
+})();

@@ -1,19 +1,32 @@
 package server
 
-import "github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+import (
+	"net"
+	"net/http"
 
-func cognitoUserPoolCapabilities(localFederation bool) map[string]any {
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+)
+
+func cognitoPasswordPresentation(w http.ResponseWriter, r *http.Request) bool {
+	_, actor := provider.ActorFromContext(r.Context())
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	return actor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil &&
+		ok && addr != nil && addr.IP.IsLoopback() && r.Host == addr.String()
+}
+
+func cognitoUserPoolCapabilities(localFederation, participantUI bool) map[string]any {
 	c := map[string]any{
 		"operations":              append(append([]string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool"}, cognitoidp.GroupOperations()...), cognitoidp.DirectoryOperations()...),
 		"protocol":                "JSON 1.1 (X-Amz-Target AWSCognitoIdentityProviderService.*)",
 		"nativeSDKAuthentication": true, "poolLimitPerAccountRegion": cognitoidp.PoolLimit,
-		"groupsPerUser": cognitoidp.MembershipLimit, "groupLimitPerPool": cognitoidp.GroupLimit, "metadataOnly": false, "console": false, "scalar": false, "signIn": true,
+		"groupsPerUser": cognitoidp.MembershipLimit, "groupLimitPerPool": cognitoidp.GroupLimit, "metadataOnly": false, "console": participantUI, "scalar": participantUI, "signIn": true,
 		"unsupported": []string{"client secrets, hosted UI and OAuth grants", "group IAM roles", "OAuth", "SAML", "MFA and password change challenges", "triggers", "active deletion protection"},
 	}
 	ops := c["operations"].([]string)
 	ops = append(ops, cognitoidp.PasswordManagementOperations()...)
 	c["operations"] = append(ops, cognitoidp.PasswordPublicOperations()...)
-	c["passwordClient"] = map[string]any{"flows": []string{"USER_PASSWORD_AUTH", "REFRESH_TOKEN_AUTH"}, "confirmation": "signed AdminConfirmSignUp", "accessTokenSeconds": 3600, "idTokenSeconds": 3600, "refreshTokenDays": 30, "keyAlgorithm": "RS256", "groupClaims": true}
+	c["passwordClient"] = map[string]any{"console": participantUI, "scalar": participantUI, "reference": "/_simulator/docs/cognito-password.html", "flows": []string{"USER_PASSWORD_AUTH", "REFRESH_TOKEN_AUTH"}, "confirmation": "signed AdminConfirmSignUp", "accessTokenSeconds": 3600, "idTokenSeconds": 3600, "refreshTokenDays": 30, "keyAlgorithm": "RS256", "groupClaims": true}
 	if localFederation {
 		c["operations"] = append(c["operations"].([]string), "CreateIdentityProvider", "DescribeIdentityProvider")
 		c["localFederationConfiguration"] = map[string]any{
