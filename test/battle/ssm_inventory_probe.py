@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 import time
+import traceback
 from urllib.parse import unquote, urlsplit
 
 import boto3
@@ -89,7 +90,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
     created_role = policy_installed = False
     calls = {'PutInventory': 0, 'ListInventoryEntries': 0}
     report = {'schemaVersion': 1, 'scope': 'local real-node inventory; no game or automatic collection',
-              'team': team, 'result': 'FAIL'}
+              'team': team, 'result': 'FAIL', 'stage': 'inventory-role-trust'}
 
     def sdk(credentials, selected_region=region):
         c = boto3.client('ssm', endpoint_url=endpoint, region_name=selected_region,
@@ -146,15 +147,19 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
         # Copy the actual original viewer trust; do not change the problem role.
         trust = _policy_document(iam.get_role(RoleName=viewer_role_arn.rsplit('/', 1)[1])['Role']['AssumeRolePolicyDocument'])
         assert trust.get('Version') == '2012-10-17'
+        report['stage'] = 'inventory-role-create'
         role = iam.create_role(RoleName=role_name, AssumeRolePolicyDocument=json.dumps(trust))['Role']
         created_role = True
         assert _policy_document(iam.get_role(RoleName=role_name)['Role']['AssumeRolePolicyDocument']) == trust
         allow = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
                  'Action': ['ssm:PutInventory', 'ssm:ListInventoryEntries'], 'Resource': '*'}]}
+        report['stage'] = 'inventory-policy-put'
         iam.put_role_policy(RoleName=role_name, PolicyName=policy_name, PolicyDocument=json.dumps(allow))
         policy_installed = True
+        report['stage'] = 'inventory-role-assume'
         credentials = _creds(sts.assume_role(RoleArn=role['Arn'], RoleSessionName='inventory-' + team,
                             ExternalId=external_id, DurationSeconds=3600)['Credentials'])
+        report['stage'] = 'inventory-sdk-initial-read'
         c = sdk(credentials)
         # A modeled unavailable node can be retried while ordinary VM startup is
         # completing. A lost/unknown response is never automatically resent.
@@ -167,12 +172,14 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
                 if error.response['Error']['Code'] != 'InvalidInstanceId' or time.monotonic() >= deadline:
                     raise
                 time.sleep(1)
+        report['stage'] = 'inventory-initial-write-read'
         put(c, TYPE, initial)
         put(c, PRESERVED, preserved)
         read(c, TYPE, initial)
         read(c, PRESERVED, preserved)
         first = c.list_inventory_entries(InstanceId=instance_id, TypeName=TYPE, MaxResults=1)
         retained_token = first['NextToken']
+        report['stage'] = 'inventory-role-refusals'
         viewer = _creds(sts.assume_role(RoleArn=viewer_role_arn, RoleSessionName='inventory-wrong-role-' + team,
                                       ExternalId=external_id, DurationSeconds=3600)['Credentials'])
         _refused('AccessDeniedException', lambda: put(sdk(viewer), TYPE, replacement), 403)
@@ -192,6 +199,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
         put(c, RETIRED, retirement)
         read(c, RETIRED, retirement)
         report['retirementInventoryWritten'] = True
+        report['stage'] = 'inventory-paired-flow'
         pair.publish('ready', instanceId=instance_id, region=region, endpoint=endpoint)
         peer = pair.wait('ready')
         assert peer['instanceId'] != instance_id and peer['region'] == region
@@ -231,6 +239,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
             put(c, TYPE, [])
             read(c, TYPE, [])
             pair.publish('cleared')
+        report['stage'] = 'command-session-checks'
         if command_session_hook is not None:
             result = command_session_hook(client=client, endpoint=endpoint, region=region,
                 instance_id=instance_id, viewer_role_arn=viewer_role_arn, external_id=external_id,
@@ -260,6 +269,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
                       wrongRoleDenied=True, wrongActionDenied=True, wrongResourceDenied=True,
                       wrongRegionDenied=True, otherNodeDenied=True, replaced=True, cleared=True,
                       populatedPeerPreserved=True, calls=calls, browserInvoked=browser_hook is not None)
+        report['stage'] = 'command-timeout-check'
         if team == 'a' and timeout_hook is not None:
             result = timeout_hook(client=client, endpoint=endpoint, region=region,
                 instance_id=instance_id, viewer_role_arn=viewer_role_arn, external_id=external_id,
@@ -269,6 +279,9 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
             report['timeoutUnknownQualified'] = True
     except BaseException as error:
         report['result'] = 'FAIL'
+        report['failure'] = {'exceptionType': type(error).__name__, 'frames': [
+            {'file': Path(frame.filename).name, 'line': frame.lineno}
+            for frame in traceback.extract_tb(error.__traceback__)[-12:]]}
         pair.publish('failed', errorType=type(error).__name__)
         raise
     finally:
@@ -314,6 +327,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
             report['ownedStackAndGuestCleanup'] = True
         except BaseException as error:
             cleanup_errors.append(type(error).__name__)
+        report['cleanupErrorTypes'] = cleanup_errors
         report['inventoryRoleCleanup'] = not cleanup_errors
         if cleanup_errors:
             report['result'] = 'FAIL'
