@@ -144,13 +144,18 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
     preserved = [{'Name': 'team-' + team + '-preserved', 'Version': '1'}]
     replacement = [{'Name': 'team-' + team + '-replacement-' + str(i), 'Version': '2'} for i in range(2)]
     try:
-        # Copy the actual original viewer trust; do not change the problem role.
-        trust = _policy_document(iam.get_role(RoleName=viewer_role_arn.rsplit('/', 1)[1])['Role']['AssumeRolePolicyDocument'])
-        assert trust.get('Version') == '2012-10-17'
+        # Match the original rehearsal's temporary-role trust. CFN viewer roles
+        # resolve through STS stack material, not the native IAM GetRole store.
+        inventory_external_id = secrets.token_urlsafe(32)
+        trust = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
+                 'Principal': {'AWS': 'arn:aws:iam::999999999999:root'}, 'Action': 'sts:AssumeRole',
+                 'Condition': {'StringEquals': {'sts:ExternalId': inventory_external_id}}}]}
         report['stage'] = 'inventory-role-create'
         role = iam.create_role(RoleName=role_name, AssumeRolePolicyDocument=json.dumps(trust))['Role']
         created_role = True
-        assert _policy_document(iam.get_role(RoleName=role_name)['Role']['AssumeRolePolicyDocument']) == trust
+        stored_role = iam.get_role(RoleName=role_name)['Role']
+        assert stored_role['RoleId'] == role['RoleId'] and stored_role['Arn'] == role['Arn']
+        assert _policy_document(stored_role['AssumeRolePolicyDocument']) == trust
         allow = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
                  'Action': ['ssm:PutInventory', 'ssm:ListInventoryEntries'], 'Resource': '*'}]}
         report['stage'] = 'inventory-policy-put'
@@ -158,7 +163,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
         policy_installed = True
         report['stage'] = 'inventory-role-assume'
         credentials = _creds(sts.assume_role(RoleArn=role['Arn'], RoleSessionName='inventory-' + team,
-                            ExternalId=external_id, DurationSeconds=3600)['Credentials'])
+                            ExternalId=inventory_external_id, DurationSeconds=3600)['Credentials'])
         report['stage'] = 'inventory-sdk-initial-read'
         c = sdk(credentials)
         # A modeled unavailable node can be retried while ordinary VM startup is
@@ -321,9 +326,17 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
             # Read only this fixture's inventory count, after native retirement.
             # No records, core tables, version pragmas or credentials are written.
             with sqlite3.connect('file:' + str(work / 'state.db') + '?mode=ro', uri=True) as db:
-                assert db.execute('SELECT count(*) FROM aws_ssm_inventory WHERE region=? AND instance=?',
-                                  (region, instance_id)).fetchone() == (0,)
-            report['inventoryRowsRemoved'] = True
+                exists = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='aws_ssm_inventory'").fetchone()
+                if exists is None:
+                    # Schema creation is lazy. A failure before the first write
+                    # creates no inventory table and proves no retirement claim.
+                    assert original is not None and not report.get('retirementInventoryWritten')
+                    report['inventoryRowsRemoved'] = False
+                    report['noInventoryTableBeforeFirstWrite'] = True
+                else:
+                    assert db.execute('SELECT count(*) FROM aws_ssm_inventory WHERE region=? AND instance=?',
+                                      (region, instance_id)).fetchone() == (0,)
+                    report['inventoryRowsRemoved'] = True
             report['ownedStackAndGuestCleanup'] = True
         except BaseException as error:
             cleanup_errors.append(type(error).__name__)
