@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -39,6 +40,40 @@ func (w lostPasswordReply) WriteHeader(status int) {
 	w.observed <- err
 }
 func (w lostPasswordReply) Write(_ []byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestPasswordClientDeletionPreservesFederationClient(t *testing.T) {
+	ctx := t.Context()
+	s, db := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	pool, err := s.create(ctx, scope, "shared pool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher := federationPublisherFor(t, s, scope, federationAllow)
+	if _, err := publisher.addProvider(ctx, pool.ID, federationProviderFixture(t, "Keycloak")); err != nil {
+		t.Fatal(err)
+	}
+	federated, err := publisher.addClient(ctx, pool.ID, federationInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, revision, err := publisher.configuration(ctx, pool.ID)
+	if err != nil || before.clientIndex(federated.ID) < 0 {
+		t.Fatal("missing registered federation client", err)
+	}
+	optedIn, err := NewStoreWithLocalFederationConfig(db.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, store := range []*Store{s, optedIn} {
+		handler := NewHTTPHandler(store, scope, Actor{"test", "fixture"}, federationAllow)
+		groupWire(t, handler, "DeleteUserPoolClient", map[string]any{"UserPoolId": pool.ID, "ClientId": federated.ID}, 400, "UnknownOperationException")
+		after, currentRevision, err := publisher.configuration(ctx, pool.ID)
+		if err != nil || currentRevision != revision || !reflect.DeepEqual(before, after) {
+			t.Fatal("deletion changed the saved federation configuration", err)
+		}
+	}
+}
 
 func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "directory.db")

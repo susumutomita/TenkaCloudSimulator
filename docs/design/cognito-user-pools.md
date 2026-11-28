@@ -96,7 +96,8 @@ ASCII client name of 1–128 characters, optional `GenerateSecret=false`,
 `EnableTokenRevocation=true`, and `PreventUserExistenceErrors` set to `ENABLED` or
 the default `LEGACY`. `DescribeUserPoolClient`, `DeleteUserPoolClient` and
 `AdminConfirmSignUp` each require their own IAM action on the same pool ARN.
-Deleting the client removes its refresh families. [App clients](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html)
+Deleting a password client removes its refresh families. A federation-only client
+ID returns `UnknownOperationException` for this delete operation. [App clients](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html)
 
 The following unsigned JSON 1.1 operations require the simulator's local team
 session or token at its numeric loopback listener. AWS user-pool management
