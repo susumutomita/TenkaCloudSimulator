@@ -15,12 +15,18 @@ import (
 // It returns the simulator decision string, where only "allowed" permits.
 type Authorizer func(ctx context.Context, principal, action, resource string) (string, error)
 
+type CodeCommitRefChange struct {
+	Region, RepositoryARN, RepositoryID, Branch, OldCommit, Commit string
+}
+
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
-	Regions          []string
-	Account          string
-	DefaultPrincipal string
-	Authorize        Authorizer
+	// RecordCodeCommitRef records a real branch change before the Git commit.
+	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
+	Regions             []string
+	Account             string
+	DefaultPrincipal    string
+	Authorize           Authorizer
 	// AuthorizeSnapshot returns one evaluator for an operation with several
 	// dependent IAM checks. Every membership page requests a fresh evaluator.
 	AuthorizeSnapshot func(context.Context, string) (func(action, resource string) string, error)
@@ -71,6 +77,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, fmt.Errorf("catalog service %s is registered twice", spec.Model)
 		}
 		seen[spec.Model] = true
+		if spec.Model == "codecommit" {
+			if _, err := db.Exec(gitSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -342,6 +353,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	input := map[string]any{}
 	if official.Input != "" {
 		d := &decoder{model: b.model}
+		if b.spec.Model == "codecommit" && op.Handle != nil {
+			d.requiredErrors = gitRequiredErrors
+		}
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil {
 			e.fail(w, b, op, err)
@@ -452,6 +466,10 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
 func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
+	if errors.Is(err, ErrCodeCommitRefCapacity) {
+		writeError(w, b.model, "ServiceUnavailable", http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}

@@ -27,6 +27,10 @@ func validParameterName(name string) bool {
 	return len(name) <= 1011 && parameterName.MatchString(name) && strings.Count(name, "/") <= 15 && !strings.HasPrefix(strings.ToLower(trimParameterSlash(name)), "aws") && !strings.HasPrefix(strings.ToLower(trimParameterSlash(name)), "ssm")
 }
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if notificationsOwn(r) {
+		g.serveNotifications(w, r)
+		return
+	}
 	if isSupportRequest(r) {
 		g.serveSupport(w, r)
 		return

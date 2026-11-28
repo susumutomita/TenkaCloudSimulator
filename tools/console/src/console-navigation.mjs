@@ -1,3 +1,4 @@
+import {notificationRulesAvailable} from './codestar-notifications.mjs';
 import {cloudFrontAvailable} from './cloudfront-local.mjs';
 import {elbAvailable} from './elb.mjs';
 import {scalingPlansAvailable} from './autoscaling-plans.mjs';
@@ -27,6 +28,7 @@ export const SERVICES = Object.freeze([
   {id: 'cfn', provider: 'aws', label: 'CloudFormation', capability: 'cloudformation', route: '/stacks', keywords: 'stack template スタック テンプレート クラウドフォーメーション'},
   {id: 'kms', provider: 'aws', label: 'Key Management Service', capability: 'kms', route: '/kms', keywords: 'kms encryption key 暗号 キー 暗号化 キー管理'},
   {id: 'dynamodb', provider: 'aws', label: 'DynamoDB', capability: 'dynamodb', route: '/dynamodb', keywords: 'table item key-value database ddb ダイナモ ダイナモDB テーブル 項目 キー データベース'},
+  {id: 'codestar-notifications', provider: 'aws', label: 'AWS CodeStar Notifications', capability: 'codestar-notifications', route: '/codestar-notifications', keywords: 'notification rules codecommit branches SNS SQS 通知ルール ブランチ'},
   {id: 'cloudfront', provider: 'aws', label: 'CloudFront', capability: 'cloudfront', route: '/cloudfront', keywords: 'cloudfront distribution cache invalidation s3 ディストリビューション キャッシュ 無効化'},
   {id: 'elasticloadbalancing', provider: 'aws', label: 'Elastic Load Balancing', capability: 'elasticloadbalancing', route: '/elasticloadbalancing', keywords: 'ALB load balancer listeners target health ロードバランサー リスナー ターゲット'},
   {id: 'autoscaling-plans', provider: 'aws', label: 'AWS Auto Scaling Plans', capability: 'autoscaling-plans', route: '/autoscaling-plans', keywords: 'scaling plans capacity dynamodb スケーリングプラン テーブル 容量'},
@@ -115,6 +117,7 @@ export function serviceAvailable(id, capabilities) {
     const ec2=capabilities.services?.ec2;
     return ec2?.console === true && Array.isArray(ec2.operations) && ['DescribeInstances','DescribeVpcs'].every(op=>ec2.operations.includes(op));
   }
+  if (id === 'codestar-notifications') return notificationRulesAvailable(capabilities);
   if (id === 'cloudfront') return cloudFrontAvailable(capabilities);
   if (id === 'elasticloadbalancing') return elbAvailable(capabilities);
   if (id === 'autoscaling-plans') return scalingPlansAvailable(capabilities);

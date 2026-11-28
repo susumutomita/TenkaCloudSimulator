@@ -4,6 +4,8 @@ import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
+import CodeCommitContent from './codecommit-content.jsx';
+import {contentOperations} from './codecommit-content.mjs';
 import ServiceQuotas from './service-quotas.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
 import KinesisVideoRetention from './kinesis-video-retention.jsx';
@@ -540,6 +542,9 @@ export default function CatalogView({region,request,catalog,onSaving}){
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
+    {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
+      contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
+        request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
     {!loading&&complex.map(([k,v])=>section(k,v))}
     {!loading&&resourceGroupDetail(service,resource,detail,region)&&<ResourceGroupMembers key={detail.GroupArn}
       name={detail.Name} arn={detail.GroupArn} region={region} request={request} busy={busy} t={t}

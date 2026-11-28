@@ -111,6 +111,11 @@ class Conformance(unittest.TestCase):
  def test_sns_notification_topic_policy(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('sns_notification_policy.py'))],check=True,timeout=180)
 
+ def test_codestar_notification_rules_and_git_delivery(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('test_codestar_notifications_environment.py'))], check=True, timeout=30)
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codestar_notifications.py')), '--conformance'],
+                 env={**os.environ, 'SIMULATOR_BINARY':str(BINARY)}, check=True, timeout=180)
+
  def test_scalar_aws_json_live_response_display(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('scalar_aws_json.py'))],check=True,timeout=180)
 
@@ -738,6 +743,12 @@ def handler(event,context):
 
  def test_aws_catalog_console_reference_and_shared_native_state(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog_console.py'))], check=True, timeout=900)
+
+ def test_codecommit_console_sdk_scalar_shared_history(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codecommit_console.py')), '--sdk'], check=True, timeout=240)
+
+ def test_codecommit_native_git_history_and_repository_isolation(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codecommit_git.py'))], check=True, timeout=120)
 
  def test_aws_catalog_fixture_lifecycles_cover_every_bound_operation(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog_fixtures.py'))], check=True, timeout=900)
