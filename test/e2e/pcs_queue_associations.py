@@ -92,6 +92,7 @@ def refused(code, call, status=None):
         assert error.response['Error']['Code'] == code
         if status is not None:
             assert error.response['ResponseMetadata']['HTTPStatusCode'] == status
+        return error.response
     else:
         raise AssertionError('required native refusal missing')
 
@@ -291,6 +292,15 @@ def main():
                 assert c.get_queue(clusterIdentifier=cluster, queueIdentifier=queue)['queue'] == snapshot
                 fresh = c.create_cluster(clusterName='current-pending', scheduler={'type': 'SLURM', 'version': '24.11'}, size='SMALL', networking={'subnetIds': ['subnet-0a1b2c3d']})['cluster']
                 assert fresh['status'] == 'CREATING' and not fresh.get('endpoints') and not fresh.get('authKey')
+                fresh_frame = stored_frame(owner)
+                fresh_refusal = refused('ConflictException', lambda: c.create_compute_node_group(
+                    clusterIdentifier=fresh['id'], computeNodeGroupName='fresh-compute',
+                    subnetIds=['subnet-0a1b2c3d'], instanceConfigs=[{'instanceType': 'c6i.large'}],
+                    scalingConfiguration={'minInstanceCount': 0, 'maxInstanceCount': 2},
+                    customLaunchTemplate={'id': 'lt-0123456789abcdef0', 'version': '1'},
+                    iamInstanceProfileArn='arn:aws:iam::000000000000:instance-profile/pcs'), 400)
+                assert fresh_refusal['resourceId'] == fresh['id'] and fresh_refusal['resourceType'] == 'cluster'
+                assert stored_frame(owner) == fresh_frame and stored_frame(peer) == peer_frame
                 refused('ResourceNotFoundException', lambda: peer_client.get_cluster(clusterIdentifier=fresh['id']))
                 refused('ResourceNotFoundException', lambda: client(endpoint, token, 'ap-northeast-1').get_cluster(clusterIdentifier=cluster))
                 try:
