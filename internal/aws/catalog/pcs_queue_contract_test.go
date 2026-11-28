@@ -12,9 +12,8 @@ func TestPCSCreateQueueRequiresComputeNodeGroupAssociation(t *testing.T) {
 		"iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs",
 		"scalingConfiguration":  map[string]any{"minInstanceCount": 0, "maxInstanceCount": 4},
 		"instanceConfigs":       []any{map[string]any{"instanceType": "c6i.large"}}}
-	made := h.json1("pcs", "CreateComputeNodeGroup", group)
-	expect(t, made, 200, "")
-	id := made.body["computeNodeGroup"].(map[string]any)["id"]
+	made := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", group)
+	id := made["computeNodeGroup"].(map[string]any)["id"]
 	for _, test := range []struct {
 		name   string
 		groups []any
@@ -31,7 +30,12 @@ func TestPCSCreateQueueRequiresComputeNodeGroupAssociation(t *testing.T) {
 			got := h.json1("pcs", "CreateQueue", input)
 			read := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "queue-cluster", "queueIdentifier": test.name})
 			if test.name == "positive-control" {
-				expect(t, got, 200, "")
+				// A valid association is not evidence of scheduler readiness.
+				expect(t, got, 400, "ConflictException")
+				expect(t, read, 400, "ResourceNotFoundException")
+				// Historical metadata remains inspectable and detachable.
+				pcsStoredConfiguration(t, h, "CreateQueue", input)
+				read = h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "queue-cluster", "queueIdentifier": test.name})
 				expect(t, read, 200, "")
 				replace := h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": "queue-cluster",
 					"queueIdentifier": test.name, "computeNodeGroupConfigurations": []any{}})

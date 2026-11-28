@@ -30054,12 +30054,14 @@
         "CanceledUnchanged",
         "RejectedUnchanged"
       ],
-      "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof.",
+      "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields.",
       "source_scope": [
         "internal/aws/catalog/pcs_authorization.go",
         "internal/aws/catalog/pcs_queue_references.go",
         "internal/aws/catalog/semantics.go",
-        "internal/aws/catalog/services_compute3.go"
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/pcs_availability.go"
       ],
       "mutants": [
         {

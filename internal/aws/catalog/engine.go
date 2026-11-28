@@ -440,6 +440,12 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
 func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
+	var unavailable *pcsAvailabilityError
+	if b.spec.Model == "pcs" && errors.As(err, &unavailable) {
+		writePCSAvailabilityError(w, b.model, unavailable)
+		return
+	}
+
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
@@ -458,6 +464,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 				code, status = name, b.status(name, f.kind)
 			}
 		}
+	}
+	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
 	}
 	writeError(w, b.model, code, status, f.message)
 }

@@ -163,7 +163,9 @@ console, CloudFormation adapter or Challenge integration.
   [PCS queue associations](docs/pcs-queue-associations.md) validate local group IDs
   within their stored cluster and protect referenced group deletion. New child
   ARNs follow the official hierarchy; old saved rows retain their identities
-  while IAM uses canonical targets.
+  while IAM uses canonical targets. Native child admission refuses the unavailable
+  scheduler with `ConflictException`; saved queues remain readable, detachable
+  and deletable. No PCS provisioning or Slurm execution is supplied.
   `--rds-private-postgres-topology` optionally validates private standalone
   PostgreSQL configuration against native EC2 on authenticated loopback. It
   starts no database and returns no endpoint.

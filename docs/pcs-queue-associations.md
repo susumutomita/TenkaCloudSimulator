@@ -4,15 +4,25 @@ The local PCS catalog stores cluster, compute node group and queue metadata.
 Resources remain `CREATING`. No Slurm controller, compute instances, scheduler,
 job submission, or provisioned network is available.
 
-`CreateQueue` and `UpdateQueue` resolve each supplied `computeNodeGroupId` as an
-ID of an existing local group in the same Region and persisted parent cluster.
-They retain the ID in the official response shape. Names and ARNs are not ID
-aliases. Validation runs in the same SQLite transaction as the queue write.
-A missing group returns `ResourceNotFoundException` without storing any part of
-the requested association replacement. The simulator requires an ID in every
-configuration entry; the official member is optional, so this is a local bound.
-An omitted update member retains the existing associations; an explicit empty
-list removes them. Existing saved metadata can still be read.
+Native `CreateComputeNodeGroup`, `UpdateComputeNodeGroup`, `CreateQueue`, and
+association-adding `UpdateQueue` refuse an unprovisioned parent with HTTP 400
+`ConflictException`, naming the actual authorized cluster. The backend cannot
+produce an `ACTIVE` scheduler. A stored `ACTIVE` label is not a provisioning
+witness and is refused as unavailable; no status toggle enables admission.
+
+Earlier saved group and queue configurations remain readable. Their group IDs
+resolve within the same Region and persisted parent cluster; names and ARNs are
+not ID aliases. An explicit empty `UpdateQueue` association list remains an
+owner-authorized cleanup operation on an existing queue. It removes the old
+associations in one transaction. Other group/queue admission is not enabled by
+this cleanup exception. Invalid or missing references are refused without a
+partial replacement. The simulator requires an ID in every configuration entry;
+the official member is optional, so this is a local bound.
+
+The lower-level persistence component retains its association validation,
+transactional reference checks, cancellation rollback and idempotency tests on
+historical configuration. Those tests do not demonstrate a successful current
+AWS PCS admission or a running scheduler.
 
 `DeleteComputeNodeGroup` returns `ConflictException` while a live queue in that
 cluster names its ID. This check runs in the deleting transaction. Remove all
@@ -32,7 +42,7 @@ PCS IAM uses the official action/resource table:
 New child ARNs are `arn:aws:pcs:<region>:<account>:cluster/<clusterId>/computenodegroup/<groupId>`
 and `arn:aws:pcs:<region>:<account>:cluster/<clusterId>/queue/<queueId>`.
 Valid earlier flat child ARNs remain in their original stored rows and responses,
-including after restart and ordinary updates. No migration rewrites them.
+including after restart and explicit association cleanup. No migration rewrites them.
 Authorization nevertheless evaluates only their canonical hierarchical ARN,
 never a flat ARN as an alternate policy grant. ARN-taking tag operations accept
 the stored legacy ARN or its exact canonical alias, resolved to the same real

@@ -27,9 +27,8 @@ func pcsGrantOnly(h *harness, action string, resources ...string) {
 func pcsIAMSeed(t *testing.T, h *harness) (string, string, string) {
 	t.Helper()
 	cluster, group := pcsAssociationSeed(t, h, "iam-cluster")
-	queue := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "iam-queue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
-	expect(t, queue, 200, "")
-	return cluster, group, str(queue.body["queue"].(map[string]any)["id"])
+	queue := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "iam-queue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+	return cluster, group, str(queue["queue"].(map[string]any)["id"])
 }
 
 func TestPCSOfficialActionResourceTable(t *testing.T) {
@@ -123,17 +122,16 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 			}
 			pcsGrantOnly(h, operation, targets...)
 			got := h.json1("pcs", operation, input)
-			expect(t, got, 200, "")
-			if operation == "CreateComputeNodeGroup" {
-				if arn := str(got.body["computeNodeGroup"].(map[string]any)["arn"]); !strings.HasPrefix(arn, parent+"/computenodegroup/") {
-					t.Fatal("noncanonical new group ARN", arn)
+			switch operation {
+			case "CreateComputeNodeGroup", "CreateQueue", "UpdateComputeNodeGroup":
+				expect(t, got, 400, "ConflictException")
+				if got.body["resourceId"] != cluster || got.body["resourceType"] != "cluster" {
+					t.Fatal("wrong availability target", got.body)
 				}
+			default:
+				expect(t, got, 200, "")
 			}
-			if operation == "CreateQueue" {
-				if arn := str(got.body["queue"].(map[string]any)["arn"]); !strings.HasPrefix(arn, parent+"/queue/") {
-					t.Fatal("noncanonical new queue ARN", arn)
-				}
-			}
+
 		})
 	}
 }

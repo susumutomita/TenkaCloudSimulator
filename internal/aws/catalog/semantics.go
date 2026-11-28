@@ -41,6 +41,9 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if handled, out, err := q.pcsWireAvailability(); handled {
+		return out, err
+	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}
@@ -414,7 +417,7 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
 			return nil, err
 		}
-		return nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier)}
+		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
 	}
 	if err != nil {
 		return nil, err
@@ -468,7 +471,7 @@ func (q *request) lookup() (row, *row, error) {
 		if err := q.authorizeTarget(guess, parent); err != nil {
 			return row{}, nil, err
 		}
-		return row{}, nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+		return row{}, nil, q.missingResource(res.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier))
 	}
 	if err != nil {
 		return row{}, nil, err
@@ -919,14 +922,13 @@ func (q *request) read() (map[string]any, error) {
 	return q.output(r, parent), nil
 }
 
-func (q *request) update() (map[string]any, error) {
-	r, parent, err := q.lookup()
-	if err != nil {
-		return nil, err
-	}
+// prepareUpdateDocument validates a candidate without committing any state.
+// The native PCS availability boundary uses the same body/ref validation as
+// metadata storage, while refusing unavailable provisioning before a write.
+func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 	res := q.resource()
 	if err := q.checkToken(res, r); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	resourceShape := q.b.model.shape(res.Shape)
 	allowed := map[string]bool{}
@@ -943,7 +945,7 @@ func (q *request) update() (map[string]any, error) {
 			target = alias
 		}
 		if !res.storable(resourceShape, target) || !allowed[key] {
-			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
+			return row{}, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 		r.Document[target] = stored(value)
 	}
@@ -955,15 +957,28 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if q.op.Merged != nil {
 		if err := q.op.Merged(r.Document, members); err != nil {
-			return nil, err
+			return row{}, err
 		}
 	}
 	if err := q.rotateToken(res, r.Document); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	if err := q.checkRefs(res, r.Document); err != nil {
+		return row{}, err
+	}
+	return r, nil
+}
+
+func (q *request) update() (map[string]any, error) {
+	r, parent, err := q.lookup()
+	if err != nil {
 		return nil, err
 	}
+	r, err = q.prepareUpdateDocument(r, parent)
+	if err != nil {
+		return nil, err
+	}
+	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
 		if err := q.e.ownedPrivateRDS.preflightModify(q, r); err != nil {
 			return nil, err

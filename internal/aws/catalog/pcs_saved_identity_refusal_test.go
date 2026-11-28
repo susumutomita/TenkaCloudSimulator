@@ -36,9 +36,8 @@ func TestPCSSavedIdentityRefusalAndRepair(t *testing.T) {
 				for _, member := range []string{"subnetIds", "customLaunchTemplate", "iamInstanceProfileArn", "scalingConfiguration", "instanceConfigs"} {
 					input[member] = originalGroup.Document[member]
 				}
-				created := host.json1("pcs", "CreateComputeNodeGroup", input)
-				expect(t, created, 200, "")
-				replacement := str(created.body["computeNodeGroup"].(map[string]any)["id"])
+				created := pcsStoredConfiguration(t, host, "CreateComputeNodeGroup", input)
+				replacement := str(created["computeNodeGroup"].(map[string]any)["id"])
 				if replacement == group {
 					t.Fatal("replacement group reused original identity")
 				}
@@ -91,10 +90,18 @@ func TestPCSSavedIdentityRefusalAndRepair(t *testing.T) {
 				t.Fatal(err)
 			}
 			recovered := host.json1("pcs", test.operation, input)
-			expect(t, recovered, 200, "")
+			if test.operation != "UpdateQueue" {
+				expect(t, recovered, 200, "")
+			}
 			if test.operation == "UpdateQueue" {
+				// Repair restores the storage component, not scheduler readiness.
+				expect(t, recovered, 400, "ConflictException")
+				stored, storageErr := pcsStorageMutation(host, t.Context(), test.operation, input)
+				if storageErr != nil {
+					t.Fatal(storageErr)
+				}
 				want := []any{map[string]any{"computeNodeGroupId": group}}
-				if !reflect.DeepEqual(recovered.body["queue"].(map[string]any)["computeNodeGroupConfigurations"], want) {
+				if !reflect.DeepEqual(stored["queue"].(map[string]any)["computeNodeGroupConfigurations"], want) {
 					t.Fatal("repair did not return the replacement association")
 				}
 				fresh := host.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue})
