@@ -11,9 +11,9 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "daff1d9863e5f6fe41cf414c3e550ce5da8f8215f7704793712d34a7d4ec86f7",
+      "sha256": "99ea01f4c50f9033caadaeefa4396b61ca68ed304f298ec85aa01aee2d146a6f",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Correct PCS availability disclosure: new native child admission is blocked by unavailable provisioning; historical read/tag/cleanup and separate storage-component mutation semantics remain. Canonical generated reference changes only info.description and its identical service-tag description, with unchanged wire paths, shapes and operation inventory.",
       "models": []
     },
     {
@@ -340,9 +340,9 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "0bb689ce5b7fd70eea12721ecb8a0d4a2552b39eebe325fe4dfb26d7c43bd1b5",
+      "sha256": "3d5905b11a6eac899e41b33b6608d4df7624916efa375ac5d2570a8fa6d0a19e",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Correct PCS availability disclosure: new native child admission is blocked by unavailable provisioning; historical read/tag/cleanup and separate storage-component mutation semantics remain. Canonical generated reference changes only info.description and its identical service-tag description, with unchanged wire paths, shapes and operation inventory.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -620,9 +620,9 @@
     },
     {
       "path": "internal/server/apidocs/catalog/pcs.json",
-      "sha256": "508dd5fa3cc54bd177440603e8c7afc53f33774dcadfa42fdafe0236d95908b5",
+      "sha256": "884a2dd5e9b98273bc62b25923e39f522dab800d3b30f6dd41a12810c15ab82c",
       "disposition": "presentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Correct PCS availability disclosure: new native child admission is blocked by unavailable provisioning; historical read/tag/cleanup and separate storage-component mutation semantics remain. Canonical generated reference changes only info.description and its identical service-tag description, with unchanged wire paths, shapes and operation inventory.",
       "models": []
     },
     {
