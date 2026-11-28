@@ -329,7 +329,10 @@ func TestPasswordClientRegistrationAuthenticationAndRevocation(t *testing.T) {
 	if err = owner.Load().delete(t.Context(), scope, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	res, _ := srv.Client().Get(issuer + "/.well-known/jwks.json")
+	res, err := srv.Client().Get(issuer + "/.well-known/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer res.Body.Close()
 	if res.StatusCode != 404 {
 		t.Fatal("retired pool keys still visible")

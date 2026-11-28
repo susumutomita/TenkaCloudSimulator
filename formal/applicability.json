@@ -423,7 +423,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/password_lifecycle_test.go",
-      "sha256": "ec4473e2256c3c95acd24699601fca5b3a39db89f730700a7fb2c0549a0dd3f0",
+      "sha256": "11687b39e5a35f115983ffa9be605aea80712f5be3b76aeb19d12d24d417eef4",
       "disposition": "test-support",
       "reason": "Verify bounded native Cognito client, account and session lifecycle and retained family authority.",
       "models": []
