@@ -110,6 +110,66 @@ Primary references:
 - [UpdateCluster](https://docs.aws.amazon.com/pcs/latest/APIReference/API_UpdateCluster.html)
 - [PCS IAM actions and resource types](https://docs.aws.amazon.com/service-authorization/latest/reference/list_pcs.html)
 
+## Cluster retirement and retained retries
+
+`DeleteCluster` removes actual local saved configuration after all of its queues
+and compute node groups have been removed. It does not cascade through those
+children or certify a cloud provisioning state. Both the original successful
+request and a retained replay return HTTP 200 with **zero response body octets**;
+the stock SDK supplies its normal response metadata.
+
+The input uses the pinned operation's cluster name or ID, not an ARN. Optional
+`clientToken` is case-sensitive and 8–100 characters; the CLI/SDK normally
+generates it. With a token, deletion and the retained request/physical-ARN
+receipt commit together. One captured policy checks `pcs:DeleteCluster` on that
+physical cluster. Each replay rechecks current permission on the saved ARN
+before comparing the request; a grant on a same-name replacement is not a grant
+on the retired cluster. Changing the normalized selector with the same token
+returns the modeled HTTP 400 `ConflictException`, including the saved physical
+cluster ID, type and message. Name and ID selectors are not canonicalized into
+one request for this local fingerprint.
+
+The existing catalog receipt bounds are **local simulator limits**, not published
+AWS retention guarantees: 24 hours according to the server clock, with expiry
+at equality, and 10,000 shared receipt rows per team database. A live retained
+request can replay even when that budget is full. A new token request at the
+budget refuses with HTTP 400 `ValidationException` without deleting its resource.
+Fresh successful token deletion may prune expired local receipts from other
+operations; it preserves live sibling resources, live receipts and the separate
+peer database. Any failed or canceled transaction rolls that maintenance back
+too. Raw omission of the optional token retains the prior single-action
+adapter, writes no receipt and supplies no retained-replay guarantee. Trusted
+adapters serving the token path must supply `AuthorizeSnapshot`; the standalone
+server supplies it, and unavailable/empty snapshots refuse without a write.
+
+Within the retained window, retrying the same name and token cannot delete a
+new physical cluster with that name. **After expiry or removal of the only
+receipt, that token is a fresh intent and can delete a new same-name cluster
+if currently authorized.** A single receipt ledger cannot detect removal of
+its own history. Another team, Region or operation can independently use the
+same lexical token for its own resource. For a separate resource lifetime,
+use its actual returned physical ID and a fresh token. If an original response
+was not observed, check the saved state and reuse the exact original selector
+and token while its receipt is retained; changing either is a separate intent.
+
+Native tests verify original/replay bytes, current IAM denials, actual database
+reopen, separate child guards, receipt-window boundaries, capacity, detectable
+stored inconsistencies and real staged SQLite failure/cancellation/deadline
+rollback followed by repair. The stock fixture adds the genuine two-CLI
+A→delete→same-name B→reopen flow and passive observation of each original SDK
+request/empty response, alongside the existing historical Console cleanup.
+No response is mocked or replaced, and this supplies no scheduler execution.
+
+`PCSClusterRetirement` is a separate seeded finite classifier: 22 named inputs
+crossed with four captured and four later two-target permission sets (352
+inputs). Its 20 literal controls distinguish retained identity, authorization
+order, separate child kinds, atomic retirement/receipt, interruption, expiry and
+live sibling/peer preservation. The retired/replacement inputs and receipt
+classifications are supplied, not derived Delete→Create, SQL, disk restart,
+parser, fingerprint collision, clock or wire proofs. Its committed-but-unobserved
+case is abstract and is not evidence of empirical network loss. Native and SDK
+checks remain separate; the complete standard/formal release gates still apply.
+
 ## Interrupted association writes
 
 `CreateQueue`, `UpdateQueue` and `DeleteComputeNodeGroup` use the original

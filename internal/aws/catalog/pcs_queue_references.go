@@ -69,10 +69,10 @@ func pcsCheckDeleteComputeNodeGroup(db querier, group row) error {
 	return nil
 }
 
-// Only the reviewed PCS association and tagged-cluster mutations opt into context-aware write
+// Only reviewed PCS associations, tagged creation and cluster retirement use context-aware write
 // admission and the final pre-commit fence. Other catalog lifecycles stay put.
 func (q *request) pcsAssociationMutation() bool {
-	return q.b.spec.Model == "pcs" && q.op != nil && (q.op.Name == "CreateQueue" || q.op.Name == "UpdateQueue" || q.op.Name == "DeleteComputeNodeGroup" || q.pcsTaggedClusterCreate())
+	return q.b.spec.Model == "pcs" && q.op != nil && (q.op.Name == "CreateQueue" || q.op.Name == "UpdateQueue" || q.op.Name == "DeleteComputeNodeGroup" || q.pcsTaggedClusterCreate() || q.pcsClusterDelete())
 }
 
 func (q *request) pcsAssociationContext() error {

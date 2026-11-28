@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "a8689b03b192c01379ec86dce42e7f111c9f90abc3f109432656501b7176d1eb",
+      "sha256": "cebd73753808f6d3472a93f9bfc0ae619db9223fad6db10b974049993656c3c9",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
@@ -18,9 +18,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "6e799a754487464dbdd85567e2cbe4c4a65d25160a418e96556e37ff7797f752",
+      "sha256": "5c60ccedcb015456dd6080c8767b492e13d9aeb097352b29daf1991d468e427b",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
@@ -39,9 +39,9 @@
     },
     {
       "path": "docs/pcs-queue-associations.md",
-      "sha256": "0a2d526a87765ca4dcf27b0eb0215226baae222a8c7bd24d2b395ed3ac184c5e",
+      "sha256": "23ed1ef61f13b7e501d26e69f58ea90140f4947065a923e86e80c71f47f89043",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
@@ -91,6 +91,70 @@
             "NativeScope"
           ],
           "limits": "Finite saved identity/replay/retirement and current dependency admission only. Assumes a normalized genuine scoped request and atomic commit; no SQL/Go/XML/IAM parser or signing refinement, physical failure timing, browser/SDK, monotonic clock/ABA, EC2 allocation or PCS/Slurm provisioning proof. Historical Describe does not prove current dependency presence. Constructor DDL and operation inventory are implementation obligations, not proved by the model."
+        }
+      ]
+    },
+    {
+      "path": "formal/PCSClusterRetirement.cfg",
+      "sha256": "d0cb01b9bd7e8e0f8fb91686df7042cb66e46fafc8615802ecfa12b9d08b9977",
+      "disposition": "modeled",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": [
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
+        }
+      ]
+    },
+    {
+      "path": "formal/PCSClusterRetirement.tla",
+      "sha256": "97e5d9e3c04b7c78e562e4bc826e38b945a5f457935217fffb7ca1f78108fc14",
+      "disposition": "modeled",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": [
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
         }
       ]
     },
@@ -242,16 +306,16 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b0cb80a6a35137f2307960cb7ef1d22190e19d75a569698a19f55156671501c1",
+      "sha256": "76024adf1d422b392cd22971778b70dbed5f1a34cad4c5f757836ed7838fd42f",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Corrected official role eligibility: root-only AWSPCS naming and actual contained-role registration permission on the specific cluster, independent of caller PassRole; known explicit denials survive uncertain conditions. No agent or PCS wire-readiness claim. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "f38396290b7036567bfd63abca874d1b4c28546b51d6a899be8c1b4df3e1028e",
+      "sha256": "2168e44f47f0245117abac41abd8163f6484226ae19171262b7bb95f75d26031",
       "disposition": "modeled",
-      "reason": "Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary.",
+      "reason": "Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -259,6 +323,30 @@
             "RejectedUnchanged"
           ],
           "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
+        },
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
         }
       ]
     },
@@ -311,6 +399,73 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/pcs_cluster_delete.go",
+      "sha256": "6ab80aa253bc4a4eed01fba81968cc79372603e879832d9a2c89dd2f34af38db",
+      "disposition": "modeled",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": [
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_cluster_delete_contract_test.go",
+      "sha256": "37b4126e4b9ce38901d40ca7b59983236ce172fce86dad957de10737e9483f10",
+      "disposition": "test-support",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_cluster_delete_interrupt_test.go",
+      "sha256": "e9554db072902068562e1ab220cc77bf19a90a364c6f86cab19d0de35c285661",
+      "disposition": "test-support",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_cluster_delete_limits_test.go",
+      "sha256": "0c053a0c91ba6ae3d55ce69828f76b3cde438d5eec6046b22aa6b21b7f7cc140",
+      "disposition": "test-support",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_cluster_delete_receipt_test.go",
+      "sha256": "1cc9ade2e029375ff1d8fb9289a2137ad90b890fbb302114b174fe862ccb7e01",
+      "disposition": "test-support",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_cluster_delete_test.go",
+      "sha256": "b649a3f8df448c2ce38ad7deabd9c89304560ee31cd66e8f9a38cb9da75a65e1",
+      "disposition": "test-support",
+      "reason": "Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
+      "models": []
+    },
+    {
       "path": "internal/aws/catalog/pcs_cluster_tags.go",
       "sha256": "47017ed1fa8999c3671b227cc509bed3ac1e001ec9b9c49f78024cf8ef206412",
       "disposition": "modeled",
@@ -359,9 +514,9 @@
     },
     {
       "path": "internal/aws/catalog/pcs_queue_references.go",
-      "sha256": "f23ef0f32e11353c339775c51ca10fdb9e8ce46bac18709d50a28b44c9ea35f4",
+      "sha256": "66fa6b57f38cf962389efce5e3444aa34e11de1ed4e8673bb027e78ef5b56fa9",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -391,6 +546,30 @@
             "PeerUnchanged"
           ],
           "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
+        },
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
         }
       ]
     },
@@ -424,9 +603,9 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "83278c7bb04a142bf47b80455c57ba7e789e3cfe544db4fc5e8e311e8e5729fe",
+      "sha256": "e7df2c6b665aea347d51f132764cbbda818e628d2834430128d26d14a40113ac",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native canonical replay additionally checks immutable row/document name against the original request after dependent authorization and matching fingerprint; fresh creation reads back the exact receipt ARN and fingerprint. Mutable tags do not invalidate replay. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -456,6 +635,30 @@
             "PeerUnchanged"
           ],
           "limits": "Atomic finite admission only: assumes genuine scoped normalized inputs, supplied Boolean IAM results and atomic storage outcomes. No Go/SQL/JSON/parser/ARN/signature refinement, policy condition proof, wall-clock/deadline timing, process restart, browser, active provisioning or Slurm execution. Retired receipt state is an input, not a modeled Delete transition; omitted-tags controls cover only the unchanged fresh primary-action path. Invalid receipt represents a malformed or foreign-scope physical ARN. Canonical wrong-name rejection is a separate native guard after dependent authorization and matching fingerprint, not a modeled preauthorization classification."
+        },
+        {
+          "id": "PCSClusterRetirement",
+          "properties": [
+            "TypeOK",
+            "PhysicalTarget",
+            "CapturedPolicy",
+            "ActorBoundary",
+            "MalformedBoundary",
+            "RequestIdentity",
+            "ReceiptConsistency",
+            "RetainedReplay",
+            "ChildProtection",
+            "CanceledFrame",
+            "StorageFrame",
+            "FailureFrame",
+            "LiveSibling",
+            "LiveForeignReceipt",
+            "PeerFrame",
+            "AtomicRetirement",
+            "FreshSuccess",
+            "NoFalseACK"
+          ],
+          "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution."
         }
       ]
     },
@@ -748,16 +951,16 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "102a3f63c76572c4d861cafcc0dfc144becd011e4f9e8f8cd466b56d194c2bc9",
+      "sha256": "d508a7b3995ff722df90b28685ca707b50a377d6bba4acfef8e7a82db0754d6f",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c1704c6787d274ee107fd3b4e923443201f1daf743e5d7d85dac0f202069fdd0",
+      "sha256": "e45460d44c6977147fe902a025df3c7d20d8fe744f4101a97a63742e71d68e1b",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Correct the independent literal complete-registry inventory to include the two previously reviewed EC2LaunchTemplateV1 and PCSProfileAdmission registrations; retain exact-set checking and every existing expected model. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Immutable SG-only native EC2 launch-template version1, current physical dependency admission separate from historical reads, one captured policy snapshot and retained create-token/retirement identities. No instances or PCS provisioning. Current native PCS profile/role admission prerequisite with one captured provider-context policy, relevant supported-key refusal, actual native incarnations/membership and explicit EC2 trust. Existing nil-context callers remain conservative; current PCS wire is not yet admission-wired or scheduler-ready. Correct the independent literal complete-registry inventory to include the two previously reviewed EC2LaunchTemplateV1 and PCSProfileAdmission registrations; retain exact-set checking and every existing expected model. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {
@@ -776,9 +979,9 @@
     },
     {
       "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": "9597f7e6fc989bd5776e4b60d678f423e486c3761361467f63021e44fa7af6a5",
+      "sha256": "519d570f5949df085f8f0f93b4218a9bd0e4a7a854c2f3ad09c9037001d0cf74",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Separately request a native node group against a newly SDK-created CREATING cluster and require its own modeled Conflict plus unchanged owner/peer frames. The catalog-only archive is imported only after actual unchanged CLI initialization and clean shutdown of an empty versioned DB, exact immutable archive digest and schema/empty checks. Core user_version and core DDL are never synthesized; retain the original failed unversioned import as a setup failure, not SDK evidence. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames.",
+      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute. Scoped unavailable PCS child admission returns modeled Conflict without claiming ACTIVE provisioning; retained historical configuration has genuine native reads/tags/explicit detach/deletion, with positive mutation rollback measured separately at the persistence component boundary. Separately request a native node group against a newly SDK-created CREATING cluster and require its own modeled Conflict plus unchanged owner/peer frames. The catalog-only archive is imported only after actual unchanged CLI initialization and clean shutdown of an empty versioned DB, exact immutable archive digest and schema/empty checks. Core user_version and core DDL are never synthesized; retain the original failed unversioned import as a setup failure, not SDK evidence. Tagged PCS CreateCluster requires the primary wildcard action and dependent TagResource on the candidate or saved physical cluster ARN from one captured immutable policy; authorization precedes replay fingerprint disclosure. Scoped native readback, physical rollback/cancellation and retirement controls do not add provisioning or scheduler readiness. Tagged saved-token mismatch and retired-resource replay retain the operation modeled ConflictException HTTP400 and now include its required saved physical cluster ID/type/message; untagged and unrelated catalog error mapping is unchanged. Exact stock SDK and native assertions bind these fields, authorization order and preserved owner/peer frames. Native PCS DeleteCluster now returns official zero-body success, atomically deletes child-free saved configuration and retains its optional request/physical-ARN receipt. One captured action policy reauthorizes saved-target replay before mismatch; retained replay cannot delete a same-name replacement. Existing local24h/10000 receipt window/cap and global expired-local maintenance are explicit; no permanent identity guarantee, provisioning or Slurm execution.",
       "models": []
     },
     {

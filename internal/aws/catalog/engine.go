@@ -350,6 +350,11 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		e.fail(w, b, op, err)
 		return
 	}
+	if q.pcsClusterDelete() {
+		w.Header().Set("Content-Type", contentType(b.model))
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	writeOutput(w, b.model, official, output)
 }
 

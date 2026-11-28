@@ -74,6 +74,9 @@ func (q *request) execute() (map[string]any, error) {
 	case Update:
 		return q.update()
 	case Delete:
+		if q.pcsClusterDelete() {
+			return q.deletePCSCluster()
+		}
 		return q.remove()
 	case Put:
 		return q.put()

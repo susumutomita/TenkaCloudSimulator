@@ -30690,6 +30690,266 @@
           "expect_invariant": "InvalidReceiptRefused"
         }
       ]
+    },
+    {
+      "id": "PCSClusterRetirement",
+      "model": "formal/PCSClusterRetirement.tla",
+      "config": "formal/PCSClusterRetirement.cfg",
+      "bounds": "352 seeded single-admission inputs: 22 named classifications crossed with four captured and four later two-target permission sets; two same-name physical identities, one live sibling and one populated independent peer, Boolean capacity/storage/interruption and receipt-window classes.",
+      "properties": [
+        "TypeOK",
+        "PhysicalTarget",
+        "CapturedPolicy",
+        "ActorBoundary",
+        "MalformedBoundary",
+        "RequestIdentity",
+        "ReceiptConsistency",
+        "RetainedReplay",
+        "ChildProtection",
+        "CanceledFrame",
+        "StorageFrame",
+        "FailureFrame",
+        "LiveSibling",
+        "LiveForeignReceipt",
+        "PeerFrame",
+        "AtomicRetirement",
+        "FreshSuccess",
+        "NoFalseACK"
+      ],
+      "limits": "Atomic seeded classifier only. Retired old identity, replacement and receipt validity/window classifications are supplied, not derived Delete-to-Create, disk reopen, SQL, Go, SHA/parser/signature, codec/zero-byte response, physical ACK loss or clock/deadline proofs. Missing/expired/foreign token may be a fresh authorized local intent; no permanent replay or blanket cross-team denial guarantee. Fresh successful token retirement may prune unrelated expired local receipts, but preserves live siblings/live foreign-scope receipt and the independent peer. A committed-but-unobserved result is an abstract delivery input, not an empirical network event. No provisioning or Slurm execution.",
+      "source_scope": [
+        "internal/aws/catalog/pcs_cluster_delete.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/pcs_queue_references.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreRetainedReceipt",
+          "edits": [
+            {
+              "old": "Retained(i) == i.receipt=\"live\"",
+              "new": "Retained(i) == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "UseCurrentNameTarget",
+          "edits": [
+            {
+              "old": "ActualTarget(i) == IF Retained(i) THEN \"old\" ELSE FreshTarget(i)",
+              "new": "ActualTarget(i) == FreshTarget(i)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "UseLaterPolicy",
+          "edits": [
+            {
+              "old": "ActualPolicy(i) == i.captured",
+              "new": "ActualPolicy(i) == i.later",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapturedPolicy"
+        },
+        {
+          "id": "SkipActor",
+          "edits": [
+            {
+              "old": "Allowed(i,target) == target \\in ActualPolicy(i)",
+              "new": "Allowed(i,target) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActorBoundary"
+        },
+        {
+          "id": "FingerprintBeforeActor",
+          "edits": [
+            {
+              "old": " ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"\n ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"",
+              "new": " ELSE IF Retained(i) /\\ ~HashOK(i) THEN \"unavailable\"\n ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"\n ELSE IF ~Allowed(i,ActualTarget(i)) THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActorBoundary"
+        },
+        {
+          "id": "IgnoreMalformedReceipt",
+          "edits": [
+            {
+              "old": "RefOK(i) == i.refOK",
+              "new": "RefOK(i) == TRUE",
+              "count": 1
+            },
+            {
+              "old": "HashOK(i) == i.hashOK",
+              "new": "HashOK(i) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MalformedBoundary"
+        },
+        {
+          "id": "AcceptChangedRequest",
+          "edits": [
+            {
+              "old": "ELSE IF Retained(i) /\\ ~i.same THEN \"conflict\"",
+              "new": "ELSE IF FALSE THEN \"conflict\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequestIdentity"
+        },
+        {
+          "id": "AcknowledgeRestoredOldRow",
+          "edits": [
+            {
+              "old": "ELSE IF Retained(i) /\\ ActualTarget(i) \\in InitialOwner(i) THEN \"unavailable\"",
+              "new": "ELSE IF FALSE THEN \"unavailable\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptConsistency"
+        },
+        {
+          "id": "IgnoreQueueChild",
+          "edits": [
+            {
+              "old": "IF i.child#\"none\" THEN \"children\"",
+              "new": "IF i.child=\"group\" THEN \"children\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildProtection"
+        },
+        {
+          "id": "IgnoreGroupChild",
+          "edits": [
+            {
+              "old": "IF i.child#\"none\" THEN \"children\"",
+              "new": "IF i.child=\"queue\" THEN \"children\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildProtection"
+        },
+        {
+          "id": "PublishCanceled",
+          "edits": [
+            {
+              "old": "ELSE IF i.cancel THEN \"interrupted\"",
+              "new": "ELSE IF FALSE THEN \"interrupted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledFrame"
+        },
+        {
+          "id": "AcknowledgeFailedStorage",
+          "edits": [
+            {
+              "old": "ELSE IF ~i.storageOK THEN \"storageFailure\"",
+              "new": "ELSE IF FALSE THEN \"storageFailure\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFrame"
+        },
+        {
+          "id": "OmitReceipt",
+          "edits": [
+            {
+              "old": "!.receipt=IF WillCommit(i) /\\ i.hasToken THEN ActualTarget(i) ELSE InitialReceipt(i),",
+              "new": "!.receipt=InitialReceipt(i),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicRetirement"
+        },
+        {
+          "id": "KeepDeletedResource",
+          "edits": [
+            {
+              "old": "!.owner=IF WillCommit(i) THEN InitialOwner(i) \\ {ActualTarget(i)} ELSE InitialOwner(i),",
+              "new": "!.owner=InitialOwner(i),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicRetirement"
+        },
+        {
+          "id": "MutateLiveSibling",
+          "edits": [
+            {
+              "old": "InitialOwner(i) \\ {ActualTarget(i)}",
+              "new": "InitialOwner(i) \\ {ActualTarget(i), \"sibling\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveSibling"
+        },
+        {
+          "id": "MutatePeer",
+          "edits": [
+            {
+              "old": "!.sequence=7,!.peer=\"populated-peer\"",
+              "new": "!.sequence=7,!.peer=\"changed-peer\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ExpireEarly",
+          "edits": [
+            {
+              "old": "Retained(i) == i.receipt=\"live\"",
+              "new": "Retained(i) == i.receipt=\"live\" /\\ i.case#\"nearExpiry\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "NeverExpire",
+          "edits": [
+            {
+              "old": "Retained(i) == i.receipt=\"live\"",
+              "new": "Retained(i) == i.receipt \\in {\"live\", \"expired\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "ImportForeignNamespace",
+          "edits": [
+            {
+              "old": "Retained(i) == i.receipt=\"live\"",
+              "new": "Retained(i) == i.receipt \\in {\"live\", \"foreign\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PhysicalTarget"
+        },
+        {
+          "id": "PruneLiveForeignReceipt",
+          "edits": [
+            {
+              "old": "!.foreign=InitialForeign(i),",
+              "new": "!.foreign=IF WillCommit(i) THEN \"none\" ELSE InitialForeign(i),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveForeignReceipt"
+        }
+      ]
     }
   ]
 }
