@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "c2cbd545f07d8c9edc465c68c05deaac29418c81",
+  "base_sha": "08977a4c0e831bb32f8fe76a1aa9b90baf1c98f6",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
@@ -11,14 +11,14 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "529afe137ca3eed389d266c7f10451ee4481b0f8cc9d2e81bf9cb63ad66f5cb5",
+      "sha256": "c4e4ee641babeadb6e19abc2d4078a034f7bed38f7792a03ad28b8d3db722ffb",
       "disposition": "formal-infrastructure",
       "reason": "Pin the original two complete sandboxed browser fixtures to the precise source tree.",
       "models": []
     },
     {
       "path": ".github/workflows/formal.yml",
-      "sha256": "f4126b3f11c035fbd3e31c74abcd2a4b4f668def5abcc965eeff2b38f8783602",
+      "sha256": "b5389dfef26c447df9f263735051eafbbfddf1ff562cf61e61aa28f641645c6c",
       "disposition": "formal-infrastructure",
       "reason": "Pin the original two complete sandboxed browser fixtures to the precise source tree.",
       "models": []
