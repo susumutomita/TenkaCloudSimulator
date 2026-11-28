@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -814,4 +815,186 @@ func TestNativeDirectorySavedVerifierReadFailureRollsBackInsertedUser(t *testing
 	if got := groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": p.ID, "Username": sub}, 200, ""); got["Username"] != "recoverable" {
 		t.Fatal("healthy verifier read did not persist correct user")
 	}
+}
+
+func TestNativeDirectoryUnavailableTablesAndRecovery(t *testing.T) {
+	owner, peer := newPasswordRecoveryFixture(t), newPasswordRecoveryFixture(t)
+	pool, client, tokens := owner.seed(t, "directory")
+	peerPool, _, peerTokens := peer.seed(t, "directory")
+	scope := passwordRecoveryScope
+	type fields = map[string]any
+	admin := func(t *testing.T, f *passwordRecoveryFixture, pool, op string, in fields, status int, code string) fields {
+		t.Helper()
+		h := NewHTTPHandler(f.store, scope, Actor{"fixture", "owner"}, func(_ context.Context, action, resource string) bool {
+			return action == "cognito-idp:"+op && resource == scope.arn(pool)
+		})
+		req := fields{"UserPoolId": pool}
+		for k, v := range in {
+			req[k] = v
+		}
+		return groupWire(t, h, op, req, status, code)
+	}
+	for _, fixture := range []struct {
+		f    *passwordRecoveryFixture
+		pool string
+	}{{owner, pool}, {peer, peerPool}} {
+		for _, name := range []string{"blue", "red", "vacant"} {
+			admin(t, fixture.f, fixture.pool, "CreateGroup", fields{"GroupName": name}, 200, "")
+			if name != "vacant" {
+				admin(t, fixture.f, fixture.pool, "AdminAddUserToGroup", fields{"Username": "subject", "GroupName": name}, 200, "")
+			}
+		}
+	}
+	user, group := fields{"Username": "subject"}, fields{"GroupName": "blue"}
+	edge := fields{"GroupName": "blue", "Username": "subject"}
+	newUser := fields{"Username": "new", "MessageAction": "SUPPRESS"}
+	app := fields{"ClientId": client}
+	admin(t, owner, pool, "AdminGetUser", fields{"Username": "absent"}, 400, "UserNotFoundException")
+	admin(t, owner, pool, "GetGroup", fields{"GroupName": "absent"}, 400, "ResourceNotFoundException")
+	empty := admin(t, owner, pool, "ListUsersInGroup", fields{"GroupName": "vacant"}, 200, "")
+	if !reflect.DeepEqual(empty, fields{"Users": []any{}}) {
+		t.Fatal("an existing group without members must return an empty page")
+	}
+	noKeys, err := owner.store.create(t.Context(), scope, "without-client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyServer := func(store *Store) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			store.ServePasswordPublic(w, r, scope.Account)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	srv := keyServer(owner.store)
+	passwordPublicKeys(t, srv, noKeys.ID, http.StatusNotFound)
+	keys := passwordPublicKeys(t, srv, pool, http.StatusOK)
+	wantError := func(t *testing.T, out fields) {
+		t.Helper()
+		message, ok := out["message"].(string)
+		if len(out) != 2 || out["__type"] != "InternalErrorException" || !ok || message == "" {
+			t.Fatal("storage failure returned a partial result or an untyped error")
+		}
+	}
+	keyFailure := func(t *testing.T) {
+		t.Helper()
+		resp, err := srv.Client().Get(srv.URL + PasswordIssuerPath + pool + "/.well-known/jwks.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out fields
+		if resp.StatusCode != 500 || resp.Header.Get("X-Amzn-Errortype") != "InternalErrorException" || json.NewDecoder(resp.Body).Decode(&out) != nil {
+			t.Fatal("unavailable signing-key store did not return a typed 500")
+		}
+		wantError(t, out)
+	}
+	first := fields{"Username": "subject", "Limit": 1}
+	firstPage := func(t *testing.T) string {
+		t.Helper()
+		page := admin(t, owner, pool, "AdminListGroupsForUser", first, 200, "")
+		groups := page["Groups"].([]any)
+		token, ok := page["NextToken"].(string)
+		if len(groups) != 1 || groups[0].(fields)["GroupName"] != "blue" || !ok || token == "" {
+			t.Fatal("first membership page did not identify blue and a continuation")
+		}
+		return token
+	}
+	next := func(token string) fields { return fields{"Username": "subject", "Limit": 1, "NextToken": token} }
+	lastPage := func(t *testing.T, token string) {
+		t.Helper()
+		page := admin(t, owner, pool, "AdminListGroupsForUser", next(token), 200, "")
+		groups := page["Groups"].([]any)
+		if len(groups) != 1 || groups[0].(fields)["GroupName"] != "red" || page["NextToken"] != nil {
+			t.Fatal("previously issued continuation lost the adjacent membership")
+		}
+	}
+	cursor := firstPage(t)
+	lastPage(t, cursor)
+	ownerBefore := passwordRowsDigest(t, owner.store.db)
+	peerBefore := passwordRowsDigest(t, peer.store.db)
+	checkPeer := func(t *testing.T) {
+		t.Helper()
+		page := admin(t, peer, peerPool, "ListUsersInGroup", group, 200, "")
+		members := page["Users"].([]any)
+		subject := peer.call(t, "GetUser", fields{"AccessToken": peerTokens["AccessToken"]}, 200, "")
+		if len(members) != 1 || members[0].(fields)["Username"] != "subject" || subject["Username"] != "subject" || passwordRowsDigest(t, peer.store.db) != peerBefore {
+			t.Fatal("separate populated team changed or became unavailable")
+		}
+	}
+	type request struct {
+		op string
+		in fields
+	}
+	for _, tc := range []struct {
+		table    string
+		requests []request
+	}{
+		{"user_pools", []request{{"AdminGetUser", user}, {"GetGroup", group}}},
+		{"native_users", []request{{"AdminCreateUser", newUser}, {"AdminGetUser", user}}},
+		{"directory_subjects", []request{{"AdminCreateUser", newUser}}},
+		{"groups", []request{{"GetGroup", group}, {"ListGroups", nil}, {"ListUsersInGroup", group}}},
+		{"membership_groups", []request{{"DeleteGroup", group}, {"AdminAddUserToGroup", edge}, {"ListUsersInGroup", group}}},
+		{"memberships", []request{{"AdminDeleteUser", user}, {"AdminRemoveUserFromGroup", edge}, {"AdminListGroupsForUser", next(cursor)}}},
+		{"password_families", []request{{"AdminDeleteUser", user}, {"DeleteUserPoolClient", app}}},
+		{"password_clients", []request{{"DescribeUserPoolClient", app}}},
+		{"password_keys", nil},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			table := "aws_cognito_" + tc.table
+			db := owner.store.db
+			if _, err := db.Exec("ALTER TABLE " + table + " RENAME TO unavailable_cognito_table"); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := db.Exec("ALTER TABLE unavailable_cognito_table RENAME TO " + table); err != nil {
+					t.Fatal(err)
+				}
+				if passwordRowsDigest(t, db) != ownerBefore {
+					t.Fatal("restoring the table exposed a changed owner row")
+				}
+				lastPage(t, cursor)
+			})
+			var count int
+			if err := db.QueryRow("SELECT COUNT(*) FROM unavailable_cognito_table").Scan(&count); err != nil || count == 0 {
+				t.Fatal("expected an occupied table under its temporary name")
+			}
+			for _, r := range tc.requests {
+				wantError(t, admin(t, owner, pool, r.op, r.in, 500, "InternalErrorException"))
+			}
+			if tc.table == "password_keys" {
+				keyFailure(t)
+			}
+			checkPeer(t)
+		})
+	}
+	if err := owner.core.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []request{{"AdminGetUser", user}, {"ListGroups", nil}, {"ListUsersInGroup", group}} {
+		wantError(t, admin(t, owner, pool, r.op, r.in, 500, "InternalErrorException"))
+	}
+	keyFailure(t)
+	checkPeer(t)
+	srv.Close()
+	owner.open(t)
+	srv = keyServer(owner.store)
+	admin(t, owner, pool, "AdminListGroupsForUser", next(cursor), 400, "InvalidParameterException")
+	lastPage(t, firstPage(t))
+	savedUser := owner.call(t, "GetUser", fields{"AccessToken": tokens["AccessToken"]}, 200, "")
+	if savedUser["Username"] != "subject" || !reflect.DeepEqual(passwordPublicKeys(t, srv, pool, 200), keys) || passwordRowsDigest(t, owner.store.db) != ownerBefore {
+		t.Fatal("reopened store did not retain the original grant, keys and directory rows")
+	}
+	// Retry the refused administration operations against the restored tables.
+	admin(t, owner, pool, "AdminCreateUser", newUser, 200, "")
+	admin(t, owner, pool, "AdminGetUser", fields{"Username": "new"}, 200, "")
+	admin(t, owner, pool, "DeleteUserPoolClient", app, 200, "")
+	admin(t, owner, pool, "DescribeUserPoolClient", app, 400, "ResourceNotFoundException")
+	admin(t, owner, pool, "AdminDeleteUser", user, 200, "")
+	admin(t, owner, pool, "AdminGetUser", user, 400, "UserNotFoundException")
+	if members := admin(t, owner, pool, "ListUsersInGroup", group, 200, ""); !reflect.DeepEqual(members, empty) {
+		t.Fatal("retired user is still a member of the retained group")
+	}
+	admin(t, owner, pool, "AdminGetUser", fields{"Username": "new"}, 200, "")
+	checkPeer(t)
 }
