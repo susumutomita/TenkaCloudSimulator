@@ -319,33 +319,45 @@ func (i *Identities) decisionSnapshotWithContext(ctx context.Context, name strin
 		if supports == nil || decision == "implicitDeny" {
 			return decision
 		}
+		uncertain := false
+		supportedPattern := func(pattern string) bool {
+			return !strings.Contains(strings.ToLower(pattern), "${aws:userid}") || supports(action, resource, "aws:userid")
+		}
 		for _, statement := range policy.Statement {
 			if !policyStatementActionMatches(statement, action) {
 				continue
 			}
-			supportedPattern := func(pattern string) bool {
-				return !strings.Contains(strings.ToLower(pattern), "${aws:userid}") || supports(action, resource, "aws:userid")
-			}
+			known := true
 			for _, pattern := range statement.Resource {
-				if !supportedPattern(pattern) {
-					return "implicitDeny"
-				}
+				known = known && supportedPattern(pattern)
+			}
+			if !known {
+				uncertain = true
+				continue
 			}
 			if !policyStatementResourceMatches(statement, resource, values) {
 				continue
 			}
 			for _, terms := range statement.Condition {
 				for key, patterns := range terms {
-					if !supports(action, resource, key) {
-						return "implicitDeny"
-					}
+					known = known && supports(action, resource, key)
 					for _, pattern := range patterns {
-						if !supportedPattern(pattern) {
-							return "implicitDeny"
-						}
+						known = known && supportedPattern(pattern)
 					}
 				}
 			}
+			if !known {
+				uncertain = true
+				continue
+			}
+			// An established Deny is decisive even beside an unevaluable Allow
+			// or Deny. Unknown context must not erase its observed classification.
+			if statement.Effect == "Deny" && statement.Condition.matches(values) {
+				return "explicitDeny"
+			}
+		}
+		if uncertain {
+			return "implicitDeny"
 		}
 		return decision
 	}, nil

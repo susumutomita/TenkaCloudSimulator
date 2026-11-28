@@ -222,3 +222,48 @@ func TestContextSnapshotSupportedKeysOnlyForRelevantStatements(t *testing.T) {
 		t.Fatal("PassRole service context was invented for an ordinary PCS action")
 	}
 }
+
+func TestContextSnapshotKnownDenySurvivesUnsupportedCondition(t *testing.T) {
+	store, err := New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	identities := NewIdentities(store)
+	for _, effect := range []string{"Allow", "Deny"} {
+		for _, conditional := range []bool{false, true} {
+			condition := ""
+			values := PolicyContext{}
+			if conditional {
+				condition = `,"Condition":{"StringEquals":{"iam:PassedToService":"ec2.amazonaws.com"}}`
+				values["iam:PassedToService"] = "ec2.amazonaws.com"
+			}
+			raw := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"iam:PassRole","Resource":"*"%s},{"Effect":%q,"Action":"iam:PassRole","Resource":"*","Condition":{"StringEquals":{"ssm:resourceTag/session":"private"}}}]}`, condition, effect)
+			policy, err := ParsePolicy([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = identities.Set("learner", policy); err != nil {
+				t.Fatal(err)
+			}
+			decide, err := identities.DecisionSnapshotWithContextSupport(context.Background(), "learner", func(_, _, key string) bool { return strings.EqualFold(key, "iam:PassedToService") })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decide("iam:PassRole", "arn:aws:iam::000000000000:role/compute", values); got != "explicitDeny" {
+				t.Fatalf("known Deny lost to unsupported %s, conditional=%t: %s", effect, conditional, got)
+			}
+			policy.Statement[0], policy.Statement[1] = policy.Statement[1], policy.Statement[0]
+			if err = identities.Set("learner", policy); err != nil {
+				t.Fatal(err)
+			}
+			reversed, err := identities.DecisionSnapshotWithContextSupport(context.Background(), "learner", func(_, _, key string) bool { return strings.EqualFold(key, "iam:PassedToService") })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := reversed("iam:PassRole", "arn:aws:iam::000000000000:role/compute", values); got != "explicitDeny" {
+				t.Fatalf("known Deny depended on statement order: %s", got)
+			}
+		}
+	}
+}

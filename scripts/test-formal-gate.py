@@ -5991,8 +5991,8 @@ class PCSProfileAdmissionRegistryTests(unittest.TestCase):
         self.assertEqual(set(model['properties']), {
             'TypeOK', 'CurrentIncarnations', 'TrustBoundary', 'ExactRole',
             'ProviderServiceOnly', 'ContextCoverage', 'SnapshotAuthority',
-            'RoleAuthority', 'OwnerFrame', 'PeerFrame', 'PositiveWitness', 'CapturedPolicy'})
-        self.assertEqual(len(model['mutants']), 18)
+            'RoleAuthority', 'OwnerFrame', 'PeerFrame', 'PositiveWitness', 'CapturedPolicy', 'RoleEligibility', 'KnownDenyClassification'})
+        self.assertEqual(len(model['mutants']), 21)
         load_registry(ROOT)
         for field in ('properties', 'mutants', 'source_scope'):
             for entry in model[field]:

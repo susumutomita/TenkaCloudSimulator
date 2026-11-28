@@ -30284,11 +30284,13 @@
       "id": "PCSProfileAdmission",
       "model": "formal/PCSProfileAdmission.tla",
       "config": "formal/PCSProfileAdmission.cfg",
-      "bounds": "Thirty immutable finite witnesses, four capture/transaction/decision phases, original/replacement profile and role IDs, a captured and a later policy, one fixed EC2 service context and one independent populated peer. Abstract IAM permission and canonical resource outcomes are input classes, not an IAM evaluator.",
+      "bounds": "Thirty-nine immutable finite witnesses, four capture/transaction/decision phases, original/replacement profile and role IDs, a captured and a later policy, one fixed EC2 service context and one independent populated peer. Abstract IAM permission and canonical resource outcomes are input classes, not an IAM evaluator.",
       "properties": [
         "TypeOK",
         "CurrentIncarnations",
         "TrustBoundary",
+        "RoleEligibility",
+        "KnownDenyClassification",
         "ExactRole",
         "ProviderServiceOnly",
         "ContextCoverage",
@@ -30299,7 +30301,7 @@
         "PositiveWitness",
         "CapturedPolicy"
       ],
-      "limits": "Bounded snapshot, current incarnation/membership, unconditional EC2 trust and read-only consumer admission only. Assumes normalized genuine scoped native inputs and supplied abstract IAM outcomes; no SQL/Go/JSON/ARN/parser/signature refinement, timing/ABA, native PCS writes, allocation, readiness or scheduler proof. Relevant unsupported context is distinct from a known absent value; old nil-context callers remain a separate runtime regression obligation.",
+      "limits": "Bounded snapshot, current incarnation/membership, unconditional EC2 trust and read-only consumer admission only. Assumes normalized genuine scoped native inputs and supplied abstract IAM outcomes; no SQL/Go/JSON/ARN/parser/signature refinement, timing/ABA, native PCS writes, allocation, readiness or scheduler proof. Relevant unsupported context is distinct from a known absent value; old nil-context callers remain a separate runtime regression obligation. Role-name/path eligibility and registration permission on the specific cluster are bounded abstract outcomes; no compute-agent or instance registration is executed.",
       "source_scope": [
         "internal/core/policy.go",
         "internal/core/policy_conditions.go",
@@ -30503,6 +30505,39 @@
             }
           ],
           "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "IgnoreRoleName",
+          "edits": [
+            {
+              "old": "Eligible(i) == i.roleNameOK /\\ i.registration",
+              "new": "Eligible(i) == i.registration",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleEligibility"
+        },
+        {
+          "id": "IgnoreRegistration",
+          "edits": [
+            {
+              "old": "Eligible(i) == i.roleNameOK /\\ i.registration",
+              "new": "Eligible(i) == i.roleNameOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleEligibility"
+        },
+        {
+          "id": "EraseKnownDenyReason",
+          "edits": [
+            {
+              "old": "!.reason=IF s.input.knownDeny THEN \"explicitDeny\"",
+              "new": "!.reason=IF FALSE THEN \"explicitDeny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KnownDenyClassification"
         }
       ]
     }
