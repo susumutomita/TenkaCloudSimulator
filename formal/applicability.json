@@ -191,6 +191,13 @@
       ]
     },
     {
+      "path": "internal/aws/ssm_inventory_admission_recovery_test.go",
+      "sha256": "cec655a28209cb988013cefa22154c549a04a549759a8371fc7310dae05c3366",
+      "disposition": "test-support",
+      "reason": "Exercises first inventory reads on pre-existing managed-node storage, physical SQLite refusal and recovery, exact replay and cursor invalidation, authenticated request boundaries and distinct generation or stack-ownership failures with durable readback.",
+      "models": []
+    },
+    {
       "path": "internal/aws/ssm_inventory_binding.go",
       "sha256": "6339e1d4b22367c2df58d97e2716095fc5cc2bd98974b6108110bf7b77f5d9d0",
       "disposition": "modeled",
@@ -257,6 +264,13 @@
       "sha256": "cb5219fce9aaa2921946bfa9a5693339fba8156d5934040a2945d3053d2e011c",
       "disposition": "test-support",
       "reason": "Provides reproducible checks of actual native data, bounded inputs, separate team state and cleanup or the existing document compatibility operations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ssm_inventory_retirement_reads_test.go",
+      "sha256": "46f3330c46da5c3e812c6b3d758c892681b007ec8c9de753d3cc9ebce6dd51fb",
+      "disposition": "test-support",
+      "reason": "Exercises the real CloudFormation retirement transaction when a selected lease, owned stack, claim, or post-delete schema read fails. An additional component check rolls back a staged table disappearance. Reopen, repair, ordinary DeleteStack, retained journal and independent peer are checked.",
       "models": []
     },
     {
