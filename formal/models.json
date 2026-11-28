@@ -35391,6 +35391,359 @@
           "expect_invariant": "InFlight"
         }
       ]
+    },
+    {
+      "id": "CognitoParticipantConsole",
+      "model": "formal/CognitoParticipantConsole.tla",
+      "config": "formal/CognitoParticipantConsole.cfg",
+      "bounds": "Two presentation modes, 15 labeled participant histories per mode, selectable current/retired scopes, one user/physical client and family per mount, initial and renewed handles. Explicit native write, optional Console follow-up or deliberate Scalar read, actual observation, enrollment, refusal, lost response and discard events.",
+      "properties": [
+        "IdentityView",
+        "HeldGrant",
+        "CurrentScope",
+        "CommandCounts",
+        "ReportedOutcome"
+      ],
+      "limits": "Finite UI intent and state publication only. Grant and read replies are normalized input events. Native cryptography, HTTP, simulator authentication, SQLite, origin resolution, reference decoding, browser storage and accessibility are independently exercised. The modeled GetUser mismatch represents a known conflicting identity; no cross-request atomicity, automatic revocation on discard, or token-based simulator login.",
+      "source_scope": [
+        "tools/console/src/cognito-password.jsx",
+        "tools/console/src/cognito-password.mjs",
+        "tools/console/src/main.jsx",
+        "internal/server/apidocs/cognito-password-init.js",
+        "internal/server/web/app.js"
+      ],
+      "mutants": [
+        {
+          "id": "TreatSignUpAsVerified",
+          "edits": [
+            {
+              "old": "!.subject=s.scope, !.result=\"pending\"",
+              "new": "!.subject=s.scope, !.verified=s.scope, !.result=\"pending\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "PublishOnIssue",
+          "edits": [
+            {
+              "old": "!.result=\"grantAck\",",
+              "new": "!.result=\"grantAck\", !.verified=s.scope,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "ReusePriorAccessOnRenew",
+          "edits": [
+            {
+              "old": "!.handle=IF s.op=\"renew\" THEN 2 ELSE 1",
+              "new": "!.handle=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "ExposeDeniedCredential",
+          "edits": [
+            {
+              "old": "!.phase=\"idle\", !.verified=0, !.result=\"refused\"",
+              "new": "!.phase=\"idle\", !.handle=1, !.verified=0, !.result=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "PublishWrongGetUser",
+          "edits": [
+            {
+              "old": "!.handle=0, !.phase=\"idle\", !.verified=0, !.result=\"unverified\"",
+              "new": "!.handle=0, !.phase=\"idle\", !.verified=s.scope, !.result=\"unverified\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "KeepMismatchedCredential",
+          "edits": [
+            {
+              "old": "!.handle=0, !.phase=\"idle\", !.verified=0, !.result=\"unverified\"",
+              "new": "!.handle=s.handle, !.phase=\"idle\", !.verified=0, !.result=\"unverified\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "SendAfterRetiredDecode",
+          "edits": [
+            {
+              "old": "Dispatch(s) == IF Current(s)",
+              "new": "Dispatch(s) == IF ~Current(s) /\\ s.scope=2 THEN [s EXCEPT !.writes=@+1] ELSE IF Current(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "ReplacePendingIntent",
+          "edits": [
+            {
+              "old": "Admit(s,op) == s.phase=\"idle\"",
+              "new": "Admit(s,op) == s.phase \\in {\"idle\",\"preparing\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "ResendLostCommand",
+          "edits": [
+            {
+              "old": "!.unknown=TRUE, !.verified=0, !.result=\"unknown\"",
+              "new": "!.unknown=TRUE, !.writes=@+1, !.verified=0, !.result=\"unknown\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "AcknowledgeLostRevocation",
+          "edits": [
+            {
+              "old": "!.unknown=TRUE, !.verified=0, !.result=\"unknown\"",
+              "new": "!.unknown=TRUE, !.verified=0, !.result=IF s.op=\"revoke\" THEN \"revokeVerified\" ELSE \"unknown\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedOutcome"
+        },
+        {
+          "id": "ForgetUncommittedLiveFamily",
+          "edits": [
+            {
+              "old": "!.world=IF committed THEN s.op# \"revoke\" ELSE s.world",
+              "new": "!.world=IF committed THEN s.op# \"revoke\" ELSE FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "RestoreCommittedRevocation",
+          "edits": [
+            {
+              "old": "!.world=IF committed THEN s.op# \"revoke\" ELSE s.world",
+              "new": "!.world=IF committed THEN TRUE ELSE s.world",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "PermitUnknownWrite",
+          "edits": [
+            {
+              "old": "(op=\"read\" \\/ ~s.unknown)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "AttributeRecoveryToLostWrite",
+          "edits": [
+            {
+              "old": "!.result=\"observed\",",
+              "new": "!.result=IF s.unknown THEN \"revokeAck\" ELSE \"observed\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedOutcome"
+        },
+        {
+          "id": "AutomaticallyVerifyScalarGrant",
+          "edits": [
+            {
+              "old": "!.result=\"grantAck\", !.reads=@+(IF ui=\"console\" THEN 1 ELSE 0)",
+              "new": "!.result=\"grantAck\", !.reads=@+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "OmitConsoleRevocationCheck",
+          "edits": [
+            {
+              "old": "!.reads=@+(IF ui=\"console\" THEN 1 ELSE 0)]\nLose",
+              "new": "!.reads=@]\nLose",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "VerifyScalarRevocationFromAck",
+          "edits": [
+            {
+              "old": "!.world=FALSE, !.result=\"revokeAck\",",
+              "new": "!.world=FALSE, !.result=IF ui=\"scalar\" THEN \"revokeVerified\" ELSE \"revokeAck\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedOutcome"
+        },
+        {
+          "id": "ReissueAfterVerificationError",
+          "edits": [
+            {
+              "old": "!.unknown=IF s.phase \\in {\"verifyGrant\",\"verifyRevoke\"} THEN TRUE ELSE s.unknown",
+              "new": "!.writes=@+(IF s.phase=\"verifyGrant\" THEN 1 ELSE 0), !.unknown=IF s.phase \\in {\"verifyGrant\",\"verifyRevoke\"} THEN TRUE ELSE s.unknown",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommandCounts"
+        },
+        {
+          "id": "RetainGrantAfterDiscard",
+          "edits": [
+            {
+              "old": "!.scope=2, !.ticket=s.ticket,",
+              "new": "!.scope=2, !.handle=s.handle, !.ticket=s.ticket,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "PublishRetiredRead",
+          "edits": [
+            {
+              "old": "[] ~Current(s) -> s",
+              "new": "[] ~Current(s) -> IF event=\"answer\" THEN [s EXCEPT !.verified=1] ELSE s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "RetainRetiredIssuedHandle",
+          "edits": [
+            {
+              "old": "[] ~Current(s) -> s",
+              "new": "[] ~Current(s) -> IF event=\"issued\" THEN [s EXCEPT !.handle=1] ELSE s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "AcceptGrantForSignup",
+          "edits": [
+            {
+              "old": "event=\"issued\" /\\ s.op \\in {\"login\",\"renew\"}",
+              "new": "event=\"issued\" /\\ s.op \\in {\"login\",\"renew\",\"signup\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "UnlockUnverifiedIssuance",
+          "edits": [
+            {
+              "old": "!.unknown=IF s.phase \\in {\"verifyGrant\",\"verifyRevoke\"} THEN TRUE ELSE s.unknown",
+              "new": "!.unknown=s.unknown",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedOutcome"
+        },
+        {
+          "id": "KeepVerifiedAfterCurrentRefusal",
+          "edits": [
+            {
+              "old": "ELSE IF ~s.world\n  THEN [s EXCEPT !.phase=\"idle\", !.verified=0",
+              "new": "ELSE IF ~s.world\n  THEN [s EXCEPT !.phase=\"idle\", !.verified=s.scope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        },
+        {
+          "id": "PreserveRetiredScope",
+          "edits": [
+            {
+              "old": "!.scope=2, !.ticket=s.ticket",
+              "new": "!.scope=s.scope, !.ticket=s.ticket",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentScope"
+        },
+        {
+          "id": "FabricateHandleAfterLostLogin",
+          "edits": [
+            {
+              "old": "!.unknown=TRUE, !.verified=0, !.result=\"unknown\"",
+              "new": "!.unknown=TRUE, !.handle=IF s.op=\"login\" THEN 1 ELSE s.handle, !.verified=0, !.result=\"unknown\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "SubstituteOldScalarReadHandle",
+          "edits": [
+            {
+              "old": "!.readWith=IF s.op=\"read\" THEN s.handle ELSE s.readWith",
+              "new": "!.readWith=IF s.op=\"read\" THEN 1 ELSE s.readWith",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "SubstituteOldConsoleReadHandle",
+          "edits": [
+            {
+              "old": "!.readWith=IF ui=\"console\" THEN (IF s.op=\"renew\" THEN 2 ELSE 1) ELSE s.readWith",
+              "new": "!.readWith=IF ui=\"console\" THEN 1 ELSE s.readWith",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "AcceptFormerIssueDuringNewCommand",
+          "edits": [
+            {
+              "old": "event=\"oldIssued\" -> IF s.ticket=1",
+              "new": "event=\"oldIssued\" -> IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldGrant"
+        },
+        {
+          "id": "PublishFormerReadDuringNewRead",
+          "edits": [
+            {
+              "old": "event=\"oldRead\" -> IF s.ticket=1 /\\ ReadPending(s) THEN Answer(s,\"answer\",ui)",
+              "new": "event=\"oldRead\" -> IF ReadPending(s) THEN [s EXCEPT !.verified=1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityView"
+        }
+      ]
     }
   ]
 }
