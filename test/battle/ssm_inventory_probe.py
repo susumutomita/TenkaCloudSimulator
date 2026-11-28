@@ -112,9 +112,12 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
         c.meta.events.register('before-send.ssm', bound)
         return c
 
+    write_attempted = False
     capture = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
     def put(c, kind, entries, target=instance_id):
+        nonlocal write_attempted
+        write_attempted = True
         c.put_inventory(InstanceId=target, Items=[{'TypeName': kind, 'SchemaVersion': '1.0',
                                                  'CaptureTime': capture, 'Content': entries}])
 
@@ -330,7 +333,7 @@ def run(*, client, endpoint, region, instance_id, stack_id, external_id, viewer_
                 if exists is None:
                     # Schema creation is lazy. A failure before the first write
                     # creates no inventory table and proves no retirement claim.
-                    assert original is not None and not report.get('retirementInventoryWritten')
+                    assert original is not None and not write_attempted
                     report['inventoryRowsRemoved'] = False
                     report['noInventoryTableBeforeFirstWrite'] = True
                 else:
