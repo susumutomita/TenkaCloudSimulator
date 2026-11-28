@@ -2,8 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -44,4 +47,40 @@ func TestCognitoGroupsVerifiedSDKPoolPolicy(t *testing.T) {
 	call("DeleteGroup", group, "group-reader", federationService, http.StatusOK, "")
 	call("GetGroup", group, "", federationService, 400, "ResourceNotFoundException")
 	call("GetGroup", sibling, "", federationService, 200, "")
+}
+
+func TestCognitoGroupsSignedUnicodeWriteLimit(t *testing.T) {
+	access := localFederationFixture(t, filepath.Join(t.TempDir(), "unicode.sqlite"), false)
+	call := func(op, body string, status int, code string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := federationSignedRequest(op, body, "", federationRegion, federationService, "127.0.0.1:44002", nil)
+		return federationAssertResponse(t, access, req, status, code)
+	}
+	response := call("CreateUserPool", `{"PoolName":"groups-unicode"}`, 200, "")
+	var pool struct{ UserPool struct{ Id string } }
+	if err := json.Unmarshal(response.Body.Bytes(), &pool); err != nil || pool.UserPool.Id == "" {
+		t.Fatal("missing test pool", err)
+	}
+	id := pool.UserPool.Id
+	name := strings.Repeat(`\ud83c\udf3f`, 128)
+	description := strings.Repeat(`\ud83c\udf31`, 2048)
+	selector := fmt.Sprintf(`"UserPoolId":%q,"GroupName":"%s"`, id, name)
+	body := fmt.Sprintf(`{%s,"Description":"%s"}`, selector, description)
+	if len(body) <= 4096 || len(body) > 32<<10 {
+		t.Fatal("incorrect test envelope")
+	}
+	call("CreateGroup", body, 200, "")
+	call("UpdateGroup", body, 200, "")
+	call("UpdateGroup", fmt.Sprintf(`{%s,"Description":"%sa"}`, selector, description), 400, "InvalidParameterException")
+	w := call("GetGroup", "{"+selector+"}", 200, "")
+	var actual struct {
+		Group struct{ GroupName, Description string }
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &actual); err != nil || actual.Group.GroupName != strings.Repeat("🌿", 128) || actual.Group.Description != strings.Repeat("🌱", 2048) {
+		t.Fatal("group changed after oversized field refusal", err)
+	}
+	for _, op := range []string{"CreateUserPool", "DescribeUserPool", "GetGroup", "ListGroups", "DeleteGroup"} {
+		call(op, strings.Repeat(" ", 4096)+"{}", 403, "UnrecognizedClientException")
+	}
+	call("UpdateGroup", strings.Repeat(" ", 32<<10)+"{}", 403, "UnrecognizedClientException")
 }

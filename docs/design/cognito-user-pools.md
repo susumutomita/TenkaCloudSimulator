@@ -30,7 +30,7 @@ in the team's SQLite database. Create and describe return the name, ID,
 ARN, dates, and inactive deletion protection. List returns summaries, not
 authentication settings. Storage is capped at 100 pools per configured
 account/region. Names are 1–128 ASCII wire characters (blank names are not
-accepted). Requests are capped at 4 KiB.
+accepted). Requests for the four pool operations are capped at 4 KiB.
 
 ListUserPools uses an opaque signed keyset continuation. It is tied to the current
 server process, scope, authenticated and exercise identities, and page size.
@@ -59,7 +59,7 @@ it does not enable a login flow.
 Each action, including listing, requires its own permission on the exact parent pool ARN.
 The limit is 10,000 groups per pool. Names accept 1–128 Unicode letters, combining marks,
 symbols, numbers or punctuation. A description can be empty or up to 2,048 characters,
-and precedence can be zero or another nonnegative signed 32-bit integer. A missing
+and precedence can be zero or another nonnegative signed 32-bit integer. CreateGroup and UpdateGroup accept up to 32 KiB of signed JSON so escaped Unicode values fit. Other group requests accept up to 4 KiB. A missing
 optional field stays absent in the response. Groups have no membership or role assignment in this profile.
 [Service authorization](https://docs.aws.amazon.com/service-authorization/latest/reference/list_cognito-idp.html) · [Service quotas](https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html)
 

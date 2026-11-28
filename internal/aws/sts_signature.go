@@ -182,7 +182,7 @@ func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time
 	if lambdaREST {
 		limit = 384 << 10
 	} else if s.service == cognitoUserPoolsSigningName {
-		limit = cognitoidp.RequestLimit
+		limit = cognitoidp.RequestLimitForTarget(r.Header.Get("X-Amz-Target"))
 	}
 	var body []byte
 	if r.Body != nil {

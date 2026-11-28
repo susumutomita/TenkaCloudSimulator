@@ -63,6 +63,13 @@ def exercise(binary, directory):
         with running_cli(binary, directory/'owner') as owner, ExitStack() as stack:
             cognito = client(stack, session, owner, 'cognito-idp')
             pool = new_pool(cognito)
+            wide = selected(pool, '🌿' * 128)
+            full = '🌱' * 2048
+            assert cognito.create_group(**wide, Description=full)['Group']['Description'] == full
+            assert cognito.update_group(**wide, Description=full, Precedence=0)['Group']['Precedence'] == 0
+            refused(cognito.update_group, 'InvalidParameterException', 400, **wide, Description=full + '🌱')
+            assert cognito.get_group(**wide)['Group']['Description'] == full
+            cognito.delete_group(**wide)
             key = selected(pool, 'operators')
             created = cognito.create_group(**key, Precedence=0)['Group']
             assert created['Precedence'] == 0 and 'RoleArn' not in created and 'Description' not in created
