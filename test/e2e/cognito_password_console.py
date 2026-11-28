@@ -362,6 +362,44 @@ def exercise(binary, sdk, axe):
         english.get_by_role('button',name='Discard local credentials',exact=True).click()
         expect(english.get_by_role('heading',name='Verified user',exact=True)).to_have_count(0)
         receipts['lostAcknowledgement'] = True
+
+        # Hold a response from a real current-user read while its component
+        # unmounts. A fresh panel cannot inherit its verified subject or family.
+        english.get_by_label('Username',exact=True).fill(username)
+        english.get_by_label('Password',exact=True).fill(password)
+        with english.expect_response(target) as first_read:
+            late_family = click_observed(english,owner,'Sign in to application','InitiateAuth',200)['AuthenticationResult']
+        assert record_native(first_read.value,'GetUser',200)[1]['Username']==username
+        words.extend(late_family[k] for k in ('AccessToken','IdToken','RefreshToken'))
+        expect(english.get_by_text(sub,exact=True)).to_be_visible()
+        held = []
+        def hold_read(route):
+            if route.request.headers.get('x-amz-target') != PREFIX+'GetUser':
+                route.fallback()
+                return
+            response = route.fetch()
+            assert response.status==200 and response.json()['UserAttributes']==[{'Name':'sub','Value':sub}]
+            held.append((route,response))
+        english.route(owner.endpoint+'/',hold_read)
+        english.get_by_role('button',name='Check current user',exact=True).click()
+        for _ in range(100):
+            if held: break
+            english.wait_for_timeout(25)
+        assert len(held)==1
+        english.goto(owner.endpoint+'/_simulator/console/#/home')
+        expect(english.get_by_role('link',name='Amazon Cognito',exact=True)).to_be_visible()
+        for route,response in held:
+            try:
+                route.fulfill(response=response)
+            finally:
+                response.dispose()
+        english.unroute(owner.endpoint+'/',hold_read)
+        english.get_by_role('link',name='Amazon Cognito',exact=True).click()
+        expect(english.get_by_role('heading',name='Cognito user pools',exact=True)).to_be_visible()
+        expect(english.get_by_role('button',name='Check current user',exact=True)).to_have_count(0)
+        expect(english.get_by_text(sub,exact=True)).to_have_count(0)
+        assert english.get_by_label('App client ID',exact=True).input_value()==''
+        receipts['retiredRead'] = True
         for page,check in stores: check(page)
         assert owner_call('DeleteUserPoolClient',{'UserPoolId':pool,'ClientId':cid})[0]==200
         assert peer_call('DeleteUserPoolClient',{'UserPoolId':ppool,'ClientId':pcid})[0]==200
