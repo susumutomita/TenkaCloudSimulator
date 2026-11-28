@@ -5,9 +5,14 @@ import (
 	"context"
 	"crypto/pbkdf2"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"net/http"
+	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -283,5 +288,314 @@ func TestNativeDirectoryQuotaAndRollback(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Preserve the complete populated directory, including retired subject names,
+// credentials, group incarnations and edges rather than only row counts.
+func directoryTestFrame(t *testing.T, s *Store) map[string][]string {
+	t.Helper()
+	out := make(map[string][]string)
+	for _, table := range []string{"aws_cognito_user_pools", "aws_cognito_directory_subjects", "aws_cognito_native_users", "aws_cognito_groups", "aws_cognito_membership_groups", "aws_cognito_memberships"} {
+		rows, err := s.db.Query("SELECT * FROM " + table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols, err := rows.Columns()
+		if err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			values := make([]any, len(cols))
+			dest := make([]any, len(cols))
+			for i := range values {
+				dest[i] = &values[i]
+			}
+			if err := rows.Scan(dest...); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(values)
+			if err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			out[table] = append(out[table], string(data))
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(out[table])
+	}
+	return out
+}
+
+func directoryFileFixture(t *testing.T, path string) (*Store, *core.Store) {
+	t.Helper()
+	c, err := core.New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	s, err := NewStore(c.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, c
+}
+
+func TestNativeDirectoryRefusedInsertAfterSubjectReservation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reservation.sqlite")
+	s, db := directoryFileFixture(t, path)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	actor := Actor{"fixture", "directory-reader"}
+	setup := func(st *Store) (string, http.Handler) {
+		p, err := st.create(t.Context(), scope, "reserved")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := NewHTTPHandler(st, scope, actor, func(context.Context, string, string) bool { return true })
+		groupWire(t, h, "AdminCreateUser", map[string]any{"UserPoolId": p.ID, "Username": "existing", "MessageAction": "SUPPRESS"}, 200, "")
+		return p.ID, h
+	}
+	pool, h := setup(s)
+	_, _ = setup(peer)
+	before, peerBefore := directoryTestFrame(t, s), directoryTestFrame(t, peer)
+	if _, err := s.db.Exec(`CREATE TEMP TRIGGER refuse_reserved_user BEFORE INSERT ON aws_cognito_native_users BEGIN SELECT RAISE(ABORT,'fixture user refusal'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var reserved atomic.Bool
+	groupHook(t, s.db, func(_ sqlite3.AuthorizerActionCode, _, table string, _ int64) {
+		if table == "aws_cognito_directory_subjects" {
+			reserved.Store(true)
+		}
+	})
+	in := map[string]any{"UserPoolId": pool, "Username": "recoverable", "MessageAction": "SUPPRESS"}
+	groupWire(t, h, "AdminCreateUser", in, 500, "InternalErrorException")
+	groupHook(t, s.db, nil)
+	if !reserved.Load() || !reflect.DeepEqual(before, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("refused insert leaked reservation or changed populated directory")
+	}
+	groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": "recoverable"}, 400, "UserNotFoundException")
+	if _, err := s.db.Exec("DROP TRIGGER refuse_reserved_user"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = directoryFileFixture(t, path)
+	h = NewHTTPHandler(s, scope, actor, func(context.Context, string, string) bool { return true })
+	if !reflect.DeepEqual(before, directoryTestFrame(t, s)) {
+		t.Fatal("refused reservation changed after reopen")
+	}
+	created := groupWire(t, h, "AdminCreateUser", in, 200, "")["User"].(map[string]any)
+	sub := created["Attributes"].([]any)[0].(map[string]any)["Value"].(string)
+	got := groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": sub}, 200, "")
+	if got["Username"] != "recoverable" || !subPattern.MatchString(sub) {
+		t.Fatal("repaired insertion did not save actual new user")
+	}
+	if !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("recovery changed peer")
+	}
+}
+
+func TestNativeMembershipPaginationRejectsLaterCorruptRows(t *testing.T) {
+	for _, direction := range []string{"ListUsersInGroup", "AdminListGroupsForUser"} {
+		t.Run(direction, func(t *testing.T) {
+			s, _ := poolFixture(t)
+			peer, _ := poolFixture(t)
+			scope := Scope{"012345678901", "us-east-1"}
+			pool, err := s.create(t.Context(), scope, "pages")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pp, err := peer.create(t.Context(), scope, "peer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			authorize := func(context.Context, string, string) bool { return true }
+			h := NewHTTPHandler(s, scope, Actor{"fixture", "reader"}, authorize)
+			ph := NewHTTPHandler(peer, scope, Actor{"fixture", "reader"}, authorize)
+			groupWire(t, ph, "CreateGroup", map[string]any{"UserPoolId": pp.ID, "GroupName": "peer"}, 200, "")
+			call := func(op string, in map[string]any, status int, code string) map[string]any {
+				in["UserPoolId"] = pool.ID
+				return groupWire(t, h, op, in, status, code)
+			}
+			for _, name := range []string{"alpha", "beta"} {
+				call("AdminCreateUser", map[string]any{"Username": name, "MessageAction": "SUPPRESS"}, 200, "")
+				call("CreateGroup", map[string]any{"GroupName": name}, 200, "")
+			}
+			for _, edge := range [][2]string{{"alpha", "alpha"}, {"beta", "alpha"}, {"alpha", "beta"}} {
+				call("AdminAddUserToGroup", map[string]any{"Username": edge[0], "GroupName": edge[1]}, 200, "")
+			}
+			in := map[string]any{"Limit": 2}
+			field, selector := "Users", "GroupName"
+			if direction == "AdminListGroupsForUser" {
+				field, selector = "Groups", "Username"
+			}
+			in[selector] = "alpha"
+			original := call(direction, in, 200, "")
+			values := original[field].([]any)
+			key := "Username"
+			if field == "Groups" {
+				key = "GroupName"
+			}
+			if len(values) != 2 || values[0].(map[string]any)[key] != "alpha" || values[1].(map[string]any)[key] != "beta" || original["NextToken"] != nil {
+				t.Fatal("healthy native page did not order alpha before beta")
+			}
+			peerBefore := directoryTestFrame(t, peer)
+			var restore func()
+			if field == "Users" {
+				var old int64
+				if err := s.db.QueryRow("SELECT modified_ms FROM aws_cognito_native_users WHERE pool_id=? AND username='beta'", pool.ID).Scan(&old); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.db.Exec("UPDATE aws_cognito_native_users SET modified_ms=-1 WHERE pool_id=? AND username='beta'", pool.ID); err != nil {
+					t.Fatal(err)
+				}
+				restore = func() {
+					if _, err := s.db.Exec("UPDATE aws_cognito_native_users SET modified_ms=? WHERE pool_id=? AND username='beta'", old, pool.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				if _, err := s.db.Exec("UPDATE aws_cognito_groups SET precedence=-1 WHERE pool_id=? AND name='beta'", pool.ID); err != nil {
+					t.Fatal(err)
+				}
+				restore = func() {
+					if _, err := s.db.Exec("UPDATE aws_cognito_groups SET precedence=NULL WHERE pool_id=? AND name='beta'", pool.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			damaged := directoryTestFrame(t, s)
+			rejected := call(direction, in, 500, "InternalErrorException")
+			_, hasPage := rejected[field]
+			_, hasCursor := rejected["NextToken"]
+			if hasPage || hasCursor {
+				t.Fatal("corrupt later row exposed a partial page or cursor field")
+			}
+			if !reflect.DeepEqual(damaged, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+				t.Fatal("failed read changed directory or peer")
+			}
+			restore()
+			if got := call(direction, in, 200, ""); !reflect.DeepEqual(got, original) {
+				t.Fatal("repair did not restore full native page")
+			}
+		})
+	}
+}
+
+func TestNativeDirectoryWireShapesPreserveAdjacentPage(t *testing.T) {
+	s, _ := poolFixture(t)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	actor := Actor{"wire", "reader"}
+	authorize := func(context.Context, string, string) bool { return true }
+	setup := func(st *Store) (string, http.Handler) {
+		p, err := st.create(t.Context(), scope, "wire-directory")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := NewHTTPHandler(st, scope, actor, authorize)
+		groupWire(t, h, "CreateGroup", map[string]any{"UserPoolId": p.ID, "GroupName": "members"}, 200, "")
+		for _, name := range []string{"alpha", "beta"} {
+			groupWire(t, h, "AdminCreateUser", map[string]any{"UserPoolId": p.ID, "Username": name, "MessageAction": "SUPPRESS"}, 200, "")
+			groupWire(t, h, "AdminAddUserToGroup", map[string]any{"UserPoolId": p.ID, "Username": name, "GroupName": "members"}, 200, "")
+		}
+		return p.ID, h
+	}
+	pool, h := setup(s)
+	_, _ = setup(peer)
+	first := groupWire(t, h, "ListUsersInGroup", map[string]any{"UserPoolId": pool, "GroupName": "members", "Limit": 1}, 200, "")
+	if first["Users"].([]any)[0].(map[string]any)["Username"] != "alpha" {
+		t.Fatal("wrong first native member")
+	}
+	token := first["NextToken"].(string)
+	body, mac, ok := strings.Cut(token, ".")
+	if !ok {
+		t.Fatal("missing real continuation signature")
+	}
+	signature, err := base64.RawURLEncoding.Strict().DecodeString(mac)
+	if err != nil || len(signature) == 0 {
+		t.Fatal("invalid actual continuation signature")
+	}
+	signature[0] ^= 1
+	tampered := body + "." + base64.RawURLEncoding.EncodeToString(signature)
+	before, peerBefore := directoryTestFrame(t, s), directoryTestFrame(t, peer)
+	cases := []struct {
+		name, op string
+		in       map[string]any
+		code     string
+	}{
+		{"pool type", "AdminGetUser", map[string]any{"UserPoolId": 12, "Username": "alpha"}, "InvalidParameterException"},
+		{"pool region", "AdminGetUser", map[string]any{"UserPoolId": "ap-northeast-1_other", "Username": "alpha"}, "InvalidParameterException"},
+		{"username type", "AdminGetUser", map[string]any{"Username": 12}, "InvalidParameterException"},
+		{"group type", "AdminAddUserToGroup", map[string]any{"Username": "alpha", "GroupName": true}, "InvalidParameterException"},
+		{"password null", "AdminCreateUser", map[string]any{"Username": "new", "MessageAction": "SUPPRESS", "TemporaryPassword": nil}, "InvalidParameterException"},
+		{"password numeric", "AdminCreateUser", map[string]any{"Username": "new", "MessageAction": "SUPPRESS", "TemporaryPassword": 12345678}, "InvalidParameterException"},
+		{"attribute object", "AdminCreateUser", map[string]any{"Username": "new", "MessageAction": "SUPPRESS", "UserAttributes": map[string]any{}}, "InvalidParameterException"},
+		{"attributes null", "AdminCreateUser", map[string]any{"Username": "new", "MessageAction": "SUPPRESS", "UserAttributes": nil}, "InvalidParameterException"},
+		{"opposite user selector", "ListUsersInGroup", map[string]any{"GroupName": "members", "Username": "alpha"}, "InvalidParameterException"},
+		{"opposite group selector", "AdminListGroupsForUser", map[string]any{"Username": "alpha", "GroupName": "members"}, "InvalidParameterException"},
+		{"fractional limit", "ListUsersInGroup", map[string]any{"GroupName": "members", "Limit": 1.5}, "InvalidParameterException"},
+		{"negative limit", "ListUsersInGroup", map[string]any{"GroupName": "members", "Limit": -1}, "InvalidParameterException"},
+		{"token type", "ListUsersInGroup", map[string]any{"GroupName": "members", "NextToken": 1}, "InvalidParameterException"},
+		{"empty token", "ListUsersInGroup", map[string]any{"GroupName": "members", "NextToken": ""}, "InvalidParameterException"},
+		{"changed signature", "ListUsersInGroup", map[string]any{"GroupName": "members", "Limit": 1, "NextToken": tampered}, "InvalidParameterException"},
+		{"get extra field", "AdminGetUser", map[string]any{"Username": "alpha", "Limit": 1}, "InvalidParameterException"},
+		{"delete extra field", "AdminDeleteUser", map[string]any{"Username": "alpha", "GroupName": "members"}, "InvalidParameterException"},
+		{"missing pool", "AdminGetUser", map[string]any{"UserPoolId": "us-east-1_missing", "Username": "alpha"}, "ResourceNotFoundException"},
+		{"missing user", "AdminGetUser", map[string]any{"Username": "missing"}, "UserNotFoundException"},
+		{"missing group", "ListUsersInGroup", map[string]any{"GroupName": "missing"}, "ResourceNotFoundException"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, ok := tc.in["UserPoolId"]; !ok {
+				tc.in["UserPoolId"] = pool
+			}
+			rejected := groupWire(t, h, tc.op, tc.in, 400, tc.code)
+			for _, field := range []string{"User", "Users", "Groups", "NextToken"} {
+				if _, ok := rejected[field]; ok {
+					t.Fatal("error exposed native response field", field)
+				}
+			}
+			if !reflect.DeepEqual(before, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+				t.Fatal("refused wire request changed populated bindings")
+			}
+			next := groupWire(t, h, "ListUsersInGroup", map[string]any{"UserPoolId": pool, "GroupName": "members", "Limit": 1, "NextToken": token}, 200, "")
+			users := next["Users"].([]any)
+			if len(users) != 1 || users[0].(map[string]any)["Username"] != "beta" || next["NextToken"] != nil {
+				t.Fatal("refusal invalidated genuine adjacent continuation")
+			}
+			groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": "alpha"}, 200, "")
+		})
+	}
+	subjects := make(map[string]bool)
+	for i, password := range []string{"Aa1!aaaa", "Aa1!" + strings.Repeat("a", 252)} {
+		name := strings.Repeat(string(rune('x'+i)), 128)
+		created := groupWire(t, h, "AdminCreateUser", map[string]any{"UserPoolId": pool, "Username": name, "MessageAction": "SUPPRESS", "TemporaryPassword": password, "UserAttributes": []any{}}, 200, "")["User"].(map[string]any)
+		if created["Username"] != name {
+			t.Fatal("accepted boundary username not retained")
+		}
+		sub := created["Attributes"].([]any)[0].(map[string]any)["Value"].(string)
+		if !subPattern.MatchString(sub) || subjects[sub] {
+			t.Fatal("boundary creation did not issue a distinct physical subject")
+		}
+		subjects[sub] = true
+		got := groupWire(t, h, "AdminGetUser", map[string]any{"UserPoolId": pool, "Username": sub}, 200, "")
+		if got["Username"] != name || got["UserStatus"] != "FORCE_CHANGE_PASSWORD" || got["Enabled"] != true || got["UserCreateDate"] != created["UserCreateDate"] || !reflect.DeepEqual(got["UserAttributes"], created["Attributes"]) {
+			t.Fatal("boundary lookup did not match the acknowledged physical user")
+		}
+		groupWire(t, h, "AdminDeleteUser", map[string]any{"UserPoolId": pool, "Username": sub}, 200, "")
+	}
+	if !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("boundary requests changed peer")
 	}
 }
