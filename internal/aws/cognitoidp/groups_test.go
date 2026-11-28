@@ -317,3 +317,161 @@ func TestNativeGroupUnconfirmedWrite(t *testing.T) {
 		groupWire(t, h, tc.op, in, 200, "")
 	}
 }
+
+func TestNativePopulatedGroupCascadeRefusalAndRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cascade.sqlite")
+	s, db := directoryFileFixture(t, path)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	actor := Actor{"fixture", "group-editor"}
+	authorize := func(context.Context, string, string) bool { return true }
+	setup := func(st *Store) (string, http.Handler) {
+		p, err := st.create(t.Context(), scope, "populated")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := NewHTTPHandler(st, scope, actor, authorize)
+		return p.ID, h
+	}
+	pool, h := setup(s)
+	pp, ph := setup(peer)
+	call := func(op string, in map[string]any, status int, code string) map[string]any {
+		in["UserPoolId"] = pool
+		return groupWire(t, h, op, in, status, code)
+	}
+	for _, name := range []string{"retire", "retain"} {
+		call("CreateGroup", map[string]any{"GroupName": name}, 200, "")
+	}
+	for _, name := range []string{"alpha", "beta"} {
+		call("AdminCreateUser", map[string]any{"Username": name, "MessageAction": "SUPPRESS"}, 200, "")
+		for _, group := range []string{"retire", "retain"} {
+			call("AdminAddUserToGroup", map[string]any{"Username": name, "GroupName": group}, 200, "")
+		}
+	}
+	groupWire(t, ph, "CreateGroup", map[string]any{"UserPoolId": pp, "GroupName": "retire"}, 200, "")
+	before, peerBefore := directoryTestFrame(t, s), directoryTestFrame(t, peer)
+	var generation string
+	if err := s.db.QueryRow("SELECT generation FROM aws_cognito_membership_groups WHERE pool_id=? AND name='retire'", pool).Scan(&generation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE TEMP TRIGGER refuse_populated_cascade BEFORE DELETE ON aws_cognito_memberships WHEN OLD.generation='` + generation + `' BEGIN SELECT RAISE(ABORT,'fixture cascade refusal'); END`); err != nil {
+		t.Fatal(err)
+	}
+	call("DeleteGroup", map[string]any{"GroupName": "retire"}, 500, "InternalErrorException")
+	if !reflect.DeepEqual(before, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("refused cascade changed populated group, user, edge or peer")
+	}
+	for _, group := range []string{"retire", "retain"} {
+		got := call("ListUsersInGroup", map[string]any{"GroupName": group, "Limit": 10}, 200, "")
+		if len(got["Users"].([]any)) != 2 {
+			t.Fatal("refused cascade lost reverse membership")
+		}
+	}
+	for _, user := range []string{"alpha", "beta"} {
+		got := call("AdminListGroupsForUser", map[string]any{"Username": user, "Limit": 10}, 200, "")
+		if len(got["Groups"].([]any)) != 2 {
+			t.Fatal("refused cascade lost forward membership")
+		}
+	}
+	if _, err := s.db.Exec("DROP TRIGGER refuse_populated_cascade"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = directoryFileFixture(t, path)
+	h = NewHTTPHandler(s, scope, actor, authorize)
+	if !reflect.DeepEqual(before, directoryTestFrame(t, s)) {
+		t.Fatal("refused populated cascade changed after reopen")
+	}
+	call("DeleteGroup", map[string]any{"GroupName": "retire"}, 200, "")
+	call("GetGroup", map[string]any{"GroupName": "retire"}, 400, "ResourceNotFoundException")
+	if got := call("ListUsersInGroup", map[string]any{"GroupName": "retain", "Limit": 10}, 200, ""); len(got["Users"].([]any)) != 2 {
+		t.Fatal("healthy deletion changed sibling group's users")
+	}
+	for _, user := range []string{"alpha", "beta"} {
+		got := call("AdminListGroupsForUser", map[string]any{"Username": user, "Limit": 10}, 200, "")
+		groups := got["Groups"].([]any)
+		if len(groups) != 1 || groups[0].(map[string]any)["GroupName"] != "retain" {
+			t.Fatal("healthy cascade deleted the wrong membership")
+		}
+		call("AdminGetUser", map[string]any{"Username": user}, 200, "")
+	}
+	var remaining int
+	if err := s.db.QueryRow("SELECT count(*) FROM aws_cognito_memberships WHERE generation=?", generation).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatal("retired group retained edges", err)
+	}
+	if !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("recovery changed independent peer")
+	}
+}
+
+func TestNativeGroupWireTypesAndAcceptedBounds(t *testing.T) {
+	s, _ := poolFixture(t)
+	peer, _ := poolFixture(t)
+	scope := Scope{"012345678901", "us-east-1"}
+	authorize := func(context.Context, string, string) bool { return true }
+	p, err := s.create(t.Context(), scope, "wire-groups")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pp, err := peer.create(t.Context(), scope, "peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHTTPHandler(s, scope, Actor{"wire", "reader"}, authorize)
+	ph := NewHTTPHandler(peer, scope, Actor{"wire", "reader"}, authorize)
+	for _, name := range []string{"alpha", "beta"} {
+		groupWire(t, h, "CreateGroup", map[string]any{"UserPoolId": p.ID, "GroupName": name}, 200, "")
+	}
+	groupWire(t, ph, "CreateGroup", map[string]any{"UserPoolId": pp.ID, "GroupName": "peer"}, 200, "")
+	page := groupWire(t, h, "ListGroups", map[string]any{"UserPoolId": p.ID, "Limit": 1}, 200, "")
+	if page["Groups"].([]any)[0].(map[string]any)["GroupName"] != "alpha" {
+		t.Fatal("wrong first group")
+	}
+	token := page["NextToken"].(string)
+	before, peerBefore := directoryTestFrame(t, s), directoryTestFrame(t, peer)
+	for _, tc := range []struct {
+		name, op string
+		in       map[string]any
+	}{
+		{"description type", "UpdateGroup", map[string]any{"GroupName": "alpha", "Description": 12}},
+		{"precedence fraction", "UpdateGroup", map[string]any{"GroupName": "alpha", "Precedence": 1.5}},
+		{"precedence overflow", "UpdateGroup", map[string]any{"GroupName": "alpha", "Precedence": int64(2147483648)}},
+		{"get extra field", "GetGroup", map[string]any{"GroupName": "alpha", "Description": "extra"}},
+		{"delete extra field", "DeleteGroup", map[string]any{"GroupName": "alpha", "Precedence": 0}},
+		{"list extra selector", "ListGroups", map[string]any{"GroupName": "alpha"}},
+		{"list limit type", "ListGroups", map[string]any{"Limit": "1"}},
+		{"list token null", "ListGroups", map[string]any{"NextToken": nil}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.in["UserPoolId"] = p.ID
+			rejected := groupWire(t, h, tc.op, tc.in, 400, "InvalidParameterException")
+			for _, field := range []string{"Group", "Groups", "NextToken"} {
+				if _, ok := rejected[field]; ok {
+					t.Fatal("refusal exposed response field")
+				}
+			}
+			if !reflect.DeepEqual(before, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+				t.Fatal("invalid group request changed native rows")
+			}
+			next := groupWire(t, h, "ListGroups", map[string]any{"UserPoolId": p.ID, "Limit": 1, "NextToken": token}, 200, "")
+			groups := next["Groups"].([]any)
+			if len(groups) != 1 || groups[0].(map[string]any)["GroupName"] != "beta" || next["NextToken"] != nil {
+				t.Fatal("valid adjacent group page changed")
+			}
+			groupWire(t, h, "GetGroup", map[string]any{"UserPoolId": p.ID, "GroupName": "alpha"}, 200, "")
+		})
+	}
+	name, description := strings.Repeat("g", 128), strings.Repeat("界", 2048)
+	created := groupWire(t, h, "CreateGroup", map[string]any{"UserPoolId": p.ID, "GroupName": name, "Description": description, "Precedence": int64(2147483647)}, 200, "")
+	read := groupWire(t, h, "GetGroup", map[string]any{"UserPoolId": p.ID, "GroupName": name}, 200, "")
+	group := read["Group"].(map[string]any)
+	if !reflect.DeepEqual(created, read) || group["Description"] != description || group["GroupName"] != name || group["Precedence"] != float64(2147483647) {
+		t.Fatal("accepted group boundary was truncated or changed")
+	}
+	groupWire(t, h, "DeleteGroup", map[string]any{"UserPoolId": p.ID, "GroupName": name}, 200, "")
+	if !reflect.DeepEqual(before, directoryTestFrame(t, s)) || !reflect.DeepEqual(peerBefore, directoryTestFrame(t, peer)) {
+		t.Fatal("boundary group cleanup changed populated rows")
+	}
+}
