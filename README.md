@@ -102,6 +102,7 @@ console, CloudFormation adapter or Challenge integration.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
 - **Systems Manager documents:** [definition and version history](docs/ssm-documents.md).
+- An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
   List versions through the native read-only API or compare saved definitions in the console.
   This does not execute the documents.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md),

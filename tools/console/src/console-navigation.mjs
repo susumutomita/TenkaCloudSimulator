@@ -19,6 +19,7 @@ export const SERVICES = Object.freeze([
   {id: 'vpc', provider: 'aws', label: 'VPC', capability: 'ec2', route: '/vpc', keywords: 'network virtual private cloud ネットワーク 仮想プライベートクラウド'},
   {id: 's3', provider: 'aws', label: 'S3', capability: 's3', route: '/s3', keywords: 'bucket object バケット オブジェクト ストレージ'},
   {id: 'ssm', provider: 'aws', label: 'Systems Manager', capability: 'ssm', route: '/parameters', keywords: 'parameter store パラメータ 設定 システムマネージャー パラメータストア'},
+  {id: 'ssm-inventory', provider: 'aws', label: 'Systems Manager Inventory', capability: 'ssm', route: '/ssm-inventory', keywords: 'custom inventory managed node カスタムインベントリ'},
   {id: 'ssm-documents', provider: 'aws', label: 'SSM Documents', capability: 'ssm', route: '/ssm-documents', keywords: 'systems manager documents versions compare ドキュメント バージョン'},
   {id: 'ssm-session', provider: 'aws', label: 'Session Manager', capability: 'ssm', route: '/session-manager', keywords: 'systems manager session shell terminal connect セッションマネージャー セッション ターミナル 接続 システムマネージャー'},
   {id: 'lambda', provider: 'aws', label: 'Lambda', capability: 'lambda', route: '/lambda', keywords: 'function 関数 ラムダ'},
@@ -108,10 +109,17 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'home') return !!capabilities;
   const service = serviceDescriptor(id);
   if (!service || !capabilities) return false;
-  // A participant handoff exposes only its bound target: one parameter, or one
-  // instance (EC2 and Session Manager). This presentation restriction never
+  // A participant handoff exposes only its bound parameter, terminal or
+  // managed inventory target. This presentation restriction never
   // replaces the server's exact-resource authorization.
   const handoff = capabilities.consoleScope;
+  if (handoff?.inventoryInstanceId !== undefined) {
+    const inventory = capabilities.services?.ssm?.customInventory;
+    return id === 'ssm-inventory' && handoff.instanceId === undefined && handoff.parameterName === undefined
+      && /^i-[a-f0-9]{17}$/.test(handoff.inventoryInstanceId) && inventory?.enabled === true
+      && Array.isArray(inventory.operations) && ['PutInventory', 'ListInventoryEntries'].every(op => inventory.operations.includes(op));
+  }
+  if (id === 'ssm-inventory') return false;
   if (id === 'ssm-session') return typeof handoff?.instanceId === 'string' && !!capabilities.services?.ssm;
   if (handoff && (typeof handoff.instanceId === 'string' ? id !== 'ec2' : id !== 'ssm')) return false;
   if (id === 'ec2' || id === 'vpc') {
