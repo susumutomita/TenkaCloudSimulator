@@ -741,6 +741,14 @@ def handler(event,context):
  def test_cloudformation_original_crypto_template_native_sdk_lifecycle(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('cloudformation_crypto.py'))], check=True, timeout=180)
 
+ def test_cognito_native_directory_and_password_sessions(self):
+  with BINARY.open('rb') as src:
+   digest=hashlib.file_digest(src,'sha256').hexdigest()
+  environment={**os.environ,'SIMULATOR_BINARY':str(BINARY),'SIMULATOR_BINARY_SHA256':digest}
+  for fixture in ('cognito_groups.py','cognito_directory.py','cognito_password.py'):
+   with self.subTest(fixture=fixture):
+    subprocess.run([sys.executable,str(Path(__file__).with_name(fixture))],env=environment,check=True,timeout=180)
+
  def test_aws_catalog_native_sdk_two_teams_policy_restart_and_cleanup(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog.py'))], check=True, timeout=240)
 

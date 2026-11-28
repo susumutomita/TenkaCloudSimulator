@@ -38,16 +38,16 @@ func TestCognitoUserPoolsCapabilitiesAndExactSDKAdmission(t *testing.T) {
 			PoolLimitPerAccountRegion int
 		}
 	}
-	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool"}
+	wantActions := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups", "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminAddUserToGroup", "AdminRemoveUserFromGroup", "AdminListGroupsForUser", "ListUsersInGroup", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "SignUp", "InitiateAuth", "GetUser", "RevokeToken"}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &manifest) != nil {
 		t.Fatal("could not read real simulator capabilities")
 	}
 	capability := manifest.Services["cognito-idp"]
-	if !slices.Equal(capability.Operations, wantActions) || !capability.NativeSDKAuthentication || !capability.MetadataOnly ||
+	if !slices.Equal(capability.Operations, wantActions) || !capability.NativeSDKAuthentication || capability.MetadataOnly ||
 		capability.PoolLimitPerAccountRegion != cognitoidp.PoolLimit || !strings.Contains(capability.Protocol, "JSON 1.1") ||
 		capability.Console == nil || *capability.Console || capability.Scalar == nil || *capability.Scalar ||
-		capability.SignIn == nil || *capability.SignIn {
-		t.Fatal("published capability must describe only the bounded four-action SDK surface")
+		capability.SignIn == nil || !*capability.SignIn {
+		t.Fatal("published capability must describe only the bounded pool and group metadata SDK surface")
 	}
 	for _, tc := range []struct {
 		name, body, mediaType string
