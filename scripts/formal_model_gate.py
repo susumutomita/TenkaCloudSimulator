@@ -6018,6 +6018,8 @@ BASE_INVARIANTS['SSMInventorySnapshots'] = {
     'TypeOK',
 }
 REQUIRED_MUTANTS['SSMInventorySnapshots'] = {
+    'PublishPruneDuringCFNFinalReadback',
+    'PublishCFNJournalDriftBeforeCommit',
     'CleanInventoryAtPhysicalSeal',
     'DropLeaseAtPhysicalSeal',
     'ServeHeldButSealedCFNNode',

@@ -38940,7 +38940,7 @@
         "ReadProjection",
         "ReadFrame"
       ],
-      "limits": "Models authenticated PutInventory and ListInventoryEntries for one customer-supplied item, live regional attribute schema shared across eligible nodes, stored incarnation and per-snapshot continuation. Reopen retains storage while a node remains eligible; withdrawal/reacquisition are separate inputs. Short symbolic versions distinguish native fresh private nonces. Authorization is the categorized signed role/current policy at admission, including the bounded second lookup before transaction. Explicit clear and eligible unseen type return identical empty reads; durable change and lost acknowledgement are separate. Assumes real owner resolution/storage isolation and categorized cancellation or write faults. Two separate transaction-local staged operations withdraw the previously ready runtime or remove the authoritative owner link after proposing a new schema row. These are rolled back with the write, distinct from an independently committed withdrawal. The binding source is restricted to normal signed caller and live-lease resolution. The model does not prove SigV4, HMAC, parser or Unicode rules, SQL/driver isolation, browser-cookie minting or redemption, actual runtime readiness or OS agents, timing, arbitrary concurrency, AWS quotas, UI or SDK. CloudFormation capture/seal and final write are distinct: one private transaction stages the exact stack, ownership, deletion history and inventory removal. Its COMMIT veto, late returned row and changed journal preserve the post-seal durable frame. A completed competing replacement and an explicit storage-fault repair are abstract outside inputs. Empty stored inventory models row absence, not SQLite table existence. Concrete lease/stack encoding, OS seal and CloudFormation authorization, event history contents, SQL implementation and HTTP cancellation are outside this bound.",
+      "limits": "Models authenticated PutInventory and ListInventoryEntries for one customer-supplied item, live regional attribute schema shared across eligible nodes, stored incarnation and per-snapshot continuation. Reopen retains storage while a node remains eligible; withdrawal/reacquisition are separate inputs. Short symbolic versions distinguish native fresh private nonces. Authorization is the categorized signed role/current policy at admission, including the bounded second lookup before transaction. Explicit clear and eligible unseen type return identical empty reads; durable change and lost acknowledgement are separate. Assumes real owner resolution/storage isolation and categorized cancellation or write faults. Two separate transaction-local staged operations withdraw the previously ready runtime or remove the authoritative owner link after proposing a new schema row. These are rolled back with the write, distinct from an independently committed withdrawal. The binding source is restricted to normal signed caller and live-lease resolution. The model does not prove SigV4, HMAC, parser or Unicode rules, SQL/driver isolation, browser-cookie minting or redemption, actual runtime readiness or OS agents, timing, arbitrary concurrency, AWS quotas, UI or SDK. CloudFormation capture/seal and final write are distinct: one private transaction stages the exact stack, ownership, deletion history and inventory removal. Its COMMIT veto, late returned row and changed journal preserve the post-seal durable frame. A completed competing replacement and an explicit storage-fault repair are abstract outside inputs. Empty stored inventory models row absence, not SQLite table existence. Concrete lease/stack encoding, OS seal and CloudFormation authorization, event history contents, SQL implementation and HTTP cancellation are outside this bound. Lease and deployment equality use finitely distinguished identities; changes within a raw journal encoding are not individually represented.",
       "source_scope": [
         "internal/aws/ssm_inventory.go",
         "internal/aws/ssm_inventory_store.go",
@@ -39753,6 +39753,28 @@
             }
           ],
           "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "PublishPruneDuringCFNFinalReadback",
+          "edits": [
+            {
+              "old": "[v EXCEPT !.del.rows[OtherKey]=v.db[OtherKey]]",
+              "new": "[v EXCEPT !.del.rows[OtherKey]=v.db[OtherKey],!.db=RemoveNode(v.db,Primary)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNPrivateCheck"
+        },
+        {
+          "id": "PublishCFNJournalDriftBeforeCommit",
+          "edits": [
+            {
+              "old": "[v EXCEPT !.del.journal=2]",
+              "new": "[v EXCEPT !.del.journal=2,!.gen[Primary]=2]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNPrivateCheck"
         }
       ]
     }
