@@ -280,6 +280,20 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/kinesisvideo_storage_boundaries_test.go",
+      "sha256": "73db655c330ef0ecfa1064c58cb61c2603161a7e8c59d04fad01b796be121f0c",
+      "disposition": "test-support",
+      "reason": "Exercise durable stream lifetime, retention and handled SQLite failures while checking stored bytes and the populated peer.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/kinesisvideo_transport_test.go",
+      "sha256": "dc34af00cba05ddf4cd85a2c3caa0d8aac29dade0166e316da0d94dd059d5c32",
+      "disposition": "test-support",
+      "reason": "Exercise the local native media endpoint, supported producer clocks, input and authorization errors and persisted readback.",
+      "models": []
+    },
+    {
       "path": "internal/aws/catalog/models/kinesisvideo.json",
       "sha256": "0e46d3ca08208dcd9fe5c60a7dfc31f3b99c21e6ef62d34b56dd4fa7d5593bd1",
       "disposition": "modeled",
@@ -436,6 +450,13 @@
       "sha256": "8641f34746c64fdd20c72c6374f2d6b86e179fe76ac22d69c2c3dbd3038fdd9f",
       "disposition": "test-support",
       "reason": "Supplies the independent Kinesis client, real video fixture, native fault/compatibility controls or the existing catalog operation sweep.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/kinesisvideo/track_profile_test.go",
+      "sha256": "18d11025889ab5aa69a8d12fc1f0555cc9ec9dbb3a640402df71f5dea6db8cf4",
+      "disposition": "test-support",
+      "reason": "Exercise the declared Matroska and AVC track profile with the two-frame media fixture and verify stored cluster and track bytes.",
       "models": []
     },
     {
