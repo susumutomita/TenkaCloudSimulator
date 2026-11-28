@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "0ff0fd1083b97b96e4d5c591f9b038c4d65c614e",
+  "base_sha": "09999abd1b4ccc187cd8b31b4a916d2ef1ffec54",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
@@ -11,7 +11,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5da7858c27852f11fdd02d7162021a8acc5b36f255e1221192baef864f3af223",
+      "sha256": "d9dfe41f5c61aefa8663d608e9cf5f2abb53f9e1c2d74dd2fa3982d330886d99",
       "disposition": "formal-infrastructure",
       "reason": "Evidence-only fixed-source manual qualification: original unfiltered make before-commit and canonical coverage floors, stock prechecks and original paired physical SDK/Console/Scalar/session acceptance. Preserve failures and private logs; no implementation or physical proof from this workflow source.",
       "models": []

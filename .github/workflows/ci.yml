@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 0ff0fd1083b97b96e4d5c591f9b038c4d65c614e
+          ref: 09999abd1b4ccc187cd8b31b4a916d2ef1ffec54
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6.5.0
@@ -23,13 +23,13 @@ jobs:
           cache: true
       - name: Verify and build exact clean source before evidence
         run: |
-          test "$(git rev-parse HEAD)" = 0ff0fd1083b97b96e4d5c591f9b038c4d65c614e
-          test "$(git rev-parse HEAD^{tree})" = b11a00153542bd0e180d619e9ab0cd6379ad533c
+          test "$(git rev-parse HEAD)" = 09999abd1b4ccc187cd8b31b4a916d2ef1ffec54
+          test "$(git rev-parse HEAD^{tree})" = d12cd45b002b80899134b9d6628a9b80b72b4444
           test -z "$(git status --porcelain)"
           test "$(go env GOVERSION)" = go1.26.11
           make build
           go version -m dist/tenkacloud-simulator > "$RUNNER_TEMP/ssm-build.txt"
-          grep -F 'vcs.revision=0ff0fd1083b97b96e4d5c591f9b038c4d65c614e' "$RUNNER_TEMP/ssm-build.txt"
+          grep -F 'vcs.revision=09999abd1b4ccc187cd8b31b4a916d2ef1ffec54' "$RUNNER_TEMP/ssm-build.txt"
           grep -F 'vcs.modified=false' "$RUNNER_TEMP/ssm-build.txt"
           sha256sum dist/tenkacloud-simulator > "$RUNNER_TEMP/ssm-binary.sha256"
           test -z "$(git status --porcelain)"
@@ -108,7 +108,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ssm-inventory-qualification-0ff0fd1
+          name: ssm-inventory-qualification-09999ab
           path: |
             ${{ runner.temp }}/ssm-build.txt
             ${{ runner.temp }}/ssm-binary.sha256
@@ -140,7 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 0ff0fd1083b97b96e4d5c591f9b038c4d65c614e
+          ref: 09999abd1b4ccc187cd8b31b4a916d2ef1ffec54
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6.5.0
@@ -150,8 +150,8 @@ jobs:
       - name: Execute original full command without filtering or retries
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 0ff0fd1083b97b96e4d5c591f9b038c4d65c614e
-          test "$(git rev-parse HEAD^{tree})" = b11a00153542bd0e180d619e9ab0cd6379ad533c
+          test "$(git rev-parse HEAD)" = 09999abd1b4ccc187cd8b31b4a916d2ef1ffec54
+          test "$(git rev-parse HEAD^{tree})" = d12cd45b002b80899134b9d6628a9b80b72b4444
           test -z "$(git status --porcelain)"
           test "$(go env GOVERSION)" = go1.26.11
           mkdir -p "$RUNNER_TEMP/ssm-standard"
