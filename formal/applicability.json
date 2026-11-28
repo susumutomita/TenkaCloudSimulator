@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "base_sha": "ffe9a2c3902fb4cf25cb90dc9c788e8c05bf3bf7",
+  "base_sha": "53c39751a3ef0756fd5042cba05e57c989d377dc",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
       "sha256": "f81ba1bde8a806a1013dbb42d2328c8f0a19a6b82155bde2257431dab3c02667",
       "disposition": "formal-infrastructure",
-      "reason": "Verification-only manual workflow for immutable ffe9a2c PCS corrective source: clean VCS build and executable digest, original stock SDK and genuine sandboxed Console fixture in owned loopback team processes, unchanged identity guards and pinned browser/dependencies. No product/runtime modification or PCS readiness claim. Official gh-actions-lock v0.4.1 removes only the now-unused download-artifact entry from this manual ci workflow; every upstream pin and every other workflow entry is unchanged.",
+      "reason": "Verification-only manual retry for immutable53c3975 PCS corrective source, after real CLI core initialization repaired the catalog-only archive setup. Clean VCS build/digest; original stock SDK and genuine sandboxed Console checks; inherited guards unchanged, actual status preserved and safe receipts only. Prior unversioned startup failure remains recorded, no PCS readiness claim. Official action lock retains all pins and removes only the now-unused download-artifact entry from this manual ci list.",
       "models": []
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "2261c9fafdf23f7fa17119af503e10f958f143c8ab23c2b9025b28d05681b444",
+      "sha256": "3c497a2c80ff864356b67c601f145d2abb1be271aed8b49aa30554437bd5612f",
       "disposition": "formal-infrastructure",
-      "reason": "Verification-only manual workflow for immutable ffe9a2c PCS corrective source: clean VCS build and executable digest, original stock SDK and genuine sandboxed Console fixture in owned loopback team processes, unchanged identity guards and pinned browser/dependencies. No product/runtime modification or PCS readiness claim. Official gh-actions-lock v0.4.1 removes only the now-unused download-artifact entry from this manual ci workflow; every upstream pin and every other workflow entry is unchanged.",
+      "reason": "Verification-only manual retry for immutable53c3975 PCS corrective source, after real CLI core initialization repaired the catalog-only archive setup. Clean VCS build/digest; original stock SDK and genuine sandboxed Console checks; inherited guards unchanged, actual status preserved and safe receipts only. Prior unversioned startup failure remains recorded, no PCS readiness claim. Official action lock retains all pins and removes only the now-unused download-artifact entry from this manual ci list.",
       "models": []
     }
   ]

@@ -4,6 +4,7 @@ No scheduler, provisioned nodes, jobs or cloud calls are exercised. Inherited
 SDK identity/profile bindings are retained; a non-fixture profile is not reset.
 """
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -100,19 +101,34 @@ def refused(code, call, status=None):
 def historical_configuration(directory):
     """Restore an immutable real older CLI producer, never an ACTIVE fixture."""
     directory.mkdir()
-    fixture = json.loads((Path(__file__).resolve().parents[1] / 'fixtures' / 'pcs-flat-88c85d9.json').read_text())
+    data = (Path(__file__).resolve().parents[1] / 'fixtures' / 'pcs-flat-88c85d9.json').read_bytes()
+    assert hashlib.sha256(data).hexdigest() == '91e5d62fe7c40441b41ea4169c8acc126e3cc599349967ba61980446c52a92fd'
+    fixture = json.loads(data)
     assert fixture['version'] == 1
     assert fixture['producer']['sourceSha'] == '88c85d9dcf36417a78081c59310911707207d670'
     assert fixture['producer']['binarySha256'] == 'dab3f5016d96de9550fdfd3ce8097090d2485e14ed166292640fe682143f41c9'
-    with sqlite3.connect(directory / 'state.db') as db:
+    # This archive contains catalog rows, not a complete versioned core DB.
+    # Let the actual CLI initialize and close its own empty store first. Never
+    # synthesize core tables or set user_version to bypass store admission.
+    with instance(directory):
+        pass
+    with sqlite3.connect(':memory:') as archived, sqlite3.connect(directory / 'state.db') as db:
         for statement in fixture['schema']:
-            db.execute(statement)
+            archived.execute(statement)
+        assert db.execute('PRAGMA user_version').fetchone() == (1,)
+        for table in ('aws_catalog_resources', 'aws_catalog_idempotency', 'aws_catalog_sequence'):
+            expected = list(archived.execute('PRAGMA table_info(' + table + ')'))
+            assert expected and list(db.execute('PRAGMA table_info(' + table + ')')) == expected
+        assert db.execute('SELECT count(*) FROM aws_catalog_resources').fetchone() == (0,)
+        assert db.execute('SELECT count(*) FROM aws_catalog_idempotency').fetchone() == (0,)
+        assert list(db.execute('SELECT id,next FROM aws_catalog_sequence')) == [(1, 1)]
         columns = ('service', 'region', 'kind', 'parent', 'id', 'name', 'arn', 'document', 'tags', 'seq', 'generation')
         for row in fixture['resources']:
             document = json.loads(row['document'])
             assert document['status'] == 'CREATING'
             db.execute('INSERT INTO aws_catalog_resources (' + ','.join(columns) + ') VALUES (' + ','.join('?' for _ in columns) + ')', tuple(row[key] for key in columns))
-        db.execute('INSERT INTO aws_catalog_sequence(id,next) VALUES(1,?)', (fixture['nextSequence'],))
+        changed = db.execute('UPDATE aws_catalog_sequence SET next=? WHERE id=1', (fixture['nextSequence'],))
+        assert changed.rowcount == 1
     rows = {row['kind']: row for row in fixture['resources']}
     return rows['cluster']['id'], rows['computeNodeGroup']['id'], rows['queue']['id']
 
