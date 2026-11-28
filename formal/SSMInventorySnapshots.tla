@@ -63,7 +63,19 @@ NewKey == K(Primary,"New")
 Fresh == PutAt(Primary,"New",Foreign)
 MakeSpace == Drop(Primary,"Other")
 
+CFNBegin == <<Plain("cfnSeal"),Plain("cfnStage")>>
+CFNDone == CFNBegin \o <<Plain("cfnFinal")>>
+CFNAfterFailure == <<Restart,First,Look(Sibling,"App",1,FALSE)>> \o CFNDone
+
 Programs == {
+  Prg("cfnCommitted",<<First,Plain("cfnSeal"),First,Plain("cfnStage"),Plain("cfnFinal"),Restart,First,Look(Peer,"App",1,FALSE)>>),
+  Prg("cfnVetoed",CFNBegin \o <<Plain("cfnVeto")>> \o CFNAfterFailure),
+  Prg("cfnLateRow",CFNBegin \o <<Plain("cfnSurvivor"),Plain("cfnFinal")>> \o CFNAfterFailure),
+  Prg("cfnLateJournal",CFNBegin \o <<Plain("cfnJournalDrift"),Plain("cfnFinal")>> \o CFNAfterFailure),
+  Prg("cfnReplaced",<<Plain("cfnSeal"),Plain("cfnReplace"),Plain("cfnStage"),First>>),
+  Prg("cfnForeignJournal",<<Plain("cfnSeal"),Plain("cfnForeignJournal"),Plain("cfnStage"),Plain("cfnRepairJournal")>> \o CFNDone),
+  Prg("cfnWrongStoredFence",<<Plain("cfnSeal"),Plain("cfnStage"),Plain("cfnRepairStored")>> \o CFNDone),
+  Prg("cfnEmpty",Drop(Primary,"App") \o Drop(Primary,"Other") \o CFNDone \o <<Look(Sibling,"App",1,FALSE)>>),
   Prg("stagedRuntime",MakeSpace \o <<Fresh,Stage,Plain("stageStop"),Commit,Restart,Fresh,Stage,Commit>>),
   Prg("stagedOwnership",MakeSpace \o <<Fresh,Stage,Plain("stageDisown"),Commit,Restart,Fresh,Stage,Commit>>),
   Prg("threePages",<<First,More,More>>),
@@ -122,12 +134,42 @@ Result(code,entries,at,version,tok) ==
 Bare(code) == Result(code,<<>>,0,"",NoToken)
 Request(op,g,phase,plan) == [op |-> op,gen |-> g,phase |-> phase,plan |-> plan,ready |-> TRUE,owned |-> TRUE]
 Idle == Request(Plain("idle"),0,"idle",None)
+\* The CFN path has one addressed stack incarnation. Its guest seal precedes
+\* the final SQLite transaction; the held lease record can outlive that seal.
+CFNTx(phase,stack,fence,journal,rows,owned,remaining,history) ==
+  [phase |-> phase,stack |-> stack,fence |-> fence,journal |-> journal,
+   rows |-> rows,owned |-> owned,remaining |-> remaining,history |-> history]
+NoCFNTx == CFNTx("idle",0,0,0,EmptyDB,FALSE,0,0)
+NoTargetRows(db) == \A k \in Kinds: db[K(Primary,k)]=None
+CFNRefuse(v,reason) == [v EXCEPT !.del=NoCFNTx,!.out=Bare(reason)]
+SealCFN(v) ==
+  [v EXCEPT !.ready[Primary]=FALSE,
+     !.del=CFNTx("sealed",v.stack,0,0,EmptyDB,FALSE,0,0),!.out=Bare("sealed")]
+StageCFN(v) ==
+  LET d==v.del
+      populated==~NoTargetRows(v.db)
+      matching==\A k \in Kinds:
+                 LET row==v.db[K(Primary,k)] IN row=None \/ row.gen=v.gen[Primary]
+  IN IF d.stack#v.stack \/ ~v.owned[Primary] THEN CFNRefuse(v,"stack")
+     ELSE IF populated /\ (v.journalStack#v.stack \/ v.gen[Primary]=0 \/ ~matching)
+          THEN CFNRefuse(v,"journal")
+     ELSE [v EXCEPT !.del=CFNTx("staged",v.stack,IF populated THEN v.gen[Primary] ELSE 0,
+                     v.gen[Primary],RemoveNode(v.db,Primary),FALSE,0,v.stack),!.out=Bare("stagedDelete")]
+FinishCFN(v,cmd) ==
+  LET d==v.del IN
+  IF ~NoTargetRows(d.rows) THEN CFNRefuse(v,"survivor")
+  ELSE IF d.fence#0 /\ d.journal#d.fence THEN CFNRefuse(v,"changedJournal")
+  ELSE IF cmd="cfnVeto" THEN CFNRefuse(v,"commitFault")
+  ELSE [v EXCEPT !.db=d.rows,!.owned[Primary]=d.owned,!.stack=d.remaining,
+                 !.history=d.history,!.del=NoCFNTx,!.out=Bare("deleted")]
+
 Initial == [db |-> Seed,gen |-> [s \in Sites |-> 1],serial |-> 5,ready |-> [s \in Sites |-> TRUE],owned |-> [s \in Sites |-> TRUE],live |-> TRUE,req |-> Idle,
-            saved |-> NoToken,out |-> Bare("init")]
+            saved |-> NoToken,out |-> Bare("init"),stack |-> 1,journalStack |-> 1,history |-> 0,del |-> NoCFNTx]
 Can(op) == op.person \in {"role","secondRole"}
            /\ IF op.cmd="put" THEN op.right="put*" ELSE op.right="list*"
-Guard(v,op) == IF ~Can(op) \/ ~v.live THEN "denied"
+Guard(v,op) == LET decision==IF ~Can(op) \/ ~v.live THEN "denied"
                ELSE IF v.gen[op.site]=0 THEN "node" ELSE "ok"
+               IN IF decision="ok" /\ v.gen[op.site]#0 /\ ~v.ready[op.site] THEN "node" ELSE decision
 Open(v,op,phase) ==
   IF Guard(v,op)#"ok" THEN [v EXCEPT !.out=Bare(Guard(v,op))]
   ELSE [v EXCEPT !.req=Request(op,v.gen[op.site],phase,None),!.out=Bare("open")]
@@ -171,7 +213,19 @@ Page(v,op) ==
      ELSE [v EXCEPT !.out=Result("page",SubSeq(row.body.entries,start,stop),row.body.at,"1.0",next),
                     !.saved=IF next=NoToken THEN v.saved ELSE next]
 Step(v,op) ==
-  CASE op.cmd="put" -> Open(v,op,"admitted")
+  CASE op.cmd="cfnSeal" -> SealCFN(v)
+    [] op.cmd="cfnStage" -> StageCFN(v)
+    [] op.cmd\in{"cfnFinal","cfnVeto"} -> FinishCFN(v,op.cmd)
+    [] op.cmd="cfnSurvivor" -> [v EXCEPT !.del.rows[OtherKey]=v.db[OtherKey]]
+    [] op.cmd="cfnJournalDrift" -> [v EXCEPT !.del.journal=2]
+    [] op.cmd="cfnForeignJournal" -> [v EXCEPT !.journalStack=2]
+    [] op.cmd="cfnRepairStored" -> [v EXCEPT !.db[Owner].gen=v.gen[Primary]]
+    [] op.cmd="cfnRepairJournal" -> [v EXCEPT !.journalStack=1]
+    \* One completed competing delete/recreate plus a write to that new stack.
+    [] op.cmd="cfnReplace" -> [v EXCEPT !.stack=2,!.journalStack=2,!.gen[Primary]=2,
+         !.owned[Primary]=TRUE,!.ready[Primary]=TRUE,!.history=1,!.serial=6,
+         !.db=Replace(RemoveNode(v.db,Primary),Owner,Row(2,6,New)),!.out=Bare("replacement")]
+    [] op.cmd="put" -> Open(v,op,"admitted")
     [] op.cmd="stage" -> Prepare(v)
     [] op.cmd \in {"commit","lost","cancel","deadline","fault"} -> Finish(v,op.cmd)
     [] op.cmd="list" -> Page(v,op)
@@ -193,7 +247,12 @@ Step(v,op) ==
 
 VARIABLES program, pc, view, before, last
 vars == <<program,pc,view,before,last>>
-Init == /\ program \in Programs /\ pc=0 /\ view=Initial /\ before=Initial /\ last=Plain("init")
+\* A single explicit initial storage fault: one of two persisted target
+\* types still carries an older fence than a different current journal.
+InitialFor(p) == IF p.id="cfnWrongStoredFence"
+                 THEN [Initial EXCEPT !.gen[Primary]=2,!.db[OtherKey].gen=2]
+                 ELSE Initial
+Init == /\ program \in Programs /\ pc=0 /\ view=InitialFor(program) /\ before=InitialFor(program) /\ last=Plain("init")
 Advance == /\ pc<Len(program.steps) /\ pc'=pc+1 /\ UNCHANGED program
            /\ last'=program.steps[pc+1] /\ before'=view /\ view'=Step(view,last')
 Next == Advance \/ (pc=Len(program.steps) /\ UNCHANGED vars)
@@ -201,7 +260,8 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK == /\ DOMAIN view.db=Keys /\ DOMAIN view.gen=Sites /\ view.serial \in 5..12
           /\ view.req.phase \in {"idle","admitted","staged","read"}
-          /\ \A k \in Keys: view.db[k]=None \/ (view.db[k].epoch>0 /\ view.db[k].gen=view.gen[k[1]] /\ view.gen[k[1]]#0)
+          /\ \A k \in Keys: view.db[k]=None \/ (view.db[k].epoch>0 /\ (view.db[k].gen=view.gen[k[1]] \/
+              (program.id="cfnWrongStoredFence" /\ k=Owner /\ view.db[k].gen=1 /\ view.gen[Primary]=2)) /\ view.gen[k[1]]#0)
 NoLeak == last.cmd\in{"put","list"} /\ (~before.live \/ last.person\notin{"role","secondRole"}
           \/ last.right#(IF last.cmd="put" THEN "put*" ELSE "list*")) =>
           view.out=Bare("denied") /\ view.req=before.req /\ view.db=before.db
@@ -267,7 +327,7 @@ Lifetime == /\ (last.cmd="withdraw" =>
 CursorOK(t,op,row,g) ==
   /\ row#None /\ t.key=op.key /\ t.gen=g /\ t.epoch=row.epoch /\ t.actor=op.person
   /\ t.limit=op.limit /\ t.pos \in 1..(Len(row.body.entries)-1)
-ScopedRead == last.cmd="list" /\ Can(last) /\ before.live /\ before.gen[last.site]#0 =>
+ScopedRead == last.cmd="list" /\ Can(last) /\ before.live /\ before.gen[last.site]#0 /\ before.ready[last.site] =>
   LET r==before.db[last.key]
       ok==~last.using \/ CursorOK(before.saved,last,r,before.gen[last.site])
   IN /\ (ok => view.out.code="page") /\ (~ok => view.out=Bare("token"))
@@ -285,4 +345,52 @@ ReadProjection == last.cmd="list" /\ view.out.code="page" =>
 ReadFrame == /\ (last.cmd\in{"list","openRead","finishRead","readFault"} => view.db=before.db /\ view.serial=before.serial)
              /\ (last.cmd="readFault" => view.out=Bare("fault"))
              /\ (last.cmd="finishRead" /\ ~before.live /\ before.req.gen=before.gen[Primary] => view.out=Bare("denied"))
+\* A failed final SQL transaction cannot reverse the earlier physical seal.
+CFNSealFrame == last.cmd="cfnSeal" =>
+  /\ ~view.ready[Primary] /\ view.del.phase="sealed" /\ view.del.stack=before.stack
+  /\ view.out=Bare("sealed") /\ view.db=before.db /\ view.gen=before.gen
+  /\ view.stack=before.stack /\ view.owned=before.owned /\ view.history=before.history
+  /\ view.journalStack=before.journalStack
+CFNReadEligibility == last.cmd\in{"list","put"} /\ Can(last) /\ before.live
+                       /\ last.site=Primary /\ before.gen[Primary]#0 /\ ~before.ready[Primary] =>
+  view.out=Bare("node") /\ view.db=before.db
+CFNAdmission == last.cmd="cfnStage" =>
+  LET d==before.del
+      hasData==\E k \in Kinds: before.db[K(Primary,k)]#None
+      stale==d.stack#before.stack \/ ~before.owned[Primary]
+      wrongJournal==hasData /\ (before.journalStack#d.stack \/ before.gen[Primary]=0 \/
+         (\E k \in Kinds: LET r==before.db[K(Primary,k)] IN r#None /\ r.gen#before.gen[Primary]))
+  IN /\ view.db=before.db /\ view.gen=before.gen /\ view.history=before.history
+     /\ view.owned=before.owned /\ view.stack=before.stack /\ view.ready=before.ready
+     /\ (stale => view.del=NoCFNTx /\ view.out=Bare("stack"))
+     /\ (~stale /\ wrongJournal => view.del=NoCFNTx /\ view.out=Bare("journal"))
+     /\ (~stale /\ ~wrongJournal =>
+         /\ view.out=Bare("stagedDelete") /\ view.del.phase="staged" /\ view.del.stack=before.stack
+         /\ view.del.fence=(IF hasData THEN before.gen[Primary] ELSE 0)
+         /\ view.del.journal=before.gen[Primary] /\ view.del.remaining=0 /\ ~view.del.owned
+         /\ view.del.history=before.stack
+         /\ (\A k \in Keys: view.del.rows[k]=(IF k[1]=Primary THEN None ELSE before.db[k])))
+CFNPrivateCheck == last.cmd\in{"cfnSurvivor","cfnJournalDrift"} =>
+  /\ before.del.phase="staged" /\ before.del.fence>0
+  /\ view.db=before.db /\ view.gen=before.gen /\ view.owned=before.owned
+  /\ view.history=before.history /\ view.stack=before.stack /\ view.ready=before.ready
+  /\ IF last.cmd="cfnSurvivor"
+     THEN view.del.rows[OtherKey]=before.db[OtherKey] /\ view.del.rows[OtherKey]#None
+     ELSE view.del.journal#before.del.fence
+CFNRefusalFrame == last.cmd\in{"cfnFinal","cfnVeto"} =>
+  LET d==before.del
+      survivor==\E k \in Kinds: d.rows[K(Primary,k)]#None
+      drift==d.fence#0 /\ d.fence#d.journal
+      reason==IF survivor THEN "survivor" ELSE IF drift THEN "changedJournal" ELSE "commitFault"
+  IN (survivor \/ drift \/ last.cmd="cfnVeto") =>
+       view=[before EXCEPT !.del=NoCFNTx,!.out=Bare(reason)]
+CFNCommittedFrame == last.cmd="cfnFinal" /\ NoTargetRows(before.del.rows)
+                       /\ (before.del.fence=0 \/ before.del.journal=before.del.fence) =>
+  /\ view.out=Bare("deleted") /\ view.del=NoCFNTx /\ view.stack=0
+  /\ ~view.owned[Primary] /\ ~view.ready[Primary] /\ view.history=before.del.stack
+  /\ view.gen=before.gen /\ view.journalStack=before.journalStack
+  /\ view.serial=before.serial /\ view.saved=before.saved
+  /\ (\A k\in Keys: IF k[1]=Primary THEN view.db[k]=None ELSE view.db[k]=before.db[k])
+  /\ (\A s\in Sites\{Primary}: view.owned[s]=before.owned[s] /\ view.ready[s]=before.ready[s])
+
 =============================================================================

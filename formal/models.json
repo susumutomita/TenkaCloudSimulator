@@ -452,7 +452,7 @@
       "id": "SQSStorageBudget",
       "model": "formal/SQSStorageBudget.tla",
       "config": "formal/SQSStorageBudget.cfg",
-      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1\u20132 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
+      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1–2 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
       "properties": [
         "TypeOK",
         "FailedSendPreservesRows",
@@ -644,7 +644,7 @@
       "id": "ProviderActor",
       "model": "formal/ProviderActor.tla",
       "config": "formal/ProviderActor.cfg",
-      "bounds": "64 request combinations: authentication2 \u00d7 credential roles2 \u00d7 exercise selections4 \u00d7 spoofed wire roles2 \u00d7 capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
+      "bounds": "64 request combinations: authentication2 × credential roles2 × exercise selections4 × spoofed wire roles2 × capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
       "properties": [
         "TypeOK",
         "NoActorOnRejected",
@@ -848,7 +848,7 @@
       "id": "AzureBlobState",
       "model": "formal/AzureBlobState.tla",
       "config": "formal/AzureBlobState.cfg",
-      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1\u20132, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
+      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1–2, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
       "properties": [
         "TypeOK",
         "NoUnauthorizedMutation",
@@ -4440,7 +4440,7 @@
       "id": "KMSAliasesViewEpoch",
       "model": "formal/KMSAliasesViewEpoch.tla",
       "config": "formal/KMSAliasesViewEpoch.cfg",
-      "bounds": "Two context incarnations A\u2192B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
+      "bounds": "Two context incarnations A→B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
       "properties": [
         "TypeOK",
         "CurrentListOutcome",
@@ -5057,7 +5057,7 @@
       "id": "CFNConditionAdmission",
       "model": "formal/CFNConditionAdmission.tla",
       "config": "formal/CFNConditionAdmission.cfg",
-      "bounds": "13 defect scenarios \u00d7 2 equality results \u00d7 3 then arms \u00d7 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
+      "bounds": "13 defect scenarios × 2 equality results × 3 then arms × 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
       "properties": [
         "TypeOK",
         "ParameterAdmission",
@@ -20209,7 +20209,7 @@
       "id": "SimpleDBPageCursor",
       "model": "formal/SimpleDBPageCursor.tla",
       "config": "formal/SimpleDBPageCursor.cfg",
-      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0\u20133.",
+      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0–3.",
       "properties": [
         "TypeOK",
         "CursorBinding",
@@ -20601,7 +20601,7 @@
       "id": "AzureQueueLifecycle",
       "model": "formal/AzureQueueLifecycle.tla",
       "config": "formal/AzureQueueLifecycle.cfg",
-      "bounds": "Two separately owned databases, one message per owner, clocks from 0\u20133 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
+      "bounds": "Two separately owned databases, one message per owner, clocks from 0–3 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
       "properties": [
         "TypeOK",
         "Isolation",
@@ -21244,7 +21244,7 @@
       "id": "SSMDocumentVersionPage",
       "model": "formal/SSMDocumentVersionPage.tla",
       "config": "formal/SSMDocumentVersionPage.cfg",
-      "bounds": "Two addresses and subjects; version counts 0\u20132, sizes 1\u20132, two abstract snapshot stamps and one response.",
+      "bounds": "Two addresses and subjects; version counts 0–2, sizes 1–2, two abstract snapshot stamps and one response.",
       "properties": [
         "TypeOK",
         "DeniedHasNoHistory",
@@ -38915,8 +38915,14 @@
       "id": "SSMInventorySnapshots",
       "model": "formal/SSMInventorySnapshots.tla",
       "config": "formal/SSMInventorySnapshots.cfg",
-      "bounds": "Forty-eight explicit bounded histories across two private teams, two regions and two node identifiers, including three like-named physical nodes in different scopes. One outstanding request, two lease generations, three custom type names, at most two live regional types in this abstraction. Snapshots contain up to three ordered symbolic values, including duplicates, one schema identifier, one of three captured times, a freshly distinguished version and a one- or two-entry page.",
+      "bounds": "Fifty-six explicit bounded histories across two private teams, two regions and two node identifiers, including three like-named physical nodes in different scopes. One outstanding request, two lease generations, three custom type names, at most two live regional types in this abstraction. Snapshots contain up to three ordered symbolic values, including duplicates, one schema identifier, one of three captured times, a freshly distinguished version and a one- or two-entry page. Eight additional CloudFormation histories include a populated two-type target and three populated independent sites, one held journal, a competing second stack, one initially stale stored fence and at most one final deletion transaction.",
       "properties": [
+        "CFNSealFrame",
+        "CFNReadEligibility",
+        "CFNAdmission",
+        "CFNPrivateCheck",
+        "CFNRefusalFrame",
+        "CFNCommittedFrame",
         "TypeOK",
         "NoLeak",
         "OwnedNode",
@@ -38934,13 +38940,15 @@
         "ReadProjection",
         "ReadFrame"
       ],
-      "limits": "Models authenticated PutInventory and ListInventoryEntries for one customer-supplied item, live regional attribute schema shared across eligible nodes, stored incarnation and per-snapshot continuation. Reopen retains storage while a node remains eligible; withdrawal/reacquisition are separate inputs. Short symbolic versions distinguish native fresh private nonces. Authorization is the categorized signed role/current policy at admission, including the bounded second lookup before transaction. Explicit clear and eligible unseen type return identical empty reads; durable change and lost acknowledgement are separate. Assumes real owner resolution/storage isolation and categorized cancellation or write faults. Two separate transaction-local staged operations withdraw the previously ready runtime or remove the authoritative owner link after proposing a new schema row. These are rolled back with the write, distinct from an independently committed withdrawal. The binding source is restricted to normal signed caller and live-lease resolution. The model does not prove SigV4, HMAC, parser or Unicode rules, SQL/driver isolation, browser-cookie minting or redemption, actual runtime readiness or OS agents, timing, arbitrary concurrency, AWS quotas, UI or SDK.",
+      "limits": "Models authenticated PutInventory and ListInventoryEntries for one customer-supplied item, live regional attribute schema shared across eligible nodes, stored incarnation and per-snapshot continuation. Reopen retains storage while a node remains eligible; withdrawal/reacquisition are separate inputs. Short symbolic versions distinguish native fresh private nonces. Authorization is the categorized signed role/current policy at admission, including the bounded second lookup before transaction. Explicit clear and eligible unseen type return identical empty reads; durable change and lost acknowledgement are separate. Assumes real owner resolution/storage isolation and categorized cancellation or write faults. Two separate transaction-local staged operations withdraw the previously ready runtime or remove the authoritative owner link after proposing a new schema row. These are rolled back with the write, distinct from an independently committed withdrawal. The binding source is restricted to normal signed caller and live-lease resolution. The model does not prove SigV4, HMAC, parser or Unicode rules, SQL/driver isolation, browser-cookie minting or redemption, actual runtime readiness or OS agents, timing, arbitrary concurrency, AWS quotas, UI or SDK. CloudFormation capture/seal and final write are distinct: one private transaction stages the exact stack, ownership, deletion history and inventory removal. Its COMMIT veto, late returned row and changed journal preserve the post-seal durable frame. A completed competing replacement and an explicit storage-fault repair are abstract outside inputs. Empty stored inventory models row absence, not SQLite table existence. Concrete lease/stack encoding, OS seal and CloudFormation authorization, event history contents, SQL implementation and HTTP cancellation are outside this bound.",
       "source_scope": [
         "internal/aws/ssm_inventory.go",
         "internal/aws/ssm_inventory_store.go",
         "internal/aws/ssm_inventory_binding.go",
         "internal/aws/ssm.go",
-        "internal/aws/ssm_commands_native_state.go"
+        "internal/aws/ssm_commands_native_state.go",
+        "internal/aws/cloudformation.go",
+        "internal/aws/ssm_inventory_cloudformation.go"
       ],
       "mutants": [
         {
@@ -39525,6 +39533,226 @@
             }
           ],
           "expect_invariant": "PostWriteFence"
+        },
+        {
+          "id": "CleanInventoryAtPhysicalSeal",
+          "edits": [
+            {
+              "old": "[v EXCEPT !.ready[Primary]=FALSE,",
+              "new": "[v EXCEPT !.db=RemoveNode(v.db,Primary),!.ready[Primary]=FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNSealFrame"
+        },
+        {
+          "id": "DropLeaseAtPhysicalSeal",
+          "edits": [
+            {
+              "old": "[v EXCEPT !.ready[Primary]=FALSE,",
+              "new": "[v EXCEPT !.gen[Primary]=0,!.ready[Primary]=FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNSealFrame"
+        },
+        {
+          "id": "ServeHeldButSealedCFNNode",
+          "edits": [
+            {
+              "old": "IN IF decision=\"ok\" /\\ v.gen[op.site]#0 /\\ ~v.ready[op.site] THEN \"node\" ELSE decision",
+              "new": "IN decision",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNReadEligibility"
+        },
+        {
+          "id": "UseReplacementStackForStaleDelete",
+          "edits": [
+            {
+              "old": "IF d.stack#v.stack \\/ ~v.owned[Primary] THEN",
+              "new": "IF ~v.owned[Primary] THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNAdmission"
+        },
+        {
+          "id": "AcceptForeignLeaseDeployment",
+          "edits": [
+            {
+              "old": "v.journalStack#v.stack \\/ v.gen[Primary]=0 \\/ ~matching",
+              "new": "v.gen[Primary]=0 \\/ ~matching",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNAdmission"
+        },
+        {
+          "id": "AcceptOneStaleInventoryFence",
+          "edits": [
+            {
+              "old": "v.journalStack#v.stack \\/ v.gen[Primary]=0 \\/ ~matching",
+              "new": "v.journalStack#v.stack \\/ v.gen[Primary]=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNAdmission"
+        },
+        {
+          "id": "StageOnlyOneInventoryType",
+          "edits": [
+            {
+              "old": "v.gen[Primary],RemoveNode(v.db,Primary),FALSE",
+              "new": "v.gen[Primary],Replace(v.db,Owner,None),FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNAdmission"
+        },
+        {
+          "id": "AcceptReturnedInventoryBeforeDeleteCommit",
+          "edits": [
+            {
+              "old": "IF ~NoTargetRows(d.rows) THEN CFNRefuse(v,\"survivor\")",
+              "new": "IF FALSE THEN CFNRefuse(v,\"survivor\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNRefusalFrame"
+        },
+        {
+          "id": "IgnoreChangedJournalBeforeDeleteCommit",
+          "edits": [
+            {
+              "old": "ELSE IF d.fence#0 /\\ d.journal#d.fence THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNRefusalFrame"
+        },
+        {
+          "id": "CommitVetoLeavesPrunedInventory",
+          "edits": [
+            {
+              "old": "THEN CFNRefuse(v,\"commitFault\")",
+              "new": "THEN [CFNRefuse(v,\"commitFault\") EXCEPT !.db=d.rows]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNRefusalFrame"
+        },
+        {
+          "id": "CommitVetoWritesDeletionHistory",
+          "edits": [
+            {
+              "old": "THEN CFNRefuse(v,\"commitFault\")",
+              "new": "THEN [CFNRefuse(v,\"commitFault\") EXCEPT !.history=d.history]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNRefusalFrame"
+        },
+        {
+          "id": "CommitVetoRestartsSealedRuntime",
+          "edits": [
+            {
+              "old": "THEN CFNRefuse(v,\"commitFault\")",
+              "new": "THEN [CFNRefuse(v,\"commitFault\") EXCEPT !.ready[Primary]=TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNRefusalFrame"
+        },
+        {
+          "id": "AcknowledgeStackWithOldInventory",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.db=d.rows,",
+              "new": "ELSE [v EXCEPT !.db=v.db,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "CFNDeleteRemovesSiblingInventory",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.db=d.rows,",
+              "new": "ELSE [v EXCEPT !.db=RemoveNode(d.rows,Sibling),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "CFNDeleteRemovesOtherTeamInventory",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.db=d.rows,",
+              "new": "ELSE [v EXCEPT !.db=RemoveNode(d.rows,Peer),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "CFNDeleteRemovesOtherRegionInventory",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.db=d.rows,",
+              "new": "ELSE [v EXCEPT !.db=RemoveNode(d.rows,West),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "CFNCommitDropsHeldJournal",
+          "edits": [
+            {
+              "old": "ELSE [v EXCEPT !.db=d.rows,",
+              "new": "ELSE [v EXCEPT !.gen[Primary]=0,!.db=d.rows,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "OmitCFNOwnershipRemoval",
+          "edits": [
+            {
+              "old": "!.owned[Primary]=d.owned,!.stack=d.remaining",
+              "new": "!.owned[Primary]=v.owned[Primary],!.stack=d.remaining",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "PublishCFNDeleteWithoutHistory",
+          "edits": [
+            {
+              "old": "!.history=d.history,!.del=NoCFNTx",
+              "new": "!.history=v.history,!.del=NoCFNTx",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
+        },
+        {
+          "id": "PublishCFNDeleteWithLiveStack",
+          "edits": [
+            {
+              "old": "!.owned[Primary]=d.owned,!.stack=d.remaining",
+              "new": "!.owned[Primary]=d.owned,!.stack=v.stack",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CFNCommittedFrame"
         }
       ]
     }
