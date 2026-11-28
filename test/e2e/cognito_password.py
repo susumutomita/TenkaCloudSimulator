@@ -1,6 +1,6 @@
 """Verify native password clients with stock boto3 and independently check real JWTs."""
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
@@ -90,22 +90,37 @@ def renew(sdk, cid, refresh):
                              AuthParameters={'REFRESH_TOKEN': refresh})['AuthenticationResult']
 
 
+def remove_pool(admin, pool):
+    admin.delete_user_pool(UserPoolId=pool)
+    refused(admin.describe_user_pool, 'ResourceNotFoundException', 400, UserPoolId=pool)
+
+
+@contextmanager
+def retain_pool_until_restart(admin, pool):
+    try:
+        yield
+    except BaseException:
+        remove_pool(admin, pool)
+        raise
+
+
 def seed(admin, public):
     pool = admin.create_user_pool(PoolName='password-practice')['UserPool']['Id']
-    cid = admin.create_user_pool_client(UserPoolId=pool, ClientName='practice', ExplicitAuthFlows=FLOWS,
-        GenerateSecret=False, EnableTokenRevocation=True, PreventUserExistenceErrors='ENABLED')['UserPoolClient']['ClientId']
-    desc = admin.describe_user_pool_client(UserPoolId=pool, ClientId=cid)['UserPoolClient']
-    assert desc['ExplicitAuthFlows'] == FLOWS and desc['EnableTokenRevocation'] and 'ClientSecret' not in desc
-    password = 'Aa1!' + secrets.token_hex(16)
-    signup = public.sign_up(ClientId=cid, Username='learner', Password=password)
-    assert signup['UserConfirmed'] is False and 'CodeDeliveryDetails' not in signup
-    sub = signup['UserSub']
-    assert admin.admin_get_user(UserPoolId=pool, Username=sub)['UserStatus'] == 'UNCONFIRMED'
-    refused(public.initiate_auth, 'UserNotConfirmedException', 400, ClientId=cid,
-            AuthFlow='USER_PASSWORD_AUTH', AuthParameters={'USERNAME':'learner', 'PASSWORD':password})
-    admin.admin_confirm_sign_up(UserPoolId=pool, Username=sub)
-    assert admin.admin_get_user(UserPoolId=pool, Username=sub)['UserStatus'] == 'CONFIRMED'
-    return pool, cid, sub, password
+    with retain_pool_until_restart(admin, pool):
+        cid = admin.create_user_pool_client(UserPoolId=pool, ClientName='practice', ExplicitAuthFlows=FLOWS,
+            GenerateSecret=False, EnableTokenRevocation=True, PreventUserExistenceErrors='ENABLED')['UserPoolClient']['ClientId']
+        desc = admin.describe_user_pool_client(UserPoolId=pool, ClientId=cid)['UserPoolClient']
+        assert desc['ExplicitAuthFlows'] == FLOWS and desc['EnableTokenRevocation'] and 'ClientSecret' not in desc
+        password = 'Aa1!' + secrets.token_hex(16)
+        signup = public.sign_up(ClientId=cid, Username='learner', Password=password)
+        assert signup['UserConfirmed'] is False and 'CodeDeliveryDetails' not in signup
+        sub = signup['UserSub']
+        assert admin.admin_get_user(UserPoolId=pool, Username=sub)['UserStatus'] == 'UNCONFIRMED'
+        refused(public.initiate_auth, 'UserNotConfirmedException', 400, ClientId=cid,
+                AuthFlow='USER_PASSWORD_AUTH', AuthParameters={'USERNAME':'learner', 'PASSWORD':password})
+        admin.admin_confirm_sign_up(UserPoolId=pool, Username=sub)
+        assert admin.admin_get_user(UserPoolId=pool, Username=sub)['UserStatus'] == 'CONFIRMED'
+        return pool, cid, sub, password
 
 
 def exercise(exe, base):
@@ -114,12 +129,13 @@ def exercise(exe, base):
         peer_admin = client(peerstack, session, peer, 'cognito-idp')
         peer_public = public_client(peerstack, session, peer)
         pp, pc, ps, pw = seed(peer_admin, peer_public)
-        peerstack.callback(peer_admin.delete_user_pool, UserPoolId=pp)
+        peerstack.callback(remove_pool, peer_admin, pp)
         pt = login(peer_public, pc, pw)
         with running_cli(exe, base/'owner') as owner, ExitStack() as stack:
             admin = client(stack, session, owner, 'cognito-idp')
             public = public_client(stack, session, owner)
             pool, cid, sub, password = seed(admin, public)
+            stack.enter_context(retain_pool_until_restart(admin, pool))
             assert owner.port != peer.port and owner.token != peer.token and sub != ps and cid != pc
             admin.create_group(UserPoolId=pool, GroupName='readers')
             admin.admin_add_user_to_group(UserPoolId=pool, GroupName='readers', Username=sub)
@@ -165,8 +181,7 @@ def exercise(exe, base):
                 admin.delete_user_pool_client(UserPoolId=pool, ClientId=cid)
                 refused(public.get_user, 'NotAuthorizedException', 400, AccessToken=still['AccessToken'])
             finally:
-                admin.delete_user_pool(UserPoolId=pool)
-            refused(admin.describe_user_pool, 'ResourceNotFoundException', 400, UserPoolId=pool)
+                remove_pool(admin, pool)
         assert peer_public.get_user(AccessToken=pt['AccessToken'])['Username'] == 'learner'
 
 

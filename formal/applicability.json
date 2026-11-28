@@ -686,7 +686,7 @@
     },
     {
       "path": "test/e2e/cognito_password.py",
-      "sha256": "5c87e17d6d435d5a98a98c55c1b14b8078bcb9b5ea0b77865f9b3850b334c880",
+      "sha256": "4e143ef45d9c71cf765e14cfb7ee624271e9c77b3ddb0106858d3e52220d27d7",
       "disposition": "test-support",
       "reason": "Verify bounded native Cognito client, account and session lifecycle and retained family authority.",
       "models": []
