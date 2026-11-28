@@ -76,7 +76,8 @@
     const op = target.slice(prefix.length);
     if (request.method !== "POST" || url.pathname !== "/" || !target.startsWith(prefix) || !operations.includes(op))
       throw Error("Choose a supported participant operation.");
-    const value = await request.json();
+    let value;
+    try { value = await request.json(); } catch { throw Error("Choose a valid JSON request example."); }
     if (active) throw Error("Another request is in progress.");
     const body = nativeBody(op, value);
     const chosenClient = client.value, chosenUser = username.value;
@@ -84,6 +85,7 @@
     const controller = new AbortController();
     active = controller;
     const signal = AbortSignal.any([request.signal, controller.signal]);
+    if (op === "GetUser") status.textContent = "Checking the selected user.";
     try {
       const response = await fetch(url, {method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store",
         headers:{"Content-Type":"application/x-amz-json-1.1", "X-Amz-Target":target}, body:JSON.stringify(body), signal});
@@ -94,6 +96,8 @@
         throw Error("The selected session changed.");
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) discard();
+        else if (op === "GetUser") status.textContent = "Cognito could not verify the selected user.";
+        else status.textContent = "Cognito refused the selected request.";
         if (response.status >= 500 && op !== "GetUser") {
           uncertain = true;
           status.textContent = "Request outcome unknown. Check the current user or discard this local session.";
@@ -129,12 +133,13 @@
         status.textContent = "Cognito acknowledged revocation. Send GetUser to check the previous access token.";
       }
       return emptyRevoke ? new Response(null,{status:response.status, headers:response.headers}) : presented(response, data);
-    } catch (error) {
+    } catch {
+      if (active === controller && op === "GetUser") status.textContent = "The current user could not be verified.";
       if (active === controller && op !== "GetUser") {
         uncertain = true;
         status.textContent = "Request outcome unknown. Check the current user or discard this local session.";
       }
-      throw error;
+      throw Error("The local Cognito response could not be verified.");
     } finally {
       if (active === controller) active = undefined;
     }
