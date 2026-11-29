@@ -333,7 +333,7 @@
     },
     {
       "path": "internal/gcp/catalog/semantics.go",
-      "sha256": "dab9baa35e3f82e22c1a21594e9ef0ebb74364208bab629751391c31e7d06b2c",
+      "sha256": "f4ccfc28239fba189392c899ccbf499accd83e84f06826a16dde969e39e88945",
       "disposition": "modeled",
       "reason": "Execute the state mutation, its operation and replay receipt atomically and return the original result before looking up a deleted target. Page Cross-Site networks in name order. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [

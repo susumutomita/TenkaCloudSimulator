@@ -538,7 +538,7 @@ func (q *request) sequencePage(rows []row, parent, kind string) ([]row, string, 
 	}
 	start := sort.Search(len(rows), func(i int) bool { return rows[i].Seq > after })
 	rows = rows[start:]
-	if len(rows) <= int(size) {
+	if int64(len(rows)) <= size {
 		return rows, "", nil
 	}
 	return rows[:size], encodeCursor(pageToken{parent, kind, rows[size-1].Seq}), nil
@@ -570,7 +570,7 @@ func (q *request) namePage(rows []row, parent, kind string) ([]row, string, erro
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	start := sort.Search(len(rows), func(i int) bool { return rows[i].ID > after })
 	rows = rows[start:]
-	if len(rows) <= int(size) {
+	if int64(len(rows)) <= size {
 		return rows, "", nil
 	}
 	return rows[:size], encodeCursor(nameCursor{parent, kind, rows[size-1].ID}), nil
