@@ -6,6 +6,8 @@ import "encoding/json"
 type Kind string
 
 const (
+	// Native binds a service-owned finite operation with no generic catalog resource.
+	Native   Kind = "native"
 	Create   Kind = "create"
 	Read     Kind = "read"
 	List     Kind = "list"

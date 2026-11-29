@@ -1141,9 +1141,16 @@
   "title": "Amazon Textract"
  },
  {
+  "model": "timestream-query",
+  "official": 15,
+  "operations": 2,
+  "protocol": "json",
+  "title": "Amazon Timestream for LiveAnalytics Query"
+ },
+ {
   "model": "timestream-write",
   "official": 19,
-  "operations": 13,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Timestream for LiveAnalytics"
  },

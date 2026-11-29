@@ -1,0 +1,92 @@
+{
+ "client": "timestream-query",
+ "denied_status": 400,
+ "steps": [
+  {
+   "op": "describe_endpoints",
+   "expect": {
+    "Endpoints#count": 1
+   }
+  },
+  {
+   "client": "timestream-write",
+   "op": "create_database",
+   "args": {
+    "DatabaseName": "query_fixture"
+   }
+  },
+  {
+   "client": "timestream-write",
+   "op": "create_table",
+   "args": {
+    "DatabaseName": "query_fixture",
+    "TableName": "readings"
+   }
+  },
+  {
+   "client": "timestream-write",
+   "op": "write_records",
+   "args": {
+    "DatabaseName": "query_fixture",
+    "TableName": "readings",
+    "Records": [
+     {
+      "MeasureName": "temp",
+      "MeasureValueType": "BIGINT",
+      "MeasureValue": "27",
+      "Time": "${sample_millis}"
+     }
+    ]
+   },
+   "expect": {
+    "RecordsIngested.Total": 1
+   }
+  },
+  {
+   "op": "query",
+   "args": {
+    "QueryString": "SELECT measure_name,measure_value::bigint FROM query_fixture.readings"
+   },
+   "expect": {
+    "Rows#count": 1,
+    "Rows[0].Data[1].ScalarValue": "27",
+    "ColumnInfo[1].Type.ScalarType": "BIGINT"
+   }
+  },
+  {
+   "client": "timestream-write",
+   "op": "delete_table",
+   "args": {
+    "DatabaseName": "query_fixture",
+    "TableName": "readings"
+   }
+  },
+  {
+   "client": "timestream-write",
+   "op": "delete_database",
+   "args": {
+    "DatabaseName": "query_fixture"
+   }
+  }
+ ],
+ "isolation": [
+  {
+   "op": "query",
+   "args": {
+    "QueryString": "SELECT time FROM query_fixture.readings"
+   },
+   "error": "ValidationException",
+   "status": 400
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "query",
+   "args": {
+    "QueryString": "SELECT time FROM query_fixture.readings"
+   },
+   "error": "ValidationException",
+   "status": 400
+  }
+ ]
+}

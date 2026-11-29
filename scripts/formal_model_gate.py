@@ -6749,6 +6749,43 @@ REQUIRED_SOURCE_SCOPES['MigrationHubInventoryView'] = {
 }
 
 
+BASE_MODELS.add('TimestreamRecordLifecycle')
+BASE_INVARIANTS['TimestreamRecordLifecycle'] = {
+    'TypeOK',
+    'VersionAgreement',
+    'CommittedCount',
+    'PeerFrame',
+    'ScopedSnapshot',
+    'RetiredSnapshot',
+}
+REQUIRED_MUTANTS['TimestreamRecordLifecycle'] = {
+    'WriteDenied',
+    'PublishRollback',
+    'RegressVersion',
+    'AcknowledgeDenied',
+    'CancelValidSibling',
+    'CountRejectedSibling',
+    'ChangePeer',
+    'ReadDenied',
+    'ShareCursor',
+    'RecomputePage',
+    'KeepRetiredSnapshot',
+    'KeepExpiredRecord',
+}
+REQUIRED_SOURCE_SCOPES['TimestreamRecordLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/timestream_records.go',
+    'internal/aws/catalog/timestream_query.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/timestream-write.json',
+    'internal/aws/catalog/models/timestream-query.json',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

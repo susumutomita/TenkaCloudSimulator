@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -149,6 +150,8 @@ def run_group(fixtures, owner_flags=()):
                 model = fixture.get('model', path.stem)
                 assert model in services, f'{path.stem} fixture has no catalog service {model}'
                 saved, called = {}, set()
+                if model in ("timestream-write", "timestream-query"):
+                    saved["sample_millis"] = str(time.time_ns() // 1_000_000)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".

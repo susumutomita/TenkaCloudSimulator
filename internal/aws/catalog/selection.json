@@ -2342,12 +2342,17 @@
     "UntagResource",
     "UpdateAdapter"
   ],
+  "timestream-query": [
+    "DescribeEndpoints",
+    "Query"
+  ],
   "timestream-write": [
     "CreateDatabase",
     "CreateTable",
     "DeleteDatabase",
     "DeleteTable",
     "DescribeDatabase",
+    "DescribeEndpoints",
     "DescribeTable",
     "ListDatabases",
     "ListTables",
@@ -2355,7 +2360,8 @@
     "TagResource",
     "UntagResource",
     "UpdateDatabase",
-    "UpdateTable"
+    "UpdateTable",
+    "WriteRecords"
   ],
   "tnb": [
     "CreateSolFunctionPackage",

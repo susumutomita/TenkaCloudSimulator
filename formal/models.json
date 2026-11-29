@@ -43804,6 +43804,167 @@
           "expect_invariant": "BoundWrite"
         }
       ]
+    },
+    {
+      "id": "TimestreamRecordLifecycle",
+      "model": "formal/TimestreamRecordLifecycle.tla",
+      "config": "formal/TimestreamRecordLifecycle.cfg",
+      "properties": [
+        "TypeOK",
+        "VersionAgreement",
+        "CommittedCount",
+        "PeerFrame",
+        "ScopedSnapshot",
+        "RetiredSnapshot"
+      ],
+      "bounds": "Two actors, two table epochs, a peer table, two versions, one retained snapshot and a mixed batch with one valid and one rejected record.",
+      "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/timestream_records.go",
+        "internal/aws/catalog/timestream_query.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/timestream-write.json",
+        "internal/aws/catalog/models/timestream-query.json"
+      ],
+      "mutants": [
+        {
+          "id": "WriteDenied",
+          "edits": [
+            {
+              "old": "grant /\\ commit /\\ v > s.version\n     actual",
+              "new": "commit /\\ v > s.version\n     actual",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionAgreement"
+        },
+        {
+          "id": "PublishRollback",
+          "edits": [
+            {
+              "old": "grant /\\ commit /\\ v > s.version\n     actual",
+              "new": "grant /\\ v > s.version\n     actual",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionAgreement"
+        },
+        {
+          "id": "RegressVersion",
+          "edits": [
+            {
+              "old": "actual == IF allowed THEN v ELSE s.version",
+              "new": "actual == IF grant /\\ commit THEN v ELSE s.version",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionAgreement"
+        },
+        {
+          "id": "AcknowledgeDenied",
+          "edits": [
+            {
+              "old": "receipt == IF allowed THEN 1 ELSE 0",
+              "new": "receipt == 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommittedCount"
+        },
+        {
+          "id": "CancelValidSibling",
+          "edits": [
+            {
+              "old": "!.version = IF ok THEN 2 ELSE s.version",
+              "new": "!.version = s.version",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionAgreement"
+        },
+        {
+          "id": "CountRejectedSibling",
+          "edits": [
+            {
+              "old": "!.accepted = IF ok THEN 1 ELSE 0",
+              "new": "!.accepted = IF ok THEN 2 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommittedCount"
+        },
+        {
+          "id": "ChangePeer",
+          "edits": [
+            {
+              "old": "!.peer = s.peer",
+              "new": "!.peer = actual",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ReadDenied",
+          "edits": [
+            {
+              "old": "authorized == grant /\\ a = s.actor /\\ s.pageEpoch = s.epoch",
+              "new": "authorized == a = s.actor /\\ s.pageEpoch = s.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedSnapshot"
+        },
+        {
+          "id": "ShareCursor",
+          "edits": [
+            {
+              "old": "authorized == grant /\\ a = s.actor /\\ s.pageEpoch = s.epoch",
+              "new": "authorized == grant /\\ s.pageEpoch = s.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedSnapshot"
+        },
+        {
+          "id": "RecomputePage",
+          "edits": [
+            {
+              "old": "!.returned = IF authorized THEN s.saved ELSE 0",
+              "new": "!.returned = IF authorized THEN s.version ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedSnapshot"
+        },
+        {
+          "id": "KeepRetiredSnapshot",
+          "edits": [
+            {
+              "old": "!.expected=0, !.saved=0",
+              "new": "!.expected=0, !.saved=s.saved",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetiredSnapshot"
+        },
+        {
+          "id": "KeepExpiredRecord",
+          "edits": [
+            {
+              "old": "Expire == s' = [s EXCEPT !.version = 0",
+              "new": "Expire == s' = [s EXCEPT !.version = s.version",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionAgreement"
+        }
+      ]
     }
   ]
 }

@@ -83,6 +83,9 @@ func (b *binding) openAPI() map[string]any {
 			"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": map[string]any{"type": "object"}, "examples": examples}}},
 			"responses":   responses,
 		}}
+		if b.spec.Model == "timestream-write" || b.spec.Model == "timestream-query" {
+			b.timestreamReference(paths, schemas, media, tag)
+		}
 	} else {
 		service := b.signingName()
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
@@ -522,4 +525,25 @@ func (b *binding) formFields(shapeName string, flat bool, literal, pattern strin
 	default:
 		field(b.schema(shapeName, map[string]any{}, 0))
 	}
+}
+
+// A fragment labels each operation in Scalar. HTTP clients send the canonical
+// JSON request to the regional root with the model's actual signed target.
+func (b *binding) timestreamReference(paths map[string]map[string]any, schemas map[string]any, media, tag string) {
+	name := "Query"
+	description := "Replace measurements.metrics with an existing table or edit the bounded SELECT."
+	example := map[string]any{"QueryString": "SELECT time, measure_name, measure_value::double FROM measurements.metrics ORDER BY time DESC"}
+	if b.spec.Model == "timestream-write" {
+		name = "WriteRecords"
+		description = "Choose a local table and replace Time with current Unix milliseconds in its memory-store retention window."
+		example = map[string]any{"DatabaseName": "measurements", "TableName": "metrics", "Records": []any{map[string]any{"MeasureName": "temperature", "MeasureValue": "21.5", "MeasureValueType": "DOUBLE", "Time": "replace-with-current-unix-milliseconds", "TimeUnit": "MILLISECONDS"}}}
+	}
+	op := b.model.Operations[name]
+	target := b.model.Metadata.TargetPrefix + "." + name
+	paths["/#"+name] = map[string]any{"post": map[string]any{
+		"operationId": b.spec.Model + name, "summary": name, "tags": []any{tag}, "description": description,
+		"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "example": target, "schema": map[string]any{"type": "string", "enum": []any{target}, "default": target}}},
+		"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
+		"responses":   map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}},
+	}}
 }
