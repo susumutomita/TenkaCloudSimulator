@@ -8,6 +8,7 @@ import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
+import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
@@ -586,6 +587,10 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
+    {!loading&&service.model==='servicediscovery'&&resource.kind==='service'&&detail?.Id&&
+      <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

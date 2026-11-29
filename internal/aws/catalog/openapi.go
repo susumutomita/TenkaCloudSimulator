@@ -76,10 +76,27 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
 		}
+		targetHeader := map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "schema": map[string]any{"type": "string", "enum": targets}}
+		if b.spec.Model == "servicediscovery" {
+			initial := m.Metadata.TargetPrefix + ".ListNamespaces"
+			targetHeader["schema"].(map[string]any)["default"] = initial
+			targetHeader["example"] = initial
+			defaults := map[string]map[string]any{
+				"GetOperation":       {"OperationId": "REPLACE_WITH_OPERATION_ID"},
+				"GetService":         {"Id": "REPLACE_WITH_SERVICE_ID"},
+				"CreateService":      {"Name": "web", "NamespaceId": "REPLACE_WITH_NAMESPACE_ID", "Type": "HTTP"},
+				"RegisterInstance":   {"ServiceId": "REPLACE_WITH_SERVICE_ID", "InstanceId": "web-1", "Attributes": map[string]any{"color": "blue"}},
+				"DiscoverInstances":  {"NamespaceName": "apps", "ServiceName": "web", "HealthStatus": "ALL"},
+				"DeregisterInstance": {"ServiceId": "REPLACE_WITH_SERVICE_ID", "InstanceId": "web-1"},
+			}
+			for name, body := range defaults {
+				examples[name].(map[string]any)["value"] = body
+			}
+		}
 		paths["/"] = map[string]any{"post": map[string]any{
 			"operationId": b.spec.Model + "JSONOperation", "tags": []any{tag}, "summary": tag + " JSON " + m.Metadata.JSONVersion + " operations",
 			"description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
-			"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "schema": map[string]any{"type": "string", "enum": targets}}},
+			"parameters":  []any{targetHeader},
 			"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": map[string]any{"type": "object"}, "examples": examples}}},
 			"responses":   responses,
 		}}

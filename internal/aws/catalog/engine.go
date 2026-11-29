@@ -139,6 +139,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen["servicediscovery"] {
+		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
 	if seen["service-quotas"] {
 		if err := e.initQuotaRequestHistory(); err != nil {
 			return nil, err

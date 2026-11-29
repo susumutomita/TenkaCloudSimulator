@@ -6413,6 +6413,50 @@ REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
 }
 
 
+BASE_MODELS.add('CloudMapHTTPRegistry')
+BASE_INVARIANTS['CloudMapHTTPRegistry'] = {
+    'AtomicReceipt',
+    'DelayedHealth',
+    'DiscoveryRevision',
+    'InvisibleStage',
+    'ParentDeletion',
+    'PeerIdentity',
+    'RegisteredState',
+    'ScopedDiscovery',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['CloudMapHTTPRegistry'] = {
+    'CountHealthInRevision',
+    'DeleteOccupiedService',
+    'DiscoverPeer',
+    'DropReceipt',
+    'EarlyPublication',
+    'FreezeRevision',
+    'HealthImmediate',
+    'IgnoreCanceledWrite',
+    'IgnoreServiceGrant',
+    'LosePendingHealth',
+    'RepeatReceiptAfterRestart',
+    'SkipDiscoveryNamespace',
+    'WriteOtherTeam',
+}
+REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
+    'internal/aws/catalog/cloudmap.go',
+    'internal/aws/catalog/cloudmap_instances.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/servicediscovery.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloud-map-instances.jsx',
+}
+
+
 BASE_MODELS.add('Cloud9Memberships')
 BASE_INVARIANTS['Cloud9Memberships'] = {
     'LiveOperations',

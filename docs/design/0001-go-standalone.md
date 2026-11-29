@@ -247,3 +247,5 @@ The AWS provider stores finite AVC/Matroska fragments in the same SQLite databas
 CloudFormation はリージョン内の Web ACL と REST ステージの関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は保存した ACL の版と関連付けの所有権を検証する。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
 
 Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
+
+The AWS Cloud Map HTTP service registry keeps namespace and service ownership in the regional catalog. The instance rows, discovery revision, idempotency receipts, and terminal operation records commit with their parent counters in the same team database. Each native operation captures a single IAM decision snapshot. Custom health observations use the stored transition time, including after restart. See [the service contract](../cloud-map.md).

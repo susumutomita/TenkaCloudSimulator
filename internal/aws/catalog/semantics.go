@@ -78,6 +78,9 @@ func (q *request) execute() (map[string]any, error) {
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}
+	if q.b.spec.Model == "servicediscovery" && q.op.Kind != Tag && q.op.Kind != Untag && q.op.Kind != ListTags {
+		return q.cloudMapWorkflow()
+	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
 	}
@@ -1155,7 +1158,7 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1165,7 +1168,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
 	switch q.b.spec.Model {
-	case "kafka", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
+	case "kafka", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
