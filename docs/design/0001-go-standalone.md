@@ -85,6 +85,8 @@ Entra の SAML コンポーネントは Cognito に依存しないが、別 SP �
 Cognito の ID トークンにメールを載せるのは、属性マッピングを設定し、クライアントが `email` スコープを要求したときだけ。
 `email_verified` は発行せず、サンプルアプリは引き続き `openid` のみを要求する。
 [起動手順と制約](../local-sso.md)と[属性マッピング](../azure-entra-local-saml.md#using-the-synthetic-email-in-a-local-cognito-client)。
+別アプリを検証する場合は、単一の固定 HTTPS ループバック callback を明示登録する。
+この構成では内蔵アプリを起動せず、外部アプリへの接続や検証の代行もしない。
 
 [ローカル Entra OIDC 検証フィクスチャ](../azure-entra-verification-fixture.md)は、明示的な別コマンドで数値ループバックにだけ待ち受ける。通常のゲートウェイや Azure の権限は変更せず、検証用メタデータと一時公開鍵を返す。テスト用トークンは明示指定した起動出力に限り、実テナント、ログイン、SAML、HTTP発行には対応しない。
 

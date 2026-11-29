@@ -54,7 +54,8 @@ including Lambda Tail support. Check the [binary's source/version](docs/releases
 With this source's built binary, run `./dist/tenkacloud-simulator local-sso`
 to try one synthetic sign-in through the built-in Entra SAML and Cognito
 components. An isolated browser trust store is required. It does not replace
-ordinary Simulator sign-in. See the [local SSO guide](docs/local-sso.md).
+ordinary Simulator sign-in. Use `--callback-url` to enroll one explicitly selected
+HTTPS loopback application instead. See the [local SSO guide](docs/local-sso.md).
 The IdP creates one synthetic account per run. Every successful SAML
 assertion to its one enrolled SP carries a synthetic `.invalid` email.
 A configured Cognito client receives it in the ID token only with an
