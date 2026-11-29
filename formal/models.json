@@ -44143,6 +44143,331 @@
           "expect_invariant": "AtomicReceipt"
         }
       ]
+    },
+    {
+      "id": "CloudControlParameterRequest",
+      "model": "formal/CloudControlParameterRequest.tla",
+      "config": "formal/CloudControlParameterRequest.cfg",
+      "bounds": "Two team stores, one Standard String per team, three registered verbs, one client fingerprint and one conflicting reuse, twelve admission/worker paths and six reader contexts.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "DurableToken",
+        "PendingInvisible",
+        "RecoveryFrame",
+        "PeerIsolation",
+        "NativeEffect",
+        "TerminalResult",
+        "IdempotentReply",
+        "ReadBoundary",
+        "ProgressBoundary",
+        "WriteOnlyDescription"
+      ],
+      "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference.",
+      "source_scope": [
+        "internal/aws/catalog/cloudcontrol.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/cloudcontrol.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/cloudcontrol_api.go",
+        "internal/aws/cloudcontrol_parameter.go",
+        "internal/aws/cloudcontrol_requests.go",
+        "internal/aws/parameters.go",
+        "internal/aws/ssm.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/cloud-control.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "SkipControlAdmission",
+          "edits": [
+            {
+              "old": "mode # \"noControl\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SkipNativeAdmission",
+          "edits": [
+            {
+              "old": "mode # \"noNative\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "PublishFailedSubmission",
+          "edits": [
+            {
+              "old": "mode # \"submissionFailure\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ForgetPendingToken",
+          "edits": [
+            {
+              "old": "tokens'=IF ok THEN [tokens EXCEPT ![owner]=1] ELSE tokens",
+              "new": "tokens'=tokens",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DurableToken"
+        },
+        {
+          "id": "LosePendingAfterRestart",
+          "edits": [
+            {
+              "old": "phase'=\"reopened\"\n          /\\ UNCHANGED <<fixed,rows,events,tokens,reply,same,recovered,draft,observation>>",
+              "new": "phase'=\"reopened\" /\\ events'=[events EXCEPT ![owner]=\"absent\"]\n          /\\ UNCHANGED <<fixed,rows,tokens,reply,same,recovered,draft,observation>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "PublishRowDuringCommitFailure",
+          "edits": [
+            {
+              "old": "/\\ rows'=rows /\\ events'=events",
+              "new": "/\\ rows'=(IF mode=\"commitFailure\" THEN [rows EXCEPT ![owner]=AfterResource] ELSE rows) /\\ events'=events",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingInvisible"
+        },
+        {
+          "id": "CloseEventDuringCommitFailure",
+          "edits": [
+            {
+              "old": "/\\ rows'=rows /\\ events'=events",
+              "new": "/\\ rows'=rows /\\ events'=IF mode=\"commitFailure\" THEN [events EXCEPT ![owner]=\"success\"] ELSE events",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SkipWorkerRetry",
+          "edits": [
+            {
+              "old": "phase'=IF mode=\"commitFailure\" THEN \"backoff\" ELSE \"attempted\"",
+              "new": "phase'=\"attempted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecoveryFrame"
+        },
+        {
+          "id": "RunWithoutCurrentControl",
+          "edits": [
+            {
+              "old": "mode # \"revokeControl\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "RunWithoutCurrentNative",
+          "edits": [
+            {
+              "old": "mode # \"revokeNative\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "AdoptStackOwnedResource",
+          "edits": [
+            {
+              "old": "mode # \"stackClaim\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "IgnoreResourceExistence",
+          "edits": [
+            {
+              "old": "mode # \"wrongExistence\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "RunCanceledIntent",
+          "edits": [
+            {
+              "old": "canceled == work /\\ mode=\"cancel\"",
+              "new": "canceled == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "AcceptForeignCancellation",
+          "edits": [
+            {
+              "old": "canceled == work /\\ mode=\"cancel\"",
+              "new": "canceled == work /\\ mode \\in {\"cancel\",\"foreignCancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "PublishFirstPatchBeforeFailedTest",
+          "edits": [
+            {
+              "old": "IF applied THEN [rows EXCEPT ![owner]=AfterResource] ELSE rows",
+              "new": "IF applied THEN [rows EXCEPT ![owner]=AfterResource] ELSE IF mode=\"badPatch\" THEN [rows EXCEPT ![owner].value=draft,![owner].version=@+1] ELSE rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "PublishPeerResource",
+          "edits": [
+            {
+              "old": "IF applied THEN [rows EXCEPT ![owner]=AfterResource] ELSE rows",
+              "new": "IF applied THEN [rows EXCEPT ![owner]=AfterResource,![Peer]=AfterResource] ELSE rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        },
+        {
+          "id": "LoseSuccessfulRow",
+          "edits": [
+            {
+              "old": "IF applied THEN [rows EXCEPT ![owner]=AfterResource] ELSE rows",
+              "new": "rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "LoseTerminalReceipt",
+          "edits": [
+            {
+              "old": "ELSE IF applied THEN \"success\" ELSE \"failed\"",
+              "new": "ELSE IF applied THEN \"pending\" ELSE \"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalResult"
+        },
+        {
+          "id": "IncrementVersionTwice",
+          "edits": [
+            {
+              "old": "!.version=@+1",
+              "new": "!.version=@+2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeEffect"
+        },
+        {
+          "id": "ReturnConflictingClientToken",
+          "edits": [
+            {
+              "old": "tokens[owner]=1 /\\ same'",
+              "new": "tokens[owner]=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdempotentReply"
+        },
+        {
+          "id": "IssueAnotherRequestToken",
+          "edits": [
+            {
+              "old": "same' THEN 1 ELSE 0",
+              "new": "same' THEN 2 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdempotentReply"
+        },
+        {
+          "id": "ReadValueWithoutNativeGrant",
+          "edits": [
+            {
+              "old": "visibleValue'=IF view' \\in {\"self\",\"otherPrincipal\"}",
+              "new": "visibleValue'=IF view' \\in {\"self\",\"otherPrincipal\",\"noNativeRead\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadBoundary"
+        },
+        {
+          "id": "ShowOtherPrincipalsRequest",
+          "edits": [
+            {
+              "old": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\"}",
+              "new": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\",\"otherPrincipal\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProgressBoundary"
+        },
+        {
+          "id": "ShowOtherRegionsRequest",
+          "edits": [
+            {
+              "old": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\"}",
+              "new": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\",\"otherRegion\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProgressBoundary"
+        },
+        {
+          "id": "ShowOtherTeamsRequest",
+          "edits": [
+            {
+              "old": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\"}",
+              "new": "visibleEvent'=IF view' \\in {\"self\",\"noNativeRead\",\"otherTeam\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProgressBoundary"
+        },
+        {
+          "id": "DiscloseWriteOnlyDescription",
+          "edits": [
+            {
+              "old": "visibleDescription'=0",
+              "new": "visibleDescription'=rows[owner].description",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WriteOnlyDescription"
+        }
+      ]
     }
   ]
 }
