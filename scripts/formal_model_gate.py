@@ -6396,6 +6396,45 @@ REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
 }
 
 
+BASE_MODELS.add('Cloud9Memberships')
+BASE_INVARIANTS['Cloud9Memberships'] = {
+    'LiveOperations',
+    'TypeOK',
+    'Admission',
+    'RefusalFrame',
+    'OwnerIdentity',
+    'DurableIdentity',
+    'Cleanup',
+}
+REQUIRED_MUTANTS['Cloud9Memberships'] = {
+    'DiscardValidInvitation',
+    'SkipSharedPermissionUpdate',
+    'AcceptRetiredRole',
+    'AdmitForeignAuthority',
+    'ReplaceHistoricalMember',
+    'AcceptDeniedWrite',
+    'CommitCanceledWrite',
+    'MutateOwnerRequest',
+    'InventLegacyOwner',
+    'PublishUnknownOwner',
+    'AdvanceStoredGeneration',
+    'ReuseExpiredSession',
+    'OrphanMembership',
+}
+REQUIRED_SOURCE_SCOPES['Cloud9Memberships'] = {
+    'internal/aws/catalog/cloud9_memberships.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/cloud9.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/cloud9_session.go',
+    'internal/server/access.go',
+    'internal/server/server.go',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

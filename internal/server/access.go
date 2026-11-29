@@ -374,5 +374,5 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.issueConsoleHandoff(w, r)
 		return
 	}
-	a.next.ServeHTTP(w, r)
+	a.next.ServeHTTP(w, a.sdk.WithCloud9SessionLookup(r))
 }

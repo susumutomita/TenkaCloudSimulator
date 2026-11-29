@@ -58,6 +58,19 @@ func (b *binding) openAPI() map[string]any {
 			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
 			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
 		}
+		if b.spec.Model == "cloud9" {
+			responses["400"] = map[string]any{"description": "Cloud9 exception in __type. Membership IAM denials return ForbiddenException."}
+			for _, name := range []string{"CreateEnvironmentMembership", "DescribeEnvironmentMemberships", "UpdateEnvironmentMembership", "DeleteEnvironmentMembership"} {
+				body := map[string]any{"environmentId": "REPLACE_WITH_ENVIRONMENT_ID"}
+				if name != "DescribeEnvironmentMemberships" {
+					body["userArn"] = "arn:aws:sts::000000000000:assumed-role/ROLE/SESSION"
+				}
+				if name == "CreateEnvironmentMembership" || name == "UpdateEnvironmentMembership" {
+					body["permissions"] = "read-only"
+				}
+				examples[name].(map[string]any)["value"] = body
+			}
+		}
 		if b.spec.Model == "service-quotas" {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}

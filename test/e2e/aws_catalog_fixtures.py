@@ -134,6 +134,9 @@ def run_group(fixtures):
                 denied.pop('save', None)
                 denied.pop('expect', None)
                 run_steps(a, fixture, [denied], {}, set(), token=nobody)
+                if model == 'cloud9':
+                    from cloud9_session_fixture import issue_cloud9_identities
+                    saved.update(issue_cloud9_identities(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
@@ -142,6 +145,9 @@ def run_group(fixtures):
             for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)
+                if name == 'cloud9':
+                    from cloud9_session_fixture import cleanup_cloud9_role
+                    cleanup_cloud9_role(a)
                 if name == 'sesv2':
                     from ses_local_mail import SINK, direct
                     ident = saved['sink_message']

@@ -894,6 +894,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
+	if r.Service == "cloud9" && r.Kind == "environment" {
+		if err := q.recordCloud9Owner(tx, r); err != nil {
+			return nil, err
+		}
+	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
 		// insertRow writes generation 1. Reserve the exact identity in the
@@ -1069,7 +1074,7 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
