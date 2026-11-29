@@ -190,10 +190,37 @@ func TestMSKRegionalListTargetsPrefixAndFields(t *testing.T) {
 	}
 }
 
+// database/sql derives a cancelable context for its transaction. This parent
+// has already closed Done; delivery to its registered AfterFunc callbacks can
+// legitimately run later. The gate makes that scheduling window reproducible.
+type mskDeferredDelivery struct {
+	context.Context
+	request context.Context
+	gate    <-chan struct{}
+}
+
+func (ctx mskDeferredDelivery) Done() <-chan struct{} { return ctx.request.Done() }
+func (ctx mskDeferredDelivery) Err() error            { return ctx.request.Err() }
+
+func (ctx mskDeferredDelivery) AfterFunc(f func()) func() bool {
+	return context.AfterFunc(ctx.request, func() {
+		<-ctx.gate
+		f()
+	})
+}
+
 func TestMSKInterruptionAfterPhysicalWrite(t *testing.T) {
 	for _, operation := range []string{"CreateCluster", "DeleteCluster", "CreateConfiguration", "DeleteConfiguration"} {
-		for _, reason := range []error{context.Canceled, context.DeadlineExceeded} {
-			t.Run(operation+"/"+reason.Error(), func(t *testing.T) {
+		for _, scenario := range []struct {
+			reason        error
+			deferDelivery bool
+		}{{context.Canceled, false}, {context.DeadlineExceeded, false}, {context.Canceled, true}} {
+			reason := scenario.reason
+			name := reason.Error()
+			if scenario.deferDelivery {
+				name = "deferred transaction notification"
+			}
+			t.Run(operation+"/"+name, func(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "owner.db")
 				host, h := openMSKTeam(t, path)
 				_, peer := openMSKTeam(t, filepath.Join(t.TempDir(), "peer.db"))
@@ -260,6 +287,11 @@ func TestMSKInterruptionAfterPhysicalWrite(t *testing.T) {
 					ctx, stop = context.WithTimeout(t.Context(), 400*time.Millisecond)
 				}
 				defer stop()
+				if scenario.deferDelivery {
+					gate := make(chan struct{})
+					defer close(gate)
+					ctx = mskDeferredDelivery{Context: context.Background(), request: ctx, gate: gate}
+				}
 				var raw []byte
 				if input != nil {
 					raw, err = json.Marshal(input)

@@ -199,6 +199,9 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 	}
 	catalogConfig := catalog.Config{Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
+	if options.BedrockRuntime != nil {
+		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
+	}
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
