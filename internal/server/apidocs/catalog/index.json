@@ -378,6 +378,13 @@
   "title": "AWS Direct Connect"
  },
  {
+  "model": "discovery",
+  "official": 28,
+  "operations": 5,
+  "protocol": "json",
+  "title": "AWS Application Discovery Service"
+ },
+ {
   "model": "dlm",
   "official": 8,
   "operations": 8,
@@ -814,7 +821,7 @@
  {
   "model": "mgh",
   "official": 21,
-  "operations": 6,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS Migration Hub"
  },

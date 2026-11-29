@@ -22,6 +22,9 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
+	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
@@ -126,6 +129,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen["mgh"] || seen["discovery"] {
+		if _, err := db.Exec(migrationInventorySchema); err != nil {
+			return nil, err
+		}
+	}
 	if seen["service-quotas"] {
 		if err := e.initQuotaRequestHistory(); err != nil {
 			return nil, err
@@ -225,7 +233,8 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		switch op.Kind {
 		case Create, Read, List, Update, Delete, Put:
-			if spec.resource(op.Resource) == nil {
+			// A native service-wide handler can own an operation without a catalog resource.
+			if spec.resource(op.Resource) == nil && (op.Handle == nil || op.Resource != "") {
 				return nil, fmt.Errorf("catalog %s operation %s names an unknown resource", spec.Model, op.Name)
 			}
 		case Query:
@@ -548,6 +557,12 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	code, status := b.errorCode(name, f.kind)
 	if f.kind == "denied" && b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
 		code, status = "ForbiddenException", http.StatusBadRequest
+	}
+	if f.kind == "denied" && b.spec.Model == "mgh" {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	if f.kind == "denied" && b.spec.Model == "discovery" {
+		code, status = "AuthorizationErrorException", http.StatusBadRequest
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden

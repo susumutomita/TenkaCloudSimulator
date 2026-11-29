@@ -106,7 +106,7 @@ func TestMigrationHubStreamsAndTasks(t *testing.T) {
 	expect(t, h.json1("mgh", "CreateProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-a"}), 200, "")
 	expect(t, h.json1("mgh", "CreateProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-a"}), 400, "InvalidInputException")
 	expect(t, h.json1("mgh", "CreateProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "bad/name"}), 400, "InvalidInputException")
-	expect(t, h.json1("mgh", "CreateProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-b", "DryRun": true}), 400, "InvalidInputException")
+	expect(t, h.json1("mgh", "CreateProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-b", "DryRun": true}), 400, "DryRunOperation")
 	list := h.json1("mgh", "ListProgressUpdateStreams", map[string]any{})
 	expect(t, list, 200, "")
 	if items := list.body["ProgressUpdateStreamSummaryList"].([]any); len(items) != 1 || items[0].(map[string]any)["ProgressUpdateStreamName"] != "tool-a" {
@@ -136,7 +136,7 @@ func TestMigrationHubStreamsAndTasks(t *testing.T) {
 	expect(t, h.json1("mgh", "DeleteProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-a"}), 200, "")
 	expect(t, h.json1("mgh", "DescribeMigrationTask", map[string]any{"ProgressUpdateStream": "tool-a", "MigrationTaskName": "web-1"}), 400, "ResourceNotFoundException")
 	expect(t, h.json1("mgh", "DeleteProgressUpdateStream", map[string]any{"ProgressUpdateStreamName": "tool-a"}), 400, "ResourceNotFoundException")
-	expect(t, h.json1("mgh", "ListMigrationTasks", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.json1("mgh", "ListMigrationTasks", map[string]any{}), 200, "")
 	expect(t, h.json1("mgh", "PutResourceAttributes", map[string]any{}), 501, "UnknownOperationException")
 }
 
