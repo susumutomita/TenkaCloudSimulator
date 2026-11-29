@@ -142,6 +142,9 @@ EC2 インスタンス一覧の作成は、テンプレートプレビューと�
 
 Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
 
+Google Compute の空の Cross-Site network は global scope の SQLite レコードとして扱う。名前と説明を保存し、変更、完了した operation、再試行用の応答を同じトランザクションで記録する。物理接続と wire group の要求は拒否する。[対応する操作](../coverage-assessment.md#cross-site-interconnect)
+
+
 Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは単一の `If-Modified-Since` を扱い、通常のGETには有界の単一範囲CRC64がある。明示的にネゴシエートした `2025-01-05` のGet Blobだけで、最大4 MiBの単一セグメントを構造化CRC64として返す。共通のローカル所有者・読み取り条件を適用し、通常の範囲チェックサムヘッダーと併用しない。それ以外の同バージョン操作やSDK全体の互換性は対象外。[Azure Blobの条件付き読み取りとチェックサムの詳細](../azure-blob.md#single-range-download-subset)。
 
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
@@ -230,3 +233,5 @@ The CloudWatch alarm console reads the configured series and evaluation minute t
 The AWS provider stores finite AVC/Matroska fragments in the same SQLite database as their stream. Each receipt binds the stream incarnation, fragment number, cursor, times and media bytes. The data endpoint comes from the accepted numeric-loopback socket. The standalone binary validates the container and emits original encoded frames with Kinesis metadata. Decoding and the producer SDK run in the client. [Media scope](../kinesis-video-media.md)
 
 CloudFormation はリージョン内の Web ACL と REST ステージの関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は保存した ACL の版と関連付けの所有権を検証する。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
+
+Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)

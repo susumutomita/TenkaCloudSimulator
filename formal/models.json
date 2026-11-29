@@ -42285,6 +42285,314 @@
           "expect_invariant": "LiveOperations"
         }
       ]
+    },
+    {
+      "id": "CrossSiteNetworkMutation",
+      "model": "formal/CrossSiteNetworkMutation.tla",
+      "config": "formal/CrossSiteNetworkMutation.cfg",
+      "bounds": "Two project/owner scopes, absent or existing empty container in each, one insert/description patch/delete and one equal or conflicting retry. A receipt denotes one durable global operation. The peer already owns a distinct operation and receipt.",
+      "properties": [
+        "TypeOK",
+        "StageAdmission",
+        "StagedInvisible",
+        "PeerIsolated",
+        "DiscardUnchanged",
+        "CommittedTogether",
+        "ReplyMatchesReceipt"
+      ],
+      "limits": "Finite single-mutation histories. Validation returns a transient operation in Go; zero reply models no durable receipt. Does not model UUID parsing, JSON, real Google IAM, SQLite crash mechanics, result expiry, concurrency schedules, pagination, SDK, console or physical connectivity. Native tests cover wire, interrupted storage and competing requests.",
+      "source_scope": [
+        "internal/gcp/catalog/apis_compute.go",
+        "internal/gcp/catalog/engine.go",
+        "internal/gcp/catalog/semantics.go",
+        "internal/gcp/catalog/spec.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOwner",
+          "edits": [
+            {
+              "old": "actor = target /\\ project = target\nApplicable",
+              "new": "project = target\nApplicable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageAdmission"
+        },
+        {
+          "id": "IgnoreProject",
+          "edits": [
+            {
+              "old": "actor = target /\\ project = target\nApplicable",
+              "new": "actor = target\nApplicable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageAdmission"
+        },
+        {
+          "id": "ExposeStagedDomain",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<target, actor, project, verb, mode, initial, rows, ops,\n                   receipts, reply, sameIntent>>",
+              "new": "/\\ rows' = [rows EXCEPT ![target] = NewValue]\n    /\\ UNCHANGED <<target, actor, project, verb, mode, initial, ops,\n                   receipts, reply, sameIntent>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedInvisible"
+        },
+        {
+          "id": "TouchPeer",
+          "edits": [
+            {
+              "old": "[rows EXCEPT ![target] = NewValue] ELSE rows",
+              "new": "[t \\in Teams |-> NewValue] ELSE rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolated"
+        },
+        {
+          "id": "PublishValidation",
+          "edits": [
+            {
+              "old": "admitted /\\ mode = \"write\"\n       IN",
+              "new": "admitted /\\ mode \\in {\"write\",\"validate\"}\n       IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardUnchanged"
+        },
+        {
+          "id": "PublishInterrupted",
+          "edits": [
+            {
+              "old": "admitted /\\ mode = \"write\"\n       IN",
+              "new": "admitted /\\ mode \\in {\"write\",\"interrupt\"}\n       IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardUnchanged"
+        },
+        {
+          "id": "LoseReceipt",
+          "edits": [
+            {
+              "old": "[receipts EXCEPT ![target] = 1] ELSE receipts",
+              "new": "receipts ELSE receipts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommittedTogether"
+        },
+        {
+          "id": "LoseOperation",
+          "edits": [
+            {
+              "old": "[ops EXCEPT ![target] = 1] ELSE ops",
+              "new": "ops ELSE ops",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CommittedTogether"
+        },
+        {
+          "id": "DeleteRetryNeedsLiveTarget",
+          "edits": [
+            {
+              "old": "IF matches THEN receipts[target] ELSE 0",
+              "new": "IF matches /\\ rows[target] # 0 THEN receipts[target] ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplyMatchesReceipt"
+        },
+        {
+          "id": "ReturnConflictingReceipt",
+          "edits": [
+            {
+              "old": "IF matches THEN receipts[target] ELSE 0",
+              "new": "receipts[target]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplyMatchesReceipt"
+        }
+      ]
+    },
+    {
+      "id": "GCPInterconnectLocationDirectory",
+      "model": "formal/GCPInterconnectLocationDirectory.tla",
+      "config": "formal/GCPInterconnectLocationDirectory.cfg",
+      "properties": [
+        "TypeOK",
+        "ReadAgreement",
+        "PublishedOnly",
+        "ScopedLinks",
+        "KnownPair",
+        "RestartDropsCursor"
+      ],
+      "bounds": "Two directory families, one known or missing name, one paired location, one issued cursor and two host epochs.",
+      "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately.",
+      "source_scope": [
+        "internal/gcp/catalog/interconnect_locations.go",
+        "internal/gcp/catalog/apis_compute.go",
+        "internal/gcp/catalog/engine.go",
+        "internal/gcp/catalog/semantics.go",
+        "internal/gcp/catalog/spec.go",
+        "internal/gcp/catalog/openapi.go",
+        "internal/gcp/catalog/selection.json",
+        "internal/gcp/catalog/models/compute.v1.json",
+        "tools/console/src/gcp-catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOwner",
+          "edits": [
+            {
+              "old": "can == owner /\\ project",
+              "new": "can == TRUE /\\ project",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "IgnoreProject",
+          "edits": [
+            {
+              "old": "can == owner /\\ project",
+              "new": "can == owner /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "AcceptInvalidQuery",
+          "edits": [
+            {
+              "old": "project /\\ query /\\ a # \"order\"",
+              "new": "project /\\ TRUE /\\ a # \"order\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "InventOrder",
+          "edits": [
+            {
+              "old": "query /\\ a # \"order\"",
+              "new": "query /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "InventMissing",
+          "edits": [
+            {
+              "old": "found == a \\notin {\"get\",\"follow\"} \\/ known",
+              "new": "found == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "AcceptForeignCursor",
+          "edits": [
+            {
+              "old": "nextOK == a # \"next\" \\/ (issued = epoch /\\ tokenScope)",
+              "new": "nextOK == a # \"next\" \\/ (issued = epoch)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "AcceptStaleCursor",
+          "edits": [
+            {
+              "old": "nextOK == a # \"next\" \\/ (issued = epoch /\\ tokenScope)",
+              "new": "nextOK == a # \"next\" \\/ tokenScope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "LosePublicResult",
+          "edits": [
+            {
+              "old": "IF accept THEN target ELSE \"absent\"",
+              "new": "IF accept THEN \"absent\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "InventAvailability",
+          "edits": [
+            {
+              "old": "IF accept THEN \"published\" ELSE \"absent\"",
+              "new": "IF accept THEN \"available\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedOnly"
+        },
+        {
+          "id": "ReturnPeerScope",
+          "edits": [
+            {
+              "old": "IF accept THEN epoch ELSE 0",
+              "new": "IF accept THEN 0 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedLinks"
+        },
+        {
+          "id": "FollowWrongFamily",
+          "edits": [
+            {
+              "old": "reply' = IF accept THEN target",
+              "new": "reply' = IF accept THEN f",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAgreement"
+        },
+        {
+          "id": "ShowUnrelatedPair",
+          "edits": [
+            {
+              "old": "IF accept /\\ a=\"follow\" THEN \"paired\"",
+              "new": "IF accept THEN \"paired\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KnownPair"
+        },
+        {
+          "id": "KeepRestartCursor",
+          "edits": [
+            {
+              "old": "epoch'=2 /\\ issued'=0",
+              "new": "epoch'=2 /\\ issued'=issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartDropsCursor"
+        }
+      ]
     }
   ]
 }

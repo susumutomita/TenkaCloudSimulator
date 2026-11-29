@@ -171,12 +171,12 @@ export default function GCPCatalogView({request, catalog}) {
     catch (e) { if (alive.current) setError(e.message); } finally { if (alive.current) setBusy(false); }
     if (removed && alive.current) { await load(); if (alive.current) setNotice(t('Resource deleted.', 'リソースを削除しました。')); }
   }
-  async function inspect(item) {
+  async function inspect(item, target = collection) {
     // Opening a resource supersedes a list request still in flight, whose
     // finally block will no longer clear the loading state.
     const epoch = fresh(); setError(''); setLoading(false);
-    if (!collection.methods.get) { setDetail(item); return; }
-    try { const value = await call(resourceURL(api, collection.methods.get, itemName(collection, listMethod, listScope, item))); if (valid(epoch)) setDetail(unwrap(value)); }
+    if (!target.methods.get) { setDetail(item); return; }
+    try { const value = await call(resourceURL(api, target.methods.get, itemName(target, target.methods.list, listScope, item))); if (valid(epoch)) setDetail(unwrap(value)); }
     catch (e) { if (valid(epoch)) setError(e.message); }
   }
   if (descriptors.state === 'loading') return <p role="status" className="gcp-storage-notice">{t('Loading Google API descriptors', 'Google API の記述を読み込み中')}</p>;
@@ -223,7 +223,18 @@ export default function GCPCatalogView({request, catalog}) {
     {notice && <p role="status" className="gcp-storage-notice">{notice}</p>}
     {!blocked && (detail ? <div className="gcp-storage-metadata">
       <h2>{short(detail)}</h2>
-      <pre className="gcp-catalog-json">{JSON.stringify(detail, null, 2)}</pre>
+      {api.name === 'compute' && collection.id === 'interconnectRemoteLocations' && detail.remoteService &&
+        <div>
+          <p>{detail.remoteService} · {detail.city}</p>
+          <h3>{t('Google Cloud facilities', 'Google Cloud の接続拠点')}</h3>
+          <ul>{detail.permittedConnections.map(({interconnectLocation: link}) => {
+            const name = link.split('/').pop();
+            const locations = api.collections.find(c => c.id === 'interconnectLocations');
+            return <li key={name}><button type="button" className="gcp-storage-name"
+              onClick={() => inspect({name}, locations)}>{name}</button></li>;
+          })}</ul>
+        </div>}
+      <pre className="gcp-catalog-json" tabIndex={0} role="region" aria-label={t('Resource JSON', 'リソース JSON')}>{JSON.stringify(detail, null, 2)}</pre>
       <button type="button" onClick={() => setDetail(null)}>{t('Back to list', '一覧に戻る')}</button>
     </div> : <div className="gcp-storage-table-scroll">
       <table className="gcp-catalog-table" aria-busy={loading}>

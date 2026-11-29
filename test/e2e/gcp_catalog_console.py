@@ -186,6 +186,27 @@ def run():
                 page.get_by_role('button', name='Create', exact=True).click()
                 expect(page.get_by_role('button', name='ui-vpc', exact=True)).to_be_visible()
                 assert [n['name'] for n in compute.networks().list(project='tenkacloud-local').execute(num_retries=0)['items']] == ['ui-vpc']
+                page.get_by_label('Resource type').select_option('crossSiteNetworks')
+                page.get_by_label('name', exact=True).fill('ui-site')
+                page.get_by_label('description (optional)', exact=True).fill('Empty site')
+                page.get_by_role('button', name='Create', exact=True).press('Enter')
+                expect(page.get_by_role('button', name='ui-site', exact=True)).to_be_visible()
+                sites = compute.crossSiteNetworks()
+                site_key = {'project': 'tenkacloud-local', 'crossSiteNetwork': 'ui-site'}
+                site = sites.get(**site_key).execute(num_retries=0)
+                assert site['description'] == 'Empty site'
+                page.get_by_label('name', exact=True).fill('ui-site')
+                page.get_by_role('button', name='Create', exact=True).press('Enter')
+                expect(page.get_by_role('alert')).to_contain_text('already exists')
+                sites.patch(**site_key, body={'description': 'Renamed by SDK'}).execute(num_retries=0)
+                page.get_by_role('button', name='ui-site', exact=True).press('Enter')
+                expect(page.locator('pre')).to_contain_text('Renamed by SDK')
+                page.get_by_role('button', name='Back to list').press('Enter')
+                audit('cross-site-networks')
+                page.get_by_role('button', name='Delete ui-site').press('Enter')
+                page.get_by_role('button', name='Confirm delete ui-site').press('Enter')
+                expect(page.get_by_role('status')).to_have_text('Resource deleted.')
+                assert sites.list(project='tenkacloud-local').execute(num_retries=0)['items'] == []
                 page.get_by_label('Resource type').select_option('disks')
                 expect(page.get_by_label('Zone', exact=True)).to_be_visible()
                 # Implicit parents and wrapped creates are listed, with a note

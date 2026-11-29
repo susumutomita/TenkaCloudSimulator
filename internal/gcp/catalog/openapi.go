@@ -32,7 +32,18 @@ func (b *binding) openAPI() map[string]any {
 		path := "/" + b.model.ServicePath + m.FlatPath
 		parameters := []any{}
 		for _, match := range pathVariable.FindAllStringSubmatch(m.FlatPath, -1) {
-			parameters = append(parameters, map[string]any{"name": match[1], "in": "path", "required": true, "schema": map[string]any{"type": "string"}})
+			parameter := map[string]any{"name": match[1], "in": "path", "required": true, "schema": map[string]any{"type": "string"}}
+			if b.bindings[id].Read != nil && b.api.Key == "compute.v1" {
+				switch match[1] {
+				case "project":
+					parameter["example"] = "tenkacloud-local"
+				case "interconnectLocation":
+					parameter["example"] = "kix-zone1-1791"
+				case "interconnectRemoteLocation":
+					parameter["example"] = "aws-eqos1"
+				}
+			}
+			parameters = append(parameters, parameter)
 		}
 		names := make([]string, 0, len(m.Parameters))
 		for name, p := range m.Parameters {
