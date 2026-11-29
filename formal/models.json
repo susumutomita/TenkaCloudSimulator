@@ -41772,6 +41772,346 @@
           "expect_invariant": "CurrentScope"
         }
       ]
+    },
+    {
+      "id": "CFNWAFBinding",
+      "model": "formal/CFNWAFBinding.tla",
+      "config": "formal/CFNWAFBinding.cfg",
+      "bounds": "One regional REST stage, a stack ACL and another ACL, native and stack mutation, two WAF resource kinds, one unsupported kind and the two service capability declarations, and a finite request outcome for an admitted operation or a property, attribute, IAM, cancellation or storage refusal.",
+      "properties": [
+        "TypeOK",
+        "CreateRequiresEmptyStage",
+        "AdmissionRequired",
+        "CreateComplete",
+        "RefusalAtomic",
+        "ChangedBindingLosesReceipt",
+        "RemovedBindingLosesReceipt",
+        "NativeRetryKeepsReceipt",
+        "CleanupPreservesNative",
+        "CleanupComplete",
+        "CapabilitiesMatch"
+      ],
+      "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement.",
+      "source_scope": [
+        "internal/aws/wafv2_cloudformation.go",
+        "internal/aws/cloudformation.go",
+        "internal/aws/cloudformation_validate.go",
+        "internal/aws/cloudformation_conditions_link.go",
+        "internal/aws/s3_cloudformation.go",
+        "internal/aws/iam_cloudformation.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "AdmitUnsupported",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"unsupported\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdmitBadLink",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"badLink\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdmitDenyStage",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"denyStage\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdmitDenyACL",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"denyACL\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdmitCancel",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdmitFault",
+          "edits": [
+            {
+              "old": "Admitted(i) == i = \"ok\"",
+              "new": "Admitted(i) == i \\in {\"ok\", \"fault\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmissionRequired"
+        },
+        {
+          "id": "AdoptOccupiedStage",
+          "edits": [
+            {
+              "old": "IF Admitted(i) /\\ stage = \"none\"",
+              "new": "IF Admitted(i)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateRequiresEmptyStage"
+        },
+        {
+          "id": "DropCreateReceipt",
+          "edits": [
+            {
+              "old": "origin' = \"stack\" /\\ receipt' = TRUE",
+              "new": "origin' = \"stack\" /\\ receipt' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateComplete"
+        },
+        {
+          "id": "KeepReceiptAfterMove",
+          "edits": [
+            {
+              "old": "event' = \"replaced\" /\\ origin' = \"native\" /\\ receipt' = FALSE",
+              "new": "event' = \"replaced\" /\\ origin' = \"native\" /\\ UNCHANGED receipt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedBindingLosesReceipt"
+        },
+        {
+          "id": "KeepReceiptAfterUnbind",
+          "edits": [
+            {
+              "old": "receipt' = FALSE /\\ UNCHANGED stack",
+              "new": "UNCHANGED <<receipt, stack>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovedBindingLosesReceipt"
+        },
+        {
+          "id": "LoseReceiptOnNativeRetry",
+          "edits": [
+            {
+              "old": "event' = \"same\" /\\ UNCHANGED <<origin, receipt>>",
+              "new": "event' = \"same\" /\\ receipt' = FALSE /\\ UNCHANGED origin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeRetryKeepsReceipt"
+        },
+        {
+          "id": "IgnoreReplacementReceipt",
+          "edits": [
+            {
+              "old": "(stage = \"home\" /\\ receipt)",
+              "new": "(stage = \"home\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupPreservesNative"
+        },
+        {
+          "id": "KeepDeletedStack",
+          "edits": [
+            {
+              "old": "receipt' = FALSE /\\ stack' = FALSE",
+              "new": "receipt' = FALSE /\\ stack' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupComplete"
+        },
+        {
+          "id": "PartialRefusal",
+          "edits": [
+            {
+              "old": "event' = \"refused\" /\\ UNCHANGED <<stage, origin, receipt, stack>>",
+              "new": "event' = \"refused\" /\\ receipt' = FALSE /\\ UNCHANGED <<stage, origin, stack>>",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "OmitAdvertisedAssociation",
+          "edits": [
+            {
+              "old": "ReportedKinds == {\"WebACL\", \"WebACLAssociation\"}",
+              "new": "ReportedKinds == {\"WebACL\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapabilitiesMatch"
+        },
+        {
+          "id": "AdvertiseUnknownKind",
+          "edits": [
+            {
+              "old": "ReportedKinds == {\"WebACL\", \"WebACLAssociation\"}",
+              "new": "ReportedKinds == Kinds",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapabilitiesMatch"
+        },
+        {
+          "id": "HideWAFSupport",
+          "edits": [
+            {
+              "old": "WAFAdvertisesCFN == TRUE",
+              "new": "WAFAdvertisesCFN == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapabilitiesMatch"
+        }
+      ]
+    },
+    {
+      "id": "CFNCallbackLifecycle",
+      "model": "formal/CFNCallbackLifecycle.tla",
+      "config": "formal/CFNCallbackLifecycle.cfg",
+      "bounds": "One callback record, two nonce generations, two team identifiers, two response statuses and a binary deadline; competing transitions are atomic.",
+      "properties": [
+        "TypeOK",
+        "SingleWinner",
+        "BoundInvocation",
+        "BeforeDeadline",
+        "ReplyMatchesDisposition",
+        "RestartPreservesRecord",
+        "TerminalRetirement"
+      ],
+      "limits": "Shape and binding are abstract predicates. The model covers durable one-shot state, expiry, retirement and loss of live authority on restart. Go tests cover SQLite, exact wire fields, actual WASI delivery, context cancellation, concurrency and payload bounds. Stack orchestration and versioned-object ownership are separate.",
+      "source_scope": [
+        "internal/aws/bridge/cfnresponse.py",
+        "internal/aws/cfncallback/exchange.go",
+        "internal/aws/cfncallback/store.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptTerminal",
+          "edits": [
+            {
+              "old": "/\\ row.state = \"PENDING\"\n    /\\ live",
+              "new": "/\\ generation > 0\n    /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleWinner"
+        },
+        {
+          "id": "IgnoreTeam",
+          "edits": [
+            {
+              "old": "live /\\ team = \"owned\" /\\ nonce = generation /\\ shape\n",
+              "new": "live /\\ nonce = generation /\\ shape\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundInvocation"
+        },
+        {
+          "id": "IgnoreNonce",
+          "edits": [
+            {
+              "old": "live /\\ team = \"owned\" /\\ nonce = generation /\\ shape\n",
+              "new": "live /\\ team = \"owned\" /\\ shape\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundInvocation"
+        },
+        {
+          "id": "IgnoreInvocationLifetime",
+          "edits": [
+            {
+              "old": "live /\\ team = \"owned\" /\\ nonce = generation /\\ shape\n",
+              "new": "team = \"owned\" /\\ nonce = generation /\\ shape\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundInvocation"
+        },
+        {
+          "id": "IgnoreResponseShape",
+          "edits": [
+            {
+              "old": "live /\\ team = \"owned\" /\\ nonce = generation /\\ shape\n",
+              "new": "live /\\ team = \"owned\" /\\ nonce = generation\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundInvocation"
+        },
+        {
+          "id": "AcceptLate",
+          "edits": [
+            {
+              "old": "/\\ ~late\n    /\\ row'",
+              "new": "/\\ TRUE\n    /\\ row'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BeforeDeadline"
+        },
+        {
+          "id": "LoseFailure",
+          "edits": [
+            {
+              "old": "row' = Receipt(result, result)",
+              "new": "row' = Receipt(result, \"SUCCESS\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplyMatchesDisposition"
+        },
+        {
+          "id": "DropRecordOnRestart",
+          "edits": [
+            {
+              "old": "/\\ row' = row\n",
+              "new": "/\\ row' = Empty\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartPreservesRecord"
+        },
+        {
+          "id": "DiscardPending",
+          "edits": [
+            {
+              "old": "Retire == /\\ row.state \\in Terminal",
+              "new": "Retire == /\\ row.state # \"EMPTY\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalRetirement"
+        }
+      ]
     }
   ]
 }

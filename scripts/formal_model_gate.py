@@ -1356,6 +1356,25 @@ REQUIRED_MUTANTS['WAFAssociationAuthorization'] = {'AllowPrivateACL',
  'WriterIgnoresTransaction'}
 REQUIRED_SOURCE_SCOPES['WAFAssociationAuthorization'] = {'internal/aws/wafv2_http.go', 'internal/aws/wafv2_store.go'}
 
+# Preserve the WAF association-incarnation frame, including same-ACL replacement.
+BASE_MODELS.add('CFNWAFBinding')
+BASE_INVARIANTS['CFNWAFBinding'] = {
+    'TypeOK', 'CreateRequiresEmptyStage', 'AdmissionRequired', 'CreateComplete', 'RefusalAtomic',
+    'ChangedBindingLosesReceipt', 'RemovedBindingLosesReceipt', 'NativeRetryKeepsReceipt',
+    'CleanupPreservesNative', 'CleanupComplete', 'CapabilitiesMatch',
+}
+REQUIRED_MUTANTS['CFNWAFBinding'] = {
+    'AdmitUnsupported', 'AdmitBadLink', 'AdmitDenyStage', 'AdmitDenyACL', 'AdmitCancel', 'AdmitFault',
+    'AdoptOccupiedStage', 'DropCreateReceipt', 'KeepReceiptAfterMove', 'KeepReceiptAfterUnbind',
+    'LoseReceiptOnNativeRetry', 'IgnoreReplacementReceipt', 'KeepDeletedStack', 'PartialRefusal',
+    'OmitAdvertisedAssociation', 'AdvertiseUnknownKind', 'HideWAFSupport',
+}
+REQUIRED_SOURCE_SCOPES['CFNWAFBinding'] = {
+    'internal/aws/wafv2_cloudformation.go', 'internal/aws/cloudformation.go',
+    'internal/aws/cloudformation_validate.go', 'internal/aws/cloudformation_conditions_link.go',
+    'internal/aws/s3_cloudformation.go', 'internal/aws/iam_cloudformation.go', 'internal/server/server.go',
+}
+
 # Bounded local CloudFormation SSM snapshot requirements.
 BASE_MODELS.add('CFNParameterSnapshot')
 BASE_INVARIANTS['CFNParameterSnapshot'] = {'AdmissionExact',
@@ -6357,6 +6376,23 @@ REQUIRED_SOURCE_SCOPES['SSMInventorySnapshots'] = {
     'internal/aws/ssm_inventory.go',
     'internal/aws/ssm_inventory_binding.go',
     'internal/aws/ssm_inventory_store.go',
+}
+
+
+BASE_MODELS.add('CFNCallbackLifecycle')
+BASE_INVARIANTS['CFNCallbackLifecycle'] = {
+    'TypeOK', 'SingleWinner', 'BoundInvocation', 'BeforeDeadline',
+    'ReplyMatchesDisposition', 'RestartPreservesRecord', 'TerminalRetirement',
+}
+REQUIRED_MUTANTS['CFNCallbackLifecycle'] = {
+    'AcceptTerminal', 'IgnoreTeam', 'IgnoreNonce',
+    'IgnoreInvocationLifetime', 'IgnoreResponseShape', 'AcceptLate',
+    'LoseFailure', 'DropRecordOnRestart', 'DiscardPending',
+}
+REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
+    'internal/aws/bridge/cfnresponse.py',
+    'internal/aws/cfncallback/exchange.go',
+    'internal/aws/cfncallback/store.go',
 }
 
 

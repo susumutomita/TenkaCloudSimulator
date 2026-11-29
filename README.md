@@ -141,7 +141,9 @@ console, CloudFormation adapter or Challenge integration.
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
+  [host-issued custom-resource callbacks](docs/cloudformation-callbacks.md),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
+  [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),
   [native IAM profiles](docs/cloudformation-iam-profiles.md),
   [pinned SSM policy](docs/iam-ssm-managed-policy.md).
