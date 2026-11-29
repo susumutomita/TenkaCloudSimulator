@@ -128,6 +128,9 @@ func createStackBucket(tx *sql.Tx, region string, r StackResource) error {
 	return s3WriteTags(tx, r.PhysicalID, tags)
 }
 func stackResourceNamespace(region, kind string) string {
+	if kind == stackWebACL || kind == stackWebACLAssociation {
+		return "wafv2:" + region
+	}
 	if kind == stackVpcOrigin {
 		return "cloudfront-vpc-origin"
 	}
@@ -189,6 +192,11 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			} else {
 				actions = []string{"lambda:AddPermission"}
 			}
+		case stackWebACL, stackWebACLAssociation:
+			if err := stackWAFPermissions(r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
 		case stackVpcOrigin:
 			resource = cloudFrontARNPrefix + r.PhysicalID
 			if deleting {

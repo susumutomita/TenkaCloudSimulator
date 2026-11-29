@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -34,8 +35,15 @@ func TestWAFNativeServerCompositionAndRegionalState(t *testing.T) {
 	if e := json.Unmarshal(caps, &capability); e != nil {
 		t.Fatal(e)
 	}
-	waf := capability["services"].(map[string]any)["wafv2"].(map[string]any)
-	if len(waf["operations"].([]any)) != 10 || waf["bodyInspectionBytes"] != float64(16384) || waf["cloudWatchDelivery"] != false || waf["cloudFormation"] != false {
+	services := capability["services"].(map[string]any)
+	waf := services["wafv2"].(map[string]any)
+	types := services["cloudformation"].(map[string]any)["resourceTypes"].([]any)
+	for _, kind := range []string{"AWS::WAFv2::WebACL", "AWS::WAFv2::WebACLAssociation"} {
+		if !slices.Contains(types, any(kind)) {
+			t.Fatalf("missing CloudFormation capability %s", kind)
+		}
+	}
+	if len(waf["operations"].([]any)) != 10 || waf["bodyInspectionBytes"] != float64(16384) || waf["cloudWatchDelivery"] != false || waf["cloudFormation"] != true {
 		t.Fatal(waf)
 	}
 }
