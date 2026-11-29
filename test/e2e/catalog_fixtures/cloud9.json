@@ -9,6 +9,12 @@
   {"op": "untag_resource", "args": {"ResourceARN": "${envArn}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${envArn}"}, "expect": {"Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "create_environment_ec2", "args": {"name": "fixture-owner", "instanceType": "t3.small", "imageId": "amazonlinux-2023-x86_64"}, "error": "BadRequestException", "status": 400},
+  {"op": "describe_environment_memberships", "args": {"environmentId": "${env}"}, "error": "BadRequestException", "status": 400},
+  {"op": "create_environment_ec2", "args": {"name": "fixture-sharing", "instanceType": "t3.small", "imageId": "amazonlinux-2023-x86_64", "ownerArn": "${ownerArn}"}, "save": {"shared": "environmentId"}},
+  {"op": "create_environment_membership", "args": {"environmentId": "${shared}", "userArn": "${collaboratorArn}", "permissions": "read-only"}, "expect": {"membership.userId": "${collaboratorID}", "membership.userArn": "${collaboratorArn}", "membership.permissions": "read-only"}},
+  {"op": "describe_environment_memberships", "args": {"environmentId": "${shared}", "maxResults": 1}, "save": {"page": "nextToken"}, "expect": {"memberships[0].userId": "${ownerID}", "memberships[0].permissions": "owner"}},
+  {"op": "describe_environment_memberships", "args": {"environmentId": "${shared}", "maxResults": 1, "nextToken": "${page}"}, "expect": {"memberships[0].userId": "${collaboratorID}"}},
+  {"op": "update_environment_membership", "args": {"environmentId": "${shared}", "userArn": "${collaboratorArn}", "permissions": "read-write"}, "expect": {"membership.userId": "${collaboratorID}", "membership.permissions": "read-write"}},
   {"op": "describe_environment_status", "args": {"environmentId": "${env}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_environments", "args": {"environmentIds": ["0123456789abcdef0123456789abcdef"]}, "error": "NotFoundException", "status": 400}
  ],
@@ -16,9 +22,13 @@
   {"op": "list_environments", "args": {}, "expect": {"environmentIds#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_environment_memberships", "args": {"environmentId": "${shared}", "permissions": ["read-write"]}, "expect": {"memberships#count": 1, "memberships[0].userId": "${collaboratorID}"}},
   {"op": "describe_environments", "args": {"environmentIds": ["${env}"]}, "expect": {"environments[0].description": "Fixture workspace", "environments[0].ownerArn": "arn:aws:iam::000000000000:user/fixture"}}
  ],
  "cleanup": [
+  {"op": "delete_environment_membership", "args": {"environmentId": "${shared}", "userArn": "${collaboratorArn}"}},
+  {"op": "describe_environment_memberships", "args": {"environmentId": "${shared}"}, "expect": {"memberships#count": 1, "memberships[0].userId": "${ownerID}"}},
+  {"op": "delete_environment", "args": {"environmentId": "${shared}"}},
   {"op": "delete_environment", "args": {"environmentId": "${env}"}},
   {"op": "list_environments", "args": {}, "expect": {"environmentIds#count": 0}}
  ]

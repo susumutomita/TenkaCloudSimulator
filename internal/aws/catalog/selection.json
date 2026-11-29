@@ -477,13 +477,17 @@
   ],
   "cloud9": [
     "CreateEnvironmentEC2",
+    "CreateEnvironmentMembership",
     "DeleteEnvironment",
+    "DeleteEnvironmentMembership",
+    "DescribeEnvironmentMemberships",
     "DescribeEnvironments",
     "ListEnvironments",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateEnvironment"
+    "UpdateEnvironment",
+    "UpdateEnvironmentMembership"
   ],
   "clouddirectory": [
     "CreateFacet",

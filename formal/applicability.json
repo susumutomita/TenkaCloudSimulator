@@ -1,377 +1,428 @@
 {
   "version": 1,
-  "base_sha": "7e96c0a5a88f36ebf682affd38f373ce6da4ff3b",
+  "base_sha": "5f8232d7d00731eca1aebc31d7f3e30cdb5624b0",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "a881bfe98ded405f6f23008fc1b26a4afbf5777d19ce34ab30c736bb15437c8d",
+      "sha256": "6b53fbf9a9f7cc44dd19b496745b7835db4035abbf28921b1001dc13a6f20c50",
       "disposition": "documentation",
-      "reason": "Link to the bounded CloudFormation WAF contract. Adds the developer guide to the CloudFormation index.",
+      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
       "models": []
     },
     {
-      "path": "docs/apigateway.md",
-      "sha256": "35f673ecad8ac2f1e71aed769d81d9aa143cf54e7bb433592f4469704c4c4ddb",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "a4eb2ab937e9901f06eba35fdaa9e08ccb63c2568893b0fb272772338f1f75d9",
       "disposition": "documentation",
-      "reason": "Link the regional stage association from the REST API contract.",
+      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
       "models": []
     },
     {
-      "path": "docs/cloudformation-callbacks.md",
-      "sha256": "37d4151ab311c514836d68fff98947ac12e58fc33cef186cb09067db2cc89af6",
+      "path": "docs/aws-cloud9.md",
+      "sha256": "d18242b1b1a239b2f3635b56ad632f2971f32e18ba12fd2bdd7d58f6c9e1c681",
       "disposition": "documentation",
-      "reason": "Documents lifecycle, bounds, response semantics and remaining stack-level integration.",
-      "models": []
-    },
-    {
-      "path": "docs/cloudformation-rest.md",
-      "sha256": "ca46355659cb78b2795b6da7bb71cdfc9efe5f985df73dc2af128ad63d1a64cf",
-      "disposition": "documentation",
-      "reason": "Link native regional WAF stage protection from the CloudFormation REST resource contract.",
+      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "31c11914769ee2ff917e077f973c00486aa91331c1ec4f9fdb5988c38da1c532",
+      "sha256": "473a537d3550a39c3980dba079ed82d3b1e2abcf7ffccf996070fe10ddbd0fe1",
       "disposition": "documentation",
-      "reason": "Describe the shared native state and its retained version and ownership checks. Describes the AWS-owned callback store and its host transaction boundary.",
+      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
       "models": []
     },
     {
-      "path": "docs/services-roadmap.md",
-      "sha256": "35e8c7db719965c8b3c1815ce67fde9740155246215dbbe02e5b665ac0910d79",
-      "disposition": "documentation",
-      "reason": "Align the API Gateway and WAF entries with the available regional native and stack operations.",
-      "models": []
-    },
-    {
-      "path": "docs/wafv2.md",
-      "sha256": "9527bcfdbfd39192ae5378ef1d780205979a526ab4d418adafc7352bb5df1b9f",
-      "disposition": "documentation",
-      "reason": "Document the supported CloudFormation properties, identifiers, IAM targets and operations for recovering drifted stacks.",
-      "models": []
-    },
-    {
-      "path": "formal/CFNCallbackLifecycle.cfg",
-      "sha256": "5dd1312374e2b56f253c1f8b04a5b4d97a4b4133271f6d65bfbffe8465168e6d",
+      "path": "formal/Cloud9Memberships.cfg",
+      "sha256": "fade4b1877c98ff501925f8452d85fe4320eb7d1dd636acd44b6887661939dd4",
       "disposition": "modeled",
-      "reason": "Selects the finite callback model properties checked by TLC.",
+      "reason": "Selects all seven identity, lifecycle, and mutation invariants of the Cloud9 model.",
       "models": [
         {
-          "id": "CFNCallbackLifecycle",
+          "id": "Cloud9Memberships",
           "properties": [
-            "SingleWinner",
-            "BoundInvocation",
-            "BeforeDeadline",
-            "ReplyMatchesDisposition",
-            "RestartPreservesRecord",
-            "TerminalRetirement"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Two nonce generations, two teams and two terminal response statuses. Binding, timing and SQLite commits are abstract. Exact payload types, sizes, locks and execution are tested in Go/WASI."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "formal/CFNCallbackLifecycle.tla",
-      "sha256": "3a5af84fdaea9deb74d2a55f8102e7e07609224ca6d6c48e7132559ef77b5839",
+      "path": "formal/Cloud9Memberships.tla",
+      "sha256": "fc785a174694e849cdc11088af0bc22b1d2c54475b982de69b0ff35e65272d05",
       "disposition": "modeled",
-      "reason": "Specifies atomic admission, lifetime, durable outcomes and final consumption in a bounded state machine.",
+      "reason": "Specifies bounded admission, durable identity, owner immutability, rejection, cleanup, and successful local membership changes.",
       "models": [
         {
-          "id": "CFNCallbackLifecycle",
+          "id": "Cloud9Memberships",
           "properties": [
-            "SingleWinner",
-            "BoundInvocation",
-            "BeforeDeadline",
-            "ReplyMatchesDisposition",
-            "RestartPreservesRecord",
-            "TerminalRetirement"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Two nonce generations, two teams and two terminal response statuses. Binding, timing and SQLite commits are abstract. Exact payload types, sizes, locks and execution are tested in Go/WASI."
-        }
-      ]
-    },
-    {
-      "path": "formal/CFNWAFBinding.cfg",
-      "sha256": "5f6163da8932829ebf7662344dcb46aabe42827bb3e001ed0d41b8a3b7ae1097",
-      "disposition": "modeled",
-      "reason": "Select the finite WAF stack ownership and admission invariants.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "CreateRequiresEmptyStage",
-            "AdmissionRequired",
-            "CreateComplete",
-            "RefusalAtomic",
-            "ChangedBindingLosesReceipt",
-            "RemovedBindingLosesReceipt",
-            "NativeRetryKeepsReceipt",
-            "CleanupPreservesNative",
-            "CleanupComplete",
-            "CapabilitiesMatch"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/CFNWAFBinding.tla",
-      "sha256": "f097f6a20576d1b816a85405aea8a709d489d523f676d9e918d8423287e390ee",
-      "disposition": "modeled",
-      "reason": "Enumerate interleaved native association create, change, idempotent retry and removal against atomic stack provisioning and cleanup.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "CreateRequiresEmptyStage",
-            "AdmissionRequired",
-            "CreateComplete",
-            "RefusalAtomic",
-            "ChangedBindingLosesReceipt",
-            "RemovedBindingLosesReceipt",
-            "NativeRetryKeepsReceipt",
-            "CleanupPreservesNative",
-            "CleanupComplete",
-            "CapabilitiesMatch"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "0856976fa5e9beb0dbd026be028403579d1ba359d0cb3a87839916d786a40dbd",
+      "sha256": "363b16fe4a1e943f36281a610dbe50e64b337841417415b47316ecfb81662b67",
       "disposition": "formal-infrastructure",
-      "reason": "Register the WAF binding model, exact scope and controls for admission, atomicity and ownership. Registers the new callback model, exact sources, seven invariants and nine sensitivity controls.",
+      "reason": "Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope.",
       "models": []
     },
     {
-      "path": "internal/aws/bridge/cfnresponse.py",
-      "sha256": "d79bacc530860bb4161d20e9f0f68863452b887389547024bb6e6f43b62042a5",
+      "path": "internal/aws/catalog/cloud9_memberships.go",
+      "sha256": "08c0beeb42f68858c76241e2109fb86458a844fac67233ca07a83a080a0d369f",
       "disposition": "modeled",
-      "reason": "The fixed WASI module sends the response to the host-selected callback and preserves the reported status.",
+      "reason": "Authorizes the concrete environment, resolves and stores member IDs in the same SQLite transaction, protects the owner and preserves or deletes a row with the environment.",
       "models": [
         {
-          "id": "CFNCallbackLifecycle",
+          "id": "Cloud9Memberships",
           "properties": [
-            "BoundInvocation",
-            "ReplyMatchesDisposition"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Two nonce generations, two teams and two terminal response statuses. Binding, timing and SQLite commits are abstract. Exact payload types, sizes, locks and execution are tested in Go/WASI."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/aws/cfncallback/exchange.go",
-      "sha256": "3eb01b0937194ecd28efafc2179044738bf2c04e1fe7e00fdb2cb887407aaeab",
-      "disposition": "modeled",
-      "reason": "The scoped exchange validates the response and conditionally sets the persisted disposition.",
-      "models": [
-        {
-          "id": "CFNCallbackLifecycle",
-          "properties": [
-            "SingleWinner",
-            "BoundInvocation",
-            "BeforeDeadline",
-            "ReplyMatchesDisposition"
-          ],
-          "limits": "Two nonce generations, two teams and two terminal response statuses. Binding, timing and SQLite commits are abstract. Exact payload types, sizes, locks and execution are tested in Go/WASI."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cfncallback/independent_acceptance_test.go",
-      "sha256": "a3a7be2c85d6160960588cdcae6a6853e4627268d2aa5dbaab61d6c00521f18b",
+      "path": "internal/aws/catalog/cloud9_memberships_test.go",
+      "sha256": "d9c94f4f4b98b328eefe67ab5080f492e13d9ac6c588c5b64d2b6736b1981bb5",
       "disposition": "test-support",
-      "reason": "Independently checks the exact UTF-8 wire-size threshold and deadline expiry while awaiting a database connection.",
+      "reason": "Exercise the 100-member quota, signed filters, real SQLite read faults and atomic refusal of canceled or failed membership mutations alongside the established lifecycle tests.",
       "models": []
     },
     {
-      "path": "internal/aws/cfncallback/module_test.go",
-      "sha256": "eeb8c4b36873de10888fa4b55f7d6c3fb617cb3094698267440cfd92b192b3c7",
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "2d85ec807a39d0296f5c72970bd9228a86468daca28763df2fb722adcabf4221",
+      "disposition": "modeled",
+      "reason": "Initializes membership state and provides the trusted generation lookup. IAM denials use the Cloud9 operation error.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/cloud9.json",
+      "sha256": "0b92fd9034205cd7796bdec571f3cc1d9ea9e1fff0840d40a1d32abf8a0cd792",
+      "disposition": "modeled",
+      "reason": "Pins the official JSON 1.1 Cloud9 inputs, outputs and errors for shared member creation, listing, update and removal.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "b785b07ed773946c6fb16641a1adbe794e4d9ff31b84e2f033bf79a153c005f0",
+      "disposition": "modeled",
+      "reason": "The API reference publishes the same membership operations, error spelling and required environment scope selected for the native routes.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "46d9f5918c99911f9156f230bacc9a56fd38c6b62b6df45adf659ff85156529b",
+      "disposition": "modeled",
+      "reason": "Selects the four official membership operations represented by invite, read, update and removal in the model.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "0e5589a0cf5fea8eccbc38a9a16e319d24b0b84d3c54105cb1ff03b837e3f1a4",
+      "disposition": "modeled",
+      "reason": "Binds new verified owners to the environment transaction and binds Cloud9 mutations to cancellation.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_ops.go",
+      "sha256": "57e46aa0c9d77d9d3ecd35bd354e2f7e0dadb2457d3ddb741374fe63217ed825",
+      "disposition": "modeled",
+      "reason": "Binds native membership operations to their environment handlers and publishes ownership and scope bounds.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloud9_session.go",
+      "sha256": "9418e99911b9c7bc515d686b31d9ccdcf6ffbfbcf27ab91aeb288dfa547cb4b2",
+      "disposition": "modeled",
+      "reason": "Finds only public identities actually issued by the team authority and checks the native role generation and unexpired session at admission.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloud9_session_test.go",
+      "sha256": "b24e6f458cefba096f0c5cfad64f8d1509f15731bcde32ea55e6d8cb277cb3f0",
       "disposition": "test-support",
-      "reason": "Runs the shipped module in real embedded CPython/WASI and checks the persisted receipt.",
+      "reason": "Resolve a genuinely issued STS user ID only while its native IAM role exists in the same readable transaction and its generation is current.",
       "models": []
     },
     {
-      "path": "internal/aws/cfncallback/store.go",
-      "sha256": "603ec6224e050eb48c7477b0642e814c475e2122f2e2357c37148f8056b3be89",
+      "path": "internal/server/access.go",
+      "sha256": "1bef89b33669ff3924defc43960518d8c847255a4e822ff9a14d2528c7962943",
       "disposition": "modeled",
-      "reason": "The host issues one nonce, reconciles one row and retires a terminal record with its checkpoint.",
+      "reason": "Only authenticated Cloud9 creation requests receive the narrow public-session lookup.",
       "models": [
         {
-          "id": "CFNCallbackLifecycle",
+          "id": "Cloud9Memberships",
           "properties": [
-            "SingleWinner",
-            "BeforeDeadline",
-            "RestartPreservesRecord",
-            "TerminalRetirement"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Two nonce generations, two teams and two terminal response statuses. Binding, timing and SQLite commits are abstract. Exact payload types, sizes, locks and execution are tested in Go/WASI."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/aws/cfncallback/store_test.go",
-      "sha256": "c49beaeb7f22b99e87cc17a0149ea18d6f6127d3140163e22ab579868dc9fe5d",
-      "disposition": "test-support",
-      "reason": "Exercises SQLite lifecycle, cancellation, deadline and response validation.",
+      "path": "internal/server/apidocs/catalog/cloud9.json",
+      "sha256": "9a9be1732a19e74cf13c98fa46fe7a55f0109d471cf76dde96b77f24b91c4d6d",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
       "models": []
     },
     {
-      "path": "internal/aws/cloudformation.go",
-      "sha256": "3ca4b74eb7d793645ba0a2691d1a0929a5a8ee8d561dcc5531536354b8b42254",
-      "disposition": "modeled",
-      "reason": "Run WAF compilation, transactional ownership, final acknowledgements and request-bound mutations in the native stack lifecycle.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "CreateRequiresEmptyStage",
-            "AdmissionRequired",
-            "CreateComplete",
-            "RefusalAtomic",
-            "ChangedBindingLosesReceipt",
-            "RemovedBindingLosesReceipt",
-            "NativeRetryKeepsReceipt",
-            "CleanupPreservesNative",
-            "CleanupComplete"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cloudformation_conditions_link.go",
-      "sha256": "704be9af9af75c49ec940138dbfe64fbb61d483a409a3580f5602aa2cc3bf7c5",
-      "disposition": "modeled",
-      "reason": "Admit only supported Web ACL attributes during conditional symbol linking.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "AdmissionRequired",
-            "RefusalAtomic"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cloudformation_validate.go",
-      "sha256": "7e7c7aa7a1abb51de8e2a41f42d5f64a7893a5f4ac3883668f8a617c677ace20",
-      "disposition": "modeled",
-      "reason": "Admit the two named WAF resource kinds before provisioning declarations.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "AdmissionRequired",
-            "RefusalAtomic",
-            "CapabilitiesMatch"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "81229a05cd39800b16c0848964dad9c44bbde3e58f70ef25fa3a681597a7ee6a",
-      "disposition": "modeled",
-      "reason": "Acknowledge the exact persisted stack document and ownership claims for WAF resources alongside the previously covered native IAM claims.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "CreateComplete",
-            "RefusalAtomic"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/s3_cloudformation.go",
-      "sha256": "a2332c79a107349195c9a5c7e898db4e835bd4eae6ada9590dbed0fb2161e62f",
-      "disposition": "modeled",
-      "reason": "Preflight WAF actions and stage permission, and isolate the regional WAF ownership namespace from older stack readers.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "AdmissionRequired",
-            "CreateRequiresEmptyStage",
-            "CleanupPreservesNative"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/wafv2_cloudformation.go",
-      "sha256": "1c5de214ec70a5d438e7fdfa93a2cc86569da13a0c4cabe165a89da04e679600",
-      "disposition": "modeled",
-      "reason": "Compile bounded CloudFormation properties, provision through the native WAF methods, and prevent deletion of a replacement association or an updated ACL.",
-      "models": [
-        {
-          "id": "CFNWAFBinding",
-          "properties": [
-            "CreateRequiresEmptyStage",
-            "AdmissionRequired",
-            "CreateComplete",
-            "RefusalAtomic",
-            "ChangedBindingLosesReceipt",
-            "RemovedBindingLosesReceipt",
-            "NativeRetryKeepsReceipt",
-            "CleanupPreservesNative",
-            "CleanupComplete"
-          ],
-          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/wafv2_cloudformation_test.go",
-      "sha256": "91bc03fe19edce3f547d2259882f6f6da9c03d99280c126ed2450590c4fbd428",
-      "disposition": "test-support",
-      "reason": "Exercise actual SQLite/native WAF state, association incarnation changes, cancellation and failures, native quota, readback, IAM and compiler boundaries.",
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "71e5f7bbaeaa269c87c67f91ba94098ccb5b88ba44b9ec385f74df00e37191f9",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
       "models": []
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "6c6e3441352f0ef99145e2a216ecf9b5c996a4a5978e15f0abb499359e1d81f2",
+      "sha256": "3ea2983164bc71eb1a9f5566912dda7235aec2ff9c9debcad0ab8add269c764c",
       "disposition": "modeled",
-      "reason": "Report both provisionable WAF resource types and the WAF service CloudFormation capability from the simulator capability endpoint.",
+      "reason": "Connects the trusted native IAM and STS resolver to the team catalog.",
       "models": [
         {
-          "id": "CFNWAFBinding",
+          "id": "Cloud9Memberships",
           "properties": [
-            "CapabilitiesMatch"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Static finite declaration agreement only. Does not execute the router, its token authority or the JSON serialization."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/server/wafv2_test.go",
-      "sha256": "c447b1e77c9f2da74c4c7541eb5c9bb638b4b3c2d922bcbeffce2cbb1782908e",
-      "disposition": "test-support",
-      "reason": "Read back the two WAF resource types and WAF service capability from the server alongside regional native operations.",
-      "models": []
+      "path": "internal/server/web/app.js",
+      "sha256": "a9cdef49fa5fd18cadcefe352d1378ec2bb71b616898098de4f47665265f7a1d",
+      "disposition": "modeled",
+      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
+          ],
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "245e97b5f8b07cdbfeff157da36167d828012f0638192f213d9053c4b7c2315e",
+      "sha256": "638fb6e9b18d3f4b36ebd6ce89e41c343a50945101e5d88301354ae819858c28",
       "disposition": "formal-infrastructure",
-      "reason": "Require the new WAF binding model, scope, invariants and sensitivity controls alongside existing models. Requires the new callback model, source bindings, properties and sensitivity controls.",
+      "reason": "Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "81840312289457ce08676a8c9bd50191639d0df958f3c185f43c4b6c740dea95",
+      "sha256": "c301af7e6ed7aaf28fef313c1150f1a1f65e03ca190187f5c3820aefc5f5fc11",
       "disposition": "formal-infrastructure",
-      "reason": "Add the two CloudFormation models to the independent registry inventory.",
+      "reason": "Name Cloud9Memberships in the independent literal inventory of all required model IDs and retain every previous expectation.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog.py",
+      "sha256": "e20613fca8656f9a25aa654f8fb53b6de1ac0d33882e80133e9ec3925ee0fd0f",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "ef062e34ae1802371d09f8496673ef74679ac8db837c57cf3cfd92648c3788a0",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "e88c90d4404e0b134da750db8fbc3f780625f2e3cb22504d48607fb7bb091897",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/cloud9.json",
+      "sha256": "ebcd570c7c62590b876ccc6e651bc93b952e44fe6191e254e34a5e6c6ffa628b",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloud9_memberships_console.py",
+      "sha256": "8b09fed7e021fe43bbab717e9c7f160e44651820b5a298378edfa101b712a540",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloud9_session_fixture.py",
+      "sha256": "2041c392c467f02f5fff329aaffedc18e9389b15b67d2daccef36f5de0e17c9c",
+      "disposition": "test-support",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "ad2c0ce8779d2e7f33cb2360f477f6b6084b2a26a71776cc141ebaba99ccb424",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "daec9a580af32aaca7c5c918211eec351ba43259e7ed2f8b7a8319fedfa9f190",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "47d35bd53958bf9abaf3b4e34fd2206715d31a9dd521424bfe6212cf19a172bb",
+      "disposition": "modeled",
+      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
+          ],
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloud9-memberships.jsx",
+      "sha256": "3ea37f77a265680a2de8c7844ed34258a1362a92b47794a26122f9d9233311ce",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloud9-memberships.mjs",
+      "sha256": "75b7f7936f2de420a4f220a74c68447d7a081fe598cc21af0972a863ece47b55",
+      "disposition": "presentation",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
       "models": []
     }
   ]

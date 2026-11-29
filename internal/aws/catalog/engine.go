@@ -22,6 +22,9 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	// Cloud9SessionUserID resolves only an issued same-team session for a live
+	// local IAM role generation in the environment transaction.
+	Cloud9SessionUserID func(context.Context, *sql.Tx, string) (string, error)
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
 	Regions             []string
@@ -85,6 +88,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, fmt.Errorf("catalog service %s is registered twice", spec.Model)
 		}
 		seen[spec.Model] = true
+		if spec.Model == "cloud9" {
+			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
 				return nil, err
@@ -506,6 +514,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		name = op.Name
 	}
 	code, status := b.errorCode(name, f.kind)
+	if f.kind == "denied" && b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
+		code, status = "ForbiddenException", http.StatusBadRequest
+	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}

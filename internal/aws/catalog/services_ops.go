@@ -679,6 +679,10 @@ var cloud9 = &Service{
 			Accept: []string{"instanceType", "imageId", "subnetId", "automaticStopTimeMinutes"}},
 		{Name: "DescribeEnvironments", Kind: List, Resource: "environment", Names: "environmentIds"},
 		{Name: "ListEnvironments", Kind: List, Resource: "environment", ListValue: "id"},
+		{Name: "CreateEnvironmentMembership", Kind: Create, Resource: "environment", Handle: cloud9WriteMembership},
+		{Name: "UpdateEnvironmentMembership", Kind: Update, Resource: "environment", Lookup: "environmentId", Handle: cloud9WriteMembership},
+		{Name: "DeleteEnvironmentMembership", Kind: Delete, Resource: "environment", Lookup: "environmentId", Handle: cloud9WriteMembership},
+		{Name: "DescribeEnvironmentMemberships", Kind: List, Resource: "environment", Handle: cloud9DescribeMemberships},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "environmentId", Fields: []string{"name", "description"}},
 		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "environmentId"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
@@ -688,7 +692,7 @@ var cloud9 = &Service{
 	Bounds: []string{
 		"EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them.",
 		"ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted.",
-		"Environment status and environment memberships return UnknownOperationException with HTTP 501.",
+		"Members are stored per environment (up to 100 shared members). To invite a member or record an assumed-role owner, specify a currently issued local STS session ARN of a live native IAM role. The member ID persists after credential expiration or restart. The environment owner cannot be changed. Legacy unverified owners support filtered collaborator listings; queries including an unverified owner are refused. DescribeEnvironmentMemberships requires environmentId. Browser IDE, shell, last-access times, condition keys and DescribeEnvironmentStatus are unavailable.",
 	},
 }
 

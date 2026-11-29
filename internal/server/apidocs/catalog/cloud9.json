@@ -73,6 +73,63 @@
     },
     "type": "object"
    },
+   "CreateEnvironmentMembershipRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "permissions": {
+      "enum": [
+       "read-write",
+       "read-only"
+      ],
+      "type": "string"
+     },
+     "userArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId",
+     "userArn",
+     "permissions"
+    ],
+    "type": "object"
+   },
+   "CreateEnvironmentMembershipResult": {
+    "additionalProperties": false,
+    "properties": {
+     "membership": {
+      "$ref": "#/components/schemas/EnvironmentMember"
+     }
+    },
+    "required": [
+     "membership"
+    ],
+    "type": "object"
+   },
+   "DeleteEnvironmentMembershipRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "userArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId",
+     "userArn"
+    ],
+    "type": "object"
+   },
+   "DeleteEnvironmentMembershipResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "DeleteEnvironmentRequest": {
     "additionalProperties": false,
     "properties": {
@@ -88,6 +145,52 @@
    "DeleteEnvironmentResult": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "DescribeEnvironmentMembershipsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 25,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "permissions": {
+      "items": {
+       "enum": [
+        "owner",
+        "read-write",
+        "read-only"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "userArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEnvironmentMembershipsResult": {
+    "additionalProperties": false,
+    "properties": {
+     "memberships": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentMember"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "DescribeEnvironmentsRequest": {
@@ -201,6 +304,42 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "EnvironmentMember": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "lastAccess": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "permissions": {
+      "enum": [
+       "owner",
+       "read-write",
+       "read-only"
+      ],
+      "type": "string"
+     },
+     "userArn": {
+      "type": "string"
+     },
+     "userId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "permissions",
+     "userId",
+     "userArn",
+     "environmentId"
+    ],
     "type": "object"
    },
    "ListEnvironmentsRequest": {
@@ -332,6 +471,39 @@
     "properties": {},
     "type": "object"
    },
+   "UpdateEnvironmentMembershipRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "permissions": {
+      "enum": [
+       "read-write",
+       "read-only"
+      ],
+      "type": "string"
+     },
+     "userArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId",
+     "userArn",
+     "permissions"
+    ],
+    "type": "object"
+   },
+   "UpdateEnvironmentMembershipResult": {
+    "additionalProperties": false,
+    "properties": {
+     "membership": {
+      "$ref": "#/components/schemas/EnvironmentMember"
+     }
+    },
+    "type": "object"
+   },
    "UpdateEnvironmentRequest": {
     "additionalProperties": false,
     "properties": {
@@ -368,7 +540,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Cloud9 API (2017-09-23). Every other official operation returns HTTP 501 UnknownOperationException. EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them. ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted. Environment status and environment memberships return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Cloud9 API (2017-09-23). Every other official operation returns HTTP 501 UnknownOperationException. EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them. ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted. Members are stored per environment (up to 100 shared members). To invite a member or record an assumed-role owner, specify a currently issued local STS session ARN of a live native IAM role. The member ID persists after credential expiration or restart. The environment owner cannot be changed. Legacy unverified owners support filtered collaborator listings; queries including an unverified owner are refused. DescribeEnvironmentMemberships requires environmentId. Browser IDE, shell, last-access times, condition keys and DescribeEnvironmentStatus are unavailable.",
   "title": "AWS Cloud9 (simulator catalog)",
   "version": "2017-09-23"
  },
@@ -386,13 +558,17 @@
       "schema": {
        "enum": [
         "AWSCloud9WorkspaceManagementService.CreateEnvironmentEC2",
+        "AWSCloud9WorkspaceManagementService.CreateEnvironmentMembership",
         "AWSCloud9WorkspaceManagementService.DeleteEnvironment",
+        "AWSCloud9WorkspaceManagementService.DeleteEnvironmentMembership",
+        "AWSCloud9WorkspaceManagementService.DescribeEnvironmentMemberships",
         "AWSCloud9WorkspaceManagementService.DescribeEnvironments",
         "AWSCloud9WorkspaceManagementService.ListEnvironments",
         "AWSCloud9WorkspaceManagementService.ListTagsForResource",
         "AWSCloud9WorkspaceManagementService.TagResource",
         "AWSCloud9WorkspaceManagementService.UntagResource",
-        "AWSCloud9WorkspaceManagementService.UpdateEnvironment"
+        "AWSCloud9WorkspaceManagementService.UpdateEnvironment",
+        "AWSCloud9WorkspaceManagementService.UpdateEnvironmentMembership"
        ],
        "type": "string"
       }
@@ -406,9 +582,30 @@
          "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.CreateEnvironmentEC2",
          "value": {}
         },
+        "CreateEnvironmentMembership": {
+         "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.CreateEnvironmentMembership",
+         "value": {
+          "environmentId": "REPLACE_WITH_ENVIRONMENT_ID",
+          "permissions": "read-only",
+          "userArn": "arn:aws:sts::000000000000:assumed-role/ROLE/SESSION"
+         }
+        },
         "DeleteEnvironment": {
          "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.DeleteEnvironment",
          "value": {}
+        },
+        "DeleteEnvironmentMembership": {
+         "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.DeleteEnvironmentMembership",
+         "value": {
+          "environmentId": "REPLACE_WITH_ENVIRONMENT_ID",
+          "userArn": "arn:aws:sts::000000000000:assumed-role/ROLE/SESSION"
+         }
+        },
+        "DescribeEnvironmentMemberships": {
+         "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.DescribeEnvironmentMemberships",
+         "value": {
+          "environmentId": "REPLACE_WITH_ENVIRONMENT_ID"
+         }
         },
         "DescribeEnvironments": {
          "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.DescribeEnvironments",
@@ -433,6 +630,14 @@
         "UpdateEnvironment": {
          "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.UpdateEnvironment",
          "value": {}
+        },
+        "UpdateEnvironmentMembership": {
+         "summary": "X-Amz-Target: AWSCloud9WorkspaceManagementService.UpdateEnvironmentMembership",
+         "value": {
+          "environmentId": "REPLACE_WITH_ENVIRONMENT_ID",
+          "permissions": "read-only",
+          "userArn": "arn:aws:sts::000000000000:assumed-role/ROLE/SESSION"
+         }
         }
        },
        "schema": {
@@ -454,7 +659,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
+      "description": "Cloud9 exception in __type. Membership IAM denials return ForbiddenException."
      },
      "403": {
       "description": "AccessDeniedException from local identity policy evaluation."
@@ -478,7 +683,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Cloud9 API (2017-09-23). Every other official operation returns HTTP 501 UnknownOperationException. EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them. ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted. Environment status and environment memberships return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Cloud9 API (2017-09-23). Every other official operation returns HTTP 501 UnknownOperationException. EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them. ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted. Members are stored per environment (up to 100 shared members). To invite a member or record an assumed-role owner, specify a currently issued local STS session ARN of a live native IAM role. The member ID persists after credential expiration or restart. The environment owner cannot be changed. Legacy unverified owners support filtered collaborator listings; queries including an unverified owner are refused. DescribeEnvironmentMemberships requires environmentId. Browser IDE, shell, last-access times, condition keys and DescribeEnvironmentStatus are unavailable.",
    "name": "AWS Cloud9"
   }
  ],

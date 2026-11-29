@@ -233,7 +233,7 @@
  {
   "model": "cloud9",
   "official": 13,
-  "operations": 8,
+  "operations": 12,
   "protocol": "json",
   "title": "AWS Cloud9"
  },

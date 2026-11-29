@@ -42112,6 +42112,179 @@
           "expect_invariant": "TerminalRetirement"
         }
       ]
+    },
+    {
+      "id": "Cloud9Memberships",
+      "model": "formal/Cloud9Memberships.tla",
+      "config": "formal/Cloud9Memberships.cfg",
+      "bounds": "One environment, verified or legacy owner, one shared ARN, two native role generations, local or foreign issuance, denied or aborted writes and restarts.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "RefusalFrame",
+        "OwnerIdentity",
+        "DurableIdentity",
+        "Cleanup",
+        "LiveOperations"
+      ],
+      "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior.",
+      "source_scope": [
+        "internal/aws/catalog/cloud9_memberships.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/cloud9.json",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/cloud9_session.go",
+        "internal/server/access.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptRetiredRole",
+          "edits": [
+            {
+              "old": "s.issued = s.role",
+              "new": "s.issued # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitForeignAuthority",
+          "edits": [
+            {
+              "old": "mode # \"foreign\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ReplaceHistoricalMember",
+          "edits": [
+            {
+              "old": "s.member = 0",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AcceptDeniedWrite",
+          "edits": [
+            {
+              "old": "mode \\notin {\"denied\",\"abort\"}",
+              "new": "mode # \"abort\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "CommitCanceledWrite",
+          "edits": [
+            {
+              "old": "mode \\notin {\"denied\",\"abort\"}",
+              "new": "mode # \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "MutateOwnerRequest",
+          "edits": [
+            {
+              "old": "mode # \"owner\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "InventLegacyOwner",
+          "edits": [
+            {
+              "old": "IF op=\"verified\" THEN 7 ELSE 0",
+              "new": "7",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerIdentity"
+        },
+        {
+          "id": "PublishUnknownOwner",
+          "edits": [
+            {
+              "old": "IF s.environment=\"verified\" THEN s.owner ELSE 0",
+              "new": "7",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerIdentity"
+        },
+        {
+          "id": "AdvanceStoredGeneration",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.role=2]",
+              "new": "[s EXCEPT !.role=2, !.member=IF s.member=0 THEN 0 ELSE 2]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DurableIdentity"
+        },
+        {
+          "id": "ReuseExpiredSession",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.issued=0]",
+              "new": "s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DurableIdentity"
+        },
+        {
+          "id": "OrphanMembership",
+          "edits": [
+            {
+              "old": "!.environment=\"absent\", !.owner=0, !.member=0, !.perm=\"none\"",
+              "new": "!.environment=\"absent\", !.owner=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        },
+        {
+          "id": "DiscardValidInvitation",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.member=s.issued, !.perm=\"reader\"]",
+              "new": "s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveOperations"
+        },
+        {
+          "id": "SkipSharedPermissionUpdate",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.perm=\"writer\"]",
+              "new": "s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveOperations"
+        }
+      ]
     }
   ]
 }

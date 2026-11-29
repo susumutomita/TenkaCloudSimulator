@@ -19,6 +19,7 @@ import urllib.request
 os.environ.update(AWS_CONFIG_FILE='/dev/null', AWS_SHARED_CREDENTIALS_FILE='/dev/null',
                   AWS_EC2_METADATA_DISABLED='true')
 import boto3
+from botocore.session import Session as BotocoreSession
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -37,6 +38,14 @@ class Team:
             listener.bind(('127.0.0.1', 0))
             self.port = listener.getsockname()[1]
         self.endpoint = f'http://127.0.0.1:{self.port}'
+        # Each disposable team supplies its own synthetic credentials and fixed
+        # endpoint. SDK model loading does not require a real AWS profile.
+        wire = BotocoreSession()
+        config = wire.get_component('config_store')
+        config.set_config_variable('profile', None)
+        config.set_config_variable('config_file', os.devnull)
+        config.set_config_variable('credentials_file', os.devnull)
+        self.sdk = boto3.Session(botocore_session=wire)
         self.process = None
         self.token = None
 
@@ -75,7 +84,7 @@ class Team:
             return json.loads(text) if text else {}
 
     def client(self, name, token=None, region='us-east-1'):
-        client = boto3.client(name, endpoint_url=self.endpoint, region_name=region,
+        client = self.sdk.client(name, endpoint_url=self.endpoint, region_name=region,
                               aws_access_key_id='TCSIMCATALOG', aws_secret_access_key='dummy-local-only',
                               config=Config(retries={'max_attempts': 0}, connect_timeout=2, read_timeout=10))
         event = client.meta.service_model.service_id.hyphenize()
