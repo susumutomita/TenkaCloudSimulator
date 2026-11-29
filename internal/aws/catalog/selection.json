@@ -782,6 +782,13 @@
     "UntagResource",
     "UpdateDirectConnectGateway"
   ],
+  "discovery": [
+    "BatchDeleteImportData",
+    "DescribeConfigurations",
+    "DescribeImportTasks",
+    "ListConfigurations",
+    "StartImportTask"
+  ],
   "dlm": [
     "CreateLifecyclePolicy",
     "DeleteLifecyclePolicy",
@@ -1711,11 +1718,19 @@
     "UpdateUser"
   ],
   "mgh": [
+    "AssociateDiscoveredResource",
     "CreateProgressUpdateStream",
     "DeleteProgressUpdateStream",
+    "DescribeApplicationState",
     "DescribeMigrationTask",
+    "DisassociateDiscoveredResource",
     "ImportMigrationTask",
+    "ListApplicationStates",
+    "ListDiscoveredResources",
+    "ListMigrationTaskUpdates",
+    "ListMigrationTasks",
     "ListProgressUpdateStreams",
+    "NotifyApplicationState",
     "NotifyMigrationTaskState"
   ],
   "mgn": [

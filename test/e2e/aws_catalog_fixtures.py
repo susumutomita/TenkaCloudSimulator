@@ -44,8 +44,14 @@ def substitute(value, saved):
 
 
 def lookup(value, path):
-    for part in re.findall(r'[^.\[\]]+|\[\d+\]', path):
-        value = value[int(part[1:-1])] if part.startswith('[') else value[part]
+    # Official configuration maps may contain literal dots in their keys.
+    for part in re.findall(r'\["[^"\n]+"\]|\[\d+\]|[^.\[\]]+', path):
+        if part.startswith('["'):
+            value = value[json.loads(part[1:-1])]
+        elif part.startswith('['):
+            value = value[int(part[1:-1])]
+        else:
+            value = value[part]
     return value
 
 

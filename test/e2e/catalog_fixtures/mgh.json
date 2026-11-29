@@ -1,24 +1,332 @@
 {
  "client": "mgh",
  "steps": [
-  {"op": "create_progress_update_stream", "args": {"ProgressUpdateStreamName": "fixture-tool"}},
-  {"op": "list_progress_update_streams", "args": {}, "expect": {"ProgressUpdateStreamSummaryList#count": 1, "ProgressUpdateStreamSummaryList[0].ProgressUpdateStreamName": "fixture-tool"}},
-  {"op": "import_migration_task", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "web-1"}},
-  {"op": "describe_migration_task", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "web-1"}, "expect": {"MigrationTask.MigrationTaskName": "web-1", "MigrationTask.ProgressUpdateStream": "fixture-tool"}},
-  {"op": "notify_migration_task_state", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "web-1", "UpdateDateTime": 1790000000, "NextUpdateSeconds": 60, "Task": {"Status": "IN_PROGRESS", "ProgressPercent": 40, "StatusDetail": "copying"}}},
-  {"op": "describe_migration_task", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "web-1"}, "expect": {"MigrationTask.Task.Status": "IN_PROGRESS", "MigrationTask.Task.StatusDetail": "copying"}},
-  {"op": "create_progress_update_stream", "args": {"ProgressUpdateStreamName": "fixture-tool"}, "error": "InvalidInputException"},
-  {"op": "import_migration_task", "args": {"ProgressUpdateStream": "missing-stream", "MigrationTaskName": "web-1"}, "error": "ResourceNotFoundException"},
-  {"op": "describe_migration_task", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "missing"}, "error": "ResourceNotFoundException"}
+  {
+   "op": "create_progress_update_stream",
+   "args": {
+    "ProgressUpdateStreamName": "fixture-tool"
+   }
+  },
+  {
+   "op": "list_progress_update_streams",
+   "args": {},
+   "expect": {
+    "ProgressUpdateStreamSummaryList#count": 1,
+    "ProgressUpdateStreamSummaryList[0].ProgressUpdateStreamName": "fixture-tool"
+   }
+  },
+  {
+   "op": "import_migration_task",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   }
+  },
+  {
+   "op": "describe_migration_task",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "MigrationTask.MigrationTaskName": "web-1",
+    "MigrationTask.ProgressUpdateStream": "fixture-tool"
+   }
+  },
+  {
+   "op": "notify_migration_task_state",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1",
+    "UpdateDateTime": 1790000000,
+    "NextUpdateSeconds": 60,
+    "Task": {
+     "Status": "IN_PROGRESS",
+     "ProgressPercent": 40,
+     "StatusDetail": "copying"
+    }
+   }
+  },
+  {
+   "op": "describe_migration_task",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "MigrationTask.Task.Status": "IN_PROGRESS",
+    "MigrationTask.Task.StatusDetail": "copying"
+   }
+  },
+  {
+   "op": "create_progress_update_stream",
+   "args": {
+    "ProgressUpdateStreamName": "fixture-tool"
+   },
+   "error": "InvalidInputException"
+  },
+  {
+   "op": "import_migration_task",
+   "args": {
+    "ProgressUpdateStream": "missing-stream",
+    "MigrationTaskName": "web-1"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "describe_migration_task",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "missing"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "create_bucket",
+   "args": {
+    "Bucket": "mgh-source-inventory"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "put_object",
+   "args": {
+    "Bucket": "mgh-source-inventory",
+    "Key": "servers.csv",
+    "Body": "ExternalId,HostName,Applications\nasset-mgh,mgh.example,mgh application\n"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "start_import_task",
+   "args": {
+    "name": "mgh",
+    "importUrl": "s3://mgh-source-inventory/servers.csv",
+    "clientRequestToken": "mgh-source-import"
+   },
+   "client": "discovery",
+   "save": {
+    "receipt": "task.importTaskId"
+   },
+   "expect": {
+    "task.status": "IMPORT_COMPLETE",
+    "task.serverImportSuccess": 1
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "SERVER",
+    "filters": [
+     {
+      "name": "server.hostName",
+      "condition": "EQUALS",
+      "values": [
+       "mgh.example"
+      ]
+     }
+    ]
+   },
+   "client": "discovery",
+   "save": {
+    "server": "configurations[0][\"server.configurationId\"]"
+   },
+   "expect": {
+    "configurations#count": 1
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "APPLICATION",
+    "filters": [
+     {
+      "name": "application.name",
+      "condition": "EQUALS",
+      "values": [
+       "mgh application"
+      ]
+     }
+    ]
+   },
+   "client": "discovery",
+   "save": {
+    "app": "configurations[0][\"application.configurationId\"]"
+   },
+   "expect": {
+    "configurations#count": 1
+   }
+  },
+  {
+   "op": "associate_discovered_resource",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1",
+    "DiscoveredResource": {
+     "ConfigurationId": "${server}",
+     "Description": "fixture server"
+    }
+   }
+  },
+  {
+   "op": "list_discovered_resources",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "DiscoveredResourceList[0].ConfigurationId": "${server}"
+   }
+  },
+  {
+   "op": "list_migration_tasks",
+   "args": {
+    "ResourceName": "${server}"
+   },
+   "expect": {
+    "MigrationTaskSummaryList[0].MigrationTaskName": "web-1",
+    "MigrationTaskSummaryList[0].ProgressPercent": 40
+   }
+  },
+  {
+   "op": "list_migration_task_updates",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "MigrationTaskUpdateList[0].MigrationTaskState.Status": "IN_PROGRESS"
+   }
+  },
+  {
+   "op": "notify_application_state",
+   "args": {
+    "ApplicationId": "${app}",
+    "Status": "IN_PROGRESS",
+    "UpdateDateTime": 1790000001
+   }
+  },
+  {
+   "op": "describe_application_state",
+   "args": {
+    "ApplicationId": "${app}"
+   },
+   "expect": {
+    "ApplicationStatus": "IN_PROGRESS"
+   }
+  },
+  {
+   "op": "list_application_states",
+   "args": {
+    "ApplicationIds": [
+     "${app}"
+    ]
+   },
+   "expect": {
+    "ApplicationStateList[0].ApplicationId": "${app}"
+   }
+  }
  ],
  "isolation": [
-  {"op": "list_progress_update_streams", "args": {}, "expect": {"ProgressUpdateStreamSummaryList#count": 0}}
+  {
+   "op": "list_progress_update_streams",
+   "args": {},
+   "expect": {
+    "ProgressUpdateStreamSummaryList#count": 0
+   }
+  }
  ],
  "after_restart": [
-  {"op": "describe_migration_task", "args": {"ProgressUpdateStream": "fixture-tool", "MigrationTaskName": "web-1"}, "expect": {"MigrationTask.Task.Status": "IN_PROGRESS"}}
+  {
+   "op": "describe_migration_task",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "MigrationTask.Task.Status": "IN_PROGRESS"
+   }
+  },
+  {
+   "op": "describe_application_state",
+   "args": {
+    "ApplicationId": "${app}"
+   },
+   "expect": {
+    "ApplicationStatus": "IN_PROGRESS"
+   }
+  },
+  {
+   "op": "list_discovered_resources",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "DiscoveredResourceList[0].ConfigurationId": "${server}"
+   }
+  }
  ],
  "cleanup": [
-  {"op": "delete_progress_update_stream", "args": {"ProgressUpdateStreamName": "fixture-tool"}},
-  {"op": "list_progress_update_streams", "args": {}, "expect": {"ProgressUpdateStreamSummaryList#count": 0}}
- ]
+  {
+   "op": "disassociate_discovered_resource",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1",
+    "ConfigurationId": "${server}"
+   }
+  },
+  {
+   "op": "list_discovered_resources",
+   "args": {
+    "ProgressUpdateStream": "fixture-tool",
+    "MigrationTaskName": "web-1"
+   },
+   "expect": {
+    "DiscoveredResourceList#count": 0
+   }
+  },
+  {
+   "op": "delete_progress_update_stream",
+   "args": {
+    "ProgressUpdateStreamName": "fixture-tool"
+   }
+  },
+  {
+   "op": "list_progress_update_streams",
+   "args": {},
+   "expect": {
+    "ProgressUpdateStreamSummaryList#count": 0
+   }
+  },
+  {
+   "op": "batch_delete_import_data",
+   "args": {
+    "importTaskIds": [
+     "${receipt}"
+    ],
+    "deleteHistory": true
+   },
+   "client": "discovery",
+   "expect": {
+    "errors#count": 0
+   }
+  },
+  {
+   "op": "delete_object",
+   "args": {
+    "Bucket": "mgh-source-inventory",
+    "Key": "servers.csv"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "delete_bucket",
+   "args": {
+    "Bucket": "mgh-source-inventory"
+   },
+   "client": "s3"
+  }
+ ],
+ "denied_status": 400
 }

@@ -35,6 +35,14 @@ type request struct {
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == "mgh" {
+		if dry, sent := q.input["DryRun"].(bool); sent {
+			if dry {
+				return nil, q.migrationDryRun()
+			}
+			delete(q.input, "DryRun")
+		}
+	}
 	for _, member := range q.b.spec.AccountMembers {
 		if value, ok := q.input[member].(string); ok && value != q.e.cfg.Account {
 			return nil, invalid("%s must be the simulator account %s.", member, q.e.cfg.Account)
@@ -1142,7 +1150,7 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1152,7 +1160,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
 	switch q.b.spec.Model {
-	case "kafka", "cur", "budgets":
+	case "kafka", "cur", "budgets", "mgh":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}

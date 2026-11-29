@@ -43478,6 +43478,332 @@
           "expect_invariant": "RestartPreserves"
         }
       ]
+    },
+    {
+      "id": "MigrationHubTracking",
+      "model": "formal/MigrationHubTracking.tla",
+      "config": "formal/MigrationHubTracking.cfg",
+      "bounds": "Two independently advancing team schedules, one same-team source, two hosts in one imported application and one stream/task per team. Two progress reports, two application reports, unlink/relink, import deletion, stream deletion and source deletion have distinct steps. Denied, malformed, dry-run, discarded writes and stale reports can be interposed.",
+      "properties": [
+        "TypeOK",
+        "RefusalFrame",
+        "PeerFrame",
+        "NoForeignRead",
+        "ActualInventory",
+        "LinksRequireInventory",
+        "History",
+        "ReportedApplication",
+        "ImportCleanup",
+        "PositiveOperations",
+        "Cleanup"
+      ],
+      "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/migration_inventory.go",
+        "internal/aws/catalog/migration_workflow.go",
+        "internal/aws/catalog/discovery_import.go",
+        "internal/aws/catalog/discovery_configurations.go",
+        "internal/aws/catalog/migration_inventory_test.go",
+        "internal/aws/catalog/migration_boundaries_test.go",
+        "internal/aws/catalog/models/mgh.json",
+        "internal/aws/catalog/models/discovery.json",
+        "internal/aws/catalog/selection.json",
+        "internal/core/object_snapshot.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/mgh.json",
+        "internal/server/apidocs/catalog/discovery.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/mgh.json",
+        "test/e2e/catalog_fixtures/discovery.json",
+        "test/e2e/migration_hub.py"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptDenied",
+          "edits": [
+            {
+              "old": "admitted == owner /\\ inputOK",
+              "new": "admitted == TRUE /\\ inputOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "SkipSourceRead",
+          "edits": [
+            {
+              "old": "(s3 /\\ valid)",
+              "new": "(TRUE /\\ valid)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "AcceptMalformed",
+          "edits": [
+            {
+              "old": "(s3 /\\ valid)",
+              "new": "(s3 /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "CommitOnFault",
+          "edits": [
+            {
+              "old": "inputOK /\\ commit /\\ ~dry",
+              "new": "inputOK /\\ TRUE /\\ ~dry",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "SaveDryRun",
+          "edits": [
+            {
+              "old": "commit /\\ ~dry /\\ k<14",
+              "new": "commit /\\ TRUE /\\ k<14",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "MutatePeer",
+          "edits": [
+            {
+              "old": "[records EXCEPT ![t]=Advance(k,@)]",
+              "new": "[other \\in Teams |-> Advance(k,records[other])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "LeakLookup",
+          "edits": [
+            {
+              "old": "THEN records[t].link ELSE \"\"",
+              "new": "THEN records[t].link ELSE records[t].link",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForeignRead"
+        },
+        {
+          "id": "DropServerMembership",
+          "edits": [
+            {
+              "old": "!.hosts=Hosts, !.members=Hosts",
+              "new": "!.hosts=Hosts, !.members={\"web\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualInventory"
+        },
+        {
+          "id": "LinkPhantom",
+          "edits": [
+            {
+              "old": "k=4 -> [r EXCEPT !.link=\"web\"]",
+              "new": "k=4 -> [r EXCEPT !.link=\"unknown\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LinksRequireInventory"
+        },
+        {
+          "id": "OverwriteHistory",
+          "edits": [
+            {
+              "old": "k=7 -> [r EXCEPT !.history=Append(@,100)]",
+              "new": "k=7 -> [r EXCEPT !.history= <<100>>]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "History"
+        },
+        {
+          "id": "DuplicateOrStaleReport",
+          "edits": [
+            {
+              "old": "accept == stamp>2",
+              "new": "accept == stamp>=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "History"
+        },
+        {
+          "id": "InventApplicationReport",
+          "edits": [
+            {
+              "old": "k=1 -> [r EXCEPT !.hosts=Hosts, !.members=Hosts]",
+              "new": "k=1 -> [r EXCEPT !.hosts=Hosts, !.members=Hosts, !.appReport=1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedApplication"
+        },
+        {
+          "id": "LoseSecondAppReport",
+          "edits": [
+            {
+              "old": "k=8 -> [r EXCEPT !.appReport=2]",
+              "new": "k=8 -> r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportedApplication"
+        },
+        {
+          "id": "DeleteSourceWithImport",
+          "edits": [
+            {
+              "old": "!.hosts={}, !.members={}, !.appReport=0, !.link=\"\"",
+              "new": "!.source=FALSE, !.hosts={}, !.members={}, !.appReport=0, !.link=\"\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportCleanup"
+        },
+        {
+          "id": "KeepLinkOnUnlink",
+          "edits": [
+            {
+              "old": "k=9 -> [r EXCEPT !.link=\"\"]",
+              "new": "k=9 -> r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveOperations"
+        },
+        {
+          "id": "SkipFinalCleanup",
+          "edits": [
+            {
+              "old": "k=13 -> [r EXCEPT !.source=FALSE]",
+              "new": "k=13 -> r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        }
+      ]
+    },
+    {
+      "id": "MigrationHubInventoryView",
+      "model": "formal/MigrationHubInventoryView.tla",
+      "config": "formal/MigrationHubInventoryView.cfg",
+      "bounds": "Two selected scopes, two distinct request owners and one visible selection. Delivery and submit actions can interleave with replacement selections, current reads and late responses.",
+      "properties": [
+        "TypeOK",
+        "CurrentScope",
+        "MatchingResponse",
+        "SuccessfulRead",
+        "ActiveOwner",
+        "Readback",
+        "BoundWrite"
+      ],
+      "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model.",
+      "source_scope": [
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/migration-hub.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json",
+        "test/e2e/migration_hub.py"
+      ],
+      "mutants": [
+        {
+          "id": "ShowOldScope",
+          "edits": [
+            {
+              "old": "pending'=TRUE /\\ displayed'=\"\"",
+              "new": "pending'=TRUE /\\ displayed'=displayed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentScope"
+        },
+        {
+          "id": "AcceptForeignReply",
+          "edits": [
+            {
+              "old": "pending /\\ s=scope /\\ id=owner",
+              "new": "pending /\\ TRUE /\\ id=owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentScope"
+        },
+        {
+          "id": "ShowErrorAsSuccess",
+          "edits": [
+            {
+              "old": "id=owner /\\ ok)",
+              "new": "id=owner /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessfulRead"
+        },
+        {
+          "id": "AcceptObsoleteOwner",
+          "edits": [
+            {
+              "old": "s=scope /\\ id=owner /\\ ok",
+              "new": "s=scope /\\ TRUE /\\ ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwner"
+        },
+        {
+          "id": "HideAuthoritativeRead",
+          "edits": [
+            {
+              "old": "IF accepted' THEN s ELSE displayed",
+              "new": "IF accepted' THEN \"\" ELSE displayed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "WriteBeforeRead",
+          "edits": [
+            {
+              "old": "wrote'=(~pending /\\ displayed=scope)",
+              "new": "wrote'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundWrite"
+        },
+        {
+          "id": "DropValidWrite",
+          "edits": [
+            {
+              "old": "wrote'=(~pending /\\ displayed=scope)",
+              "new": "wrote'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundWrite"
+        }
+      ]
     }
   ]
 }

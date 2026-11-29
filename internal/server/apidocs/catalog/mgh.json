@@ -1,6 +1,64 @@
 {
  "components": {
   "schemas": {
+   "ApplicationState": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ApplicationStatus": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "LastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AssociateDiscoveredResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DiscoveredResource": {
+      "$ref": "#/components/schemas/DiscoveredResource"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName",
+     "DiscoveredResource"
+    ],
+    "type": "object"
+   },
+   "AssociateDiscoveredResourceResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "CreateProgressUpdateStreamRequest": {
     "additionalProperties": false,
     "properties": {
@@ -45,6 +103,41 @@
     "properties": {},
     "type": "object"
    },
+   "DescribeApplicationStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ApplicationId"
+    ],
+    "type": "object"
+   },
+   "DescribeApplicationStateResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationStatus": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "LastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "DescribeMigrationTaskRequest": {
     "additionalProperties": false,
     "properties": {
@@ -74,6 +167,59 @@
     },
     "type": "object"
    },
+   "DisassociateDiscoveredResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ConfigurationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName",
+     "ConfigurationId"
+    ],
+    "type": "object"
+   },
+   "DisassociateDiscoveredResourceResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DiscoveredResource": {
+    "additionalProperties": false,
+    "properties": {
+     "ConfigurationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 500,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConfigurationId"
+    ],
+    "type": "object"
+   },
    "ImportMigrationTaskRequest": {
     "additionalProperties": false,
     "properties": {
@@ -100,6 +246,183 @@
    "ImportMigrationTaskResult": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "ListApplicationStatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationIds": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListApplicationStatesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationStateList": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationState"
+      },
+      "maxItems": 1000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDiscoveredResourcesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "ListDiscoveredResourcesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DiscoveredResourceList": {
+      "items": {
+       "$ref": "#/components/schemas/DiscoveredResource"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTaskUpdatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "ListMigrationTaskUpdatesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskUpdateList": {
+      "items": {
+       "$ref": "#/components/schemas/MigrationTaskUpdate"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ResourceName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTasksResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/MigrationTaskSummary"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ListProgressUpdateStreamsRequest": {
@@ -167,6 +490,108 @@
       ]
      }
     },
+    "type": "object"
+   },
+   "MigrationTaskSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressPercent": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "FAILED",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "StatusDetail": {
+      "maxLength": 2500,
+      "minLength": 0,
+      "type": "string"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "MigrationTaskUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskState": {
+      "$ref": "#/components/schemas/Task"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "UpdateType": {
+      "enum": [
+       "MIGRATION_TASK_STATE_UPDATED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NotifyApplicationStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "Status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "ApplicationId",
+     "Status"
+    ],
+    "type": "object"
+   },
+   "NotifyApplicationStateResult": {
+    "additionalProperties": false,
+    "properties": {},
     "type": "object"
    },
    "NotifyMigrationTaskStateRequest": {
@@ -286,7 +711,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Progress update streams and migration tasks are stored tracking records: no migration tool, discovery connector, server or application is contacted, no task changes state on its own, and the only state is what NotifyMigrationTaskState stores (NextUpdateSeconds is accepted and not acted on). Created artifacts, discovered resources, source resources, resource attributes, application states and the other official operations return UnknownOperationException with HTTP 501. ListMigrationTasks is not implemented because its request carries no stream name, so a task cannot be addressed without its stream; tasks are read with DescribeMigrationTask. DeleteProgressUpdateStream also deletes the stream's tasks, as the official operation documents. DryRun is refused instead of being ignored, and the home Region is not checked, so HomeRegionNotSetException is never returned. No official output carries an ARN, so the IAM resource names progressUpdateStream/{name} and progressUpdateStream/{stream}/migrationTask/{task} are the simulator's reading of the authorization reference, not a documented value. Streams are limited to 100 and tasks to 200 per Region as local limits.",
+  "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Import local server and application membership from a same-Region native S3 CSV using the bounded Application Discovery Service. Migration Hub accepts the stored server IDs for task associations and the stored application IDs for application notifications. Metadata operations do not run a discovery agent or migrate a workload. Task history records successful notifications and expires list cursors after 24 hours. Stream deletion removes its tasks, history and discovered-resource associations. Existing task state remains readable, and past notifications are not fabricated. Application state is explicitly reported; before the first report an imported application is NOT_STARTED with no last-updated timestamp. The shared inventory and application workflow uses us-east-1 as the local home Region. Existing independent stream and task records remain regional. Local limits are 100 streams, 200 tasks per stream, 100 associations per task and 1000 reported updates per task. DryRun returns the modeled permission result without mutation; no migration tool, agent, VM, subtool or AWS account is contacted.",
   "title": "AWS Migration Hub (simulator catalog)",
   "version": "2017-05-31"
  },
@@ -303,11 +728,19 @@
       "required": true,
       "schema": {
        "enum": [
+        "AWSMigrationHub.AssociateDiscoveredResource",
         "AWSMigrationHub.CreateProgressUpdateStream",
         "AWSMigrationHub.DeleteProgressUpdateStream",
+        "AWSMigrationHub.DescribeApplicationState",
         "AWSMigrationHub.DescribeMigrationTask",
+        "AWSMigrationHub.DisassociateDiscoveredResource",
         "AWSMigrationHub.ImportMigrationTask",
+        "AWSMigrationHub.ListApplicationStates",
+        "AWSMigrationHub.ListDiscoveredResources",
+        "AWSMigrationHub.ListMigrationTaskUpdates",
+        "AWSMigrationHub.ListMigrationTasks",
         "AWSMigrationHub.ListProgressUpdateStreams",
+        "AWSMigrationHub.NotifyApplicationState",
         "AWSMigrationHub.NotifyMigrationTaskState"
        ],
        "type": "string"
@@ -318,6 +751,10 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AssociateDiscoveredResource": {
+         "summary": "X-Amz-Target: AWSMigrationHub.AssociateDiscoveredResource",
+         "value": {}
+        },
         "CreateProgressUpdateStream": {
          "summary": "X-Amz-Target: AWSMigrationHub.CreateProgressUpdateStream",
          "value": {}
@@ -326,16 +763,44 @@
          "summary": "X-Amz-Target: AWSMigrationHub.DeleteProgressUpdateStream",
          "value": {}
         },
+        "DescribeApplicationState": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DescribeApplicationState",
+         "value": {}
+        },
         "DescribeMigrationTask": {
          "summary": "X-Amz-Target: AWSMigrationHub.DescribeMigrationTask",
+         "value": {}
+        },
+        "DisassociateDiscoveredResource": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DisassociateDiscoveredResource",
          "value": {}
         },
         "ImportMigrationTask": {
          "summary": "X-Amz-Target: AWSMigrationHub.ImportMigrationTask",
          "value": {}
         },
+        "ListApplicationStates": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListApplicationStates",
+         "value": {}
+        },
+        "ListDiscoveredResources": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListDiscoveredResources",
+         "value": {}
+        },
+        "ListMigrationTaskUpdates": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListMigrationTaskUpdates",
+         "value": {}
+        },
+        "ListMigrationTasks": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListMigrationTasks",
+         "value": {}
+        },
         "ListProgressUpdateStreams": {
          "summary": "X-Amz-Target: AWSMigrationHub.ListProgressUpdateStreams",
+         "value": {}
+        },
+        "NotifyApplicationState": {
+         "summary": "X-Amz-Target: AWSMigrationHub.NotifyApplicationState",
          "value": {}
         },
         "NotifyMigrationTaskState": {
@@ -386,7 +851,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Progress update streams and migration tasks are stored tracking records: no migration tool, discovery connector, server or application is contacted, no task changes state on its own, and the only state is what NotifyMigrationTaskState stores (NextUpdateSeconds is accepted and not acted on). Created artifacts, discovered resources, source resources, resource attributes, application states and the other official operations return UnknownOperationException with HTTP 501. ListMigrationTasks is not implemented because its request carries no stream name, so a task cannot be addressed without its stream; tasks are read with DescribeMigrationTask. DeleteProgressUpdateStream also deletes the stream's tasks, as the official operation documents. DryRun is refused instead of being ignored, and the home Region is not checked, so HomeRegionNotSetException is never returned. No official output carries an ARN, so the IAM resource names progressUpdateStream/{name} and progressUpdateStream/{stream}/migrationTask/{task} are the simulator's reading of the authorization reference, not a documented value. Streams are limited to 100 and tasks to 200 per Region as local limits.",
+   "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Import local server and application membership from a same-Region native S3 CSV using the bounded Application Discovery Service. Migration Hub accepts the stored server IDs for task associations and the stored application IDs for application notifications. Metadata operations do not run a discovery agent or migrate a workload. Task history records successful notifications and expires list cursors after 24 hours. Stream deletion removes its tasks, history and discovered-resource associations. Existing task state remains readable, and past notifications are not fabricated. Application state is explicitly reported; before the first report an imported application is NOT_STARTED with no last-updated timestamp. The shared inventory and application workflow uses us-east-1 as the local home Region. Existing independent stream and task records remain regional. Local limits are 100 streams, 200 tasks per stream, 100 associations per task and 1000 reported updates per task. DryRun returns the modeled permission result without mutation; no migration tool, agent, VM, subtool or AWS account is contacted.",
    "name": "AWS Migration Hub"
   }
  ],

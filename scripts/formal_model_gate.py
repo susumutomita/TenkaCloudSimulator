@@ -6661,6 +6661,94 @@ REQUIRED_SOURCE_SCOPES['BudgetUsageThreshold'] = {
 }
 
 
+BASE_MODELS.add('MigrationHubTracking')
+BASE_INVARIANTS['MigrationHubTracking'] = {
+    'TypeOK',
+    'RefusalFrame',
+    'PeerFrame',
+    'NoForeignRead',
+    'ActualInventory',
+    'LinksRequireInventory',
+    'History',
+    'ReportedApplication',
+    'ImportCleanup',
+    'PositiveOperations',
+    'Cleanup',
+}
+REQUIRED_MUTANTS['MigrationHubTracking'] = {
+    'AcceptDenied',
+    'SkipSourceRead',
+    'AcceptMalformed',
+    'CommitOnFault',
+    'SaveDryRun',
+    'MutatePeer',
+    'LeakLookup',
+    'DropServerMembership',
+    'LinkPhantom',
+    'OverwriteHistory',
+    'DuplicateOrStaleReport',
+    'InventApplicationReport',
+    'LoseSecondAppReport',
+    'DeleteSourceWithImport',
+    'KeepLinkOnUnlink',
+    'SkipFinalCleanup',
+}
+REQUIRED_SOURCE_SCOPES['MigrationHubTracking'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/migration_inventory.go',
+    'internal/aws/catalog/migration_workflow.go',
+    'internal/aws/catalog/discovery_import.go',
+    'internal/aws/catalog/discovery_configurations.go',
+    'internal/aws/catalog/migration_inventory_test.go',
+    'internal/aws/catalog/migration_boundaries_test.go',
+    'internal/aws/catalog/models/mgh.json',
+    'internal/aws/catalog/models/discovery.json',
+    'internal/aws/catalog/selection.json',
+    'internal/core/object_snapshot.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/mgh.json',
+    'internal/server/apidocs/catalog/discovery.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/mgh.json',
+    'test/e2e/catalog_fixtures/discovery.json',
+    'test/e2e/migration_hub.py',
+}
+
+
+BASE_MODELS.add('MigrationHubInventoryView')
+BASE_INVARIANTS['MigrationHubInventoryView'] = {
+    'TypeOK',
+    'CurrentScope',
+    'MatchingResponse',
+    'SuccessfulRead',
+    'ActiveOwner',
+    'Readback',
+    'BoundWrite',
+}
+REQUIRED_MUTANTS['MigrationHubInventoryView'] = {
+    'ShowOldScope',
+    'AcceptForeignReply',
+    'ShowErrorAsSuccess',
+    'AcceptObsoleteOwner',
+    'HideAuthoritativeRead',
+    'WriteBeforeRead',
+    'DropValidWrite',
+}
+REQUIRED_SOURCE_SCOPES['MigrationHubInventoryView'] = {
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/migration-hub.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+    'test/e2e/migration_hub.py',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
