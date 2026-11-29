@@ -1131,6 +1131,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == "timestream-write" && q.op.Name == "UpdateTable" {
+			if err := q.updateTimeRetention(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "kinesisvideo" && q.op.Name == "UpdateDataRetention" {
 			if err := q.updateVideoRetention(tx, r); err != nil {
 				return err
@@ -1150,7 +1155,7 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1160,7 +1165,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
 	switch q.b.spec.Model {
-	case "kafka", "cur", "budgets", "mgh":
+	case "kafka", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}

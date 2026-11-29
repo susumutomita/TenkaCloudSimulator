@@ -1,3 +1,4 @@
+import TimestreamRecords from './timestream-records.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
@@ -181,7 +182,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  const [deregisterTarget,setDeregisterTarget]=useState(null);
  const revision=useRef(0),alive=useRef(true),writer=useRef(null);
  const service=(services||[]).find(s=>s.model===model);
- const resource=service?.resources.find(r=>r.kind===(kind||(service?.model==='appstream'?'appBlock':'')))||service?.resources[0];
+ const resource=service?.resources?.find(r=>r.kind===(kind||(service?.model==='appstream'?'appBlock':'')))||service?.resources?.[0];
  const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
@@ -494,6 +495,10 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;
  if(!services.length)return <Alert type="info">{t('No catalog services are enabled.','有効なカタログサービスはありません。')}</Alert>;
+ if(service?.model==='timestream-query')return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  <Button onClick={()=>{setModel('timestream-write');setKind('table')}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>
+ </SpaceBetween>;
  if(service?.model==='service-quotas')return <SpaceBetween size="l">
   <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   {quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
@@ -589,6 +594,10 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
     {!loading&&page==='detail'&&service.model==='kinesisvideo'&&resource.kind==='stream'&&currentStream(detail,region)&&<KinesisVideoMedia key={region+'|'+detail.StreamARN} stream={detail} region={region} mediaRequest={mediaRequest} t={t}/>}
+    {!loading&&page==='detail'&&service.model==='timestream-write'&&resource.kind==='table'&&detail?.Arn&&detail.TableName&&detail.DatabaseName&&
+      <TimestreamRecords key={region+'|'+detail.Arn+'|'+detail.CreationTime} table={detail} region={region} request={request} t={t} busy={busy} write={()=>{
+        if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}
+      }}/>}
     {!loading&&complex.map(([k,v])=>section(k,v))}
     {!loading&&service.model==='budgets'&&resource.kind==='budget'&&detail?.BudgetType==='USAGE'&&detail?.BudgetLimit?.Unit==='Bytes'&&
      detail.BudgetName===selected?.BudgetName&&resource.operations.DescribeNotificationsForBudget&&<BudgetUsage

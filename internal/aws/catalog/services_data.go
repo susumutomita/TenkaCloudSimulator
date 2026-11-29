@@ -88,6 +88,8 @@ var timestreamWrite = &Service{
 				"RetentionProperties": map[string]any{"MemoryStoreRetentionPeriodInHours": 6, "MagneticStoreRetentionPeriodInDays": 73000}}},
 	},
 	Ops: []Op{
+		{Name: "WriteRecords", Kind: Native, Handle: (*request).writeTimeRecords},
+		{Name: "DescribeEndpoints", Kind: Native, Handle: (*request).timeEndpoints},
 		{Name: "CreateDatabase", Kind: Create, Resource: "database"},
 		{Name: "DescribeDatabase", Kind: Read, Resource: "database", Lookup: "DatabaseName"},
 		{Name: "ListDatabases", Kind: List, Resource: "database"},
@@ -104,7 +106,7 @@ var timestreamWrite = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Databases and tables are stored configuration: no record is written, stored, tiered or queried, and WriteRecords, DescribeEndpoints and the batch load APIs return UnknownOperationException with HTTP 501. SDK clients reach the simulator through an explicit endpoint URL, which disables endpoint discovery.",
+		"WriteRecords saves bounded single-measure records in the table memory window, returns indexed rejections and accepts higher versions. The separate native Query API reads the same records. DescribeEndpoints returns the current numeric loopback listener. No magnetic-store delivery, external KMS or InfluxDB engine is provided.",
 		"Tables keep the documented default retention of 6 hours in the memory store and 73000 days in the magnetic store unless RetentionProperties is given; magnetic store rejected-data locations in S3 are stored but never written. KMS keys are stored without contacting KMS, and the Timestream managed key is not reported when KmsKeyId is omitted.",
 		"Database TableCount is not reported. A database with tables cannot be deleted, and ListTables requires DatabaseName instead of listing every table of the Region.",
 	},

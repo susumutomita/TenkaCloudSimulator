@@ -134,6 +134,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen["timestream-write"] || seen["timestream-query"] {
+		if _, err := db.Exec(timeRecordSchema); err != nil {
+			return nil, err
+		}
+	}
 	if seen["service-quotas"] {
 		if err := e.initQuotaRequestHistory(); err != nil {
 			return nil, err
@@ -151,7 +156,29 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 func (e *Engine) add(b *binding) error {
 	switch b.model.Metadata.Protocol {
 	case "json":
-		e.byTarget[b.model.Metadata.TargetPrefix] = b
+		prefix := b.model.Metadata.TargetPrefix
+		// Timestream's ingest and query clients share the signed JSON prefix.
+		// Resolve each operation against its own official model. DescribeEndpoints
+		// is common to both models and returns this process's one listener.
+		if e.byTarget[prefix] == nil {
+			e.byTarget[prefix] = b
+		}
+		for operation := range b.model.Routes {
+			key := prefix + "." + operation
+			if previous := e.byTarget[key]; previous != nil {
+				if prefix == "Timestream_20181101" {
+					if previous.ops[operation] == nil && b.ops[operation] != nil {
+						e.byTarget[key] = b
+						continue
+					}
+					if b.ops[operation] == nil || operation == "DescribeEndpoints" {
+						continue
+					}
+				}
+				return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+			}
+			e.byTarget[key] = b
+		}
 	case "rest-json":
 		name := b.signingName()
 		if e.byQuery[name] != nil {
@@ -240,6 +267,10 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		case Query:
 			if op.Handle == nil || op.Resource != "" {
 				return nil, fmt.Errorf("catalog %s query %s requires a service-owned evaluator", spec.Model, op.Name)
+			}
+		case Native:
+			if op.Handle == nil || op.Resource != "" {
+				return nil, fmt.Errorf("catalog %s operation %s needs a service-owned native handler", spec.Model, op.Name)
 			}
 		case Tag, Untag, ListTags:
 		default:
@@ -454,7 +485,10 @@ type resolution struct {
 func (e *Engine) resolve(r *http.Request) (*binding, *Op, map[string]string, *resolution) {
 	if target := r.Header.Get("X-Amz-Target"); target != "" {
 		cut := strings.LastIndex(target, ".")
-		b := e.byTarget[target[:cut]]
+		b := e.byTarget[target]
+		if b == nil {
+			b = e.byTarget[target[:cut]]
+		}
 		name := target[cut+1:]
 		if r.Method != http.MethodPost || r.URL.Path != "/" {
 			return b, nil, nil, &resolution{"SerializationException", "Use POST on the regional root for JSON protocol operations.", 400}
@@ -546,6 +580,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		writeError(w, b.model, "ServiceUnavailable", http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	var rejected *timeRecordRejections
+	if errors.As(err, &rejected) {
+		rejected.write(w, b.model)
+		return
+	}
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
@@ -575,6 +614,13 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 			if name == f.code {
 				code, status = name, b.status(name, f.kind)
 			}
+		}
+	}
+	// The LiveAnalytics API reference gives HTTP 400 to its modeled client
+	// exceptions. Query also documents HTTP 400 for InternalServerException.
+	if b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints") {
+		if code != "InternalServerException" || b.spec.Model == "timestream-query" && name == "Query" {
+			status = http.StatusBadRequest
 		}
 	}
 	writeError(w, b.model, code, status, f.message)

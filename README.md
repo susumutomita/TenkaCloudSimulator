@@ -21,6 +21,8 @@ A CloudFormation instance must use a subnet and security groups declared by that
 
 [AWS Cost and Usage Reports](docs/cost-usage-reports.md) can deliver a reproducible CSV of current local S3 storage to a native bucket. [Cost Explorer](docs/cost-explorer.md) queries those observations with operator-defined synthetic pricing, bucket tags, grouping and a two-sample forecast. If a source has invalid stored S3 tags, the previous report and measurements remain available.
 
+[Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
+
 ## Start and sign in
 
 From the repository root, with **Go 1.26.3 or newer, GNU make and a POSIX shell** installed:
