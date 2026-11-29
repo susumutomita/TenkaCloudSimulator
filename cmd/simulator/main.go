@@ -56,6 +56,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	tokenFile := flags.String("token-file", "simulator-token", "Private local operator access-token file (created with mode 0600)")
 	unsafe := flags.Bool("unsafe-no-auth", false, "Development-only: disable access tokens on numeric loopback")
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
+	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -122,7 +123,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{CostExplorerMicrosPerByteDay: *billingRate, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

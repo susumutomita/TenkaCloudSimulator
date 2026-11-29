@@ -285,6 +285,10 @@ and **Send** use the console login cookie and the prefilled `X-Simulator-Service
 header. `ListConfigurations` and `ListClusters` read the same regional records as
 the console and SDK. SDK requests select MSK through their SigV4 service scope.
 
+### AWS Budgets
+
+Create a monthly S3 usage budget, evaluate its actual byte count on update, inspect local threshold notifications, and review pending manual action proposals. [Budget operations and scopes](aws-budgets.md)
+
 ## Console and API reference
 
 Choose **Services → Service catalog** in the console. The view follows the

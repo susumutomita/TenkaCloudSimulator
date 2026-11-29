@@ -42692,6 +42692,792 @@
         }
       ],
       "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+    },
+    {
+      "id": "CURReportDelivery",
+      "model": "formal/CURReportDelivery.tla",
+      "config": "formal/CURReportDelivery.cfg",
+      "bounds": "One definition, one source bucket, one destination and one independent peer; two usage amounts, native and foreign file generations, and normalized admission, cancellation and storage outcomes. Two writable definition values can differ independently of the measured bytes. A later inspection projects the committed definition.",
+      "properties": [
+        "TypeOK",
+        "AuthorizedDelivery",
+        "RefusalPreservesFrame",
+        "NoForeignAdoption",
+        "PublishedFilesAgree",
+        "Reproducible",
+        "DeleteRetainsFiles",
+        "PeerAndWorkloadPreserved",
+        "RestartKeepsDelivery",
+        "ReadLatestDefinition"
+      ],
+      "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs.",
+      "source_scope": [
+        "internal/aws/catalog/cur_delivery.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/cost_usage_reports.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/cur.json",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js"
+      ],
+      "mutants": [
+        {
+          "id": "SkipCURGrant",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"curDenied\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipSourceGrant",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"sourceDenied\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipOutputGrant",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"outputDenied\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipDestination",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"missingBucket\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipRegion",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"wrongRegion\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipInput",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"badDefinition\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipCancellation",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"cancelled\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "SkipStorageFailure",
+          "edits": [
+            {
+              "old": "IF i = \"ok\"",
+              "new": "IF i \\in {\"ok\",\"writeFault\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDelivery"
+        },
+        {
+          "id": "PersistPartialOnFailure",
+          "edits": [
+            {
+              "old": "ELSE Step(\"refusal\",i,s)",
+              "new": "ELSE Step(\"refusal\",i,[s EXCEPT !.csv = s.source])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalPreservesFrame"
+        },
+        {
+          "id": "OverwriteForeign",
+          "edits": [
+            {
+              "old": "/\\ OwnedOrEmpty THEN",
+              "new": "THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForeignAdoption"
+        },
+        {
+          "id": "UseUnmeasuredBytes",
+          "edits": [
+            {
+              "old": "!.csv = s.source",
+              "new": "!.csv = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFilesAgree"
+        },
+        {
+          "id": "PublishUnmatchedManifest",
+          "edits": [
+            {
+              "old": "!.manifest = s.source",
+              "new": "!.manifest = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFilesAgree"
+        },
+        {
+          "id": "VersionIdenticalSnapshot",
+          "edits": [
+            {
+              "old": "THEN s.revision ELSE ~s.revision",
+              "new": "THEN ~s.revision ELSE ~s.revision",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Reproducible"
+        },
+        {
+          "id": "RemovePublishedFiles",
+          "edits": [
+            {
+              "old": "!.live = FALSE, !.owner = FALSE",
+              "new": "!.live = FALSE, !.owner = FALSE, !.csv = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRetainsFiles"
+        },
+        {
+          "id": "ChangeUnrelatedTeam",
+          "edits": [
+            {
+              "old": "!.live = TRUE, !.owner = TRUE",
+              "new": "!.live = TRUE, !.owner = TRUE, !.peer = ~s.peer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerAndWorkloadPreserved"
+        },
+        {
+          "id": "ForgetOutputOnRestart",
+          "edits": [
+            {
+              "old": "Step(\"restart\",\"ok\",s)",
+              "new": "Step(\"restart\",\"ok\",[s EXCEPT !.manifest = 0])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartKeepsDelivery"
+        },
+        {
+          "id": "DisplayStaleSelection",
+          "edits": [
+            {
+              "old": "!.displayed = s.config",
+              "new": "!.displayed = s.displayed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadLatestDefinition"
+        }
+      ]
+    },
+    {
+      "id": "CostExplorerMeasuredQueries",
+      "model": "formal/CostExplorerMeasuredQueries.tla",
+      "config": "formal/CostExplorerMeasuredQueries.cfg",
+      "bounds": "Two separately populated exercise owners, two distinct captures in one UTC day, an absent prior day, two rates, a tag filter, and a bounded read after a committed, denied, rolled-back or cancelled delivery and restart.",
+      "properties": [
+        "TypeOK",
+        "CaptureAtomic",
+        "PeerIsolation",
+        "ReadFrame",
+        "Admission",
+        "MissingDay",
+        "DailyValue",
+        "TagValue",
+        "ForecastValue"
+      ],
+      "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/billingusage/s3.go",
+        "internal/aws/catalog/ce_observations.go",
+        "internal/aws/catalog/ce_query.go",
+        "internal/aws/catalog/ce_reports.go",
+        "internal/aws/catalog/cur_delivery.go",
+        "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/spec.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go",
+        "tools/console/src/cost-explorer.jsx",
+        "internal/aws/s3_tags.go",
+        "internal/aws/s3tags/tags.go"
+      ],
+      "mutants": [
+        {
+          "id": "PublishDenied",
+          "edits": [
+            {
+              "old": "IF delivery = \"commit\"\n",
+              "new": "IF delivery \\in {\"commit\",\"denied\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureAtomic"
+        },
+        {
+          "id": "PublishRollback",
+          "edits": [
+            {
+              "old": "IF delivery = \"commit\"\n",
+              "new": "IF delivery \\in {\"commit\",\"rollback\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureAtomic"
+        },
+        {
+          "id": "PublishCancel",
+          "edits": [
+            {
+              "old": "IF delivery = \"commit\"\n",
+              "new": "IF delivery \\in {\"commit\",\"cancel\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureAtomic"
+        },
+        {
+          "id": "LoseCaptureOnRestart",
+          "edits": [
+            {
+              "old": "ledger' = ledger",
+              "new": "ledger' = Initial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureAtomic"
+        },
+        {
+          "id": "PublishToPeer",
+          "edits": [
+            {
+              "old": "[ledger EXCEPT ![owner] = Append(@,Second(owner))]",
+              "new": "[ledger EXCEPT ![owner] = Append(@,Second(owner)), ![Peer(owner)] = Append(@,Second(owner))]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        },
+        {
+          "id": "ChangeLedgerOnRead",
+          "edits": [
+            {
+              "old": "ledger' = before",
+              "new": "ledger' = [before EXCEPT ![owner] = Append(@,Second(owner))]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadFrame"
+        },
+        {
+          "id": "IgnoreCEPermission",
+          "edits": [
+            {
+              "old": "condition # \"ceDeny\" /\\ condition # \"listDeny\"",
+              "new": "condition # \"listDeny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreSourceList",
+          "edits": [
+            {
+              "old": "condition # \"ceDeny\" /\\ condition # \"listDeny\"",
+              "new": "condition # \"ceDeny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreForeignView",
+          "edits": [
+            {
+              "old": "CanView == condition # \"foreignView\"",
+              "new": "CanView == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreTagsPermission",
+          "edits": [
+            {
+              "old": "CanTag == ~TagRead \\/ condition # \"tagDeny\"",
+              "new": "CanTag == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreCursorPrincipal",
+          "edits": [
+            {
+              "old": "condition \\notin {\"cursorPrincipal\",\"cursorQuery\",\"cursorSamples\"}",
+              "new": "condition \\notin {\"cursorQuery\",\"cursorSamples\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreCursorQuery",
+          "edits": [
+            {
+              "old": "condition \\notin {\"cursorPrincipal\",\"cursorQuery\",\"cursorSamples\"}",
+              "new": "condition \\notin {\"cursorPrincipal\",\"cursorSamples\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "IgnoreCursorSamples",
+          "edits": [
+            {
+              "old": "condition \\notin {\"cursorPrincipal\",\"cursorQuery\",\"cursorSamples\"}",
+              "new": "condition \\notin {\"cursorPrincipal\",\"cursorQuery\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "FabricatePastDay",
+          "edits": [
+            {
+              "old": "query = \"past\" -> Unavailable",
+              "new": "query = \"past\" -> Cost(last)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MissingDay"
+        },
+        {
+          "id": "SumDailySamples",
+          "edits": [
+            {
+              "old": "[] OTHER -> Cost(last)",
+              "new": "[] OTHER -> Cost(last) + Cost(rows[1])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyValue"
+        },
+        {
+          "id": "ReadPeerDaily",
+          "edits": [
+            {
+              "old": "[] OTHER -> Cost(last)",
+              "new": "[] OTHER -> Cost(ledger[Peer(owner)][1])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyValue"
+        },
+        {
+          "id": "InventTag",
+          "edits": [
+            {
+              "old": "IF last.tagged THEN 1 ELSE 0",
+              "new": "IF last.tagged THEN 0 ELSE 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TagValue"
+        },
+        {
+          "id": "ForecastWithoutHistory",
+          "edits": [
+            {
+              "old": "IF Len(rows) < 2 THEN Unavailable ELSE",
+              "new": "IF Len(rows) < 2 THEN Cost(last) ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForecastValue"
+        },
+        {
+          "id": "ForecastLatestOnly",
+          "edits": [
+            {
+              "old": "Cost(rows[1]) + Cost(last)",
+              "new": "2 * Cost(last)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForecastValue"
+        },
+        {
+          "id": "RepricePriorSample",
+          "edits": [
+            {
+              "old": "Cost(rows[1]) + Cost(last)",
+              "new": "rows[1].bytes * last.rate + Cost(last)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForecastValue"
+        },
+        {
+          "id": "UseUnmatchedTags",
+          "edits": [
+            {
+              "old": "query = \"tagForecast\" /\\ ~s.tagged",
+              "new": "query = \"tagForecast\" /\\ FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForecastValue"
+        },
+        {
+          "id": "PublishInvalidStoredTags",
+          "edits": [
+            {
+              "old": "IF delivery = \"commit\"\n",
+              "new": "IF delivery \\in {\"commit\",\"invalidStoredTags\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CaptureAtomic"
+        }
+      ]
+    },
+    {
+      "id": "BudgetUsageThreshold",
+      "model": "formal/BudgetUsageThreshold.tla",
+      "config": "formal/BudgetUsageThreshold.cfg",
+      "bounds": "Three visible byte totals (below, equal, above one strict threshold), two months and two budget generations. A same-team action can move to manual review. A separate owner and IAM attachment model the frame of an authorized evaluation.",
+      "properties": [
+        "Admitted",
+        "ActualSpend",
+        "StrictBoundary",
+        "DeliveryOnce",
+        "SentUntilRollover",
+        "PendingOnly",
+        "NoIAMChange",
+        "MonthReset",
+        "OnlyObservedRead",
+        "AtomicRefusal",
+        "DeleteCleanup",
+        "NewGeneration",
+        "PeerIsolated",
+        "RestartPreserves",
+        "TypeOK"
+      ],
+      "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history.",
+      "source_scope": [
+        "internal/aws/billingusage/s3.go",
+        "internal/aws/budget_targets.go",
+        "internal/aws/catalog/budget_actions.go",
+        "internal/aws/catalog/budget_evaluation.go",
+        "internal/aws/catalog/budget_notifications.go",
+        "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/budgets.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/server/apidocs/catalog/budgets.json",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/budget_notices.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/src/budget-usage.jsx",
+        "tools/console/src/catalog.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "SkipBudgetGrant",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"budgetDenied\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "SkipSourceGrant",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"sourceDenied\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "WrongTeam",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"wrongTeam\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "WrongUsageFilter",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"badFilter\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "ReuseBudget",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"staleBudget\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "ReusePolicy",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"stalePolicy\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "IgnoreSQLFailure",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"writeFault\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "CancelledWriter",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN\n",
+              "new": "IF c \\in {\"ok\",\"cancelled\"} /\\ s.live THEN\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "IgnorePassRole",
+          "edits": [
+            {
+              "old": "IF c = \"ok\" /\\ s.live THEN Step(\"propose\"",
+              "new": "IF s.live THEN Step(\"propose\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admitted"
+        },
+        {
+          "id": "InventBytes",
+          "edits": [
+            {
+              "old": "!.bytes = x,",
+              "new": "!.bytes = 0,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualSpend"
+        },
+        {
+          "id": "TriggerAtEquality",
+          "edits": [
+            {
+              "old": "crossed == x > 1",
+              "new": "crossed == x >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StrictBoundary"
+        },
+        {
+          "id": "DuplicateNotice",
+          "edits": [
+            {
+              "old": "deliver == crossed /\\ ~s.sent",
+              "new": "deliver == crossed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeliveryOnce"
+        },
+        {
+          "id": "ForgetReceipt",
+          "edits": [
+            {
+              "old": "!.sent = @ \\/ deliver",
+              "new": "!.sent = deliver",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SentUntilRollover"
+        },
+        {
+          "id": "NoPendingAction",
+          "edits": [
+            {
+              "old": "!.pending = @ \\/ crossed",
+              "new": "!.pending = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingOnly"
+        },
+        {
+          "id": "ApplyPermission",
+          "edits": [
+            {
+              "old": "Step(\"approve\",\"ok\",0,s)",
+              "new": "Step(\"approve\",\"ok\",0,[s EXCEPT !.applied = TRUE])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoIAMChange"
+        },
+        {
+          "id": "RetainLastPeriod",
+          "edits": [
+            {
+              "old": "!.month = 2, !.sent = FALSE",
+              "new": "!.month = 2, !.sent = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MonthReset"
+        },
+        {
+          "id": "ReadResamples",
+          "edits": [
+            {
+              "old": "!.view = s.bytes",
+              "new": "!.view = s.bytes, !.bytes = 2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyObservedRead"
+        },
+        {
+          "id": "LeavePartialWrite",
+          "edits": [
+            {
+              "old": "Step(\"refuse\",c,x,s)",
+              "new": "Step(\"refuse\",c,x,[s EXCEPT !.bytes = x])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicRefusal"
+        },
+        {
+          "id": "RetainDeletedNotices",
+          "edits": [
+            {
+              "old": "!.sent = FALSE, !.count = 0",
+              "new": "!.sent = FALSE, !.count = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteCleanup"
+        },
+        {
+          "id": "RecreateSameBudget",
+          "edits": [
+            {
+              "old": "!.epoch = 2, !.live = TRUE",
+              "new": "!.epoch = 1, !.live = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NewGeneration"
+        },
+        {
+          "id": "ChangePeer",
+          "edits": [
+            {
+              "old": "!.bytes = x, !.alarm = crossed",
+              "new": "!.bytes = x, !.alarm = crossed, !.peer = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolated"
+        },
+        {
+          "id": "ForgetOnRestart",
+          "edits": [
+            {
+              "old": "Step(\"restart\",\"ok\",0,s)",
+              "new": "Step(\"restart\",\"ok\",0,[s EXCEPT !.sent = FALSE])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartPreserves"
+        }
+      ]
     }
   ]
 }

@@ -13,12 +13,12 @@ import (
 
 func TestS3TagStorageFailureIsAtomicAndPrivate(t *testing.T) {
 	db, s := s3TestState(t)
-	initial := []S3Tag{{"Name", "original"}}
+	initial := []S3Tag{{Key: "Name", Value: "original"}}
 	if err := s.SetTags("versions-test", initial); err != nil {
 		t.Fatal(err)
 	}
 	s3SQL(t, db, `CREATE TRIGGER reject_tags BEFORE INSERT ON aws_s3_tags BEGIN SELECT RAISE(ABORT,'private write error'); END;`)
-	if err := s.SetTags("versions-test", []S3Tag{{"Name", "replacement"}}); err == nil {
+	if err := s.SetTags("versions-test", []S3Tag{{Key: "Name", Value: "replacement"}}); err == nil {
 		t.Fatal("rejected tag replacement succeeded")
 	}
 	tags, err := s.Tags("versions-test")
@@ -79,7 +79,7 @@ func TestS3TagsPersistWithOriginalWhitespaceAndUnicode(t *testing.T) {
 	if err = s.Create("persist-tags", "us-east-1"); err != nil {
 		t.Fatal(err)
 	}
-	tags := []S3Tag{{"日本語", " 東京 "}, {"empty", ""}}
+	tags := []S3Tag{{Key: "日本語", Value: " 東京 "}, {Key: "empty", Value: ""}}
 	if err = s.SetTags("persist-tags", tags); err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +100,12 @@ func TestS3TagsPersistWithOriginalWhitespaceAndUnicode(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, tags) {
 		t.Fatal(got, err)
 	}
-	for _, bad := range [][]S3Tag{{{"AWS:reserved", "x"}}, {{"invalid\nkey", "x"}}, {{string([]byte{255}), "x"}}} {
+	for _, bad := range [][]S3Tag{{{Key: "AWS:reserved", Value: "x"}}, {{Key: "invalid\nkey", Value: "x"}}, {{Key: string([]byte{255}), Value: "x"}}} {
 		if err = s.SetTags("persist-tags", bad); core.Code(err) != "InvalidTag" {
 			t.Fatal("invalid tag accepted", bad, err)
 		}
 	}
-	boundary := []S3Tag{{strings.Repeat("界", 128), strings.Repeat("界", 256)}}
+	boundary := []S3Tag{{Key: strings.Repeat("界", 128), Value: strings.Repeat("界", 256)}}
 	if err = s.SetTags("persist-tags", boundary); err != nil {
 		t.Fatal(err)
 	}

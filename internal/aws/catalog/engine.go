@@ -24,7 +24,11 @@ type CodeCommitRefChange struct {
 type Config struct {
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
-	Cloud9SessionUserID func(context.Context, *sql.Tx, string) (string, error)
+	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
+	CostExplorerMicrosPerByteDay int64
+	// DeliverCURReport writes the native S3 usage report in the definition transaction.
+	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
+	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
 	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
@@ -62,6 +66,7 @@ type Engine struct {
 	// byQuery maps the signing name of each Query protocol service.
 	byQuery         map[string]*binding
 	quotaHistoryKey [32]byte
+	cePageKey       [32]byte
 	ownedPrivateRDS privateRDSLifecycle // installed only by trusted native composition
 }
 
@@ -74,6 +79,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.CostExplorerMicrosPerByteDay < 0 || cfg.CostExplorerMicrosPerByteDay > 1_000_000 {
+		return nil, errors.New("the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day")
+	}
 	s, err := newStore(db)
 	if err != nil {
 		return nil, err
@@ -81,8 +89,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
 	seen := map[string]bool{}
 	for _, spec := range services {
+		if spec != nil && spec.Model == "budgets" {
+			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "sesv2" {
 			if _, err := db.Exec(sesIdentitySchema + "; " + sesSinkSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "ce" && cfg.CostExplorerMicrosPerByteDay > 0 {
+			if err := e.initCostExplorer(); err != nil {
 				return nil, err
 			}
 		}
@@ -209,6 +227,10 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		case Create, Read, List, Update, Delete, Put:
 			if spec.resource(op.Resource) == nil {
 				return nil, fmt.Errorf("catalog %s operation %s names an unknown resource", spec.Model, op.Name)
+			}
+		case Query:
+			if op.Handle == nil || op.Resource != "" {
+				return nil, fmt.Errorf("catalog %s query %s requires a service-owned evaluator", spec.Model, op.Name)
 			}
 		case Tag, Untag, ListTags:
 		default:
@@ -490,6 +512,10 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 	for _, supported := range e.cfg.Regions {
 		if region == supported {
 			if b.spec.Global {
+				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
+				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
+					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
+				}
 				return "aws-global", nil
 			}
 			return region, nil
@@ -525,6 +551,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
+	}
+	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
+		code, status = "InternalErrorException", http.StatusInternalServerError
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {

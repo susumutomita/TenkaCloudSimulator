@@ -6527,6 +6527,140 @@ REQUIRED_SOURCE_SCOPES['BedrockFoundationCatalog'] = {
 }
 
 
+BASE_MODELS.add('CURReportDelivery')
+BASE_INVARIANTS['CURReportDelivery'] = {
+    'TypeOK',
+    'AuthorizedDelivery',
+    'RefusalPreservesFrame',
+    'NoForeignAdoption',
+    'PublishedFilesAgree',
+    'Reproducible',
+    'DeleteRetainsFiles',
+    'PeerAndWorkloadPreserved',
+    'RestartKeepsDelivery',
+    'ReadLatestDefinition',
+}
+REQUIRED_MUTANTS['CURReportDelivery'] = {
+    'SkipCURGrant',
+    'SkipSourceGrant',
+    'SkipOutputGrant',
+    'SkipDestination',
+    'SkipRegion',
+    'SkipInput',
+    'SkipCancellation',
+    'SkipStorageFailure',
+    'PersistPartialOnFailure',
+    'OverwriteForeign',
+    'UseUnmeasuredBytes',
+    'PublishUnmatchedManifest',
+    'VersionIdenticalSnapshot',
+    'RemovePublishedFiles',
+    'ChangeUnrelatedTeam',
+    'ForgetOutputOnRestart',
+    'DisplayStaleSelection',
+}
+REQUIRED_SOURCE_SCOPES['CURReportDelivery'] = {
+    'internal/aws/catalog/cur_delivery.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/cost_usage_reports.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/cur.json',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+}
+
+
+BASE_MODELS.add('CostExplorerMeasuredQueries')
+BASE_INVARIANTS['CostExplorerMeasuredQueries'] = {
+    'TypeOK', 'CaptureAtomic', 'PeerIsolation',
+    'ReadFrame', 'Admission', 'MissingDay',
+    'DailyValue', 'TagValue', 'ForecastValue',
+}
+REQUIRED_MUTANTS['CostExplorerMeasuredQueries'] = {
+    'PublishDenied', 'PublishRollback', 'PublishCancel', 'PublishInvalidStoredTags',
+    'LoseCaptureOnRestart', 'PublishToPeer', 'ChangeLedgerOnRead',
+    'IgnoreCEPermission', 'IgnoreSourceList', 'IgnoreForeignView',
+    'IgnoreTagsPermission', 'IgnoreCursorPrincipal', 'IgnoreCursorQuery',
+    'IgnoreCursorSamples', 'FabricatePastDay', 'SumDailySamples',
+    'ReadPeerDaily', 'InventTag', 'ForecastWithoutHistory',
+    'ForecastLatestOnly', 'RepricePriorSample', 'UseUnmatchedTags',
+}
+REQUIRED_SOURCE_SCOPES['CostExplorerMeasuredQueries'] = {
+    'internal/aws/s3tags/tags.go', 'internal/aws/s3_tags.go',
+    'cmd/simulator/main.go', 'internal/aws/billingusage/s3.go', 'internal/aws/catalog/ce_observations.go',
+    'internal/aws/catalog/ce_query.go', 'internal/aws/catalog/ce_reports.go', 'internal/aws/catalog/cur_delivery.go',
+    'internal/aws/catalog/describe.go', 'internal/aws/catalog/engine.go', 'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/spec.go', 'internal/server/sakura_provider.go', 'internal/server/server.go',
+    'tools/console/src/cost-explorer.jsx',
+}
+
+
+BASE_MODELS.add('BudgetUsageThreshold')
+BASE_INVARIANTS['BudgetUsageThreshold'] = {
+    'Admitted',
+    'ActualSpend',
+    'StrictBoundary',
+    'DeliveryOnce',
+    'SentUntilRollover',
+    'PendingOnly',
+    'NoIAMChange',
+    'MonthReset',
+    'OnlyObservedRead',
+    'AtomicRefusal',
+    'DeleteCleanup',
+    'NewGeneration',
+    'PeerIsolated',
+    'RestartPreserves',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['BudgetUsageThreshold'] = {
+    'SkipBudgetGrant',
+    'SkipSourceGrant',
+    'WrongTeam',
+    'WrongUsageFilter',
+    'ReuseBudget',
+    'ReusePolicy',
+    'IgnoreSQLFailure',
+    'CancelledWriter',
+    'IgnorePassRole',
+    'InventBytes',
+    'TriggerAtEquality',
+    'DuplicateNotice',
+    'ForgetReceipt',
+    'NoPendingAction',
+    'ApplyPermission',
+    'RetainLastPeriod',
+    'ReadResamples',
+    'LeavePartialWrite',
+    'RetainDeletedNotices',
+    'RecreateSameBudget',
+    'ChangePeer',
+    'ForgetOnRestart',
+}
+REQUIRED_SOURCE_SCOPES['BudgetUsageThreshold'] = {
+    'internal/aws/billingusage/s3.go',
+    'internal/aws/budget_targets.go',
+    'internal/aws/catalog/budget_actions.go',
+    'internal/aws/catalog/budget_evaluation.go',
+    'internal/aws/catalog/budget_notifications.go',
+    'internal/aws/catalog/describe.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/budgets.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/server/apidocs/catalog/budgets.json',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/budget_notices.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/budget-usage.jsx',
+    'tools/console/src/catalog.jsx',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

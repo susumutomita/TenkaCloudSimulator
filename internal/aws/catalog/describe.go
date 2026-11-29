@@ -186,6 +186,7 @@ type Descriptor struct {
 	Official       int                     `json:"officialOperations"`
 	Resources      []ResourceDescriptor    `json:"resources"`
 	Tagging        map[string]OpDescriptor `json:"tagging,omitempty"`
+	Queries        map[string]OpDescriptor `json:"queries,omitempty"`
 	Bounds         []string                `json:"bounds"`
 	Source         Source                  `json:"source"`
 	// Query protocol only: the request Version and every output shape the
@@ -228,6 +229,13 @@ func (b *binding) describe() Descriptor {
 	inputs := map[string]InputShape{}
 	for i := range b.spec.Ops {
 		op := &b.spec.Ops[i]
+		if op.Kind == Query {
+			if d.Queries == nil {
+				d.Queries = map[string]OpDescriptor{}
+			}
+			d.Queries[op.Name] = b.describeOp(op, &Resource{}, inputs)
+			continue
+		}
 		if op.Kind != Tag && op.Kind != Untag && op.Kind != ListTags {
 			continue
 		}
@@ -261,6 +269,9 @@ func (b *binding) describe() Descriptor {
 		}
 		for i := range b.spec.Ops {
 			op := &b.spec.Ops[i]
+			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
+				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
+			}
 			if op.Resource == res.Kind && op.Handle == nil {
 				od := b.describeOp(op, res, inputs)
 				if op.Kind == List && op.Names != "" {

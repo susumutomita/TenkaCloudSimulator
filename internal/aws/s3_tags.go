@@ -9,37 +9,15 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/s3tags"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-type S3Tag struct{ Key, Value string }
+type S3Tag = s3tags.Tag
 
-func validTagText(value string) bool {
-	if !utf8.ValidString(value) {
-		return false
-	}
-	for _, c := range value {
-		if !unicode.IsLetter(c) && !unicode.IsNumber(c) && !unicode.Is(unicode.Z, c) && !strings.ContainsRune("_.:/=+-@", c) {
-			return false
-		}
-	}
-	return true
-}
 func validateS3Tags(tags []S3Tag) error {
-	if len(tags) > 50 {
-		return core.Fail("InvalidTag", "A bucket supports at most 50 user tags.")
-	}
-	seen := map[string]bool{}
-	for _, tag := range tags {
-		if seen[tag.Key] || utf8.RuneCountInString(tag.Key) < 1 || utf8.RuneCountInString(tag.Key) > 128 || utf8.RuneCountInString(tag.Value) > 256 || !validTagText(tag.Key) || !validTagText(tag.Value) || strings.HasPrefix(strings.ToLower(tag.Key), "aws:") {
-			return core.Fail("InvalidTag", "Tag keys must be unique, 1–128 Unicode characters; values up to 256. Use letters, numbers, spaces or _.:/=+-@; aws: is reserved.")
-		}
-		seen[tag.Key] = true
-	}
-	return nil
+	return s3tags.Validate(tags)
 }
 
 // Validate structure while decoding so duplicate, unknown and nested fields are
@@ -160,11 +138,7 @@ func (s *S3Store) Tags(bucket string) ([]S3Tag, error) {
 	if !raw.Valid {
 		return nil, core.Fail("NoSuchTagSet", "The bucket has no tag set.")
 	}
-	var tags []S3Tag
-	if json.Unmarshal([]byte(raw.String), &tags) != nil || len(tags) == 0 || validateS3Tags(tags) != nil {
-		return nil, core.Fail("InternalError", "Bucket tag state could not be read.")
-	}
-	return tags, nil
+	return s3tags.DecodeStored(raw.String)
 }
 func (s *S3Store) SetTags(bucket string, tags []S3Tag) error {
 	if err := validateS3Tags(tags); err != nil {

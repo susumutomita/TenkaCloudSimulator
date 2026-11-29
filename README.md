@@ -19,6 +19,8 @@ Battle capability discovery resolves only after the retained instance is ready a
 A CloudFormation instance must use a subnet and security groups declared by that same stack, all in one VPC. Invalid placement is rejected before any pending stack or guest launch is published.
 
 
+[AWS Cost and Usage Reports](docs/cost-usage-reports.md) can deliver a reproducible CSV of current local S3 storage to a native bucket. [Cost Explorer](docs/cost-explorer.md) queries those observations with operator-defined synthetic pricing, bucket tags, grouping and a two-sample forecast. If a source has invalid stored S3 tags, the previous report and measurements remain available.
+
 ## Start and sign in
 
 From the repository root, with **Go 1.26.3 or newer, GNU make and a POSIX shell** installed:
@@ -178,6 +180,7 @@ console, CloudFormation adapter or Challenge integration.
 - **SES v2 local domain verification.** Register a regional domain under `.test`, publish its three verification CNAMEs in its local public hosted zone, and inspect the current verification status. [Domain identity workflow](docs/ses-domain-identities.md)
 - **SES v2 local mail.** `SendEmail` accepts simple UTF-8 messages and saved templates for a verified local sender. The operator can inspect a local receipt and download the MIME bytes that reached the team inbox. [Local mail workflow](docs/ses-domain-identities.md#send-and-inspect-a-local-message)
 - **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
+- **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md).
   Google Compute stores empty Cross-Site networks with a name and description.

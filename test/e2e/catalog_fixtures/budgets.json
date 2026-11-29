@@ -11,15 +11,46 @@
   {"op": "create_budget", "args": {"AccountId": "000000000000", "Budget": {"BudgetName": "fixture-monthly", "BudgetLimit": {"Amount": "1", "Unit": "USD"}, "TimeUnit": "MONTHLY", "BudgetType": "COST"}}, "error": "DuplicateRecordException", "status": 400},
   {"op": "create_budget", "args": {"AccountId": "000000000000", "Budget": {"BudgetName": "fixture-spend", "BudgetLimit": {"Amount": "1", "Unit": "USD"}, "TimeUnit": "MONTHLY", "BudgetType": "COST", "CalculatedSpend": {"ActualSpend": {"Amount": "5", "Unit": "USD"}}}}, "error": "InvalidParameterException", "status": 400},
   {"op": "describe_budget_performance_history", "args": {"AccountId": "000000000000", "BudgetName": "fixture-monthly"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "missing"}, "error": "NotFoundException", "status": 400}
+  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "missing"}, "error": "NotFoundException", "status": 400},
+  {"op": "create_bucket", "args": {"Bucket": "fixture-budget-bytes"}, "client": "s3"},
+  {"op": "put_object", "args": {"Bucket": "fixture-budget-bytes", "Key": "sample", "Body": "12345"}, "client": "s3"},
+  {"op": "create_role", "args": {"RoleName": "budget-fixture-exec", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"budgets.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}"}, "client": "iam"},
+  {"op": "create_role", "args": {"RoleName": "budget-fixture-review", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}"}, "client": "iam"},
+  {"op": "create_policy", "args": {"PolicyName": "budget-fixture-policy", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Deny\",\"Action\":\"s3:DeleteBucket\",\"Resource\":\"*\"}]}"}, "client": "iam", "save": {"policyArn": "Policy.Arn"}},
+  {"op": "create_budget", "args": {"AccountId": "000000000000", "Budget": {"BudgetName": "fixture-visible-s3", "BudgetType": "USAGE", "TimeUnit": "MONTHLY", "BudgetLimit": {"Amount": "10", "Unit": "Bytes"}}}},
+  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}, "expect": {"Budget.CalculatedSpend.ActualSpend.Amount": "5", "Budget.CalculatedSpend.ActualSpend.Unit": "Bytes"}},
+  {"op": "create_notification", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}, "Subscribers": [{"Address": "alice@example.test", "SubscriptionType": "EMAIL"}]}},
+  {"op": "update_notification", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "OldNotification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}, "NewNotification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}}},
+  {"op": "create_subscriber", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}, "Subscriber": {"Address": "bob@example.test", "SubscriptionType": "EMAIL"}}},
+  {"op": "update_subscriber", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}, "OldSubscriber": {"Address": "bob@example.test", "SubscriptionType": "EMAIL"}, "NewSubscriber": {"Address": "carol@example.test", "SubscriptionType": "EMAIL"}}},
+  {"op": "describe_subscribers_for_notification", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}}, "expect": {"Subscribers#count": 2}},
+  {"op": "delete_subscriber", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}, "Subscriber": {"Address": "carol@example.test", "SubscriptionType": "EMAIL"}}},
+  {"op": "describe_notifications_for_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}, "expect": {"Notifications[0].NotificationState": "OK"}},
+  {"op": "create_budget_action", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "NotificationType": "ACTUAL", "ActionType": "APPLY_IAM_POLICY", "ApprovalModel": "MANUAL", "ExecutionRoleArn": "arn:aws:iam::000000000000:role/budget-fixture-exec", "ActionThreshold": {"ActionThresholdType": "ABSOLUTE_VALUE", "ActionThresholdValue": 10}, "Subscribers": [{"Address": "alice@example.test", "SubscriptionType": "EMAIL"}], "Definition": {"IamActionDefinition": {"Roles": ["budget-fixture-review"], "PolicyArn": "${policyArn}"}}}, "save": {"actionId": "ActionId"}},
+  {"op": "update_budget_action", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "ActionId": "${actionId}", "Subscribers": [{"Address": "bob@example.test", "SubscriptionType": "EMAIL"}]}},
+  {"op": "put_object", "args": {"Bucket": "fixture-budget-bytes", "Key": "sample", "Body": "12345678901"}, "client": "s3"},
+  {"op": "update_budget", "args": {"AccountId": "000000000000", "NewBudget": {"BudgetName": "fixture-visible-s3", "BudgetType": "USAGE", "TimeUnit": "MONTHLY", "BudgetLimit": {"Amount": "10", "Unit": "Bytes"}}}},
+  {"op": "describe_budget_actions_for_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}, "expect": {"Actions[0].ActionId": "${actionId}", "Actions[0].Status": "PENDING"}},
+  {"op": "describe_notifications_for_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}, "expect": {"Notifications[0].NotificationState": "ALARM"}},
+  {"op": "describe_budget_action_histories", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "ActionId": "${actionId}"}, "expect": {"ActionHistories[0].EventType": "SYSTEM", "ActionHistories[0].Status": "PENDING"}}
  ],
  "isolation": [
   {"op": "describe_budgets", "args": {"AccountId": "000000000000"}, "expect": {"Budgets#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-monthly"}, "expect": {"Budget.BudgetLimit.Amount": "250"}}
+  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-monthly"}, "expect": {"Budget.BudgetLimit.Amount": "250"}},
+  {"op": "describe_budget_action", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "ActionId": "${actionId}"}, "expect": {"Action.Status": "PENDING"}},
+  {"op": "describe_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}, "expect": {"Budget.CalculatedSpend.ActualSpend.Amount": "11"}}
  ],
  "cleanup": [
+  {"op": "delete_budget_action", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "ActionId": "${actionId}"}},
+  {"op": "delete_notification", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3", "Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 10, "ThresholdType": "ABSOLUTE_VALUE"}}},
+  {"op": "delete_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-visible-s3"}},
+  {"op": "delete_policy", "args": {"PolicyArn": "${policyArn}"}, "client": "iam"},
+  {"op": "delete_role", "args": {"RoleName": "budget-fixture-review"}, "client": "iam"},
+  {"op": "delete_role", "args": {"RoleName": "budget-fixture-exec"}, "client": "iam"},
+  {"op": "delete_object", "args": {"Bucket": "fixture-budget-bytes", "Key": "sample"}, "client": "s3"},
+  {"op": "delete_bucket", "args": {"Bucket": "fixture-budget-bytes"}, "client": "s3"},
   {"op": "delete_budget", "args": {"AccountId": "000000000000", "BudgetName": "fixture-monthly"}},
   {"op": "describe_budgets", "args": {"AccountId": "000000000000"}, "expect": {"Budgets#count": 0}}
  ]

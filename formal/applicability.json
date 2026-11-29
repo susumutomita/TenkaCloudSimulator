@@ -1,115 +1,704 @@
 {
   "version": 1,
-  "base_sha": "8d57f527af45b15772a7da542a137100830837da",
+  "base_sha": "887f8f2867cc5d6a5b49a606814465dd1cf0f406",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "9ce923d5405a350456be8c0e1c7de7cf8fe92b45c8312ec1f79e07dd9b916bef",
+      "sha256": "af89fc6407aa09f2c2d012bc248f60a864b860cb3ae7e4308d2e4558bdad0570",
       "disposition": "documentation",
-      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
+      "reason": "Link to the bounded CloudFormation WAF contract. Adds the developer guide to the CloudFormation index. Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds. Document the local CUR operations, measurement and delivery constraints for this entry point. Describe the operator-selected local rate and measured Cost Explorer workflow. Document measured S3 bytes, actual threshold comparisons, local receipts and manual budget action proposals.",
       "models": []
     },
     {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "4c1071dd8b22d41430f1bdb2e104c07986fd40cd7db47074589ea9d47f2c888a",
-      "disposition": "documentation",
-      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
+      "path": "cmd/simulator/ce_rate_boundaries_test.go",
+      "sha256": "ccb8c93d70050b452c726d4556ebe4be69388f0cf07e1e274f11d11ef854cd5b",
+      "disposition": "test-support",
+      "reason": "Check cost-meter rate admission through the simulator executable entry point.",
       "models": []
     },
     {
-      "path": "docs/bedrock-runtime.md",
-      "sha256": "d3f95335f680523b35e96e88c2bf0c27e3dce73fdce9cd0dff1150d25cb0b2ae",
-      "disposition": "documentation",
-      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "15861945d2348141d2f4afd4f3894391dde3aa507464bbae6717d08b65f305ea",
-      "disposition": "documentation",
-      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
-      "models": []
-    },
-    {
-      "path": "formal/BedrockFoundationCatalog.cfg",
-      "sha256": "c2562d030560bbe0ad573e381abfa2686af65bbe63d56912f9369266105b0428",
+      "path": "cmd/simulator/main.go",
+      "sha256": "95bcec44869ee3742f7caae010446f7e259713e8acd7c75e1f4061d29c75076f",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Admit the explicit bounded synthetic USD rate through the single-binary startup configuration.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "CostExplorerMeasuredQueries",
           "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
         }
       ]
     },
     {
-      "path": "formal/BedrockFoundationCatalog.tla",
-      "sha256": "33482facec8c7ac9a215a32c110f2c33c5cad3f864b7cba4cfbed998aca0ff44",
+      "path": "docs/aws-budgets.md",
+      "sha256": "75d6531e30c282cdfe4cc963158f36019fc2d26d59117af4c5d8474a855009e4",
+      "disposition": "documentation",
+      "reason": "Document measured S3 bytes, actual threshold comparisons, local receipts and manual budget action proposals.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "b0d69f731d20ae1af92d161e9d915b3b6fe94c035ed5d449a3ea2948598827b6",
+      "disposition": "documentation",
+      "reason": "Correct existing RDS documentation to separate metadata-only defaults from the already implemented opt-in owned PostgreSQL fixed-probe path, preserving snapshot/guest/public SQL/readiness limitations and every wire operation/schema. Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds. Document the local CUR operations, measurement and delivery constraints for this entry point. Generate the measured reporting operations and limits in the service index. Document measured S3 bytes, actual threshold comparisons, local receipts and manual budget action proposals.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-catalog.md",
+      "sha256": "10d58fbabb62e08d21657123f109aa898f48de8e3a5f6ca3bc4cd7a910a00c3c",
+      "disposition": "documentation",
+      "reason": "Document measured S3 bytes, actual threshold comparisons, local receipts and manual budget action proposals.",
+      "models": []
+    },
+    {
+      "path": "docs/cost-explorer.md",
+      "sha256": "b9bac951144b28df3c4a4ca91136b91a6a18f17b8c11e47a0881d0ec52850bf3",
+      "disposition": "documentation",
+      "reason": "Fix the official contracts, local source and forecast algorithm, dependencies and measurement limits.",
+      "models": []
+    },
+    {
+      "path": "docs/cost-usage-reports.md",
+      "sha256": "5b884f79c1ae2d616c4d90951d7f73e342dc265b4c6eb2de78d147096a9a130f",
+      "disposition": "documentation",
+      "reason": "Document the local CUR operations, measurement and delivery constraints for this entry point.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "0250bb82589b87fd7fa4f2520d812d91341abd51c46914f9a664e2be379b65bc",
+      "disposition": "documentation",
+      "reason": "Describe the shared native state and its retained version and ownership checks. Describes the AWS-owned callback store and its host transaction boundary. Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds. Document the local CUR operations, measurement and delivery constraints for this entry point. Document the retained exercise measurements and Cost Explorer reports in the implementation design. Document measured S3 bytes, actual threshold comparisons, local receipts and manual budget action proposals.",
+      "models": []
+    },
+    {
+      "path": "formal/BudgetUsageThreshold.cfg",
+      "sha256": "5452cd75fba94b030044e677dccc156389d116680c3128ea97dcc3efbaa4f43d",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "BudgetUsageThreshold",
           "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "formal/BudgetUsageThreshold.tla",
+      "sha256": "1e1bf37fd1668d9ef3e5428101c5c07359d28851b94c60829abfe470eccc64ca",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "formal/CURReportDelivery.cfg",
+      "sha256": "b76615f2c0f266c83137c386128cb70f1ea7f86f7af9efe3677e1e19200deedb",
+      "disposition": "modeled",
+      "reason": "Specify and check the bounded transition, ownership, reproducibility and atomicity obligations.",
+      "models": [
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        }
+      ]
+    },
+    {
+      "path": "formal/CURReportDelivery.tla",
+      "sha256": "3b698462952c541bce351d7d8d8c1a9c24acc33c98e7fbe8e3b34f22f52c26eb",
+      "disposition": "modeled",
+      "reason": "Specify and check the bounded transition, ownership, reproducibility and atomicity obligations.",
+      "models": [
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        }
+      ]
+    },
+    {
+      "path": "formal/CostExplorerMeasuredQueries.cfg",
+      "sha256": "6b86a107085c3044d41ab29ab910810d2c9b1500d73a6d6b3e694fe2517cb3c5",
+      "disposition": "modeled",
+      "reason": "Configure all nine applicable invariants of the two-owner measured cost model.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "formal/CostExplorerMeasuredQueries.tla",
+      "sha256": "8162ac6e18c8540f16f45d194413cede23954c3d1eedfa8e2c3c2727ad66d89c",
+      "disposition": "modeled",
+      "reason": "Explore delivery, price capture, isolated daily reports, filtered forecasts, changed cursors, rollback and restart.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "bd5cd75b3f867c017706e2ef805c96075759a173723f290d01ccf6ba0d0ac63e",
+      "sha256": "97d865cf2c96e57c60e2d95310967eb0ee2b571e2d4336131261d75d8cb35372",
       "disposition": "formal-infrastructure",
-      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
+      "reason": "Register the WAF binding model, exact scope and controls for admission, atomicity and ownership. Registers the new callback model, exact sources, seven invariants and nine sensitivity controls. Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope. Register the required CUR model, source limits and expected mutation inventory in the formal gate. Register the measured reporting model, its source scope and sensitivity controls. Register the finite lifecycle model and its independent mutation inventory.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/bedrock_foundation_models.go",
-      "sha256": "54191f6aa633347d2e8f91ee5ff969554d562fda0d0b1620654e7ab4a372f202",
+      "path": "internal/aws/billingusage/s3.go",
+      "sha256": "612846ea20652734bab4942c1b0a6d9090b17ce09bf7ebdf55c1576e12bd2799",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Read live native per-bucket bytes and tags in a consistent transaction, excluding delivery-owned current versions. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "CostExplorerMeasuredQueries",
           "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/bedrock_foundation_models_test.go",
-      "sha256": "6c93383fd59a57f420590221eff7e8f1727cbb9755c3e41ac2526345aae1cccf",
+      "path": "internal/aws/billingusage/s3_stored_measurement_test.go",
+      "sha256": "f8457b6bb5d209818a96df17c8557c9212538d64b829c132b31b28ac739218dd",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "Read actual delivered report versions, S3 delete markers and stored tag state when measuring current usage.",
       "models": []
+    },
+    {
+      "path": "internal/aws/billingusage/s3_test.go",
+      "sha256": "2826de4f4007302a6d7180071cabddcded052425a9694dae901240c3da6ec6c8",
+      "disposition": "test-support",
+      "reason": "Verify storage measurement and tagging against the real native S3 schema and generation ownership. Verify bytes, threshold comparison, rollback, native proposal identity, scoped access and retirement of budget generations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/budget_targets.go",
+      "sha256": "9a52bef5ee8def42ac9d35ae3026410a2718100e6eee3aa4a98cbc4c9ef4bbdf",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/budget_targets_test.go",
+      "sha256": "f99404a961d9da4692c18a4598558be3002efa1c104005f0088c742d505a604f",
+      "disposition": "test-support",
+      "reason": "Verify budget role and policy generations, denied role passing, and rollback on a real IAM database.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/budget_actions.go",
+      "sha256": "8146cf7751417f5f6a136ae12d2b217faf990394e0c3779de4b2725e9fcabd88",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/budget_evaluation.go",
+      "sha256": "7777beb7f13f925a899cf85f82c1a92f256df5ee11d555d7b6a20c4cd14810dd",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/budget_evaluation_test.go",
+      "sha256": "8ae56dc97bc017bb573e101e3ae2fbbd5b7b5ef7a5a2b1d3ec24f164c2d1b6de",
+      "disposition": "test-support",
+      "reason": "Verify bytes, threshold comparison, rollback, native proposal identity, scoped access and retirement of budget generations.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/budget_notice_action_api_test.go",
+      "sha256": "21024c5c92f919439132db31726c861be4ffefeb5000e8af33872b9e99c5d364",
+      "disposition": "test-support",
+      "reason": "Check the native JSON notification, subscriber and manual proposal lifecycles including failed writes and generation changes.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/budget_notification_repair_test.go",
+      "sha256": "96ab9e9b38477d63b26f93bf7cb8341b1b52486b671844a62aafac319148596f",
+      "disposition": "test-support",
+      "reason": "Exercise durable notification thresholds, invalid retained data, transactional failure and repair against the native API.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/budget_notifications.go",
+      "sha256": "0c69490b509bb3f3c30bc13023369dd757d7ee8b1a33375c5b58aa0208b6206f",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/budget_observation_regression_test.go",
+      "sha256": "e7c5be881e66b88dfe6f5646e9bb052ac2fb1eede0443a69030c355d55da529a",
+      "disposition": "test-support",
+      "reason": "Observe UTC month changes, threshold crossings, notification retention, dependent permissions and failed commits.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/ce_observation_contract_test.go",
+      "sha256": "e414117e7440867410f7969330737fb3209a1ea7e116951799b9a92ee721b89b",
+      "disposition": "test-support",
+      "reason": "Verify retained data validation, current permissions, cursor integrity and query period limits through Cost Explorer requests.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/ce_observations.go",
+      "sha256": "6a2e59b3207c54d3b58e8e01165e769f1066c9b3d99879859045fcc20f04be5e",
+      "disposition": "modeled",
+      "reason": "Retain bounded, per-second measured CUR observations with their original pricing and tags.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ce_query.go",
+      "sha256": "725a4208e15d9b66931a92baa14f25bd8dcdc90c595f93493ff263a022cc9d55",
+      "disposition": "modeled",
+      "reason": "Admit supported daily UTC windows, metrics, dimensions, grouping and tag filters.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ce_reports.go",
+      "sha256": "3fc45955cfd909c894b3eefadea610f14f4052e4337e066b2800d1f7133626e2",
+      "disposition": "modeled",
+      "reason": "Authorize the view and its measured sources and answer scoped read-only reports and forecasts.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ce_reports_test.go",
+      "sha256": "d19243af114f758b28e2d94159dd795be17385c815557c2fa33392631cfadb9f",
+      "disposition": "test-support",
+      "reason": "Exercise actual report validation, price arithmetic, authorization, history, grouping and pagination.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/cur_compatibility_test.go",
+      "sha256": "512b974ae63aa2062d21bd4be46729ffb2998bc4f5a362713d13c7286b79e1f9",
+      "disposition": "test-support",
+      "reason": "Check regional legacy definitions and quota recovery through the CUR control plane.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/cur_delivery.go",
+      "sha256": "843d18f50f6ef765f6adcd9abbb4ad6a3717208ad79a739092828af2c005edd3",
+      "disposition": "modeled",
+      "reason": "Check output configuration and authorize each dependency from one stable caller policy. Publish a measured observation inside the same authorized transaction as the genuine CUR delivery.",
+      "models": [
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "PublishedFilesAgree"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cur_delivery_test.go",
+      "sha256": "ea48917c67f1c8837eea18ba9f0faa11d7b27bc43f429fd060c72b3a9c4cdd40",
+      "disposition": "test-support",
+      "reason": "Exercise the report lifecycle against the native catalog and S3 storage boundary.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/describe.go",
+      "sha256": "7025d981657bc0cb4f2e7e3ad796724ff225d1abd9a8e063d3d38d9f814ad3f9",
+      "disposition": "modeled",
+      "reason": "Publish the registered native report descriptors alongside existing resource operations. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "fa6d25daa174814cfec1b233bca44f029991299c8ec76a47d21a0b949d5b2669",
+      "sha256": "120d06dfb93ea76657d1f55e4c24ed9bb006fc431425d6cf9af82e33f0bb3c46",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Initializes membership state and provides the trusted generation lookup. IAM denials use the Cloud9 operation error. Bind the trusted S3 report writer while retaining standalone catalog composition. Initialize the measured history and process-owned cursor binding key from validated operator options. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "PublishedFilesAgree"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -121,121 +710,79 @@
             "NoGeneration"
           ],
           "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/bedrock.json",
-      "sha256": "614a83b9f1eb35389f9dfa3a71cab0f909dc480b704587e3555af006c625e346",
+      "path": "internal/aws/catalog/models/budgets.json",
+      "sha256": "ea32addfb11a2d4602b1759f8d94ac92b8894c33f8461e005bc351a6c635e597",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "BudgetUsageThreshold",
           "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/msk_lifecycle_test.go",
-      "models": [],
-      "reason": "Exercise cancellation during the physical MSK write, including delayed delivery to the database transaction context, restart, peer isolation and successful retry.",
-      "disposition": "test-support",
-      "sha256": "8e7e7a3f043eda7a5099d064d18cf377ef467998627aeb500adfd6ccac597597"
-    },
-    {
-      "path": "internal/aws/catalog/openapi.go",
-      "sha256": "196b1caa1a744af9b5cb96c3690677cfdf32ead098039f7c52a91dd6e7f7c9c8",
+      "path": "internal/aws/catalog/models/ce.json",
+      "sha256": "6ebec2ab83f369b153bbe721433cd705fb1d2c7e5fedc1d221d7304e88678f57",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Select and re-extract the four new native Cost Explorer operations from the pinned official model.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "TokenBinding"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "2e4e24fdcc81cdad6c2d12c224b1e6a22d3659574b322f15db673f3d8fcd32fe",
+      "sha256": "8c7fd3af5da71038f6323abd8d3232e68ae136e91a94da441d5404b3e107d63e",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Selects the four official membership operations represented by invite, read, update and removal in the model. Include the four reporting operations in the selected official service shapes. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
-          ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "dddd4692689ee73b7ebfa175fd1e4fa0c9d088a8d9ff95f3e00a3f1eb3c1056a",
-      "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state. Recheck the original MSK request context immediately before publication. Cancellation observed after the physical operation must preserve the durable resource and the peer database. The finite failure frame abstracts SQLite and context-notification scheduling.",
-      "models": [
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
         {
           "id": "Cloud9Memberships",
           "properties": [
@@ -254,21 +801,38 @@
             "AuthorizationFirst",
             "FailureFrame",
             "PeerFrame",
-            "UniqueNames",
+            "TokenBinding",
+            "ReplayNoDuplicate",
             "QuotaBound",
+            "UniqueNames",
             "FreshIDs",
-            "ChildGuard"
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenOnce"
           ],
-          "limits": "CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "8067117bab0ba12c270da5b24064d2dab76cee3f1ad2e0a79b8ccba64177b625",
-      "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
-      "models": [
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -281,28 +845,464 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/bedrock.json",
-      "sha256": "10825887f18ffb6bb6415c6b9a3e8f218e293a502e08be61ed9a6c15a467dc22",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "efa2e0c3a166ec1bf153c707beaa1ff34cc4f5027b2f7b3e21afa9a4e7f83192",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Binds new verified owners to the environment transaction and binds Cloud9 mutations to cancellation. Commit the configuration, status and the generation-checked outputs together. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state. Recheck the original MSK request context immediately before publication. Cancellation observed after the physical operation must preserve the durable resource and the peer database. The finite failure frame abstracts SQLite and context-notification scheduling.",
       "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "RefusalPreservesFrame",
+            "PublishedFilesAgree",
+            "NoForeignAdoption",
+            "RestartKeepsDelivery"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
+            "AuthorityFirst",
+            "ActionResource",
             "LocalInventory",
             "IdentityFields",
+            "ReadOutcome",
             "NoGeneration"
           ],
           "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_ops.go",
+      "sha256": "f0f347bc9b01ec727815f61ca20e0d9788d843627333b6267331175a40380d2e",
+      "disposition": "modeled",
+      "reason": "Binds native membership operations to their environment handlers and publishes ownership and scope bounds. Describe native delivery periods, supported definition fields and retained artifacts. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_ops2.go",
+      "sha256": "ca8f2bdbdbe01018a584ac86fcffafb54e8b1bdc746ed66f6910eed10cbf60bc",
+      "disposition": "modeled",
+      "reason": "Bind the four native report handlers and advertise their measured-data constraints.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_ops2_test.go",
+      "sha256": "1724ce0e8b7efc70094b66dfd4ad81ff8a0980280fa53592637099503715d8bc",
+      "disposition": "test-support",
+      "reason": "Keep a real unimplemented cost-analysis operation as the HTTP 501 check.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/spec.go",
+      "sha256": "9deeb1363972ae5e376a7c01ba637bd92fca69133051f344dd6fa665b4b327e1",
+      "disposition": "modeled",
+      "reason": "Register the independently native read-only query operation class.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ce_meter_reports_test.go",
+      "sha256": "174d5e3d1ceb3f3a26d13346ceb046a0ae990e517a605ad313bfe458b781540b",
+      "disposition": "test-support",
+      "reason": "Exercise real CUR, native S3 and Cost Explorer on one SQLite database across same-second replacement, failed authorization, clock regression, retention and expiry. Verify refusal on invalid S3 tags or capture bounds and successful publication after correction.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cost_usage_reports.go",
+      "sha256": "6e3b9aff4a6f27b7ba542c2347179f7ccea4b16bc7e25a9e92d09d2e8c0d0b00",
+      "disposition": "modeled",
+      "reason": "Measure current workload bytes, store native compressed CSV and manifests, fence their immutable generations.",
+      "models": [
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cost_usage_reports_test.go",
+      "sha256": "35406f9ba9d4106cd13a0e0fe7d789147aa2171022097b8efdd651f44ba4bc19",
+      "disposition": "test-support",
+      "reason": "Exercise the report lifecycle against the native catalog and S3 storage boundary.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cur_publication_test.go",
+      "sha256": "878523d283a120f946df5acbe4fac516fb1b8d07fd95578af65e5e84d0f47cd4",
+      "disposition": "test-support",
+      "reason": "Verify real compressed report publication, object generations, failed writes and successful retry.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/s3_cloudformation.go",
+      "sha256": "e5d30dc8fd2524ad2d6f3980f784765e98ee4431f06ca13bedb9388acd6eacaf",
+      "disposition": "modeled",
+      "reason": "Preserve CloudFormation S3 bucket-tag construction and the existing stack, resource ownership, and native transaction contracts when adopting the shared tag type.",
+      "models": [
+        {
+          "id": "CFNWAFBinding",
+          "properties": [
+            "AdmissionRequired",
+            "CreateRequiresEmptyStage",
+            "CleanupPreservesNative"
+          ],
+          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
+        },
+        {
+          "id": "VpcOriginReferenceLifecycle",
+          "properties": [
+            "PrivateALBRequired",
+            "RejectStaleMutation",
+            "FailureRollsBack",
+            "GenerationAdvances",
+            "DeleteExact"
+          ],
+          "limits": "Models linearizable metadata and rollback, with one ALB and one logical origin. It does not simulate CloudFront traffic, network reachability, HTTP parsing, ALB changes or cryptographic ETag generation."
+        },
+        {
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
+        },
+        {
+          "id": "StackOwnership",
+          "properties": [
+            "OwnershipExclusive"
+          ],
+          "limits": "Exclusive reservation and cleanup abstraction only; not authentication, SQL crash recovery, custom callbacks or full CFN behavior."
+        },
+        {
+          "id": "S3Versions",
+          "properties": [
+            "NoHistoryOrphans",
+            "CurrentMatchesLatest"
+          ],
+          "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested."
+        },
+        {
+          "id": "CFNNativeIAMTransaction",
+          "properties": [
+            "AdmissionSound",
+            "ZeroPolicyImplicitDeny",
+            "SingleRole",
+            "FinalCleanupACK",
+            "PeerFrame",
+            "RequestedStateACK",
+            "FailureAtomic",
+            "PendingFrame",
+            "TypeOK"
+          ],
+          "limits": "Requested-state transaction specification, not a Go refinement proof. Abstract canonical names/trust/action admission, set-valued policy semantics, SQL transaction isolation and one fault at a time; no parser/ARN proof, arbitrary interleavings, crashes, EC2/SSM/Battle execution or full legacy CFN semantics. See docs/formal-cfn-native-iam-transaction.md."
+        },
+        {
+          "id": "IAMBuiltinPinTransaction",
+          "properties": [
+            "AdmissionSound",
+            "PinPreserved",
+            "RequestedAttachmentACK",
+            "AggregateExact",
+            "RetiredRoleFinalACK",
+            "CustomerFrame",
+            "RequestedStateACK",
+            "FailureAtomic",
+            "PendingFrame",
+            "NormalRequestCompletes",
+            "TypeOK"
+          ],
+          "limits": "Finite requested-state specification, not Go refinement. Exact serialized document/metadata are pin atoms; no SQL/parser proof, concurrent transactions, arbitrary trigger peer writes, customer-policy algorithm replacement, SSM handler/agent or Battle execution claim. See docs/formal-iam-builtin-pin-transaction.md."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3_tags.go",
+      "sha256": "1b8419e5a1210b491dffa79ed1269811cde42179e04f61c938b4fa838453ffc6",
+      "disposition": "modeled",
+      "reason": "Use the native S3 bucket-tag validation for both user-facing S3 reads and publication of measured Cost Explorer observations.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "Admission",
+            "TagValue"
+          ],
+          "limits": "The model checks atomic admission and the tag projection. Native SQLite, S3 and Cost Explorer tests exercise the stored tag encoding and AWS character and size limits."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3_tags_test.go",
+      "sha256": "b63d0bb57891ccdb0f0052f8908c165c0efd97208f745187e5b4378c91ee345b",
+      "disposition": "test-support",
+      "reason": "Verify existing S3 bucket tag behavior with the common tag type.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/s3tags/tags.go",
+      "sha256": "4c1f5c7275aa967b9aec7f12959338f3be4bc2802527cebe5d498272e1b2c773",
+      "disposition": "modeled",
+      "reason": "Use the native S3 bucket-tag validation for both user-facing S3 reads and publication of measured Cost Explorer observations.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "Admission",
+            "TagValue"
+          ],
+          "limits": "The model checks atomic admission and the tag projection. Native SQLite, S3 and Cost Explorer tests exercise the stored tag encoding and AWS character and size limits."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog-init.js",
+      "sha256": "202ca01e30f55f54c48abae92b1e7dd4ccda031d7596015ef3c78a4e0e611642",
+      "disposition": "presentation",
+      "reason": "Enable the existing official AWS JSON media-type renderer in the AWS catalog so actual CE response values are readable.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog.html",
+      "sha256": "356df81806415c72d82e829a181cdb8615deefd03ed46c270fb9db54e5477ad7",
+      "disposition": "presentation",
+      "reason": "Load the existing AWS media-type renderer in the normal AWS catalog reference.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/budgets.json",
+      "sha256": "f9ab70542804d9e445527b436d53af6bd58878c6ffcf9817221ddad34277c898",
+      "disposition": "modeled",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/ce.json",
+      "sha256": "3cef030bed76a525a1733a91840a99a073ed4e150bacbb6558a6d4989c8237eb",
+      "disposition": "presentation",
+      "reason": "Regenerate the public Scalar operations and official native request fields.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/cur.json",
+      "sha256": "db11f54b2dee104634941fee1eaa5bf25679c2d4ce3e240aaa5d17a1c6b53606",
+      "disposition": "modeled",
+      "reason": "Expose the same bounded delivery and cleanup contract in the service reference.",
+      "models": [
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "PublishedFilesAgree",
+            "DeleteRetainsFiles"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "c151a585d5cc5fa9d2fbcf8e1b00d2dd4bd81d3f8dfc714d7151541010762f73",
+      "sha256": "65b138b86142d7068a5e00efe8b7c3e614293e87b500e128f46a790f58aec4df",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference. Refresh the native Cost Explorer operation count in the served index. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -315,19 +1315,74 @@
       ]
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "6796ddba43fca2819f6de54f572506a54eb5bc84f1551038575efa3d73d38404",
+      "path": "internal/server/budget_notices.go",
+      "sha256": "73c7ee0a8027d3b444c28481402aaae02a20012e2a4668496255f75188b4e5d3",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
       "models": [
         {
-          "id": "BedrockFoundationCatalog",
+          "id": "BudgetUsageThreshold",
           "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
           ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/budget_notices_test.go",
+      "sha256": "d82052aadfc9dcaf7a87119f3fd45959a354b21c6e1d2fd67548f2101cace4a0",
+      "disposition": "test-support",
+      "reason": "Check authenticated notice visibility, per-budget authorization, team isolation, and read errors.",
+      "models": []
+    },
+    {
+      "path": "internal/server/sakura_provider.go",
+      "sha256": "5f144211fddac0275cb19b3904917076da7345f561bee137774518bd6be902b8",
+      "disposition": "modeled",
+      "reason": "Pass the operator Cost Explorer rate to the existing shared AWS service configuration.",
+      "models": [
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "2119ad363ad51bb5e8780b81875687e943225bf11ed39b301151aab4edd4ad04",
+      "disposition": "modeled",
+      "reason": "Report both provisionable WAF resource types and the WAF service CloudFormation capability from the simulator capability endpoint. Connects the trusted native IAM and STS resolver to the team catalog. Install the trusted native S3 writer on ordinary CUR composition. Wire the explicit synthetic rate into both the native AWS and catalog provider paths. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "CFNWAFBinding",
+          "properties": [
+            "CapabilitiesMatch"
+          ],
+          "limits": "Static finite declaration agreement only. Does not execute the router, its token authority or the JSON serialization."
         },
         {
           "id": "Cloud9Memberships",
@@ -342,20 +1397,122 @@
           "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         },
         {
-          "id": "CFNWAFBinding",
+          "id": "CURReportDelivery",
           "properties": [
-            "CapabilitiesMatch"
+            "AuthorizedDelivery",
+            "PublishedFilesAgree"
           ],
-          "limits": "Static finite declaration agreement only. Does not execute the router, its token authority or the JSON serialization."
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6ed07d46e2173ae4bc70115600d14656f5cf56f0911196800ca95c28442518cf",
+      "sha256": "129ebb1448e0de3479cb7caa2462071bc82b0b55bd16a02e23ced6e764f33139",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow. Serve the console editor for report definition and refresh. Regenerate the production Cloudscape bundle with native report rendering and obsolete-reply guards. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance",
+            "FailureVisible"
+          ],
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "Reproducible",
+            "PublishedFilesAgree",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -375,81 +1532,84 @@
             "RestartDropsCursor"
           ],
           "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
-        },
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "OnlyCurrentReplies",
-            "FailureVisible",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "NoUnmountedAcceptance"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ae21af1ac4d60aa64215dc18b11dd91d396a075a29a750ef1bd6f4dde59bcf65",
+      "sha256": "ed6ac7121e4c1d38fc7248baa8e17aec783c1e254ed32cb8fdce97d2ec773957",
       "disposition": "formal-infrastructure",
-      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
+      "reason": "Require the new WAF binding model, scope, invariants and sensitivity controls alongside existing models. Requires the new callback model, source bindings, properties and sensitivity controls. Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope. Register the required CUR model, source limits and expected mutation inventory in the formal gate. Pin the independent required model, mutations, invariants and exact implementation source scope. Register the finite lifecycle model and its independent mutation inventory.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "f2c71579d08a9ab309d39bf6dccaf0bdacf0958e244c0445cf06421bf4cf23d7",
+      "sha256": "eba937d58d0b4713b957fe125dc581a7c2636187ac5dee283a6b327946539e35",
       "disposition": "formal-infrastructure",
-      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
+      "reason": "Add the two CloudFormation models to the independent registry inventory. Name Cloud9Memberships in the independent literal inventory of all required model IDs and retain every previous expectation. Register the required CUR model, source limits and expected mutation inventory in the formal gate. Extend the literal registry inventory and verify each protected Cost Explorer control. Register the finite lifecycle model and its independent mutation inventory.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog.py",
-      "sha256": "8b660bf44c664f6b8556ec9f4ec921177dfae001225c992862bc5aacf957f227",
+      "sha256": "64ca3845abe4559047fd95a32e280412274f7247b1304ce0bb52aae3a9971fce",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state. Configure isolated SDK sessions, optional per-client settings and explicit CLI flags for genuine measured fixtures.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "6ead65509844acfee208abc06d4e4994ea21771314dbc5cb267ec6f51647b615",
+      "sha256": "ea57cff7758a28de2597e6bedfdc9137f0c234dcc110982dd98715f865c4e964",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state. Run the enabled Cost Explorer fixture with live input delivery, actual restart and owned cleanup.",
       "models": []
     },
     {
-      "path": "test/e2e/bedrock_catalog.py",
-      "sha256": "822ced10897a4127a48175ae3b47e5939eae8c801a908355a03ffebb6bc0e32d",
+      "path": "test/e2e/catalog_fixtures/budgets.json",
+      "sha256": "bd309060a5b504d80ba949d33c1fc9e6ba1b9d9ad9334530b8fe5ab24d739757",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "Verify bytes, threshold comparison, rollback, native proposal identity, scoped access and retirement of budget generations.",
       "models": []
     },
     {
-      "path": "test/e2e/bedrock_runtime.py",
-      "sha256": "6543a0e9a259b8d366135cd5c114cf981bdf731f5eaf0ba4eccc0413825273d3",
+      "path": "test/e2e/catalog_fixtures/ce.json",
+      "sha256": "96219a8f2d00158defc8b5a7687909f580af6a8d71f7ff3213cb68f42f887b80",
       "disposition": "test-support",
-      "reason": "Use the shared isolated official SDK session with explicit synthetic credentials and a numeric loopback endpoint.",
+      "reason": "Use the native SDK to read measured costs, values, tags and forecast before and after restart.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/bedrock.json",
-      "sha256": "68413fa12596e1e890d5497541a8bd90a4d89bf27cb381bbebde44d6d60c5106",
+      "path": "test/e2e/catalog_fixtures/cur.json",
+      "sha256": "7c63d3925dd22772faa480b5492c546e8b93561dac9b2db00583094c6d5019ec",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "The catalog SDK fixture obtains the native GZIP and ZIP manifests after restart and checks both measured CSV rows, the peer and explicit S3 cleanup. The CUR model abstracts those file contents.",
       "models": []
     },
     {
       "path": "test/e2e/check.py",
-      "sha256": "bb1c36984e42b288788b3be557afac6f8e19e3d4ff7b55249c0dfdcd7d90c94e",
+      "sha256": "359a09ac68a4be4d38c8c3ad824198418e3907945f89147e5af2ca5268a9231c",
       "disposition": "test-support",
-      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "reason": "Add the real browser and SDK comparison to the established E2E entry point.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cost_explorer.py",
+      "sha256": "1f546de9ab2b1b243733b8bdf1a7e6e07e4005fb6d990de72823bd907ccbdc1b",
+      "disposition": "test-support",
+      "reason": "Create and meter actual native S3 data twice, compare the delivered CUR rows and retire native inputs.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cost_explorer_console.py",
+      "sha256": "60162e6f74616511eccdc1bb665615bb14e6cfbf1d945fa6e415143e51635636",
+      "disposition": "test-support",
+      "reason": "Compare genuine desktop and narrow-screen report actions and Scalar Send with signed SDK results.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "56f03ad274cf044ab6584fb8ffe4c2154ec90605061044ad3c9afb5f6115ad72",
+      "sha256": "33bd96e84e1735bd609ea6a78d16c9e781594d2dcdb9e974d7bffaef553383dc",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference. Record the verified deterministic console bundle and its source inputs. Record the canonical generated asset digest of the new native report panel. Regenerate the reviewed console dependency and asset digests. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -475,9 +1635,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "281c2dfa17f6057bf3c2d781cbd2e0a13d8a0025349bb9347dc8786485c8ddcc",
+      "sha256": "1511dc4a67b957e5e8017d38eb5e6e857f044dd2bd610f3676d62099e8464bc0",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference. Record the verified deterministic console bundle and its source inputs. Track exact report panel sources in the existing deterministic build graph. Regenerate the reviewed console dependency and asset digests. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -502,11 +1662,79 @@
       ]
     },
     {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "b2aecc554a8a8379bde4265347b1036cfc548ce4c136438f04b45fc36e5ddedf",
+      "path": "tools/console/src/budget-usage.jsx",
+      "sha256": "0256d22933822109cb317c13f0592050cd59cd023ffba3ceb1824e1e78c7a08a",
       "disposition": "modeled",
-      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "reason": "Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths.",
       "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "87e972e3ef716570a991cafeb0aed99babb5590284ebfd2ffb9e64575c02a858",
+      "disposition": "modeled",
+      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow. Submit the whole writable definition and allow a repeat delivery for the same input. Mount the Cloudscape Cost Explorer panel when native report descriptors are present. Bind measured S3 usage, the period-specific notification decision, local manual-action ownership and readback. Preserve the catalog storage or console request contract on shared source paths. The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance",
+            "FailureVisible"
+          ],
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "Reproducible",
+            "PublishedFilesAgree",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -515,16 +1743,28 @@
             "NoGeneration"
           ],
           "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cost-explorer.jsx",
+      "sha256": "d1d1b6d71f2be5c9a45affee88c69588c4782bb420027d51cb65309332fe6a3f",
+      "disposition": "modeled",
+      "reason": "Render the four native measured reports, preserve authority on query changes and suppress stale replies.",
+      "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "CostExplorerMeasuredQueries",
           "properties": [
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "NoUnmountedAcceptance"
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
           ],
-          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
         }
       ]
     }

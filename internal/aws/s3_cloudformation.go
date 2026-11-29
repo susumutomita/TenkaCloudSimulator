@@ -66,7 +66,7 @@ func cfnS3Settings(properties map[string]any) (string, *publicAccessBlock, []S3T
 			if !k || !v {
 				return invalid("S3 tag Key and Value must be strings.")
 			}
-			tags = append(tags, S3Tag{key, value})
+			tags = append(tags, S3Tag{Key: key, Value: value})
 		}
 		if err := validateS3Tags(tags); err != nil {
 			return invalid(err.Error())

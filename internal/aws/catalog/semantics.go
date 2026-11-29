@@ -19,21 +19,47 @@ import (
 )
 
 type request struct {
-	e         *Engine
-	b         *binding
-	op        *Op
-	official  *Operation
-	region    string
-	principal string
-	input     map[string]any
-	ctx       context.Context
-	w         http.ResponseWriter
+	curDelivery      *CURDelivery
+	budgetPolicy     func(string, string) string
+	budgetOwner      row
+	budgetOwnerError error
+	e                *Engine
+	b                *binding
+	op               *Op
+	official         *Operation
+	region           string
+	principal        string
+	input            map[string]any
+	ctx              context.Context
+	w                http.ResponseWriter
 }
 
 func (q *request) execute() (map[string]any, error) {
 	for _, member := range q.b.spec.AccountMembers {
 		if value, ok := q.input[member].(string); ok && value != q.e.cfg.Account {
 			return nil, invalid("%s must be the simulator account %s.", member, q.e.cfg.Account)
+		}
+	}
+	if q.b.spec.Model == "cur" {
+		if err := q.prepareCUR(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "budgets" && (q.op.Handle != nil || q.op.Name == "UpdateBudget") {
+		name := dataText(q.input["BudgetName"])
+		if q.op.Name == "UpdateBudget" {
+			name = dataText(lookupPath(q.input, "NewBudget.BudgetName"))
+		}
+		arn := q.formatARN(q.resource(), name, name, nil)
+		// Bind the request to the originally named budget before the caller waits
+		// for a policy snapshot. Only disclose ownership after authorization.
+		q.budgetOwner, q.budgetOwnerError = findARN(mskReader{q.ctx, q.e.store.db}, "budgets", arn)
+	}
+	if q.b.spec.Model == "budgets" && (q.op.Name == "CreateBudget" || q.op.Name == "UpdateBudget" || q.op.Name == "CreateBudgetAction" || q.op.Name == "UpdateBudgetAction") && q.e.cfg.AuthorizeSnapshot != nil {
+		var err error
+		q.budgetPolicy, err = q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if q.op.Check != nil {
@@ -843,6 +869,17 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	} else if err := q.authorizeTarget(r.ARN, parent); err != nil {
 		return nil, err
 	}
+	if r.Service == "budgets" && len(r.Tags) > 0 {
+		var err error
+		if q.budgetPolicy != nil {
+			err = q.budgetGrant("budgets:TagResource", r.ARN)
+		} else {
+			err = q.authorizeAction("budgets:TagResource", r.ARN)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -894,12 +931,27 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, errVideoClockChanged
 		}
 	}
+	q.curDocument(r)
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
 			return nil, err
+		}
+	}
+	if err := q.deliverCUR(tx, r); err != nil {
+		return nil, err
+	}
+	if r.Service == "budgets" {
+		if err := q.evaluateBudget(tx, &r); err != nil {
+			return nil, err
+		}
+		if _, exists := r.Document["CalculatedSpend"]; exists {
+			r.Generation = 1
+			if err := updateRow(tx, r); err != nil {
+				return nil, err
+			}
 		}
 	}
 	reserved := false
@@ -943,7 +995,11 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		return err
 	}
 	if count >= limit {
-		return &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		if r.Service == "cur" && r.Kind == "reportDefinition" {
+			f.code = "ReportLimitReachedException"
+		}
+		return f
 	}
 	if res.Unique {
 		taken, err := nameTaken(tx, r.Service, r.Region, r.Kind, r.Parent, r.Name)
@@ -1062,12 +1118,21 @@ func (q *request) update() (map[string]any, error) {
 				}
 			}
 		}
+		if r.Service == "budgets" && q.op.Name == "UpdateBudget" {
+			if err := q.evaluateBudget(tx, &r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "kinesisvideo" && q.op.Name == "UpdateDataRetention" {
 			if err := q.updateVideoRetention(tx, r); err != nil {
 				return err
 			}
 		}
-		return updateRow(tx, r)
+		q.curDocument(r)
+		if err := updateRow(tx, r); err != nil {
+			return err
+		}
+		return q.deliverCUR(tx, r)
 	}); err != nil {
 		return nil, err
 	}
@@ -1077,7 +1142,7 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1086,7 +1151,8 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
-	if q.b.spec.Model == "kafka" {
+	switch q.b.spec.Model {
+	case "kafka", "cur", "budgets":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}

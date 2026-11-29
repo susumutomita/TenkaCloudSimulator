@@ -27,6 +27,7 @@ fetch("/_simulator/docs/" + catalogDirectory + "/index.json", {
           ".json",
         default: index === 0,
       })),
+      plugins: catalogDirectory === "catalog" ? [SimulatorAWSJSONRenderer] : [],
       withDefaultFonts: false,
       theme: "default",
       darkMode: false,

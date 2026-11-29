@@ -177,14 +177,14 @@
  {
   "model": "budgets",
   "official": 26,
-  "operations": 8,
+  "operations": 22,
   "protocol": "json",
   "title": "AWS Budgets"
  },
  {
   "model": "ce",
   "official": 46,
-  "operations": 16,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS Cost Explorer"
  },
