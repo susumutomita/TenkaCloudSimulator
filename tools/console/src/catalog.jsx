@@ -3,6 +3,7 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
+import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
@@ -10,6 +11,7 @@ import Cloud9Memberships from './cloud9-memberships.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import ServiceQuotas from './service-quotas.jsx';
+import CostExplorer from './cost-explorer.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
 import {currentStream} from './kinesis-video-media.mjs';
@@ -274,6 +276,22 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
   if(!value)throw Error(t('This job definition revision is no longer listed.','このジョブ定義リビジョンは一覧にありません。'));
   return value;
  }
+ // CUR describes at most five definitions per page and has no Get operation.
+ async function readCURDefinition(item,epoch){
+  const op=resource.operations.list;
+  let token;
+  for(let pageNumber=0;pageNumber<5;pageNumber++){
+   const input={MaxResults:5};
+   if(token)input[op.inputToken]=token;
+   const page=await call(op,input);
+   if(!valid(epoch))return null;
+   const current=listRows(op,page).find(row=>row.ReportName===item.ReportName);
+   if(current)return current;
+   token=page[op.outputToken];
+   if(!token)break;
+  }
+  throw Error(t('This report definition is no longer listed.','このレポート定義は一覧にありません。'));
+ }
  async function inspect(item){
   const read=resource.operations.read;const epoch=fresh();setError('');setPage('detail');setTags(null);setEditing(null);setSelected(item);setFieldErrors({});
   // Without a read operation, a list that describes named resources gives
@@ -282,6 +300,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    setLoading(true);setDetail(null);
    let value=item,token;
    if(batchDefinition){value=await readBatchRevision(item);if(!valid(epoch))return null}
+   else if(curEdit){value=await readCURDefinition(item,epoch);if(!valid(epoch))return null}
    else if(read){const out=await call(read,{...parentInput(read),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
    else{
     const describe=resource.operations.describe,list=resource.operations.list;
@@ -374,15 +393,22 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  // One native write per action; the detail is read again from the service
  // only after the write is acknowledged, and a failure stays visible.
  async function writeDetail(op,input,done){
-  fresh();setBusy(true);onSaving(true);setError('');setNotice('');
+  if(curEdit&&(busy||writer.current))return false;
+  const epoch=fresh(),owner=curEdit?beginCatalogWrite():null;
+  const active=()=>owner?valid(epoch):alive.current;
+  setBusy(true);if(!owner)onSaving(true);setError('');setNotice('');
   let written=false;
   try{await call(op,input);written=true}
-  catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);onSaving(false)}}
-  if(written&&alive.current){const item=selected;await inspect(item);if(alive.current)setNotice(done)}
+  catch(e){if(active())setError(e.message)}
+  finally{if(owner)endCatalogWrite(owner);if(alive.current){setBusy(false);if(!owner)onSaving(false)}}
+  if(!written||!active())return false;
+  const current=await inspect(selected);
+  if(alive.current&&(!owner||current))setNotice(done);
   return written;
  }
  const updateOp=resource?.operations.update;
- const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)),resource):[];
+ const curEdit=service?.model==='cur' && updateOp?.name==='ModifyReportDefinition';
+ const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
  const retentionEdit=isKinesisVideoRetention(service,resource,updateOp);
  const canEdit=!batchDefinition&&updateOp&&(retentionEdit||updateFields.length>0);
  const missingEditToken=()=>t('The service did not return the current version. Reopen Edit to read the resource again.','現在のバージョンを取得できませんでした。編集を開き直してください。');
@@ -393,7 +419,12 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    if(!retention){setError(t('Current stream name, version, or retention could not be read.','現在のストリーム名、バージョン、または保持期間を取得できませんでした。'));return}
    setNotice('');setError('');setFieldErrors({});setEditing({retention});setPage('edit');return;
   }
-  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,value?.[m.locationName||m.name])]));
+  const current={...value};
+  if(curEdit){
+   const definition={...value};delete definition.ReportStatus;
+   current.ReportDefinition=definition;
+  }
+  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,current[m.locationName||m.name])]));
   setNotice('');setError('');setFieldErrors({});setEditing({values,initial:values,token});setPage('edit');
  }
  // Editing from the list reads the resource first, so the form starts from
@@ -413,7 +444,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
   const {input,problems,changed}=readFields(updateFields,editing.values,editing.initial);
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
-  if(!changed){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
+  if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
   const update=catalogUpdateInput(op,{...parentInput(op),[op.lookup]:lookupValue(selected,op)},input,editing.token);
   if(update===null){setError(missingEditToken());return}
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
@@ -558,6 +589,11 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
     {!loading&&page==='detail'&&service.model==='kinesisvideo'&&resource.kind==='stream'&&currentStream(detail,region)&&<KinesisVideoMedia key={region+'|'+detail.StreamARN} stream={detail} region={region} mediaRequest={mediaRequest} t={t}/>}
     {!loading&&complex.map(([k,v])=>section(k,v))}
+    {!loading&&service.model==='budgets'&&resource.kind==='budget'&&detail?.BudgetType==='USAGE'&&detail?.BudgetLimit?.Unit==='Bytes'&&
+     detail.BudgetName===selected?.BudgetName&&resource.operations.DescribeNotificationsForBudget&&<BudgetUsage
+      key={region+'|'+detail.BudgetName} detail={detail} operations={resource.operations} call={call} request={request} busy={busy} t={t} observed={setDetail}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&resourceGroupDetail(service,resource,detail,region)&&<ResourceGroupMembers key={detail.GroupArn}
       name={detail.Name} arn={detail.GroupArn} region={region} request={request} busy={busy} t={t}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -589,6 +625,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{t('AWS service catalog','AWS サービスカタログ')}</Header>}>
   <SpaceBetween size="l">
    <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+   {service.model==='ce' && service.queries?.GetCostAndUsage && <CostExplorer key={region} call={call} queries={service.queries} t={t}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>

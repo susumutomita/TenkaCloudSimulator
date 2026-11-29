@@ -202,7 +202,10 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
 	}
+	catalogConfig.BudgetActionTargets = aws.LocalBudgetActionTargets
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
+	catalogConfig.DeliverCURReport = aws.DeliverCURReport
+	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
 	}
@@ -293,6 +296,7 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 		mux.Handle("/_simulator/v1/terminal-readiness", options.terminalSessions)
 	}
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
+	mux.Handle(budgetNoticesPath, budgetNotices(catalogEngine))
 	mux.HandleFunc("/_simulator/", serveLanding)
 	mux.Handle("/_simulator/cloudfront/distributions/", gateway)
 	mux.Handle(cognitoidp.PasswordIssuerPath, gateway)
@@ -383,7 +387,7 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 			http.Error(w, "Cross-site requests are not allowed", 403)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}

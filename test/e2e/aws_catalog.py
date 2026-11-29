@@ -86,10 +86,13 @@ class Team:
             text = response.read()
             return json.loads(text) if text else {}
 
-    def client(self, name, token=None, region='us-east-1'):
+    def client(self, name, token=None, region='us-east-1', config=None):
+        options = Config(retries={'max_attempts': 0}, connect_timeout=2, read_timeout=10)
+        if config is not None:
+            options = options.merge(config)
         client = self.sdk.client(name, endpoint_url=self.endpoint, region_name=region,
                               aws_access_key_id='TCSIMCATALOG', aws_secret_access_key='dummy-local-only',
-                              config=Config(retries={'max_attempts': 0}, connect_timeout=2, read_timeout=10))
+                              config=options)
         event = client.meta.service_model.service_id.hyphenize()
         client.meta.events.register('before-sign.' + event,
                                     lambda request, **kwargs: request.headers.add_header('X-Simulator-Token', token or self.token))

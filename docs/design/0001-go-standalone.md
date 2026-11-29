@@ -1,5 +1,9 @@
 # Go単一バイナリの設計
 
+[ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
+
+[Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。
+
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
 [AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。AWS やメールへの外部送信は行わない。
@@ -52,6 +56,8 @@ AWS Resource Groups のタグクエリは、同じリージョンの ECR reposit
 `CreateGroup` と `ListGroups` はリソースを指定できないため、ポリシーの `Resource` には `"*"` が必要になる。グループ ARN や `group/*` のみを許可する既存ポリシーでは、この2操作は拒否される。名前を指定する操作は対象グループの ARN を照合し、対応する11操作すべてで IAM 拒否を HTTP 403 の `ForbiddenException` として返す。通常グループとタグクエリグループの `Group` 応答はアプリケーショングループ用の `ApplicationTag` を省略し、利用者のタグは `GetTags` で取得できる。[対象と制限](../aws-catalog.md#ecr-repository-group-membership)
 
 AWS カタログの AppFlow は S3 間のフロー設定のみを保持する。[トリガー設定](https://docs.aws.amazon.com/appflow/1.0/APIReference/API_TriggerConfig.html)に従い、`CreateFlow` と `UpdateFlow` は、`OnDemand` に付けたスケジュール設定と、実行間隔の式がない（空白のみも含む）`Scheduled` の定義を `ValidationException` で拒否する。検証は保存前に行うため、拒否された要求で既存の設定は変わらない。スケジューラ、コネクタープロファイル、ジョブ実行およびオブジェクト転送は実装しない。
+
+AWS Budgets は USAGE・MONTHLY・Bytes の予算を作成・更新するときに、チームの S3 の現行オブジェクトから実サイズを測定する。予算権限と各バケットの一覧権限を確認し、実測値、しきい値の状態、当月の通知記録、手動提案の承認待ち履歴を同じ SQLite トランザクションで保存する。各提案は実在の IAM ロール・ポリシーの世代と結び付き、審査中の提案による権限変更や外部への送信は行わない。[予算の操作と制限](../aws-budgets.md)
 
 Amazon MSK のカスタム設定は、リージョンごとにカタログの SQLite に保存する。設定の作成時刻、説明、Kafka バージョンとリビジョン1のプロパティを一つのレコードに収め、リビジョンの取得時だけ元のバイト列を返す。クラスター作成時は同じアカウント・リージョンの互換設定を参照できる。クラスター・参照設定の作成権限とタグ付き作成のタグ権限は、同じ時点の呼出元ポリシーで照合する。作成・削除は要求の取消・期限切れを SQLite トランザクションに伝える。関連付けを保存するトランザクションで設定を再確認し、参照元のクラスターが残る間は設定を削除できない。MSK の API リファレンスは `X-Simulator-Service: kafka` とログイン Cookie を使い、SDK と同じローカル状態を参照する。設定の更新とブローカーでの適用は対象外。[MSK の操作と制限](../aws-catalog.md#msk-custom-configurations)
 

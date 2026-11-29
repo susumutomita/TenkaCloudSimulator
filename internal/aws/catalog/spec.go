@@ -14,6 +14,8 @@ const (
 	Tag      Kind = "tag"
 	Untag    Kind = "untag"
 	ListTags Kind = "list-tags"
+	// Query evaluates a service-owned report without creating a resource.
+	Query Kind = "query"
 	// Put creates the identified resource or replaces its supplied members.
 	Put Kind = "put"
 )

@@ -22,6 +22,7 @@ import re
 import sys
 import tempfile
 
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
@@ -69,7 +70,11 @@ def run_steps(team, fixture, steps, saved, called, token=None):
     for step in steps:
         name = step.get('client', fixture['client'])
         if name not in clients:
-            clients[name] = team.client(name, token)
+            config = None
+            if name == 's3':
+                config = Config(request_checksum_calculation='when_required',
+                                response_checksum_validation='when_required')
+            clients[name] = team.client(name, token, config=config)
         client = clients[name]
         args = substitute(step.get('args', {}), saved)
         operation = client.meta.method_to_api_mapping[step['op']]
@@ -85,6 +90,9 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         assert 'error' not in step, f"{fixture['client']}.{step['op']} unexpectedly succeeded"
         if client is primary:
             called.add(operation)
+        if 'cur_delivery' in step:
+            from cost_explorer import check_cur_delivery
+            check_cur_delivery(client, args['Bucket'], response['Body'], substitute(step['cur_delivery'], saved))
         if "expect_mime" in step:
             check_rendered_email(response["RenderedTemplate"], step["expect_mime"])
         for name, path in step.get('save', {}).items():
@@ -103,7 +111,11 @@ def main(selected=None):
         fixtures = [f for f in fixtures if f.stem in selected]
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
-    own = [f for f in fixtures if f not in borrowed]
+    own = [f for f in fixtures if f not in borrowed and f.stem != 'ce']
+    cost_explorer = [f for f in fixtures if f.stem == 'ce']
+    if cost_explorer:
+        from cost_explorer import FLAGS
+        run_group(cost_explorer, FLAGS)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -141,6 +153,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'cloud9':
                     from cloud9_session_fixture import issue_cloud9_identities
                     saved.update(issue_cloud9_identities(a))
+                if model == 'ce':
+                    from cost_explorer import capture_twice
+                    saved.update(capture_twice(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
@@ -152,6 +167,9 @@ def run_group(fixtures, owner_flags=()):
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)
+                if name == 'ce':
+                    from cost_explorer import cleanup
+                    cleanup(a)
                 if name == 'sesv2':
                     from ses_local_mail import SINK, direct
                     ident = saved['sink_message']
