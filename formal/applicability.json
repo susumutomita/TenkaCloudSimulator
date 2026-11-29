@@ -1,442 +1,350 @@
 {
   "version": 1,
-  "base_sha": "8c7d951b6e940baca72fcb9875853af85edbe565",
+  "base_sha": "5641ac3cc685dee95644e235ded703f352acfd1b",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "ef0bb7df9b228edd9e25f0e67edad29eb94fd42cb43cebad89330ddefacf23c9",
+      "sha256": "4dab414f4f82c6653d1e9ba90ebcc114195994e8059a413565d566f07652eaff",
       "disposition": "documentation",
-      "reason": "Explain the empty container and link the physical scope. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
-      "path": "docs/coverage-assessment.md",
-      "sha256": "b03c526b5aa3a4591af9282789a648933139b5a1b79062c4766d85687cf2bc4a",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "4c1071dd8b22d41430f1bdb2e104c07986fd40cd7db47074589ea9d47f2c888a",
       "disposition": "documentation",
-      "reason": "Distinguish the executable metadata lifecycle, the physical wire boundary and the model or test covering each claim.",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
+      "models": []
+    },
+    {
+      "path": "docs/bedrock-runtime.md",
+      "sha256": "d3f95335f680523b35e96e88c2bf0c27e3dce73fdce9cd0dff1150d25cb0b2ae",
+      "disposition": "documentation",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9c915c89b1e4094f26b0e9ddba88ed2e000dbcc008bf526f452c8b5dc76869c7",
+      "sha256": "431e0aea4e567beabfa481ae2360b5243a05e0df3f1e58e4d1075487c27f07ca",
       "disposition": "documentation",
-      "reason": "Describe project-scoped SQLite state and the atomic operation receipt. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
-      "path": "docs/gcp-catalog.md",
-      "sha256": "0bc3fdf381862bf4330fd54fcd7da7b0de33a26ac5185c8a9c8d15d1fde6b6ce",
-      "disposition": "documentation",
-      "reason": "List the five reviewed Compute methods and their local paging and capacity limits. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
-      "models": []
-    },
-    {
-      "path": "docs/gcp-interconnect-locations.md",
-      "sha256": "6551627de784cd90611b4c19cd25c89320c613eacf6b840974ce8be76df0cc14",
-      "disposition": "documentation",
-      "reason": "Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
-      "models": []
-    },
-    {
-      "path": "formal/CrossSiteNetworkMutation.cfg",
-      "sha256": "994bf4d5aecbeaa0919a2a2956cb04beaeacab0f3017d61284000e11dd672ebe",
+      "path": "formal/BedrockFoundationCatalog.cfg",
+      "sha256": "c2562d030560bbe0ad573e381abfa2686af65bbe63d56912f9369266105b0428",
       "disposition": "modeled",
-      "reason": "Specify and check the finite two-team mutation, discarded transaction and replay conditions.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CrossSiteNetworkMutation",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
-      "path": "formal/CrossSiteNetworkMutation.tla",
-      "sha256": "834229785faa192dfe13cfce0ced509326a9c79c0608fb3925c2f66ba481f136",
+      "path": "formal/BedrockFoundationCatalog.tla",
+      "sha256": "33482facec8c7ac9a215a32c110f2c33c5cad3f864b7cba4cfbed998aca0ff44",
       "disposition": "modeled",
-      "reason": "Specify and check the finite two-team mutation, discarded transaction and replay conditions.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CrossSiteNetworkMutation",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
-        }
-      ]
-    },
-    {
-      "path": "formal/GCPInterconnectLocationDirectory.cfg",
-      "sha256": "3e1291156899a6b6c40bc38d18ed1fe4e3161e61b8d1cdcf832a7c14fb5a9370",
-      "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
-        }
-      ]
-    },
-    {
-      "path": "formal/GCPInterconnectLocationDirectory.tla",
-      "sha256": "94e36f8e2675a7684f2c38894ab36699f59cb5199b46e64bb6dea9fb4b6df994",
-      "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "4c233c9937c879dc401e2dd5e7881d9b8de60fd77ecd0df944e923e41d3d27b4",
+      "sha256": "bd5cd75b3f867c017706e2ef805c96075759a173723f290d01ccf6ba0d0ac63e",
       "disposition": "formal-infrastructure",
-      "reason": "Register the finite Cross-Site transaction, its checks and named mutation controls. Registers the bounded directory and independently inventories the targeted controls.",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
       "models": []
     },
     {
-      "path": "internal/gcp/catalog/apis_compute.go",
-      "sha256": "2c9c0e7b527a81b6970fa4cca873d63af106d22991be540045eea7fcaf5d129e",
+      "path": "internal/aws/catalog/bedrock_foundation_models.go",
+      "sha256": "54191f6aa633347d2e8f91ee5ff969554d562fda0d0b1620654e7ab4a372f202",
       "disposition": "modeled",
-      "reason": "Bind the five existing v1 discovery routes to the global project collection with explicit supported observations. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "CrossSiteNetworkMutation",
-          "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
-          ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
-        },
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/cross_site_networks_test.go",
-      "sha256": "eb7a493617ee4ca5c0b7ad815b258bd83d086d1a5971eaded060fddd45dcec91",
+      "path": "internal/aws/catalog/bedrock_foundation_models_test.go",
+      "sha256": "6c93383fd59a57f420590221eff7e8f1727cbb9755c3e41ac2526345aae1cccf",
       "disposition": "test-support",
-      "reason": "Check actual SQLite rollback, concurrent replay, malformed requests, local quota and bounded reads at the production native handler.",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
       "models": []
     },
     {
-      "path": "internal/gcp/catalog/engine.go",
-      "sha256": "121ef0c310c14baac9b226f80ee3e2287bc34b8f20e426c0ed8d88ab3fc94d20",
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "fa6d25daa174814cfec1b233bca44f029991299c8ec76a47d21a0b949d5b2669",
       "disposition": "modeled",
-      "reason": "Authenticate the caller and reject undecodable query controls before dispatching a state-changing request. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         },
         {
-          "id": "CrossSiteNetworkMutation",
+          "id": "Cloud9Memberships",
           "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
-        },
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/interconnect_locations.go",
-      "sha256": "24e153551fc45913aa0a82b48fac5ea7c47335fbf4093c6fa805317f60c18585",
+      "path": "internal/aws/catalog/models/bedrock.json",
+      "sha256": "614a83b9f1eb35389f9dfa3a71cab0f909dc480b704587e3555af006c625e346",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/interconnect_locations_test.go",
-      "sha256": "30004264b53d68f3ae106098e3eef9dde5ddc888fa62ebc3ca9c5e7375984eab",
-      "disposition": "test-support",
-      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
-      "models": []
-    },
-    {
-      "path": "internal/gcp/catalog/models/compute.v1.json",
-      "sha256": "f6abfa297e351122e3915a095b1d14f6f3d25760626cb23dbc7802bd993415f6",
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "196b1caa1a744af9b5cb96c3690677cfdf32ead098039f7c52a91dd6e7f7c9c8",
       "disposition": "modeled",
-      "reason": "Extract five selected methods and their wire schemas from the pinned Google discovery model. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         },
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "Cloud9Memberships",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/openapi.go",
-      "sha256": "3eefe66eba950b796b92b3f9fe77eb14ef2a5e8af5dbb582b5d972c97b4e13ef",
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "2e4e24fdcc81cdad6c2d12c224b1e6a22d3659574b322f15db673f3d8fcd32fe",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         },
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "Cloud9Memberships",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/selection.json",
-      "sha256": "5fb49f5bfa2d57aab96d69ef510728e039dac68c905152862be55f5dfccd31e8",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "604067037e63994d7b0260cb6eb533e947afd8a4ba4238634e3a4c83140ac94a",
       "disposition": "modeled",
-      "reason": "Select the exact five reviewed methods consumed by the generator. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         },
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "Cloud9Memberships",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/semantics.go",
-      "sha256": "f4ccfc28239fba189392c899ccbf499accd83e84f06826a16dde969e39e88945",
+      "path": "internal/aws/catalog/services_ml.go",
+      "sha256": "8067117bab0ba12c270da5b24064d2dab76cee3f1ad2e0a79b8ccba64177b625",
       "disposition": "modeled",
-      "reason": "Execute the state mutation, its operation and replay receipt atomically and return the original result before looking up a deleted target. Page Cross-Site networks in name order. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "CrossSiteNetworkMutation",
-          "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
-          ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
-        },
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
-      "path": "internal/gcp/catalog/spec.go",
-      "sha256": "440181786f661c8394655667ca01f3701ea0a9c9ed4d589da3edd9fa69df37f4",
+      "path": "internal/server/apidocs/catalog/bedrock.json",
+      "sha256": "10825887f18ffb6bb6415c6b9a3e8f218e293a502e08be61ed9a6c15a467dc22",
       "disposition": "modeled",
-      "reason": "Declare query validation and the bounded name-order pagination policy for this collection. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "AuthorizationFirst",
-            "FailureFrame",
-            "PeerFrame",
-            "ReplayNoDuplicate",
-            "QuotaBound",
-            "TokenBinding"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "CrossSiteNetworkMutation",
-          "properties": [
-            "StageAdmission",
-            "StagedInvisible",
-            "PeerIsolated",
-            "DiscardUnchanged",
-            "CommittedTogether",
-            "ReplyMatchesReceipt"
-          ],
-          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
-        },
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/gcp-catalog/compute.v1.json",
-      "sha256": "adc806c3bf129fc44041d5ff4677c455ef639eb75c29c7e451654af58d56845f",
-      "disposition": "presentation",
-      "reason": "Regenerate the served Compute v1 schemas and route reference from the embedded model. Projects the selected official Compute v1 method shapes into the bundled Google API reference.",
-      "models": []
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "c151a585d5cc5fa9d2fbcf8e1b00d2dd4bd81d3f8dfc714d7151541010762f73",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
     },
     {
-      "path": "internal/server/apidocs/gcp-catalog/index.json",
-      "sha256": "b75dfdec38f28dd47b4fff7c1136dbc116066c0ce426ffd82ba61e9f63b1816a",
-      "disposition": "presentation",
-      "reason": "Update the served Compute reference method count. Projects the selected official Compute v1 method shapes into the bundled Google API reference.",
-      "models": []
+      "path": "internal/server/server.go",
+      "sha256": "6796ddba43fca2819f6de54f572506a54eb5bc84f1551038575efa3d73d38404",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CFNWAFBinding",
+          "properties": [
+            "CapabilitiesMatch"
+          ],
+          "limits": "Static finite declaration agreement only. Does not execute the router, its token authority or the JSON serialization."
+        }
+      ]
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e8a6de97c6385dc729ffe349ec7e5c472270ac954ac4e2deb6e5dc2be3d5a15e",
+      "sha256": "6ed07d46e2173ae4bc70115600d14656f5cf56f0911196800ca95c28442518cf",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
@@ -452,60 +360,86 @@
           "id": "CatalogConsoleEpoch",
           "properties": [
             "OnlyCurrentReplies",
-            "FailureVisible"
+            "FailureVisible",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8ee0a0752493d24d2f7f935cc3188e246a4ec0abd30076ff5bfcb55a5f3a019d",
+      "sha256": "ae21af1ac4d60aa64215dc18b11dd91d396a075a29a750ef1bd6f4dde59bcf65",
       "disposition": "formal-infrastructure",
-      "reason": "Protect the exact model identity, source scope, invariants and mutation controls. Registers the bounded directory and independently inventories the targeted controls.",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "ded4e287cbf93f8de1fc5b7f665ed946a09ce9a105cc657ec8d3278c1dacc2d7",
+      "sha256": "f2c71579d08a9ab309d39bf6dccaf0bdacf0958e244c0445cf06421bf4cf23d7",
       "disposition": "formal-infrastructure",
-      "reason": "Check that losing any registered source, invariant or control is detected. Registers the bounded directory and independently inventories the targeted controls.",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
       "models": []
     },
     {
-      "path": "test/e2e/gcp_catalog_console.py",
-      "sha256": "fb79745955c6127dde28dcf4fc8e4d0d5d31db243b135a924ecc3bbb112c4998",
+      "path": "test/e2e/aws_catalog.py",
+      "sha256": "8b660bf44c664f6b8556ec9f4ec921177dfae001225c992862bc5aacf957f227",
       "disposition": "test-support",
-      "reason": "Drive created, duplicate, updated and deleted resources through the actual embedded console and SDK at desktop and narrow widths.",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
       "models": []
     },
     {
-      "path": "test/e2e/gcp_catalog_fixtures.py",
-      "sha256": "deceaee0d03df474275df564a9390dbf9f2a37f2a81bafe049813d43634a23d1",
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "6ead65509844acfee208abc06d4e4994ea21771314dbc5cb267ec6f51647b615",
       "disposition": "test-support",
-      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
       "models": []
     },
     {
-      "path": "test/e2e/gcp_catalog_fixtures/compute.v1.json",
-      "sha256": "ed87ef042ca2e8cc0173f71b47541cc352436d02f2fcf4791c4c4b1de26f5f97",
+      "path": "test/e2e/bedrock_catalog.py",
+      "sha256": "822ced10897a4127a48175ae3b47e5939eae8c801a908355a03ffebb6bc0e32d",
       "disposition": "test-support",
-      "reason": "Use the pinned native SDK against two isolated process stores, retry across restart and check final cleanup. Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
       "models": []
     },
     {
-      "path": "test/e2e/gcp_interconnect_locations.py",
-      "sha256": "5d1db42145239f914e28e48b5f475767db03caec4b085d7f387ba9f08e625969",
+      "path": "test/e2e/bedrock_runtime.py",
+      "sha256": "6543a0e9a259b8d366135cd5c114cf981bdf731f5eaf0ba4eccc0413825273d3",
       "disposition": "test-support",
-      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
+      "reason": "Use the shared isolated official SDK session with explicit synthetic credentials and a numeric loopback endpoint.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/bedrock.json",
+      "sha256": "68413fa12596e1e890d5497541a8bd90a4d89bf27cb381bbebde44d6d60c5106",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/check.py",
+      "sha256": "bb1c36984e42b288788b3be557afac6f8e19e3d4ff7b55249c0dfdcd7d90c94e",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ff15ae6eebfe508b21f21087464292e2805d25c3ff08fdcbe32ce098afe4f5ed",
+      "sha256": "56f03ad274cf044ab6584fb8ffe4c2154ec90605061044ad3c9afb5f6115ad72",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
@@ -521,10 +455,19 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "58d12ede8b514a449d47def7aed3a8d0cd357a53ff32f11594798a7f4ec91403",
+      "sha256": "281c2dfa17f6057bf3c2d781cbd2e0a13d8a0025349bb9347dc8786485c8ddcc",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
@@ -539,29 +482,29 @@
       ]
     },
     {
-      "path": "tools/console/src/gcp-catalog.jsx",
-      "sha256": "fe47fb6e0aaa4ef4445a6870574e9e683aeab1d19ac896624bfb739f5fb6c5bd",
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "b2aecc554a8a8379bde4265347b1036cfc548ce4c136438f04b45fc36e5ddedf",
       "disposition": "modeled",
-      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
       "models": [
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
           ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
         },
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
             "OnlyCurrentReplies",
-            "FailureVisible"
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
         }
       ]
     }

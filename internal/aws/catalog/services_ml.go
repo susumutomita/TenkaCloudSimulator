@@ -52,8 +52,12 @@ var bedrock = &Service{
 			Generate: map[string]any{"type": "APPLICATION", "status": "ACTIVE", "createdAt": "$now", "updatedAt": "$now"}},
 		{Kind: "invocationLogging", Shape: "GetModelInvocationLoggingConfigurationResponse", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:bedrock:{region}:{account}:model-invocation-logging", NameMember: "loggingConfig"},
+		{Kind: "foundationModel", Shape: "FoundationModelDetails", Summary: "FoundationModelSummary", ID: "name",
+			ARN: "arn:{partition}:bedrock:{region}::foundation-model/{id}", ARNMember: "modelArn", IDMember: "modelId", Limit: 32},
 	},
 	Ops: []Op{
+		{Name: "ListFoundationModels", Kind: List, Resource: "foundationModel"},
+		{Name: "GetFoundationModel", Kind: Read, Resource: "foundationModel", Lookup: "modelIdentifier"},
 		{Name: "CreateGuardrail", Kind: Create, Resource: "guardrail", Check: guardrailCreate},
 		{Name: "GetGuardrail", Kind: Read, Resource: "guardrail", Lookup: "guardrailIdentifier", Accept: []string{"guardrailVersion"}, Check: guardrailDraft},
 		{Name: "ListGuardrails", Kind: List, Resource: "guardrail", Filters: map[string]string{"guardrailIdentifier": "guardrailId"}, Check: guardrailFilter},
@@ -73,12 +77,13 @@ var bedrock = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceARN"},
 	},
 	Bounds: []string{
+		"Foundation model list and detail show only explicitly mapped local.<name> aliases, as regional IDs and accountless ARNs. This read-only inventory exposes no vendor, availability, model lifecycle or backend model name. Provider, customization, modality and inference filters are unsupported. It never contacts a model or probes its availability.",
 		"Guardrails are stored DRAFT configuration that is READY at once: no prompt or model response is ever evaluated, filtered, masked or blocked, and ApplyGuardrail, guardrail versions, automated reasoning policies and cross-Region guardrail profiles are not implemented; automatedReasoningPolicyConfig and crossRegionConfig are refused.",
 		"Policy configurations are stored in their official read form (for example topicPolicyConfig.topicsConfig is returned as topicPolicy.topics). kmsKeyId must be a KMS key ARN and is returned as kmsKeyArn without contacting AWS KMS. UpdateGuardrail replaces the whole draft, clearing omitted policies, description and key; a renamed guardrail keeps its original name reserved for uniqueness.",
 		"guardrailVersion is accepted only as DRAFT on GetGuardrail; numbered versions do not exist, so any number returns ResourceNotFoundException. ListGuardrails lists only DRAFT versions and returns an empty list for an unknown guardrailIdentifier.",
 		"Application inference profiles copy exactly one foundation model ARN, which is not checked against a model catalog; copying a system-defined cross-Region profile is refused, no system-defined profile exists, and ListInferenceProfiles requires typeEquals APPLICATION. Nothing is ever invoked through a profile.",
 		"The model invocation logging configuration is stored without writing any log to Amazon S3 or CloudWatch Logs. DeleteModelInvocationLoggingConfiguration returns ResourceNotFoundException with HTTP 404 when no configuration is stored, which the official operation does not model.",
-		"Model invocation, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model listings and agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
+		"Managed model invocation jobs, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
 	},
 }
 

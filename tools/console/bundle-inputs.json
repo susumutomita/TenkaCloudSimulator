@@ -36659,7 +36659,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 55184,
+      "bytes": 55330,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41406,7 +41406,7 @@
           "bytesInOutput": 476
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 40100
+          "bytesInOutput": 40160
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10329
@@ -41544,7 +41544,7 @@
           "bytesInOutput": 10107
         }
       },
-      "bytes": 3062934
+      "bytes": 3062994
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -88,7 +88,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "bedrock" {
 			// Unsigned requests need the signing service on these shared REST paths.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
@@ -106,6 +106,9 @@ func (b *binding) openAPI() map[string]any {
 			operation := map[string]any{"operationId": b.spec.Model + op.Name, "tags": []any{tag}, "summary": op.Name,
 				"parameters": []any{routeHeader},
 				"responses":  map[string]any{"200": map[string]any{"description": "Projected official output shape."}, "400": map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}, "403": map[string]any{"description": "AccessDeniedException."}, "404": map[string]any{"description": "Not found or no matching official route."}}}
+			if b.spec.Model == "bedrock" && op.Resource == "foundationModel" {
+				operation["description"] = "Reads local model aliases explicitly mapped by the operator. Only modelId and the request Region’s modelArn are returned. No vendor, lifecycle, model availability or execution is inferred. Filters are unsupported."
+			}
 			if b.usesModeledForbidden(op.Name) {
 				operation["responses"].(map[string]any)["403"] = map[string]any{"description": "ForbiddenException."}
 			}
@@ -125,6 +128,9 @@ func (b *binding) openAPI() map[string]any {
 					case "uri":
 						params = append(params, map[string]any{"name": strings.TrimSuffix(wire, "+"), "in": "path", "required": true, "schema": b.schema(member.Shape, schemas, 0)})
 					case "querystring":
+						if b.spec.Model == "bedrock" && op.Name == "ListFoundationModels" {
+							continue
+						}
 						params = append(params, map[string]any{"name": wire, "in": "query", "schema": b.schema(member.Shape, schemas, 0)})
 					case "header":
 						params = append(params, map[string]any{"name": wire, "in": "header", "schema": b.schema(member.Shape, schemas, 0)})

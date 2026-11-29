@@ -21,7 +21,7 @@ import urllib.request
 
 os.environ.update(AWS_CONFIG_FILE='/dev/null', AWS_SHARED_CREDENTIALS_FILE='/dev/null',
                   AWS_EC2_METADATA_DISABLED='true', AWS_DEFAULT_REGION='us-east-1')
-import boto3
+from aws_catalog import local_sdk_session
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -118,15 +118,17 @@ def refused(extra, expected):
 
 
 def runtime_client(endpoint, token, region='us-east-1'):
-    client = boto3.client('bedrock-runtime', endpoint_url=endpoint, region_name=region, aws_access_key_id='TCSIMEXAMPLE',
-                          aws_secret_access_key='simulator-only', config=Config(retries={'max_attempts': 0}))
+    assert urllib.parse.urlsplit(endpoint).hostname == '127.0.0.1'
+    client = local_sdk_session().client('bedrock-runtime', endpoint_url=endpoint, region_name=region, aws_access_key_id='TCSIMEXAMPLE',
+                          aws_secret_access_key='simulator-only', config=Config(retries={'max_attempts': 0}, proxies={}))
     client.meta.events.register('before-sign.bedrock-runtime', lambda request, **_: request.headers.add_header('X-Simulator-Token', token))
     return client
 
 
 def control_client(endpoint, token):
-    client = boto3.client('bedrock', endpoint_url=endpoint, region_name='us-east-1', aws_access_key_id='TCSIMEXAMPLE',
-                          aws_secret_access_key='simulator-only', config=Config(retries={'max_attempts': 0}))
+    assert urllib.parse.urlsplit(endpoint).hostname == '127.0.0.1'
+    client = local_sdk_session().client('bedrock', endpoint_url=endpoint, region_name='us-east-1', aws_access_key_id='TCSIMEXAMPLE',
+                          aws_secret_access_key='simulator-only', config=Config(retries={'max_attempts': 0}, proxies={}))
     client.meta.events.register('before-sign.bedrock', lambda request, **_: request.headers.add_header('X-Simulator-Token', token))
     return client
 

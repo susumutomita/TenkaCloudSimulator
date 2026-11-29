@@ -12,6 +12,44 @@ phases P0–P2: Ollama and an optional Apple Foundation Models helper. Streaming
 tool use and Claude Code compatibility (P3) are **not implemented**; see
 [What is not supported](#what-is-not-supported).
 
+
+## Local foundation model catalog
+
+To publish a local mapping in the native Bedrock catalog, choose an explicit
+alias such as `--bedrock-model local.workshop:1=llama3.2:1b` with the existing
+opt-in backend flags. Use `local.` followed by one 2–63 character lowercase
+letter, digit or hyphen name and up to two colon-separated version components
+of 1–63 such characters. The full ID is limited to 140 characters. The
+namespace identifies an operator-owned alias, independent of the backend's
+brand or model name. Existing provider-shaped and geography-prefixed invocation
+aliases keep their runtime behavior and stay outside this inventory.
+
+The control-plane `ListFoundationModels` operation reads `GET /foundation-models`
+using `bedrock:ListFoundationModels` on `*`. It returns a sorted, unpaginated
+`modelSummaries` array. `GetFoundationModel` reads a bare ID or URL-encoded
+accountless ARN at `GET /foundation-models/{modelIdentifier}`. It authorizes
+`bedrock:GetFoundationModel` on the request Region's
+`arn:aws:bedrock:<region>::foundation-model/<id>` before consulting the mapping.
+An unknown ID returns `ResourceNotFoundException`, a denied caller receives
+`AccessDeniedException`, and a foreign-Region or wrong-kind ARN is invalid.
+Provide the original mapping flags again at restart. Each simulator process
+owns its mappings. The default process returns an empty list.
+
+Each row contains only the official required `modelId` and `modelArn`.
+The optional provider, lifecycle, modalities, inference types and availability
+remain unspecified. The four official filters (`byProvider`,
+`byCustomizationType`, `byOutputModality`, `byInferenceType`), other query
+parameters and request bodies return `ValidationException`. The queries read
+the process configuration without contacting Ollama, a helper or AWS. Use
+**AWS service catalog → Amazon Bedrock → Foundation model** in the console
+or **Amazon Bedrock** in the API reference to read the same rows. Guardrails
+are independently saved and editable DRAFT configurations. Applying a
+guardrail to inference remains unsupported.
+
+Official contracts are [ListFoundationModels](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_ListFoundationModels.html),
+[GetFoundationModel](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_GetFoundationModel.html)
+and [Bedrock IAM actions and resource types](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonbedrock.html).
+
 ## Start it with Ollama
 
 1. Install [Ollama](https://ollama.com/) yourself and pull a model with
@@ -49,7 +87,7 @@ token in the `X-Simulator-Token` header. Use synthetic prompts only. The native
 SDK credentials `TCSIMOPERATOR` and assumed-role `TCSIMASIA…` keys are accepted
 only for STS, IAM, CloudFormation and SSM signing, so they are refused for
 `bedrock`. Bedrock API keys (`Authorization: Bearer`) are refused too. There is
-no console page.
+no inference console page.
 
 ```python
 import boto3, json
@@ -256,7 +294,7 @@ check; it is not replaced with the test double. Neither check verifies Claude Co
   cache points, guardrails and prompt management.
 - Model families other than the Anthropic Messages InvokeModel body.
 - Inference-profile ARNs, cross-Region routing, provisioned throughput and
-  model catalog/listing APIs.
+  discovery of AWS-hosted models, availability or foundation model agreements.
 - **Claude Code.** Claude Code needs streaming and tool use, so it does not
   work yet. Do not describe this as Claude Code support.
 - A console page or API-reference page for Bedrock Runtime.
