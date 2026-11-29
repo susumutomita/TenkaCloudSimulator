@@ -176,8 +176,11 @@ console, CloudFormation adapter or Challenge integration.
 - **SES v2 template preview.** `TestRenderEmailTemplate` returns a MIME message from the stored subject and text or HTML body. Supply flat string values for `{{name}}` tags. The operation uses the template’s regional IAM ARN and sends no email. [AWS catalog service bounds](docs/aws-catalog-services.md)
 - **SES v2 local domain verification.** Register a regional domain under `.test`, publish its three verification CNAMEs in its local public hosted zone, and inspect the current verification status. [Domain identity workflow](docs/ses-domain-identities.md)
 - **SES v2 local mail.** `SendEmail` accepts simple UTF-8 messages and saved templates for a verified local sender. The operator can inspect a local receipt and download the MIME bytes that reached the team inbox. [Local mail workflow](docs/ses-domain-identities.md#send-and-inspect-a-local-message)
+- **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md).
+  Google Compute stores empty Cross-Site networks with a name and description.
+  [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision
   at cluster creation. Revision 1 returns the original `server.properties`
   bytes. Tagged cluster creation also requires permission to tag the new cluster.

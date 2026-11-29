@@ -5389,6 +5389,23 @@ REQUIRED_SOURCE_SCOPES['StoreConnectionLifetime'] = {
     'internal/core/store.go', 'internal/core/store_connection_test.go',
 }
 
+BASE_MODELS.add('CrossSiteNetworkMutation')
+BASE_INVARIANTS['CrossSiteNetworkMutation'] = {
+    'TypeOK', 'StageAdmission', 'StagedInvisible',
+    'PeerIsolated', 'DiscardUnchanged', 'CommittedTogether',
+    'ReplyMatchesReceipt',
+}
+REQUIRED_MUTANTS['CrossSiteNetworkMutation'] = {
+    'IgnoreOwner', 'IgnoreProject', 'ExposeStagedDomain',
+    'TouchPeer', 'PublishValidation', 'PublishInterrupted',
+    'LoseReceipt', 'LoseOperation', 'DeleteRetryNeedsLiveTarget',
+    'ReturnConflictingReceipt',
+}
+REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'] = {
+    'internal/gcp/catalog/apis_compute.go', 'internal/gcp/catalog/engine.go', 'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/spec.go',
+}
+
 BASE_MODELS.add('CloudTraceObservations')
 BASE_INVARIANTS['CloudTraceObservations'] = {
     'TypeOK', 'FirstPageOrdered', 'PendingInvisible', 'AdmitEligible', 'CallerBound',
@@ -6432,6 +6449,46 @@ REQUIRED_SOURCE_SCOPES['Cloud9Memberships'] = {
     'internal/aws/cloud9_session.go',
     'internal/server/access.go',
     'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('GCPInterconnectLocationDirectory')
+BASE_INVARIANTS['GCPInterconnectLocationDirectory'] = {
+    'TypeOK',
+    'ReadAgreement',
+    'PublishedOnly',
+    'ScopedLinks',
+    'KnownPair',
+    'RestartDropsCursor',
+}
+REQUIRED_MUTANTS['GCPInterconnectLocationDirectory'] = {
+    'IgnoreOwner',
+    'IgnoreProject',
+    'AcceptInvalidQuery',
+    'InventOrder',
+    'InventMissing',
+    'AcceptForeignCursor',
+    'AcceptStaleCursor',
+    'LosePublicResult',
+    'InventAvailability',
+    'ReturnPeerScope',
+    'FollowWrongFamily',
+    'ShowUnrelatedPair',
+    'KeepRestartCursor',
+}
+REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'] = {
+    'internal/gcp/catalog/interconnect_locations.go',
+    'internal/gcp/catalog/apis_compute.go',
+    'internal/gcp/catalog/engine.go',
+    'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/spec.go',
+    'internal/gcp/catalog/openapi.go',
+    'internal/gcp/catalog/selection.json',
+    'internal/gcp/catalog/models/compute.v1.json',
+    'tools/console/src/gcp-catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
 }
 
 

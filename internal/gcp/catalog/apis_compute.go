@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -13,9 +14,11 @@ import (
 // packet, block device or Google-allocated address exists.
 
 var compute = &API{
-	Key: "compute.v1", Title: "Compute Engine", Issues: []int{371, 322, 332, 355, 351, 356, 358, 359, 350, 342, 345, 347, 365}, Scope: "zonal",
+	Key: "compute.v1", Title: "Compute Engine", Issues: []int{371, 322, 332, 355, 351, 356, 358, 359, 350, 342, 345, 347, 349, 365, 346, 348}, Scope: "zonal",
 	SelfLink: "https://www.googleapis.com/compute/v1/",
 	Collections: []*Collection{
+		{ID: "interconnectLocations", Schema: "InterconnectLocation", ShortName: true, Limit: 6, Permission: "compute.interconnectLocations"},
+		{ID: "interconnectRemoteLocations", Schema: "InterconnectRemoteLocation", ShortName: true, Limit: 4, Permission: "compute.interconnectRemoteLocations"},
 		{ID: "networks", Schema: "Network", IDField: "name", ShortName: true, Limit: 15, Permission: "compute.networks",
 			Generate: map[string]any{"routingConfig": map[string]any{"routingMode": "REGIONAL"}, "mtu": 1460, "networkFirewallPolicyEnforcementOrder": "AFTER_CLASSIC_FIREWALL"},
 			Mutable:  []string{"routingConfig"}},
@@ -82,12 +85,18 @@ var compute = &API{
 				"networkTier": "PREMIUM", "ipVersion": "IPV4", "portRange": "80-80"},
 			Mutable:    []string{"networkTier"},
 			References: map[string]Reference{"target": computeUses("targetHttpProxies"), "network": computeUses("networks")}},
+		{ID: "crossSiteNetworks", Schema: "CrossSiteNetwork", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.crossSiteNetworks",
+			Mutable: []string{"description"}, NameOrderedPages: true},
 		{ID: "interconnectAttachments", Schema: "InterconnectAttachment", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.interconnectAttachments",
 			Generate:   map[string]any{"labelFingerprint": "$fingerprint", "state": "PENDING_PARTNER", "operationalStatus": "OS_UNPROVISIONED", "adminEnabled": false, "mtu": 1440, "stackType": "IPV4_ONLY"},
 			Mutable:    []string{"description", "adminEnabled", "mtu"},
 			References: map[string]Reference{"router": computeUses("routers")}},
 	},
 	Bindings: []Binding{
+		{Method: "interconnectRemoteLocations.list", Kind: List, Collection: "interconnectRemoteLocations", Read: (*request).readInterconnectLocation, Refuse: []string{"filter", "returnPartialSuccess"}},
+		{Method: "interconnectRemoteLocations.get", Kind: Get, Collection: "interconnectRemoteLocations", Read: (*request).readInterconnectLocation},
+		{Method: "interconnectLocations.list", Kind: List, Collection: "interconnectLocations", Read: (*request).readInterconnectLocation, Refuse: []string{"filter", "returnPartialSuccess"}},
+		{Method: "interconnectLocations.get", Kind: Get, Collection: "interconnectLocations", Read: (*request).readInterconnectLocation},
 		{Method: "networks.insert", Kind: Create, Collection: "networks", Check: computeNetwork},
 		{Method: "networks.get", Kind: Get, Collection: "networks"},
 		{Method: "networks.list", Kind: List, Collection: "networks"},
@@ -184,6 +193,11 @@ var compute = &API{
 		{Method: "globalForwardingRules.setTarget", Kind: Set, Collection: "globalForwardingRules", Check: computeNeeds("target")},
 		{Method: "globalForwardingRules.setLabels", Kind: Set, Collection: "globalForwardingRules", Fingerprint: "labelFingerprint", Check: computeNeeds("labelFingerprint")},
 		{Method: "globalForwardingRules.delete", Kind: Delete, Collection: "globalForwardingRules"},
+		{Method: "crossSiteNetworks.insert", Kind: Create, Collection: "crossSiteNetworks", CheckQuery: computeRequestUUID},
+		{Method: "crossSiteNetworks.get", Kind: Get, Collection: "crossSiteNetworks"},
+		{Method: "crossSiteNetworks.list", Kind: List, Collection: "crossSiteNetworks", Refuse: []string{"returnPartialSuccess"}},
+		{Method: "crossSiteNetworks.patch", Kind: Patch, Collection: "crossSiteNetworks", CheckQuery: computeRequestUUID, Permission: "compute.crossSiteNetworks.get, compute.crossSiteNetworks.update"},
+		{Method: "crossSiteNetworks.delete", Kind: Delete, Collection: "crossSiteNetworks", CheckQuery: computeRequestUUID},
 		{Method: "interconnectAttachments.insert", Kind: Create, Collection: "interconnectAttachments", Check: computeAttachment},
 		{Method: "interconnectAttachments.get", Kind: Get, Collection: "interconnectAttachments"},
 		{Method: "interconnectAttachments.list", Kind: List, Collection: "interconnectAttachments"},
@@ -201,6 +215,7 @@ var compute = &API{
 		{Method: "zoneOperations.wait", Kind: OperationGet},
 	},
 	Bounds: []string{
+		"Dedicated and Cross-Cloud Interconnect location discovery uses selected Google published location tables dated 2026-11-10. Both read-only directories expose public facility names and documented provider pairings; they do not place physical orders, measure availability or carry traffic.",
 		"Networks, subnetworks, firewall rules, routes, disks, snapshots and instance templates are configuration metadata: no packet is routed or filtered, no VM runs and no block storage exists.",
 		"Only custom mode VPC networks are accepted (autoCreateSubnetworks=false); no default network, default internet route or subnet route is created, and Network.subnetworks and peerings are not maintained.",
 		"Disks and snapshots hold no data: sizes are recorded as given (blank disks default to 500 GB), a disk created from a source must state sizeGb, snapshots report storageBytes 0 and do not copy the source size, and customer-supplied encryption keys are refused.",
@@ -211,9 +226,18 @@ var compute = &API{
 		"Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored.",
 		"Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache.",
 		"Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed.",
-		"Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated, Cross-Cloud and Cross-Site Interconnect need physical links and are not simulated.",
+		"Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated and Cross-Cloud circuits and Cross-Site wires are not provisioned. An empty global Cross-Site network stores its name and optional description; no physical connection or reserved bandwidth is created.",
 		"Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
 	},
+}
+
+var computeUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func computeRequestUUID(params map[string]any) error {
+	if id, supplied := params["requestId"].(string); supplied && (!computeUUID.MatchString(id) || id == "00000000-0000-0000-0000-000000000000") {
+		return invalid("requestId must be a nonzero UUID.")
+	}
+	return nil
 }
 
 func computeAll(checks ...func(map[string]any) error) func(map[string]any) error {

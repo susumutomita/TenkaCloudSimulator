@@ -46,10 +46,11 @@ type binding struct {
 
 // Engine serves every reviewed Google API from one provider database.
 type Engine struct {
-	cfg    Config
-	store  *store
-	byName map[string]*binding
-	order  []*binding
+	interconnectPageKey []byte
+	cfg                 Config
+	store               *store
+	byName              map[string]*binding
+	order               []*binding
 }
 
 // New validates every specification against its embedded discovery subset.
@@ -73,6 +74,9 @@ func New(db *sql.DB, cfg Config, apis []*API) (*Engine, error) {
 		b, err := bindAPI(api, model)
 		if err != nil {
 			return nil, err
+		}
+		if api.Key == "compute.v1" {
+			e.interconnectPageKey = randomBytes(32)
 		}
 		if err := e.add(b); err != nil {
 			return nil, err
@@ -140,6 +144,9 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		method := model.Methods[bound.Method]
 		if method == nil || b.bindings[bound.Method] != nil {
 			return nil, fmt.Errorf("GCP catalog %s method %s is missing or bound twice", api.Key, bound.Method)
+		}
+		if bound.Read != nil && bound.Kind != Get && bound.Kind != List {
+			return nil, fmt.Errorf("GCP catalog %s directory method %s is not read-only", api.Key, bound.Method)
 		}
 		switch bound.Kind {
 		case Create, Get, List, Patch, Replace, Delete, Set:
@@ -356,7 +363,7 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *binding, rt 
 	}
 	bound := b.bindings[rt.method]
 	method := b.model.Methods[rt.method]
-	q := &request{e: e, b: b, bound: bound, method: method, subject: subject, w: w, params: map[string]any{}}
+	q := &request{ctx: r.Context(), e: e, b: b, bound: bound, method: method, subject: subject, w: w, params: map[string]any{}}
 	// The resource name follows the version segment, as in {+name}/{+parent}.
 	start := -1
 	for i, s := range segments {
@@ -400,7 +407,11 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *binding, rt 
 		}
 		q.location = segments[start+3]
 	}
-	for key, values := range r.URL.Query() {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return nil, invalid("Malformed query parameters.")
+	}
+	for key, values := range query {
 		if systemParameters[key] {
 			if key == "alt" && (len(values) != 1 || values[0] != "json") || key == "$.xgafv" && (len(values) != 1 || values[0] != "2" && values[0] != "1") {
 				return nil, invalid("Only alt=json responses are supported.")
@@ -427,6 +438,11 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *binding, rt 
 	}
 	if err := e.authorize(q); err != nil {
 		return nil, err
+	}
+	if bound.CheckQuery != nil {
+		if err := bound.CheckQuery(q.params); err != nil {
+			return nil, err
+		}
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {

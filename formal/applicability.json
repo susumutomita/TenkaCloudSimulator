@@ -1,429 +1,569 @@
 {
   "version": 1,
-  "base_sha": "5f8232d7d00731eca1aebc31d7f3e30cdb5624b0",
+  "base_sha": "8c7d951b6e940baca72fcb9875853af85edbe565",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "6b53fbf9a9f7cc44dd19b496745b7835db4035abbf28921b1001dc13a6f20c50",
+      "sha256": "ef0bb7df9b228edd9e25f0e67edad29eb94fd42cb43cebad89330ddefacf23c9",
       "disposition": "documentation",
-      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
+      "reason": "Explain the empty container and link the physical scope. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
       "models": []
     },
     {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "a4eb2ab937e9901f06eba35fdaa9e08ccb63c2568893b0fb272772338f1f75d9",
+      "path": "docs/coverage-assessment.md",
+      "sha256": "b03c526b5aa3a4591af9282789a648933139b5a1b79062c4766d85687cf2bc4a",
       "disposition": "documentation",
-      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-cloud9.md",
-      "sha256": "d18242b1b1a239b2f3635b56ad632f2971f32e18ba12fd2bdd7d58f6c9e1c681",
-      "disposition": "documentation",
-      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
+      "reason": "Distinguish the executable metadata lifecycle, the physical wire boundary and the model or test covering each claim.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "473a537d3550a39c3980dba079ed82d3b1e2abcf7ffccf996070fe10ddbd0fe1",
+      "sha256": "9c915c89b1e4094f26b0e9ddba88ed2e000dbcc008bf526f452c8b5dc76869c7",
       "disposition": "documentation",
-      "reason": "Describe the Cloud9 membership workflow, genuine STS identity dependency, immutable owner, retained IDs and local bounds.",
+      "reason": "Describe project-scoped SQLite state and the atomic operation receipt. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
       "models": []
     },
     {
-      "path": "formal/Cloud9Memberships.cfg",
-      "sha256": "fade4b1877c98ff501925f8452d85fe4320eb7d1dd636acd44b6887661939dd4",
+      "path": "docs/gcp-catalog.md",
+      "sha256": "0bc3fdf381862bf4330fd54fcd7da7b0de33a26ac5185c8a9c8d15d1fde6b6ce",
+      "disposition": "documentation",
+      "reason": "List the five reviewed Compute methods and their local paging and capacity limits. Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
+      "models": []
+    },
+    {
+      "path": "docs/gcp-interconnect-locations.md",
+      "sha256": "6551627de784cd90611b4c19cd25c89320c613eacf6b840974ce8be76df0cc14",
+      "disposition": "documentation",
+      "reason": "Documents the dated public source, native Google permissions, read-only directory and absence of physical provisioning.",
+      "models": []
+    },
+    {
+      "path": "formal/CrossSiteNetworkMutation.cfg",
+      "sha256": "994bf4d5aecbeaa0919a2a2956cb04beaeacab0f3017d61284000e11dd672ebe",
       "disposition": "modeled",
-      "reason": "Selects all seven identity, lifecycle, and mutation invariants of the Cloud9 model.",
+      "reason": "Specify and check the finite two-team mutation, discarded transaction and replay conditions.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "CrossSiteNetworkMutation",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
         }
       ]
     },
     {
-      "path": "formal/Cloud9Memberships.tla",
-      "sha256": "fc785a174694e849cdc11088af0bc22b1d2c54475b982de69b0ff35e65272d05",
+      "path": "formal/CrossSiteNetworkMutation.tla",
+      "sha256": "834229785faa192dfe13cfce0ced509326a9c79c0608fb3925c2f66ba481f136",
       "disposition": "modeled",
-      "reason": "Specifies bounded admission, durable identity, owner immutability, rejection, cleanup, and successful local membership changes.",
+      "reason": "Specify and check the finite two-team mutation, discarded transaction and replay conditions.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "CrossSiteNetworkMutation",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+        }
+      ]
+    },
+    {
+      "path": "formal/GCPInterconnectLocationDirectory.cfg",
+      "sha256": "3e1291156899a6b6c40bc38d18ed1fe4e3161e61b8d1cdcf832a7c14fb5a9370",
+      "disposition": "modeled",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "formal/GCPInterconnectLocationDirectory.tla",
+      "sha256": "94e36f8e2675a7684f2c38894ab36699f59cb5199b46e64bb6dea9fb4b6df994",
+      "disposition": "modeled",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "363b16fe4a1e943f36281a610dbe50e64b337841417415b47316ecfb81662b67",
+      "sha256": "4c233c9937c879dc401e2dd5e7881d9b8de60fd77ecd0df944e923e41d3d27b4",
       "disposition": "formal-infrastructure",
-      "reason": "Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope.",
+      "reason": "Register the finite Cross-Site transaction, its checks and named mutation controls. Registers the bounded directory and independently inventories the targeted controls.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/cloud9_memberships.go",
-      "sha256": "08c0beeb42f68858c76241e2109fb86458a844fac67233ca07a83a080a0d369f",
+      "path": "internal/gcp/catalog/apis_compute.go",
+      "sha256": "2c9c0e7b527a81b6970fa4cca873d63af106d22991be540045eea7fcaf5d129e",
       "disposition": "modeled",
-      "reason": "Authorizes the concrete environment, resolves and stores member IDs in the same SQLite transaction, protects the owner and preserves or deletes a row with the environment.",
+      "reason": "Bind the five existing v1 discovery routes to the global project collection with explicit supported observations. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CrossSiteNetworkMutation",
+          "properties": [
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
+          ],
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/cloud9_memberships_test.go",
-      "sha256": "d9c94f4f4b98b328eefe67ab5080f492e13d9ac6c588c5b64d2b6736b1981bb5",
+      "path": "internal/gcp/catalog/cross_site_networks_test.go",
+      "sha256": "eb7a493617ee4ca5c0b7ad815b258bd83d086d1a5971eaded060fddd45dcec91",
       "disposition": "test-support",
-      "reason": "Exercise the 100-member quota, signed filters, real SQLite read faults and atomic refusal of canceled or failed membership mutations alongside the established lifecycle tests.",
+      "reason": "Check actual SQLite rollback, concurrent replay, malformed requests, local quota and bounded reads at the production native handler.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "2d85ec807a39d0296f5c72970bd9228a86468daca28763df2fb722adcabf4221",
+      "path": "internal/gcp/catalog/engine.go",
+      "sha256": "121ef0c310c14baac9b226f80ee3e2287bc34b8f20e426c0ed8d88ab3fc94d20",
       "disposition": "modeled",
-      "reason": "Initializes membership state and provides the trusted generation lookup. IAM denials use the Cloud9 operation error.",
+      "reason": "Authenticate the caller and reject undecodable query controls before dispatching a state-changing request. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CrossSiteNetworkMutation",
+          "properties": [
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
+          ],
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/cloud9.json",
-      "sha256": "0b92fd9034205cd7796bdec571f3cc1d9ea9e1fff0840d40a1d32abf8a0cd792",
+      "path": "internal/gcp/catalog/interconnect_locations.go",
+      "sha256": "24e153551fc45913aa0a82b48fac5ea7c47335fbf4093c6fa805317f60c18585",
       "disposition": "modeled",
-      "reason": "Pins the official JSON 1.1 Cloud9 inputs, outputs and errors for shared member creation, listing, update and removal.",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "GCPInterconnectLocationDirectory",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/openapi.go",
-      "sha256": "b785b07ed773946c6fb16641a1adbe794e4d9ff31b84e2f033bf79a153c005f0",
-      "disposition": "modeled",
-      "reason": "The API reference publishes the same membership operations, error spelling and required environment scope selected for the native routes.",
-      "models": [
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/selection.json",
-      "sha256": "46d9f5918c99911f9156f230bacc9a56fd38c6b62b6df45adf659ff85156529b",
-      "disposition": "modeled",
-      "reason": "Selects the four official membership operations represented by invite, read, update and removal in the model.",
-      "models": [
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "0e5589a0cf5fea8eccbc38a9a16e319d24b0b84d3c54105cb1ff03b837e3f1a4",
-      "disposition": "modeled",
-      "reason": "Binds new verified owners to the environment transaction and binds Cloud9 mutations to cancellation.",
-      "models": [
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "57e46aa0c9d77d9d3ecd35bd354e2f7e0dadb2457d3ddb741374fe63217ed825",
-      "disposition": "modeled",
-      "reason": "Binds native membership operations to their environment handlers and publishes ownership and scope bounds.",
-      "models": [
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cloud9_session.go",
-      "sha256": "9418e99911b9c7bc515d686b31d9ccdcf6ffbfbcf27ab91aeb288dfa547cb4b2",
-      "disposition": "modeled",
-      "reason": "Finds only public identities actually issued by the team authority and checks the native role generation and unexpired session at admission.",
-      "models": [
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cloud9_session_test.go",
-      "sha256": "b24e6f458cefba096f0c5cfad64f8d1509f15731bcde32ea55e6d8cb277cb3f0",
+      "path": "internal/gcp/catalog/interconnect_locations_test.go",
+      "sha256": "30004264b53d68f3ae106098e3eef9dde5ddc888fa62ebc3ca9c5e7375984eab",
       "disposition": "test-support",
-      "reason": "Resolve a genuinely issued STS user ID only while its native IAM role exists in the same readable transaction and its generation is current.",
+      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
       "models": []
     },
     {
-      "path": "internal/server/access.go",
-      "sha256": "1bef89b33669ff3924defc43960518d8c847255a4e822ff9a14d2528c7962943",
+      "path": "internal/gcp/catalog/models/compute.v1.json",
+      "sha256": "f6abfa297e351122e3915a095b1d14f6f3d25760626cb23dbc7802bd993415f6",
       "disposition": "modeled",
-      "reason": "Only authenticated Cloud9 creation requests receive the narrow public-session lookup.",
+      "reason": "Extract five selected methods and their wire schemas from the pinned Google discovery model. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/cloud9.json",
-      "sha256": "9a9be1732a19e74cf13c98fa46fe7a55f0109d471cf76dde96b77f24b91c4d6d",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "71e5f7bbaeaa269c87c67f91ba94098ccb5b88ba44b9ec385f74df00e37191f9",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
-    },
-    {
-      "path": "internal/server/server.go",
-      "sha256": "3ea2983164bc71eb1a9f5566912dda7235aec2ff9c9debcad0ab8add269c764c",
+      "path": "internal/gcp/catalog/openapi.go",
+      "sha256": "3eefe66eba950b796b92b3f9fe77eb14ef2a5e8af5dbb582b5d972c97b4e13ef",
       "disposition": "modeled",
-      "reason": "Connects the trusted native IAM and STS resolver to the team catalog.",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "Cloud9Memberships",
+          "id": "GCPInterconnectLocationDirectory",
           "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
           ],
-          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         }
       ]
+    },
+    {
+      "path": "internal/gcp/catalog/selection.json",
+      "sha256": "5fb49f5bfa2d57aab96d69ef510728e039dac68c905152862be55f5dfccd31e8",
+      "disposition": "modeled",
+      "reason": "Select the exact five reviewed methods consumed by the generator. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/gcp/catalog/semantics.go",
+      "sha256": "dab9baa35e3f82e22c1a21594e9ef0ebb74364208bab629751391c31e7d06b2c",
+      "disposition": "modeled",
+      "reason": "Execute the state mutation, its operation and replay receipt atomically and return the original result before looking up a deleted target. Page Cross-Site networks in name order. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CrossSiteNetworkMutation",
+          "properties": [
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
+          ],
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/gcp/catalog/spec.go",
+      "sha256": "440181786f661c8394655667ca01f3701ea0a9c9ed4d589da3edd9fa69df37f4",
+      "disposition": "modeled",
+      "reason": "Declare query validation and the bounded name-order pagination policy for this collection. Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "FailureFrame",
+            "PeerFrame",
+            "ReplayNoDuplicate",
+            "QuotaBound",
+            "TokenBinding"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CrossSiteNetworkMutation",
+          "properties": [
+            "StageAdmission",
+            "StagedInvisible",
+            "PeerIsolated",
+            "DiscardUnchanged",
+            "CommittedTogether",
+            "ReplyMatchesReceipt"
+          ],
+          "limits": "One normalized mutation and retry in two stores. The model abstracts SQLite, transport cancellation, SDKs, real IAM and browser behavior."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/gcp-catalog/compute.v1.json",
+      "sha256": "adc806c3bf129fc44041d5ff4677c455ef639eb75c29c7e451654af58d56845f",
+      "disposition": "presentation",
+      "reason": "Regenerate the served Compute v1 schemas and route reference from the embedded model. Projects the selected official Compute v1 method shapes into the bundled Google API reference.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/gcp-catalog/index.json",
+      "sha256": "b75dfdec38f28dd47b4fff7c1136dbc116066c0ce426ffd82ba61e9f63b1816a",
+      "disposition": "presentation",
+      "reason": "Update the served Compute reference method count. Projects the selected official Compute v1 method shapes into the bundled Google API reference.",
+      "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a9cdef49fa5fd18cadcefe352d1378ec2bb71b616898098de4f47665265f7a1d",
+      "sha256": "e8a6de97c6385dc729ffe349ec7e5c472270ac954ac4e2deb6e5dc2be3d5a15e",
       "disposition": "modeled",
-      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow.",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        },
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
             "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "NoUnmountedAcceptance"
+            "FailureVisible"
           ],
-          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "638fb6e9b18d3f4b36ebd6ce89e41c343a50945101e5d88301354ae819858c28",
+      "sha256": "8ee0a0752493d24d2f7f935cc3188e246a4ec0abd30076ff5bfcb55a5f3a019d",
       "disposition": "formal-infrastructure",
-      "reason": "Register and protect the Cloud9 finite model, its seven invariants, sensitivity controls and source scope.",
+      "reason": "Protect the exact model identity, source scope, invariants and mutation controls. Registers the bounded directory and independently inventories the targeted controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c301af7e6ed7aaf28fef313c1150f1a1f65e03ca190187f5c3820aefc5f5fc11",
+      "sha256": "ded4e287cbf93f8de1fc5b7f665ed946a09ce9a105cc657ec8d3278c1dacc2d7",
       "disposition": "formal-infrastructure",
-      "reason": "Name Cloud9Memberships in the independent literal inventory of all required model IDs and retain every previous expectation.",
+      "reason": "Check that losing any registered source, invariant or control is detected. Registers the bounded directory and independently inventories the targeted controls.",
       "models": []
     },
     {
-      "path": "test/e2e/aws_catalog.py",
-      "sha256": "e20613fca8656f9a25aa654f8fb53b6de1ac0d33882e80133e9ec3925ee0fd0f",
+      "path": "test/e2e/gcp_catalog_console.py",
+      "sha256": "fb79745955c6127dde28dcf4fc8e4d0d5d31db243b135a924ecc3bbb112c4998",
       "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "reason": "Drive created, duplicate, updated and deleted resources through the actual embedded console and SDK at desktop and narrow widths.",
       "models": []
     },
     {
-      "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "ef062e34ae1802371d09f8496673ef74679ac8db837c57cf3cfd92648c3788a0",
+      "path": "test/e2e/gcp_catalog_fixtures.py",
+      "sha256": "deceaee0d03df474275df564a9390dbf9f2a37f2a81bafe049813d43634a23d1",
       "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
       "models": []
     },
     {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "e88c90d4404e0b134da750db8fbc3f780625f2e3cb22504d48607fb7bb091897",
+      "path": "test/e2e/gcp_catalog_fixtures/compute.v1.json",
+      "sha256": "ed87ef042ca2e8cc0173f71b47541cc352436d02f2fcf4791c4c4b1de26f5f97",
       "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "reason": "Use the pinned native SDK against two isolated process stores, retry across restart and check final cleanup. Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/cloud9.json",
-      "sha256": "ebcd570c7c62590b876ccc6e651bc93b952e44fe6191e254e34a5e6c6ffa628b",
+      "path": "test/e2e/gcp_interconnect_locations.py",
+      "sha256": "5d1db42145239f914e28e48b5f475767db03caec4b085d7f387ba9f08e625969",
       "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/cloud9_memberships_console.py",
-      "sha256": "8b09fed7e021fe43bbab717e9c7f160e44651820b5a298378edfa101b712a540",
-      "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/cloud9_session_fixture.py",
-      "sha256": "2041c392c467f02f5fff329aaffedc18e9389b15b67d2daccef36f5de0e17c9c",
-      "disposition": "test-support",
-      "reason": "Exercise provider, SDK or Console behavior against Cloud9 environment members, actual locally issued STS identities and separate team state.",
+      "reason": "Compares the two authenticated discovery collections, original source facts, permitted pairing, local view, and actual clients.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ad2c0ce8779d2e7f33cb2360f477f6b6084b2a26a71776cc141ebaba99ccb424",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "daec9a580af32aaca7c5c918211eec351ba43259e7ed2f8b7a8319fedfa9f190",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "47d35bd53958bf9abaf3b4e34fd2206715d31a9dd521424bfe6212cf19a172bb",
+      "sha256": "ff15ae6eebfe508b21f21087464292e2805d25c3ff08fdcbe32ce098afe4f5ed",
       "disposition": "modeled",
-      "reason": "The environment detail mounts the membership view with the selected regional environment ID and shares the catalog write lock; the shipped bundle includes that same workflow.",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "GCPInterconnectLocationDirectory",
           "properties": [
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "NoUnmountedAcceptance"
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
           ],
-          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
         }
       ]
     },
     {
-      "path": "tools/console/src/cloud9-memberships.jsx",
-      "sha256": "3ea37f77a265680a2de8c7844ed34258a1362a92b47794a26122f9d9233311ce",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "58d12ede8b514a449d47def7aed3a8d0cd357a53ff32f11594798a7f4ec91403",
+      "disposition": "modeled",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
     },
     {
-      "path": "tools/console/src/cloud9-memberships.mjs",
-      "sha256": "75b7f7936f2de420a4f220a74c68447d7a081fe598cc21af0972a863ece47b55",
-      "disposition": "presentation",
-      "reason": "Serve the four native Cloud9 membership actions and show their stored permissions and user IDs in the Console and Scalar reference.",
-      "models": []
+      "path": "tools/console/src/gcp-catalog.jsx",
+      "sha256": "fe47fb6e0aaa4ef4445a6870574e9e683aeab1d19ac896624bfb739f5fb6c5bd",
+      "disposition": "modeled",
+      "reason": "Bounded read admission and publication preserve the configured project, directory identity and documented peer relation. Native tests separately verify wire facts and lookups.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
     }
   ]
 }
