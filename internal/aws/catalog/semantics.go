@@ -47,6 +47,9 @@ func (q *request) execute() (map[string]any, error) {
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
 	}
+	if q.b.spec.Model == "bedrock" && q.op.Resource == "foundationModel" {
+		return q.bedrockFoundationModel()
+	}
 	if q.b.spec.Model == "service-quotas" {
 		switch q.op.Name {
 		case "GetServiceQuota", "GetAWSDefaultServiceQuota":
@@ -924,7 +927,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := q.commitMutation(tx); err != nil {
 		return nil, err
 	}
 	if reserved {
@@ -1080,6 +1083,17 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	return q.e.store.db.Begin()
 }
 
+// database/sql checks its own child context at Commit. Its notification may
+// arrive after the submitting request has already been canceled.
+func (q *request) commitMutation(tx *sql.Tx) error {
+	if q.b.spec.Model == "kafka" {
+		if err := q.ctx.Err(); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (q *request) commit(change func(*sql.Tx) error) error {
 	tx, err := q.beginMutation()
 	if err != nil {
@@ -1096,7 +1110,7 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 		}
 		return err
 	}
-	return tx.Commit()
+	return q.commitMutation(tx)
 }
 
 func (q *request) children(res *Resource) []string {

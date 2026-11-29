@@ -6492,6 +6492,41 @@ REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'] = {
 }
 
 
+BASE_MODELS.add('BedrockFoundationCatalog')
+BASE_INVARIANTS['BedrockFoundationCatalog'] = {
+    'AuthorityFirst',
+    'ActionResource',
+    'LocalInventory',
+    'IdentityFields',
+    'ReadOutcome',
+    'NoGeneration',
+}
+REQUIRED_MUTANTS['BedrockFoundationCatalog'] = {
+    'ReadBeforeAuthorization',
+    'WildcardGet',
+    'ReadPeer',
+    'LeakBackendIdentity',
+    'FabricateMissingSuccess',
+    'RunBackend',
+}
+REQUIRED_SOURCE_SCOPES['BedrockFoundationCatalog'] = {
+    'internal/aws/catalog/bedrock_foundation_models.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/bedrock.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/server/apidocs/catalog/bedrock.json',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

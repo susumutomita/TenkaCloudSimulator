@@ -2,6 +2,9 @@
  "client": "bedrock",
  "steps": [
   {"op": "create_guardrail", "args": {"name": "fixture-guardrail", "blockedInputMessaging": "Blocked input.", "blockedOutputsMessaging": "Blocked output.", "topicPolicyConfig": {"topicsConfig": [{"name": "Investing", "definition": "Investment advice.", "type": "DENY"}]}, "tags": [{"key": "team", "value": "a"}]}, "save": {"guardrail": "guardrailId", "guardrailArn": "guardrailArn"}, "expect": {"version": "DRAFT"}},
+  {"op": "list_foundation_models", "args": {}, "expect": {"modelSummaries#count": 1, "modelSummaries[0].modelId": "local.fixture"}},
+  {"op": "get_foundation_model", "args": {"modelIdentifier": "local.fixture"}, "expect": {"modelDetails.modelArn": "arn:aws:bedrock:us-east-1::foundation-model/local.fixture"}},
+  {"op": "get_foundation_model", "args": {"modelIdentifier": "local.unknown"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_guardrail", "args": {"guardrailIdentifier": "${guardrail}"}, "expect": {"status": "READY", "version": "DRAFT", "guardrailArn": "${guardrailArn}", "topicPolicy.topics[0].name": "Investing"}},
   {"op": "list_guardrails", "args": {}, "expect": {"guardrails#count": 1, "guardrails[0].id": "${guardrail}"}},
   {"op": "update_guardrail", "args": {"guardrailIdentifier": "${guardrailArn}", "name": "fixture-guardrail", "blockedInputMessaging": "Blocked input.", "blockedOutputsMessaging": "Blocked output.", "contentPolicyConfig": {"filtersConfig": [{"type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH"}]}}, "expect": {"version": "DRAFT"}},
@@ -15,7 +18,8 @@
   {"op": "untag_resource", "args": {"resourceARN": "${guardrailArn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceARN": "${guardrailArn}"}, "expect": {"tags#count": 1, "tags[0].key": "team"}},
   {"op": "create_guardrail", "args": {"name": "refused-guardrail", "blockedInputMessaging": "Blocked.", "blockedOutputsMessaging": "Blocked.", "kmsKeyId": "alias/guardrails"}, "error": "ValidationException", "status": 400},
-  {"op": "get_foundation_model", "args": {"modelIdentifier": "anthropic.claude-3-haiku-20240307-v1:0"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_foundation_model", "args": {"modelIdentifier": "anthropic.claude-3-haiku-20240307-v1:0"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_custom_models", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_guardrail", "args": {"guardrailIdentifier": "missingguard1"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [

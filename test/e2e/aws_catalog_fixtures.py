@@ -104,16 +104,20 @@ def main(selected=None):
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     own = [f for f in fixtures if f not in borrowed]
-    for group in (own, borrowed):
+    bedrock = [p for p in own if p.stem == 'bedrock']
+    for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
             run_group(group)
+    if bedrock:
+        run_group(bedrock, ('--bedrock-runtime-backend', 'ollama', '--bedrock-ollama-url',
+                            'http://127.0.0.1:1', '--bedrock-model', 'local.fixture=offline:latest'))
     print('Catalog fixture lifecycles passed for', ', '.join(f.stem for f in fixtures))
 
 
-def run_group(fixtures):
+def run_group(fixtures, owner_flags=()):
     with tempfile.TemporaryDirectory(prefix='tcsim-fixture-a-') as a_dir, tempfile.TemporaryDirectory(prefix='tcsim-fixture-b-') as b_dir:
         a, b = Team(a_dir), Team(b_dir)
-        a.start()
+        a.start(owner_flags)
         b.start()
         try:
             descriptors = a.control('GET', '/_simulator/v1/capabilities')['services']['catalog']['descriptors']
@@ -141,7 +145,7 @@ def run_group(fixtures):
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
             a.stop()
-            a.start()
+            a.start(owner_flags)
             for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)
