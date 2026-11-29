@@ -19,8 +19,8 @@ import urllib.request
 os.environ.update(AWS_CONFIG_FILE='/dev/null', AWS_SHARED_CREDENTIALS_FILE='/dev/null',
                   AWS_EC2_METADATA_DISABLED='true')
 import boto3
-from botocore.session import Session as BotocoreSession
 from botocore.config import Config
+from botocore.session import Session as BotocoreSession
 from botocore.exceptions import ClientError
 
 BINARY = Path(os.environ.get('SIMULATOR_BINARY', 'dist/tenkacloud-simulator')).resolve()
@@ -29,30 +29,33 @@ DEFINITION = json.dumps({'StartAt': 'Done', 'States': {'Done': {'Type': 'Succeed
 ROLE = 'arn:aws:iam::000000000000:role/catalog-e2e'
 
 
+def local_sdk_session():
+    """Use the official SDK without loading host profiles for an explicitly addressed test CLI."""
+    wire = BotocoreSession()
+    config = wire.get_component('config_store')
+    config.set_config_variable('profile', None)
+    config.set_config_variable('config_file', os.devnull)
+    config.set_config_variable('credentials_file', os.devnull)
+    return boto3.Session(botocore_session=wire)
+
+
 class Team:
     def __init__(self, directory):
         self.directory = Path(directory)
+        self.sdk = local_sdk_session()
         self.database = self.directory / 'state.sqlite'
         self.token_file = self.directory / 'operator-token'
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             self.port = listener.getsockname()[1]
         self.endpoint = f'http://127.0.0.1:{self.port}'
-        # Each disposable team supplies its own synthetic credentials and fixed
-        # endpoint. SDK model loading does not require a real AWS profile.
-        wire = BotocoreSession()
-        config = wire.get_component('config_store')
-        config.set_config_variable('profile', None)
-        config.set_config_variable('config_file', os.devnull)
-        config.set_config_variable('credentials_file', os.devnull)
-        self.sdk = boto3.Session(botocore_session=wire)
         self.process = None
         self.token = None
 
-    def start(self):
+    def start(self, extra_flags=()):
         self.process = subprocess.Popen(
             [str(BINARY), '--listen', f'127.0.0.1:{self.port}', '--state', str(self.database),
-             '--token-file', str(self.token_file)], cwd=self.directory,
+             '--token-file', str(self.token_file), *extra_flags], cwd=self.directory,
             env={**os.environ, 'PATH': '/nonexistent'}, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:

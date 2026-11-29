@@ -27,10 +27,12 @@ type Config struct {
 	Cloud9SessionUserID func(context.Context, *sql.Tx, string) (string, error)
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
-	Regions             []string
-	Account             string
-	DefaultPrincipal    string
-	Authorize           Authorizer
+	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
+	BedrockModelIDs  func() []string
+	Regions          []string
+	Account          string
+	DefaultPrincipal string
+	Authorize        Authorizer
 	// AuthorizeSnapshot returns one evaluator for an operation with several
 	// dependent IAM checks. Every membership page requests a fresh evaluator.
 	AuthorizeSnapshot func(context.Context, string) (func(action, resource string) string, error)
@@ -344,6 +346,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(w, r)
 	if err != nil {
 		e.fail(w, b, op, err)
+		return
+	}
+	if b.spec.Model == "bedrock" && op.Resource == "foundationModel" && (r.URL.RawQuery != "" || len(body) != 0) {
+		e.fail(w, b, op, invalid("Local foundation model catalog reads do not accept filters, query parameters or a body."))
 		return
 	}
 	if (b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {

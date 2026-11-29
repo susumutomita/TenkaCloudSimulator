@@ -149,7 +149,7 @@
  {
   "model": "bedrock",
   "official": 97,
-  "operations": 15,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "Amazon Bedrock"
  },

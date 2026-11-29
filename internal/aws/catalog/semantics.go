@@ -47,6 +47,9 @@ func (q *request) execute() (map[string]any, error) {
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
 	}
+	if q.b.spec.Model == "bedrock" && q.op.Resource == "foundationModel" {
+		return q.bedrockFoundationModel()
+	}
 	if q.b.spec.Model == "service-quotas" {
 		switch q.op.Name {
 		case "GetServiceQuota", "GetAWSDefaultServiceQuota":

@@ -1,53 +1,512 @@
 {
   "version": 1,
-  "base_sha": "5641ac3cc685dee95644e235ded703f352acfd1b",
+  "base_sha": "8d57f527af45b15772a7da542a137100830837da",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "e77f0edaa170a31bd31bab12e68c1f68228825c4b770861283f681a1b45ca650",
+      "sha256": "9ce923d5405a350456be8c0e1c7de7cf8fe92b45c8312ec1f79e07dd9b916bef",
       "disposition": "documentation",
-      "reason": "Document the opt-in fixed external callback and explicitly bounded local deployment and trust.",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
-      "path": "cmd/simulator/local_sso.go",
-      "sha256": "75f30544c55b845ccd8081f67b8a37e81b769077bac5cf4fbeb83ea5cd40a006",
-      "disposition": "modeled",
-      "reason": "Reuses explicit private bootstrap and single exact callback redemption for one independently run local application.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "BoundSingleExchange",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "The model abstracts the fixed callback witness and the built-in sample. External callback parsing, the exact optional listener set, descriptor, real TLS transport and mapped email are checked by the scoped HTTP integration and negative tests, not by TLC."
-        }
-      ]
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "4c1071dd8b22d41430f1bdb2e104c07986fd40cd7db47074589ea9d47f2c888a",
+      "disposition": "documentation",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
+      "models": []
     },
     {
-      "path": "cmd/simulator/local_sso_integration_test.go",
-      "sha256": "224e36cef70b3dd6397707fe26c0e66446981ccc00c8725f5ac54d5b0fda239c",
-      "disposition": "test-support",
-      "reason": "Test real local HTTPS for the existing sample and the fixed external callback, signed email, one-use code and exact URL restrictions.",
+      "path": "docs/bedrock-runtime.md",
+      "sha256": "d3f95335f680523b35e96e88c2bf0c27e3dce73fdce9cd0dff1150d25cb0b2ae",
+      "disposition": "documentation",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "61e44ad5d8718efa3de013be6b78257d76b943c5b9021e992dfd6318367996a1",
+      "sha256": "15861945d2348141d2f4afd4f3894391dde3aa507464bbae6717d08b65f305ea",
       "disposition": "documentation",
-      "reason": "Document the opt-in fixed external callback and explicitly bounded local deployment and trust.",
+      "reason": "Documents the bounded operator mapping, IAM and service coverage.",
       "models": []
     },
     {
-      "path": "docs/local-sso.md",
-      "sha256": "a024327f465e4ed339d45d31e104a81437591e6219a3ee9ac735596a436a50e6",
-      "disposition": "documentation",
-      "reason": "Document the opt-in fixed external callback and explicitly bounded local deployment and trust.",
+      "path": "formal/BedrockFoundationCatalog.cfg",
+      "sha256": "c2562d030560bbe0ad573e381abfa2686af65bbe63d56912f9369266105b0428",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "formal/BedrockFoundationCatalog.tla",
+      "sha256": "33482facec8c7ac9a215a32c110f2c33c5cad3f864b7cba4cfbed998aca0ff44",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "bd5cd75b3f867c017706e2ef805c96075759a173723f290d01ccf6ba0d0ac63e",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
       "models": []
+    },
+    {
+      "path": "internal/aws/catalog/bedrock_foundation_models.go",
+      "sha256": "54191f6aa633347d2e8f91ee5ff969554d562fda0d0b1620654e7ab4a372f202",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/bedrock_foundation_models_test.go",
+      "sha256": "6c93383fd59a57f420590221eff7e8f1727cbb9755c3e41ac2526345aae1cccf",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "fa6d25daa174814cfec1b233bca44f029991299c8ec76a47d21a0b949d5b2669",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/bedrock.json",
+      "sha256": "614a83b9f1eb35389f9dfa3a71cab0f909dc480b704587e3555af006c625e346",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "196b1caa1a744af9b5cb96c3690677cfdf32ead098039f7c52a91dd6e7f7c9c8",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "2e4e24fdcc81cdad6c2d12c224b1e6a22d3659574b322f15db673f3d8fcd32fe",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "604067037e63994d7b0260cb6eb533e947afd8a4ba4238634e3a4c83140ac94a",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_ml.go",
+      "sha256": "8067117bab0ba12c270da5b24064d2dab76cee3f1ad2e0a79b8ccba64177b625",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/bedrock.json",
+      "sha256": "10825887f18ffb6bb6415c6b9a3e8f218e293a502e08be61ed9a6c15a467dc22",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "c151a585d5cc5fa9d2fbcf8e1b00d2dd4bd81d3f8dfc714d7151541010762f73",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "6796ddba43fca2819f6de54f572506a54eb5bc84f1551038575efa3d73d38404",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CFNWAFBinding",
+          "properties": [
+            "CapabilitiesMatch"
+          ],
+          "limits": "Static finite declaration agreement only. Does not execute the router, its token authority or the JSON serialization."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "6ed07d46e2173ae4bc70115600d14656f5cf56f0911196800ca95c28442518cf",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "FailureVisible",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "ae21af1ac4d60aa64215dc18b11dd91d396a075a29a750ef1bd6f4dde59bcf65",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "f2c71579d08a9ab309d39bf6dccaf0bdacf0958e244c0445cf06421bf4cf23d7",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers or protects the exact bounded model, properties and sensitivity controls.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog.py",
+      "sha256": "8b660bf44c664f6b8556ec9f4ec921177dfae001225c992862bc5aacf957f227",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "6ead65509844acfee208abc06d4e4994ea21771314dbc5cb267ec6f51647b615",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/bedrock_catalog.py",
+      "sha256": "822ced10897a4127a48175ae3b47e5939eae8c801a908355a03ffebb6bc0e32d",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/bedrock_runtime.py",
+      "sha256": "6543a0e9a259b8d366135cd5c114cf981bdf731f5eaf0ba4eccc0413825273d3",
+      "disposition": "test-support",
+      "reason": "Use the shared isolated official SDK session with explicit synthetic credentials and a numeric loopback endpoint.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/bedrock.json",
+      "sha256": "68413fa12596e1e890d5497541a8bd90a4d89bf27cb381bbebde44d6d60c5106",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/check.py",
+      "sha256": "bb1c36984e42b288788b3be557afac6f8e19e3d4ff7b55249c0dfdcd7d90c94e",
+      "disposition": "test-support",
+      "reason": "Exercises actual or refused Bedrock control-plane operations, authentic SDK, web clients, scoped persistence and cleanup.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "56f03ad274cf044ab6584fb8ffe4c2154ec90605061044ad3c9afb5f6115ad72",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "281c2dfa17f6057bf3c2d781cbd2e0a13d8a0025349bb9347dc8786485c8ddcc",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "b2aecc554a8a8379bde4265347b1036cfc548ce4c136438f04b45fc36e5ddedf",
+      "disposition": "modeled",
+      "reason": "The local inventory projects the authorized process mapping as ID and regional ARN without consulting inference or mutable guardrail state.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "NoUnmountedAcceptance"
+          ],
+          "limits": "Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
+        }
+      ]
     }
   ]
 }

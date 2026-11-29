@@ -301,6 +301,8 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
   }catch(e){if(valid(epoch))setError(e.message);return null}finally{if(valid(epoch))setLoading(false)}
  }
  async function loadTags(epoch,value){
+  // Local foundation model mappings are read-only and have no tag API.
+  if(service.model==='bedrock'&&resource.kind==='foundationModel')return;
   const arn=resourceARN(service,resource,value,region);const listTags=service.tagging?.['list-tags'];
   // Without a list-tags operation the description itself carries the tags.
   if(!listTags&&resource.tagsWire){if(valid(epoch))setTags(value?.[resource.tagsWire]||[]);return}

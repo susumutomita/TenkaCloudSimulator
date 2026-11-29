@@ -150,7 +150,7 @@ console, CloudFormation adapter or Challenge integration.
   [native IAM profiles](docs/cloudformation-iam-profiles.md),
   [pinned SSM policy](docs/iam-ssm-managed-policy.md).
 - **Local AI inference (opt-in):** [Bedrock Runtime InvokeModel/Converse through your own
-  Ollama or an optional macOS Foundation Models helper](docs/bedrock-runtime.md). Off by default; no cloud fallback, streaming or tool use.
+  Ollama or an optional macOS Foundation Models helper](docs/bedrock-runtime.md). Off by default; no cloud fallback, streaming or tool use. Bedrock ListFoundationModels and GetFoundationModel expose the IDs and regional ARNs of explicitly mapped local aliases through the native SDK, console and API reference.
 - **Other clouds:** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md),
   [Azure Blob conditional and CRC64 read limits](docs/azure-blob.md#single-range-download-subset),
   [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md),

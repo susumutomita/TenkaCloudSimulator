@@ -42593,6 +42593,105 @@
           "expect_invariant": "RestartDropsCursor"
         }
       ]
+    },
+    {
+      "id": "BedrockFoundationCatalog",
+      "model": "formal/BedrockFoundationCatalog.tla",
+      "config": "formal/BedrockFoundationCatalog.cfg",
+      "bounds": "A single list or get, two teams, two Regions, three immutable team-mapping configurations, two local aliases, one vendor alias and one profile; Boolean input and admission.",
+      "properties": [
+        "AuthorityFirst",
+        "ActionResource",
+        "LocalInventory",
+        "IdentityFields",
+        "ReadOutcome",
+        "NoGeneration"
+      ],
+      "source_scope": [
+        "internal/aws/catalog/bedrock_foundation_models.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/bedrock.json",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/server/apidocs/catalog/bedrock.json",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "ReadBeforeAuthorization",
+          "edits": [
+            {
+              "old": "readRegistry' = (valid /\\ allowed)",
+              "new": "readRegistry' = valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorityFirst"
+        },
+        {
+          "id": "WildcardGet",
+          "edits": [
+            {
+              "old": "evaluated' = IF valid THEN Target ELSE",
+              "new": "evaluated' = IF valid THEN <<\"all\",\"*\">> ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActionResource"
+        },
+        {
+          "id": "ReadPeer",
+          "edits": [
+            {
+              "old": "rows' = Expected",
+              "new": "rows' = IF valid /\\ allowed THEN source[IF team = \"a\" THEN \"b\" ELSE \"a\"] ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalInventory"
+        },
+        {
+          "id": "LeakBackendIdentity",
+          "edits": [
+            {
+              "old": "THEN {\"modelId\",\"modelArn\"} ELSE {}\n  /\\ status",
+              "new": "THEN {\"modelId\",\"modelArn\",\"backendModel\"} ELSE {}\n  /\\ status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityFields"
+        },
+        {
+          "id": "FabricateMissingSuccess",
+          "edits": [
+            {
+              "old": "status' = Reply",
+              "new": "status' = IF Reply = \"missing\" THEN \"ok\" ELSE Reply",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadOutcome"
+        },
+        {
+          "id": "RunBackend",
+          "edits": [
+            {
+              "old": "generations' = 0",
+              "new": "generations' = 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoGeneration"
+        }
+      ],
+      "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
     }
   ]
 }
