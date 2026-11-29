@@ -2230,13 +2230,26 @@
   ],
   "servicediscovery": [
     "CreateHttpNamespace",
+    "CreateService",
     "DeleteNamespace",
+    "DeleteService",
+    "DeregisterInstance",
+    "DiscoverInstances",
+    "DiscoverInstancesRevision",
+    "GetInstance",
+    "GetInstancesHealthStatus",
     "GetNamespace",
+    "GetOperation",
+    "GetService",
+    "ListInstances",
     "ListNamespaces",
+    "ListServices",
     "ListTagsForResource",
+    "RegisterInstance",
     "TagResource",
     "UntagResource",
-    "UpdateHttpNamespace"
+    "UpdateHttpNamespace",
+    "UpdateInstanceCustomHealthStatus"
   ],
   "sesv2": [
     "CreateConfigurationSet",

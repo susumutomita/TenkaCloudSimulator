@@ -280,3 +280,5 @@ These records are not a clean-room or legal certification.
 The local SimpleDB Query reference also offers explicit PutAttributes and
 DeleteDomain practice examples. Put replaces one named attribute; whole-domain
 cleanup must target only a disposable domain owned by the caller.
+
+AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).

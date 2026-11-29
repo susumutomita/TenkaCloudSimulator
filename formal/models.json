@@ -43965,6 +43965,184 @@
           "expect_invariant": "VersionAgreement"
         }
       ]
+    },
+    {
+      "id": "CloudMapHTTPRegistry",
+      "model": "formal/CloudMapHTTPRegistry.tla",
+      "config": "formal/CloudMapHTTPRegistry.cfg",
+      "properties": [
+        "TypeOK",
+        "InvisibleStage",
+        "PeerIdentity",
+        "RegisteredState",
+        "AtomicReceipt",
+        "DiscoveryRevision",
+        "ScopedDiscovery",
+        "ParentDeletion",
+        "DelayedHealth"
+      ],
+      "bounds": "Two teams, a single service and one candidate instance; one action with two plausible health times and one replay.",
+      "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction.",
+      "source_scope": [
+        "internal/aws/catalog/cloudmap.go",
+        "internal/aws/catalog/cloudmap_instances.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/servicediscovery.json",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/cloud-map-instances.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "EarlyPublication",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<Fixed,records,receipts,revision,health,pending,answer>>\nCanPublish",
+              "new": "/\\ receipts'=1 /\\ UNCHANGED <<Fixed,records,revision,health,pending,answer>>\nCanPublish",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvisibleStage"
+        },
+        {
+          "id": "WriteOtherTeam",
+          "edits": [
+            {
+              "old": "[records EXCEPT ![owner]=(op=\"register\")]",
+              "new": "[records EXCEPT ![owner]=(op=\"register\"), ![Peer]=FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIdentity"
+        },
+        {
+          "id": "IgnoreCanceledWrite",
+          "edits": [
+            {
+              "old": "records'=IF memberWrite THEN",
+              "new": "records'=IF (actor=owner /\\ serviceGrant /\\ exists) /\\ (op=\"register\" \\/ (op=\"deregister\" /\\ initial)) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegisteredState"
+        },
+        {
+          "id": "IgnoreServiceGrant",
+          "edits": [
+            {
+              "old": "records'=IF memberWrite THEN",
+              "new": "records'=IF (actor=owner /\\ exists /\\ ~canceled) /\\ (op=\"register\" \\/ (op=\"deregister\" /\\ initial)) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegisteredState"
+        },
+        {
+          "id": "DropReceipt",
+          "edits": [
+            {
+              "old": "receipts'=IF memberWrite THEN 1 ELSE 0",
+              "new": "receipts'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicReceipt"
+        },
+        {
+          "id": "FreezeRevision",
+          "edits": [
+            {
+              "old": "revision'=IF memberWrite THEN 2 ELSE revision",
+              "new": "revision'=revision",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscoveryRevision"
+        },
+        {
+          "id": "CountHealthInRevision",
+          "edits": [
+            {
+              "old": "revision'=IF memberWrite THEN 2 ELSE revision",
+              "new": "revision'=IF memberWrite \\/ healthWrite THEN 2 ELSE revision",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscoveryRevision"
+        },
+        {
+          "id": "SkipDiscoveryNamespace",
+          "edits": [
+            {
+              "old": "THEN actor=owner /\\ serviceGrant /\\ namespaceGrant /\\ exists /\\ initial",
+              "new": "THEN actor=owner /\\ serviceGrant /\\ exists /\\ initial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedDiscovery"
+        },
+        {
+          "id": "DiscoverPeer",
+          "edits": [
+            {
+              "old": "THEN actor=owner /\\ serviceGrant /\\ namespaceGrant /\\ exists /\\ initial",
+              "new": "THEN serviceGrant /\\ namespaceGrant /\\ exists /\\ initial",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedDiscovery"
+        },
+        {
+          "id": "DeleteOccupiedService",
+          "edits": [
+            {
+              "old": "THEN CanPublish /\\ ~initial ELSE FALSE",
+              "new": "THEN CanPublish ELSE FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentDeletion"
+        },
+        {
+          "id": "HealthImmediate",
+          "edits": [
+            {
+              "old": "pending'=healthWrite /\\ health'=health",
+              "new": "pending'=healthWrite /\\ health'=IF healthWrite THEN \"unhealthy\" ELSE health",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DelayedHealth"
+        },
+        {
+          "id": "LosePendingHealth",
+          "edits": [
+            {
+              "old": "health'=(IF pending THEN \"unhealthy\" ELSE health)",
+              "new": "health'=health",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DelayedHealth"
+        },
+        {
+          "id": "RepeatReceiptAfterRestart",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<Fixed,records,receipts,revision,health,pending,answer>>\nNext",
+              "new": "/\\ receipts'=(IF receipts=1 THEN 2 ELSE receipts) /\\ UNCHANGED <<Fixed,records,revision,health,pending,answer>>\nNext",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicReceipt"
+        }
+      ]
     }
   ]
 }
