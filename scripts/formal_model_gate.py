@@ -4036,10 +4036,14 @@ REQUIRED_MUTANTS['CognitoFederationConfiguration'] = {
 }
 
 BASE_MODELS.add('CognitoFederationNativeAdmission')
-BASE_INVARIANTS['CognitoFederationNativeAdmission'] = {'TypeOK', 'ExactNativeAdmission', 'NativeProjection', 'CanonicalFrame'}
+BASE_INVARIANTS['CognitoFederationNativeAdmission'] = {
+    'TypeOK', 'ExactNativeAdmission', 'NativeProjection', 'CanonicalFrame',
+    'UpdateCommit', 'ExactClientView', 'HostedRevisionFence',
+}
 REQUIRED_SOURCE_SCOPES['CognitoFederationNativeAdmission'] = {
     'cmd/simulator/main.go', 'internal/aws/cognitoidp/federation_http.go',
-    'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/federation_store.go',
+    'internal/aws/cognitoidp/hosted_browser.go', 'internal/aws/cognitoidp/hosted_state.go', 'internal/aws/cognitoidp/http.go',
     'internal/aws/cognitoidp/pools.go', 'internal/server/cognito_user_pools_capabilities.go',
     'internal/server/sakura_provider.go', 'internal/server/server.go',
 }
@@ -4047,6 +4051,10 @@ REQUIRED_MUTANTS['CognitoFederationNativeAdmission'] = {
     'ForceOn', 'UseUnverified', 'AcceptOtherPeer', 'AcceptBrowserHeaders', 'IgnoreScope',
     'IgnoreShape', 'AllowWrongGrant', 'EnableLoginDispatch', 'ReturnRawGraph', 'SkipPoolLookup',
     'IgnoreProviderReference', 'WritePeerRegion', 'WrongProjection',
+    'DisableNativeClientUpdate', 'AllowPartialUpdateProfile', 'AcceptUnsupportedUpdateProfile',
+    'AcceptUnknownUpdateClient', 'SkipRegisteredUpdateProvider', 'SkipCurrentUpdatePin',
+    'AcknowledgeRejectedUpdate', 'PublishUncommittedBinding', 'RewriteSiblingClient',
+    'KeepPreviousClientRevision', 'ReadPreviousClientBinding', 'IgnoreHostedRevision', 'RetagPendingUpdate',
 }
 
 BASE_MODELS.add('SimpleDBSelectPage')

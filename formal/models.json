@@ -24667,18 +24667,24 @@
       "id": "CognitoFederationNativeAdmission",
       "model": "formal/CognitoFederationNativeAdmission.tla",
       "config": "formal/CognitoFederationNativeAdmission.cfg",
-      "bounds": "Four transitions, four configuration actions plus legacy delegation and unsupported login/other, one mutable canonical row and three peer frames. One symbolic provider and client per pool; independent bad proof, flag, listener/request predicates, bound scope and grant witnesses.",
+      "bounds": "Four transitions, five signed-local configuration actions plus ordinary legacy/unsupported routing and one separate hosted pending capture/probe. One mutable account/Region/pool key and three peer keys; one blank or two valid seeded profiles, two named existing client slots and one absent ID. Independent flag, transport/proof, scope, complete profile, exact IAM, registered current pin and commit verdicts.",
       "properties": [
         "TypeOK",
         "ExactNativeAdmission",
         "NativeProjection",
-        "CanonicalFrame"
+        "CanonicalFrame",
+        "UpdateCommit",
+        "ExactClientView",
+        "HostedRevisionFence"
       ],
-      "limits": "Credits only bounded control-plane routing, state and redacted response classes. Does not validate cryptography, actual XML or JSON parsing, network isolation, real provider compatibility, byte/entry counting, races, CLI platform behavior or Go refinement; those have separate targeted checks. No login or issuance semantics.",
+      "limits": "Bounded native routing, exact selected pool/client frame, complete replacement, committed projected snapshot and one logical old-revision refusal. Profiles abstract name, provider, callback and scopes; fresh ordinal stands for a distinct random stored revision even on identical metadata. The hosted probe checks revision eligibility, not physical pending removal, authentication, callback processing, SAML/PKCE, replay, token issuance, expiry or browser behavior. No actual SigV4, IAM parsing, SQL/JSON/XML, concurrency, network or Go refinement proof.",
       "source_scope": [
         "cmd/simulator/main.go",
         "internal/aws/cognitoidp/federation_http.go",
         "internal/aws/cognitoidp/federation_publisher.go",
+        "internal/aws/cognitoidp/federation_store.go",
+        "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_state.go",
         "internal/aws/cognitoidp/http.go",
         "internal/aws/cognitoidp/pools.go",
         "internal/server/cognito_user_pools_capabilities.go",
@@ -24828,6 +24834,149 @@
             }
           ],
           "expect_invariant": "NativeProjection"
+        },
+        {
+          "id": "DisableNativeClientUpdate",
+          "edits": [
+            {
+              "old": "~r.enabled \\/ r.op \\notin ConfigOps THEN \"unsupported\"",
+              "new": "~r.enabled \\/ r.op \\notin ConfigOps \\/ r.op = \"UpdateClient\" THEN \"unsupported\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AllowPartialUpdateProfile",
+          "edits": [
+            {
+              "old": "r.updateShape # \"complete\" THEN \"input\"",
+              "new": "r.updateShape = \"unsupported\" THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptUnsupportedUpdateProfile",
+          "edits": [
+            {
+              "old": "r.updateShape # \"complete\" THEN \"input\"",
+              "new": "r.updateShape = \"partial\" THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptUnknownUpdateClient",
+          "edits": [
+            {
+              "old": "row.clients[r.client] = None \\/ ~UpdateProviderReady(r,row) THEN \"missing\"",
+              "new": "~UpdateProviderReady(r,row) THEN \"missing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "SkipRegisteredUpdateProvider",
+          "edits": [
+            {
+              "old": "r.pin /\\ (IF r.profile = \"first\" THEN row.provider ELSE row.alternate)",
+              "new": "r.pin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "SkipCurrentUpdatePin",
+          "edits": [
+            {
+              "old": "r.pin /\\ (IF r.profile = \"first\" THEN row.provider ELSE row.alternate)",
+              "new": "(IF r.profile = \"first\" THEN row.provider ELSE row.alternate)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "AcknowledgeRejectedUpdate",
+          "edits": [
+            {
+              "old": "ELSE IF ~r.commit THEN \"internal\" ELSE \"ok\"",
+              "new": "ELSE \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "PublishUncommittedBinding",
+          "edits": [
+            {
+              "old": "IF result # \"ok\" THEN row",
+              "new": "IF result # \"ok\" /\\ ~(r.op = \"UpdateClient\" /\\ result = \"internal\") THEN row",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "RewriteSiblingClient",
+          "edits": [
+            {
+              "old": "[row EXCEPT !.clients[r.client] = r.profile, !.revision = fresh]",
+              "new": "[row EXCEPT !.clients[OtherClient] = r.profile, !.revision = fresh]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "KeepPreviousClientRevision",
+          "edits": [
+            {
+              "old": "[row EXCEPT !.clients[r.client] = r.profile, !.revision = fresh]",
+              "new": "[row EXCEPT !.clients[r.client] = r.profile, !.revision = row.revision]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "ReadPreviousClientBinding",
+          "edits": [
+            {
+              "old": "[pool |-> Local, id |-> r.client, binding |-> row.clients[r.client]]",
+              "new": "[pool |-> Local, id |-> r.client, binding |-> IF r.op = \"DescribeClient\" THEN \"first\" ELSE row.clients[r.client]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactClientView"
+        },
+        {
+          "id": "IgnoreHostedRevision",
+          "edits": [
+            {
+              "old": "IF present /\\ s.pending.revision = row.revision THEN \"current\" ELSE \"stale\"",
+              "new": "IF present THEN \"current\" ELSE \"stale\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostedRevisionFence"
+        },
+        {
+          "id": "RetagPendingUpdate",
+          "edits": [
+            {
+              "old": "!.count = @ + 1, !.hosted = None,\n                       !.last = [input",
+              "new": "!.count = @ + 1, !.hosted = None,\n                       !.pending = IF r.op = \"UpdateClient\" /\\ result = \"ok\" /\\ s.pending # None\n                                    THEN [s.pending EXCEPT !.revision = next.revision] ELSE s.pending,\n                       !.last = [input",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
         }
       ]
     },
