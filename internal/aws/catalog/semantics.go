@@ -75,6 +75,9 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if handled, out, err := q.pcsWireAvailability(); handled {
+		return out, err
+	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}
@@ -303,6 +306,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.checkPCSQueueReferences(db, res, document); err != nil {
+		return err
+	}
 	paths := make([]string, 0, len(res.Refs))
 	for path := range res.Refs {
 		paths = append(paths, path)
@@ -409,6 +415,9 @@ func (q *request) authorize(resource string) error {
 // authorizeTarget separates an identity policy's resource from the
 // private catalog row key only when the reviewed operation requires it.
 func (q *request) authorizeTarget(resource string, parent *row) error {
+	if handled, err := q.authorizePCS(resource, parent); handled {
+		return err
+	}
 	if q.op.AuthorizeParent {
 		if parent == nil || parent.ARN == "" {
 			return fmt.Errorf("catalog %s/%s lacks a resolved authorization parent", q.b.spec.Model, q.op.Name)
@@ -482,7 +491,7 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
 			return nil, err
 		}
-		return nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier)}
+		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
 	}
 	if err != nil {
 		return nil, err
@@ -544,12 +553,19 @@ func (q *request) lookup() (row, *row, error) {
 		if err := q.authorizeTarget(guess, parent); err != nil {
 			return row{}, nil, err
 		}
-		return row{}, nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+		return row{}, nil, q.missingResource(res.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier))
 	}
 	if err != nil {
 		return row{}, nil, err
 	}
-	if err := q.authorizeTarget(found.ARN, parent); err != nil {
+	target := found.ARN
+	if q.b.spec.Model == "pcs" {
+		target, err = q.pcsStoredARN(found)
+		if err != nil {
+			return row{}, nil, err
+		}
+	}
+	if err := q.authorizeTarget(target, parent); err != nil {
 		return row{}, nil, err
 	}
 	return found, parent, nil
@@ -1047,14 +1063,13 @@ func (q *request) read() (map[string]any, error) {
 	return q.output(r, parent), nil
 }
 
-func (q *request) update() (map[string]any, error) {
-	r, parent, err := q.lookup()
-	if err != nil {
-		return nil, err
-	}
+// prepareUpdateDocument validates a candidate without committing any state.
+// The native PCS availability boundary uses the same body/ref validation as
+// metadata storage, while refusing unavailable provisioning before a write.
+func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 	res := q.resource()
 	if err := q.checkToken(res, r); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	resourceShape := q.b.model.shape(res.Shape)
 	allowed := map[string]bool{}
@@ -1071,7 +1086,7 @@ func (q *request) update() (map[string]any, error) {
 			target = alias
 		}
 		if !res.storable(resourceShape, target) || !allowed[key] {
-			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
+			return row{}, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 		r.Document[target] = stored(value)
 	}
@@ -1083,15 +1098,28 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if q.op.Merged != nil {
 		if err := q.op.Merged(r.Document, members); err != nil {
-			return nil, err
+			return row{}, err
 		}
 	}
 	if err := q.rotateToken(res, r.Document); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	if err := q.checkRefs(res, r.Document); err != nil {
+		return row{}, err
+	}
+	return r, nil
+}
+
+func (q *request) update() (map[string]any, error) {
+	r, parent, err := q.lookup()
+	if err != nil {
 		return nil, err
 	}
+	r, err = q.prepareUpdateDocument(r, parent)
+	if err != nil {
+		return nil, err
+	}
+	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
 		if err := q.e.ownedPrivateRDS.preflightModify(q, r); err != nil {
 			return nil, err
@@ -1158,6 +1186,9 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
+	if q.pcsAssociationMutation() && q.ctx != nil {
+		return q.e.store.db.BeginTx(q.ctx, nil)
+	}
 	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
@@ -1167,6 +1198,9 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
+	if err := q.pcsAssociationContext(); err != nil {
+		return err
+	}
 	switch q.b.spec.Model {
 	case "kafka", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
 		if err := q.ctx.Err(); err != nil {
@@ -1364,7 +1398,11 @@ func (q *request) list() (map[string]any, error) {
 	if q.op.ListRequiresWildcard {
 		listResource = "*"
 	}
-	if err := q.authorize(listResource); err != nil {
+	if handled, err := q.authorizePCS(listResource, parent); handled {
+		if err != nil {
+			return nil, err
+		}
+	} else if err := q.authorize(listResource); err != nil {
 		return nil, err
 	}
 	rows, err := list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
@@ -1575,6 +1613,9 @@ func (m *Model) isTagShape(name string) bool {
 
 func (q *request) tagged() (row, error) {
 	arn, _ := q.input[q.op.Lookup].(string)
+	if q.b.spec.Model == "pcs" {
+		return q.pcsTagged(arn)
+	}
 	if resource := q.b.spec.resource("domainIdentity"); q.b.spec.Model == "sesv2" && resource != nil {
 		prefix := q.formatARN(resource, "", "", nil)
 		if domain, ok := strings.CutPrefix(arn, prefix); ok && sesDomainName(domain) {
