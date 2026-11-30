@@ -25,6 +25,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/simpledb"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/supportcases"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -35,30 +40,37 @@ var sequence atomic.Uint64
 var Regions = []string{"us-east-1", "us-west-2", "ap-northeast-1", "eu-west-1"}
 
 type Gateway struct {
-	CloudFront        *CloudFrontStore
-	AutoScalingPlans  *AutoScalingPlansStore
-	ELB               *ELBStore
-	Route53           *Route53Store
-	WAF               *WAFStore
-	SNS               *SNSStore
-	QueueFanout       SNSQueueFanout
-	Secrets           *SecretStore
-	CloudWatchLogs    *CloudWatchLogsStore
-	KMS               *KMSStore
-	APIGateway        *APIGatewayStore
-	LambdaPermissions *LambdaPermissionStore
-	Store             *core.Store
-	S3                *S3Store
-	Identities        *core.Identities
-	Parameters        *ParameterStore
-	Documents         *SSMDocumentStore
-	Sessions          *SSMSessionStore
-	Commands          *SSMCommandAPI
-	Queues            *SQSStore
-	Stacks            *StackStore
-	Lambdas           *LambdaStore
-	Roles             *IAMRoleStore
-	DynamoDB          *DynamoDBStore
+	Notifications          *codestarnotifications.Store
+	Support                *supportcases.Store
+	CognitoUserPools       *cognitoidp.Store
+	CognitoResourceAccount string
+	SimpleDB               *simpledb.Store
+	SimpleDBScope          simpledb.Scope
+	CloudFront             *CloudFrontStore
+	AutoScalingPlans       *AutoScalingPlansStore
+	ELB                    *ELBStore
+	Route53                *Route53Store
+	WAF                    *WAFStore
+	SNS                    *SNSStore
+	QueueFanout            SNSQueueFanout
+	Secrets                *SecretStore
+	CloudWatchLogs         *CloudWatchLogsStore
+	CloudWatchMetrics      *cloudwatchmetrics.Store
+	KMS                    *KMSStore
+	APIGateway             *APIGatewayStore
+	LambdaPermissions      *LambdaPermissionStore
+	Store                  *core.Store
+	S3                     *S3Store
+	Identities             *core.Identities
+	Parameters             *ParameterStore
+	Documents              *SSMDocumentStore
+	Sessions               *SSMSessionStore
+	Commands               *SSMCommandAPI
+	Queues                 *SQSStore
+	Stacks                 *StackStore
+	Lambdas                *LambdaStore
+	Roles                  *IAMRoleStore
+	DynamoDB               *DynamoDBStore
 	// Catalog serves model-driven bounded control-plane services. It owns
 	// only its registered JSON targets and REST signing scopes.
 	Catalog http.Handler
@@ -130,6 +142,26 @@ func validText(s string) bool {
 	}
 	return true
 }
+
+// STANDARD is the existing persisted class, so an explicit value is an alias
+// for omission, only on the two operations that choose the object's class.
+func acceptsExplicitStandardStorageClass(r *http.Request, query url.Values) bool {
+	values := r.Header.Values("X-Amz-Storage-Class")
+	bucket, key, object := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(values) != 1 || values[0] != "STANDARD" || !object || bucket == "" || key == "" {
+		return false
+	}
+	switch r.Method {
+	case http.MethodPut:
+		return len(query) == 0 || len(query) == 1 && query.Has("x-id")
+	case http.MethodPost:
+		return query.Has("uploads") && query.Get("uploads") == "" &&
+			(len(query) == 1 || len(query) == 2 && query.Has("x-id"))
+	default:
+		return false
+	}
+}
+
 func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("x-amz-request-id", fmt.Sprintf("TCSIM%016x", sequence.Add(1)))
 	if a := r.Header.Get("Authorization"); a != "" {
@@ -140,11 +172,12 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.Header.Get("X-Amz-Security-Token") != "" || r.URL.Query().Get("X-Amz-Credential") != "" {
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if r.Header.Get("X-Amz-Security-Token") != "" || query.Get("X-Amz-Credential") != "" {
 		fail(w, r, "NotImplemented", "Session tokens and presigned requests are not supported.")
 		return
 	}
-	for k, values := range r.URL.Query() {
+	for k, values := range query {
 		if len(values) != 1 {
 			fail(w, r, "InvalidArgument", "Duplicate query parameters are unsupported.")
 			return
@@ -181,7 +214,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for _, header := range []string{"x-amz-expected-bucket-owner", "x-amz-request-payer", "x-amz-optional-object-attributes", "x-amz-copy-source", "x-amz-acl", "x-amz-server-side-encryption", "x-amz-tagging", "x-amz-storage-class"} {
+	for _, header := range []string{"x-amz-expected-bucket-owner", "x-amz-request-payer", "x-amz-optional-object-attributes", "x-amz-copy-source", "x-amz-acl", "x-amz-server-side-encryption", "x-amz-tagging"} {
 		if r.Header.Get(header) != "" {
 			fail(w, r, "NotImplemented", "Unsupported option: "+header)
 			return
@@ -190,6 +223,11 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	for name := range r.Header {
 		if strings.HasPrefix(strings.ToLower(name), "x-amz-") {
 			switch strings.ToLower(name) {
+			case "x-amz-storage-class":
+				if queryErr != nil || !acceptsExplicitStandardStorageClass(r, query) {
+					fail(w, r, "NotImplemented", "Unsupported option: x-amz-storage-class")
+					return
+				}
 			case "x-amz-date", "x-amz-content-sha256", "x-amz-user-agent", "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c", "x-amz-sdk-checksum-algorithm":
 			default:
 				fail(w, r, "NotImplemented", "Unsupported header: "+name)
@@ -508,6 +546,43 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	writeXML(w, 200, result)
 }
+
+// s3ReadIfMatch validates the entire combined field before testing the
+// selected representation. Weak tags are valid list members but never match.
+func s3ReadIfMatch(fields []string, selected string) bool {
+	value := strings.Trim(strings.Join(fields, ","), " \t")
+	if value == "*" {
+		return true
+	}
+	matched := false
+	for value != "" {
+		tag, weak := strings.CutPrefix(value, "W/")
+		if len(tag) < 2 || tag[0] != '"' {
+			return false
+		}
+		end := strings.IndexByte(tag[1:], '"') + 1
+		if end == 0 {
+			return false
+		}
+		// Inside the quotes RFC 9110 etagc excludes controls, space and DEL.
+		for i := 1; i < end; i++ {
+			if tag[i] <= ' ' || tag[i] == 0x7f {
+				return false
+			}
+		}
+		matched = matched || !weak && tag[:end+1] == selected
+		rest := strings.TrimLeft(tag[end+1:], " \t")
+		if rest == "" {
+			return matched
+		}
+		if rest[0] != ',' {
+			return false
+		}
+		value = strings.TrimLeft(rest[1:], " \t")
+	}
+	return false
+}
+
 func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key string) {
 	switch r.Method {
 	case "PUT":
@@ -556,9 +631,17 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 		w.Header().Set("ETag", obj.ETag)
 		w.Header().Set("Last-Modified", obj.Modified.Format(http.TimeFormat))
 		w.Header().Set("Accept-Ranges", "bytes")
-		if match := r.Header.Get("If-Match"); match != "" && match != "*" && match != obj.ETag {
-			fail(w, r, "PreconditionFailed", "ETag does not match.")
-			return
+		if match := r.Header.Values("If-Match"); len(match) != 0 {
+			if !s3ReadIfMatch(match, obj.ETag) {
+				fail(w, r, "PreconditionFailed", "ETag does not match.")
+				return
+			}
+			if len(match) != 1 || match[0] != "*" && match[0] != obj.ETag {
+				// ServeContent rechecks only the first field value. Preserve a
+				// true If-Match and its precedence over If-Unmodified-Since.
+				r = r.Clone(r.Context())
+				r.Header.Set("If-Match", obj.ETag)
+			}
 		}
 		if none := r.Header.Get("If-None-Match"); none == "*" || none == obj.ETag {
 			w.WriteHeader(304)

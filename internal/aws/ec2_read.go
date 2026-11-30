@@ -5,25 +5,29 @@ import (
 	"database/sql"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
-// Read-only discovery of actual CloudFormation-owned local resources. No VM
+// EC2 Query/XML: discovery of CloudFormation-owned and EC2-owned local
+// resources, plus the bounded native VPC lifecycle in ec2_vpc.go. No VM
 // liveness is inferred from a saved plan or a successful stack creation.
-func isEC2Read(r *http.Request) bool {
+func isEC2(r *http.Request) bool {
 	if s := r.Header.Get("X-Simulator-Service"); s != "" {
 		return s == "ec2"
 	}
 	return elbSigningService(r.Header.Get("Authorization")) == "ec2"
 }
-func ec2ReadError(w http.ResponseWriter, code, message string, status int) {
+func ec2Error(w http.ResponseWriter, code, message string, status int) {
 	w.Header().Set("Content-Type", "text/xml")
 	w.WriteHeader(status)
 	_ = xml.NewEncoder(w).Encode(struct {
@@ -32,8 +36,20 @@ func ec2ReadError(w http.ResponseWriter, code, message string, status int) {
 		Message string   `xml:"Errors>Error>Message"`
 	}{Code: code, Message: message})
 }
-func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
-	fail := func(code, msg string, status int) { ec2ReadError(w, code, msg, status) }
+
+// ec2QueryBytes bounds one Query request. It admits 50 maximum-length tags.
+const ec2QueryBytes = 64 << 10
+
+func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
+	fail := func(code, msg string, status int) { ec2Error(w, code, msg, status) }
+	failChild := func(err error, fallback string) {
+		var failure *ec2Failure
+		if errors.As(err, &failure) {
+			fail(failure.code, failure.message, failure.status)
+		} else {
+			fail("InternalError", fallback, 500)
+		}
+	}
 	for _, h := range []string{"Authorization", "X-Simulator-Service", "X-Simulator-Region", "X-Simulator-Principal", "X-Amz-Security-Token", "X-Amz-Target"} {
 		if len(r.Header.Values(h)) > 1 {
 			fail("InvalidParameterValue", "Duplicate headers are unsupported.", 400)
@@ -46,7 +62,7 @@ func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
 	}
 	region := r.Header.Get("X-Simulator-Region")
 	if r.Header.Get("X-Amz-Security-Token") != "" {
-		fail("UnsupportedOperation", "Session credentials are unsupported by local EC2 discovery.", 400)
+		fail("UnsupportedOperation", "Session credentials are unsupported by local EC2.", 400)
 		return
 	}
 	if auth := r.Header.Get("Authorization"); auth != "" {
@@ -70,7 +86,7 @@ func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
 		fail("InvalidParameterValue", "Unsupported region.", 400)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, ec2QueryBytes))
 	if err != nil {
 		fail("InvalidRequest", "Query exceeds local bound or could not be read.", 400)
 		return
@@ -80,19 +96,18 @@ func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
 		fail("InvalidParameterValue", "Malformed Query.", 400)
 		return
 	}
-	for key, values := range fields {
-		if len(values) != 1 || (key != "Action" && key != "Version") {
-			fail("UnsupportedOperation", "Only Action and Version are supported; filters and pagination are not implemented.", 400)
-			return
-		}
-	}
 	action := fields.Get("Action")
-	if fields.Get("Version") != "2016-11-15" || (action != "DescribeInstances" && action != "DescribeVpcs") {
-		fail("UnsupportedOperation", "Only DescribeInstances and DescribeVpcs version 2016-11-15 are supported.", 400)
+	if len(fields["Action"]) != 1 || len(fields["Version"]) != 1 || fields.Get("Version") != "2016-11-15" || !slices.Contains(ec2Operations, action) {
+		fail("UnsupportedOperation", "Only "+strings.Join(ec2Operations, ", ")+" version 2016-11-15 are supported.", 400)
+		return
+	}
+	request, failure := parseEC2Request(action, fields)
+	if failure != nil {
+		fail(failure.code, failure.message, failure.status)
 		return
 	}
 	if g.Stacks == nil || g.Identities == nil {
-		fail("InternalError", "Discovery stores are unavailable.", 500)
+		fail("InternalError", "EC2 stores are unavailable.", 500)
 		return
 	}
 	principal := r.Header.Get("X-Simulator-Principal")
@@ -100,6 +115,7 @@ func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
 		principal = core.Administrator
 	}
 	boundary, instanceScoped := r.Context().Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary)
+	var routeAssociationAuthority ec2NativeRouteAssociationAuthority
 	if instanceScoped {
 		policy, ok := SDKPolicyFromContext(r.Context())
 		if action != "DescribeInstances" || region != boundary.region || !ok || core.Evaluate(policy, "ec2:DescribeInstances", "*") != "allowed" {
@@ -112,22 +128,220 @@ func (g *Gateway) serveEC2Read(w http.ResponseWriter, r *http.Request) {
 			fail("InternalError", "Identity state unavailable.", 500)
 			return
 		}
-		if !found || core.Evaluate(policy, "ec2:"+action, "*") != "allowed" {
-			fail("UnauthorizedOperation", "EC2 discovery is not authorized.", 403)
+		if request.routeAssociation != nil {
+			if !found {
+				failChild(deniedNativeRouteAssociation(), "")
+				return
+			}
+			routeAssociationAuthority.check = func(action, resource string) bool {
+				return core.Evaluate(policy, action, resource) == "allowed"
+			}
+		}
+		for _, check := range request.permissions(action, region) {
+			if !found || core.Evaluate(policy, check[0], check[1]) != "allowed" {
+				fail("UnauthorizedOperation", "You are not authorized to perform "+check[0]+" on "+check[1]+".", 403)
+				return
+			}
+		}
+		exactChildGrant := func(checks [][2]string, kind string) error {
+			for _, check := range checks {
+				if core.Evaluate(policy, check[0], check[1]) != "allowed" {
+					return &ec2Failure{"UnauthorizedOperation", "You are not authorized to create this " + kind + ".", 403}
+				}
+			}
+			return nil
+		}
+		switch action {
+		case "CreateSubnet":
+			request.subnet.authorizeCreatedID = func(id string) error {
+				return exactChildGrant([][2]string{nativeSubnetCreatePermission(region, id)}, "subnet")
+			}
+		case "CreateSecurityGroup":
+			request.securityGroup.authorizeCreatedID = func(id string) error {
+				return exactChildGrant(request.securityGroup.createPermissions(region, id), "security group")
+			}
+		case "CreateNetworkAcl":
+			request.networkACL.authorizeCreateID = func(id string) error {
+				return exactChildGrant(request.networkACL.aclCreatePermissions(region, id), "network ACL")
+			}
+		case ec2CreateInternetGateway:
+			request.internetGateway.authorizeCreatedID = func(id string) error {
+				return exactChildGrant(request.internetGateway.createPermissions(region, id), "internet gateway")
+			}
+		case "CreateRouteTable":
+			request.routeTable.authorizeCreatedID = func(id string) error {
+				return exactChildGrant(request.routeTable.createPermissions(region, id), "route table")
+			}
+		}
+	} else if request.routeAssociation != nil {
+		// Only the matched effective local administrator (never a scoped
+		// instance session) receives this authority and native-not-found detail.
+		routeAssociationAuthority = ec2NativeRouteAssociationAuthority{check: func(string, string) bool { return true }, revealMissingID: true}
+	}
+	var out any
+	const sgFailure = "Local security group configuration could not be read or changed."
+	switch action {
+	case "CreateSecurityGroup", "DeleteSecurityGroup":
+		group, err := g.Stacks.executeEC2NativeSGMutation(r.Context(), action, region, *request.securityGroup)
+		if err != nil {
+			failChild(err, sgFailure)
 			return
 		}
+		out = group
+	case ec2AuthorizeNativeSGIngress, ec2AuthorizeNativeSGEgress, ec2RevokeNativeSGIngress, ec2RevokeNativeSGEgress:
+		rule, err := g.Stacks.executeEC2NativeSGRuleMutation(r.Context(), action, region, *request.securityGroup)
+		if err != nil {
+			failChild(err, sgFailure)
+			return
+		}
+		out = rule
+	case "CreateNetworkAcl", "DescribeNetworkAcls", "DeleteNetworkAcl",
+		ec2CreateNetworkACLEntry, ec2ReplaceNetworkACLEntry, ec2DeleteNetworkACLEntry:
+		result, err := g.Stacks.executeEC2NetworkACL(r.Context(), action, region, *request.networkACL)
+		if err != nil {
+			failChild(err, "Local detached network ACL state could not be read or changed.")
+			return
+		}
+		out = result
+	case ec2CreateInternetGateway, ec2DescribeInternetGateway, ec2DeleteInternetGateway, ec2AttachInternetGateway, ec2DetachInternetGateway:
+		if request.internetGateway.paginated() {
+			caller, ok := provider.ActorFromContext(r.Context())
+			if !ok || caller.ExerciseIdentity != principal {
+				fail("UnauthorizedOperation", "A verified local actor is required for an internet gateway page.", 403)
+				return
+			}
+			request.internetGateway.caller = caller
+		}
+		gateways, err := g.Stacks.executeEC2InternetGateway(r.Context(), action, region, *request.internetGateway)
+		if err != nil {
+			failChild(err, "Local internet gateway configuration could not be read or changed.")
+			return
+		}
+		out = gateways
+	case ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute:
+		route, err := g.Stacks.executeEC2NativeDefaultRoute(r.Context(), action, region, *request.nativeDefaultRoute)
+		if err != nil {
+			failChild(err, "Local native route state could not be changed; nothing was committed.")
+			return
+		}
+		out = route
+	case "CreateRouteTable", "DeleteRouteTable":
+		table, err := g.Stacks.executeEC2NativeRouteTableMutation(r.Context(), action, region, *request.routeTable)
+		if err != nil {
+			failChild(err, "Local detached route table metadata could not be changed.")
+			return
+		}
+		out = table
+	case ec2AssociateNativeRouteTable, ec2DisassociateNativeRouteTable, ec2ReplaceNativeRouteTable:
+		association, err := g.Stacks.executeEC2NativeRouteAssociation(r.Context(), action, region, *request.routeAssociation, routeAssociationAuthority)
+		if err != nil {
+			failChild(err, "Local explicit route table association could not be changed.")
+			return
+		}
+		out = association
+	case "DescribeRouteTables":
+		query := request.routeTableRead
+		var caller provider.Actor
+		if query.paginated() {
+			actor, ok := provider.ActorFromContext(r.Context())
+			if !ok || actor.ExerciseIdentity != principal {
+				fail("UnauthorizedOperation", "A verified local actor is required for a route table page.", 403)
+				return
+			}
+			caller = actor
+		}
+		tables, err := g.Stacks.executeEC2RouteTableRead(r.Context(), region, query, caller)
+		const failure = "Local route-table ownership or state is inconsistent or exceeds the local bound."
+		if err != nil {
+			failChild(err, failure)
+			return
+		}
+		if query.paginated() || query.id != "" {
+			wire, err := encodeEC2RouteTableBounded(tables, query.id != "")
+			if err != nil {
+				failChild(err, failure)
+				return
+			}
+			w.Header().Set("Content-Type", "text/xml")
+			_, _ = w.Write(wire)
+			return
+		}
+		out = tables
+	case "CreateSubnet":
+		subnet, e := g.Stacks.createNativeSubnet(r.Context(), region, request.subnet)
+		if e != nil {
+			g.failEC2Mutation(w, e)
+			return
+		}
+		out = &ec2CreateSubnetResponse{Subnet: subnet}
+	case "DeleteSubnet":
+		if e := g.Stacks.deleteNativeSubnet(r.Context(), region, request.subnet.id); e != nil {
+			g.failEC2Mutation(w, e)
+			return
+		}
+		out = &ec2DeleteSubnetResponse{Return: true}
+	case ec2ModifyNativeSubnet:
+		if e := g.Stacks.modifyNativeSubnetPublicIPv4(r.Context(), region, request.subnet.id, *request.subnet.publicIPv4); e != nil {
+			g.failEC2Mutation(w, e)
+			return
+		}
+		out = &ec2ModifySubnetResponse{Return: true}
+	case ec2DescribeVPCAttribute, ec2ModifyVPCAttribute:
+		if request.vpcAttribute.dryRun {
+			fail("DryRunOperation", "The local request is authorized; no operation was performed.", http.StatusPreconditionFailed)
+			return
+		}
+		result, err := g.Stacks.vpcAttribute(r.Context(), action, region, request.vpcID, request.vpcAttribute)
+		if err != nil {
+			failChild(err, "Local VPC settings are unavailable; no change was committed.")
+			return
+		}
+		out = result
+	case ec2CreateVPCTag, ec2DeleteVPCTag:
+		if err := g.Stacks.mutateNativeEC2Tag(r.Context(), action, region, request.nativeTag); err != nil {
+			failChild(err, "Local resource tags are unavailable; no tag change was acknowledged.")
+			return
+		}
+		out = &ec2VPCTagResponse{XMLName: xml.Name{Local: action + "Response"}, Return: true}
+	case "CreateVpc":
+		vpc, e := g.Stacks.createNativeVPC(r.Context(), region, request.cidr, request.tags)
+		if e != nil {
+			g.failEC2Mutation(w, e)
+			return
+		}
+		out = &ec2CreateVpcResponse{VPC: ec2VPCRecord(vpc)}
+	case "DeleteVpc":
+		if e := g.Stacks.deleteNativeVPC(r.Context(), region, request.vpcID); e != nil {
+			g.failEC2Mutation(w, e)
+			return
+		}
+		out = &ec2DeleteVpcResponse{Return: true}
+	default:
+		read, e := g.Stacks.ec2Read(r.Context(), region, action)
+		if e != nil {
+			fail("InternalError", "Local discovery state is inconsistent or exceeds the 1000-resource bound.", 500)
+			return
+		}
+		if action == "DescribeSubnets" {
+			out = &ec2DescribeSubnetsResponse{Subnets: *read.Subnets}
+			break
+		}
+		if action == "DescribeSecurityGroups" {
+			groups, err := request.securityGroup.filterSecurityGroups(read.securityGroups)
+			if err != nil {
+				failChild(err, sgFailure)
+				return
+			}
+			out = &ec2DescribeSecurityGroupsResponse{Groups: ec2SecurityGroupSet{Items: groups}}
+			break
+		}
+		if instanceScoped {
+			read.Reservations = onlyInstance(read.Reservations, boundary.instance)
+		}
+		read.XMLName = xml.Name{Local: action + "Response"}
+		out = &read
 	}
-	out, err := g.Stacks.ec2Read(r.Context(), region, action)
-	if err != nil {
-		fail("InternalError", "Local discovery state is inconsistent or exceeds the 1000-resource bound.", 500)
-		return
-	}
-	if instanceScoped {
-		out.Reservations = onlyInstance(out.Reservations, boundary.instance)
-	}
-	out.XMLName = xml.Name{Local: action + "Response"}
-	out.XMLNS = "http://ec2.amazonaws.com/doc/2016-11-15/"
-	out.RequestID = fmt.Sprintf("ec2-local-%016x", sequence.Add(1))
+	stampEC2Response(out)
 	w.Header().Set("Content-Type", "text/xml")
 	_ = xml.NewEncoder(w).Encode(out)
 }
@@ -153,17 +367,37 @@ type ec2ReservationRead struct {
 	Owner     string            `xml:"ownerId"`
 	Instances []ec2InstanceRead `xml:"instancesSet>item"`
 }
+
+// ManagedBy is a local extension: "ec2" VPCs come from CreateVpc and can be
+// deleted with DeleteVpc; "cloudformation" VPCs are deleted with their stack.
 type ec2VPCRead struct {
-	ID   string   `xml:"vpcId"`
-	CIDR string   `xml:"cidrBlock"`
-	Tags []ec2Tag `xml:"tagSet>item"`
+	ID        string   `xml:"vpcId"`
+	CIDR      string   `xml:"cidrBlock"`
+	Tags      []ec2Tag `xml:"tagSet>item"`
+	ManagedBy string   `xml:"simulatorManagedBy"`
+}
+type ec2SubnetRead struct {
+	ID         string   `xml:"subnetId"`
+	VPC        string   `xml:"vpcId"`
+	CIDR       string   `xml:"cidrBlock"`
+	State      string   `xml:"state"`
+	AZ         string   `xml:"availabilityZone,omitempty"`
+	ManagedBy  string   `xml:"simulatorManagedBy,omitempty"`
+	PublicIPv4 *bool    `xml:"mapPublicIpOnLaunch,omitempty"`
+	Tags       []ec2Tag `xml:"tagSet>item"`
+}
+type ec2SubnetSet struct {
+	Items []ec2SubnetRead `xml:"item"`
 }
 type ec2ReadResponse struct {
+	Subnets      *ec2SubnetSet `xml:"subnetSet,omitempty"`
 	XMLName      xml.Name
 	XMLNS        string               `xml:"xmlns,attr"`
 	RequestID    string               `xml:"requestId"`
 	Reservations []ec2ReservationRead `xml:"reservationSet>item,omitempty"`
 	VPCs         []ec2VPCRead         `xml:"vpcSet>item,omitempty"`
+
+	securityGroups []ec2SecurityGroupRead // Only serialized by ec2DescribeSecurityGroupsResponse.
 }
 
 func ec2ReadTags(tags map[string]string) []ec2Tag {
@@ -188,6 +422,11 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 	kind := "AWS::EC2::VPC"
 	if action == "DescribeInstances" {
 		kind = "AWS::EC2::Instance"
+	} else if action == "DescribeSubnets" {
+		kind = "AWS::EC2::Subnet"
+		out.Subnets = &ec2SubnetSet{}
+	} else if action == "DescribeSecurityGroups" {
+		kind = ec2SecurityGroupKind
 	}
 	rows, e := tx.QueryContext(ctx, `SELECT o.physical_id,o.stack_id,s.document FROM aws_cfn_ownership o JOIN aws_cfn_stacks s ON s.id=o.stack_id WHERE o.namespace=? AND o.kind=? AND s.region=? ORDER BY o.physical_id LIMIT 1001`, stackResourceNamespace(region, kind), kind, region)
 	if e != nil {
@@ -229,12 +468,24 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 		if resource == nil {
 			return out, fmt.Errorf("missing resource")
 		}
-		if kind == "AWS::EC2::VPC" {
+		if kind == ec2SecurityGroupKind {
+			group, err := ec2OwnedSecurityGroup(ctx, tx, record, *resource)
+			if err != nil {
+				return out, err
+			}
+			out.securityGroups = append(out.securityGroups, group)
+			continue
+		}
+		if kind == "AWS::EC2::VPC" || kind == "AWS::EC2::Subnet" {
 			v, e := networkRead(ctx, tx, region, item.id)
 			if e != nil || v.StackID != item.stack || v.Kind != kind {
 				return out, fmt.Errorf("network identity")
 			}
-			out.VPCs = append(out.VPCs, ec2VPCRead{v.ID, v.CIDR, ec2ReadTags(v.Tags)})
+			if kind == "AWS::EC2::Subnet" {
+				out.Subnets.Items = append(out.Subnets.Items, ec2SubnetRead{ID: v.ID, VPC: v.VPCID, CIDR: v.CIDR, State: "available", AZ: v.AvailabilityZone, Tags: ec2ReadTags(v.Tags)})
+			} else {
+				out.VPCs = append(out.VPCs, ec2VPCRead{v.ID, v.CIDR, ec2ReadTags(v.Tags), ec2ManagedByCloudFormation})
+			}
 			continue
 		}
 		props := resource.Properties
@@ -278,6 +529,34 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 			}
 		}
 		out.Reservations = append(out.Reservations, ec2ReservationRead{Owner: "000000000000", Instances: []ec2InstanceRead{instance}})
+	}
+	if kind == "AWS::EC2::VPC" {
+		native, e := nativeVPCs(ctx, tx, region)
+		if e != nil {
+			return out, e
+		}
+		for _, v := range native {
+			out.VPCs = append(out.VPCs, ec2VPCRecord(v))
+		}
+		if len(out.VPCs) > 1000 {
+			return out, fmt.Errorf("resource bound")
+		}
+		sort.Slice(out.VPCs, func(i, j int) bool { return out.VPCs[i].ID < out.VPCs[j].ID })
+	}
+	if out.Subnets != nil {
+		if err := addNativeSubnetReadback(ctx, tx, region, out.Subnets); err != nil {
+			return out, err
+		}
+	}
+	if kind == ec2SecurityGroupKind {
+		groups, err := listEC2NativeSecurityGroups(ctx, tx, region)
+		if err != nil || len(groups)+len(out.securityGroups) > ec2NativeSGNetworkLimit {
+			return out, errEC2NativeSecurityGroupState
+		}
+		for _, g := range groups {
+			out.securityGroups = append(out.securityGroups, g.readback())
+		}
+		sort.Slice(out.securityGroups, func(i, j int) bool { return out.securityGroups[i].ID < out.securityGroups[j].ID })
 	}
 	return out, tx.Commit()
 }

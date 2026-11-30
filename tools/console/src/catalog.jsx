@@ -1,5 +1,27 @@
+import TimestreamRecords from './timestream-records.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {useLocale} from './i18n.jsx';
+import SESMail from './ses-mail.jsx';
+import AppStreamAppBlockForm from './appstream-app-block.jsx';
+import ResourceGroupMembers from './resource-group-members.jsx';
+import BudgetUsage from './budget-usage.jsx';
+import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
+import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
+import CodeCommitContent from './codecommit-content.jsx';
+import CloudMapInstances from './cloud-map-instances.jsx';
+import Cloud9Memberships from './cloud9-memberships.jsx';
+import MigrationHub from './migration-hub.jsx';
+import {membershipOperations} from './cloud9-memberships.mjs';
+import {contentOperations} from './codecommit-content.mjs';
+import ServiceQuotas from './service-quotas.jsx';
+import CostExplorer from './cost-explorer.jsx';
+import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
+import {quotaConsoleAvailable} from './service-quotas.mjs';
+import KinesisVideoMedia from './kinesis-video-media.jsx';
+import {currentStream} from './kinesis-video-media.mjs';
+import KinesisVideoRetention from './kinesis-video-retention.jsx';
+import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
+import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
 import {example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
@@ -49,6 +71,29 @@ export function buildCatalogRequest(service,op,input,region){
  const search=query.toString();const hasBody=Object.keys(body).length>0;
  if(hasBody)headers['Content-Type']='application/json';
  return {path:path+(search?'?'+search:''),options:{method:op.method,headers,...(hasBody?{body:JSON.stringify(body)}:{})}};
+}
+
+// A read can return editable members beside its resource wrapper, including
+// the body of a Network Firewall policy. Keep its token separately so it is
+// never an editable field. Kinesis Video returns the version inside its wrapper.
+export function catalogReadSnapshot(read,resource,out){
+ const value=read.wrapper?out[read.wrapper]:out;
+ if(!value||!resource.tokenWire)return {value};
+ const token=value[resource.tokenWire]??out[resource.tokenWire];
+ if(!read.wrapper)return {value,token};
+ const editable=resource.operations.update?.editable||[];
+ const siblings=Object.fromEntries(editable.filter(key=>key!==resource.tokenWire&&!(key in value)&&Object.hasOwn(out,key)).map(key=>[key,out[key]]));
+ return {value:{...value,...siblings},token};
+}
+
+// Use exactly the version read when this editor opened. Never fetch a new
+// version on Save or retry with it: that would overwrite a newer change.
+export function catalogUpdateInput(op,identity,changes,token){
+ if(!op.token)return {...identity,...changes};
+ const member=op.members?.find(m=>m.name===op.token);
+ const valid=member?.type==='string'?typeof token==='string'&&token.trim()!==''
+  :['integer','long'].includes(member?.type)&&Number.isSafeInteger(token);
+ return valid?{...identity,...changes,[op.token]:token}:null;
 }
 
 // Form members: scalars, string lists, and complex members whose official
@@ -115,7 +160,19 @@ export function fieldOrder(members,resource){
 // label wherever a user maps it to the API or an SDK.
 function Official({name}){return <Box variant="small" color="text-body-secondary"><span className="catalog-key">{name}</span></Box>}
 
-export default function CatalogView({region,request,catalog,onSaving}){
+function resourceGroupDetail(service, resource, detail, region) {
+  if (service?.model !== 'resource-groups' || resource?.kind !== 'group' ||
+      !['GetGroupQuery', 'UpdateGroupQuery', 'ListGroupResources'].every(op => service.operations.includes(op))) return false;
+  return !!detail?.Name && detail.GroupArn === 'arn:aws:resource-groups:' + region + ':' + service.account + ':group/' + detail.Name;
+}
+
+export function catalogResource(service,kind){
+ const resources=service?.resources||[];
+ const selected=kind||(service?.model==='appstream'?'appBlock':'');
+ return resources.find(r=>r.kind===selected)||resources[0];
+}
+
+export default function CatalogView({region,request,mediaRequest,catalog,onSaving}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
  // served separately so the capability document stays bounded.
@@ -130,9 +187,14 @@ export default function CatalogView({region,request,catalog,onSaving}){
  // and the values it started from), per-field problems and new-tag fields.
  const [selected,setSelected]=useState(null),[editing,setEditing]=useState(null),[fieldErrors,setFieldErrors]=useState({}),[tagForm,setTagForm]=useState({key:'',value:''});
  const [chosen,setChosen]=useState([]),[filter,setFilter]=useState(''),[pager,setPager]=useState({tokens:[''],index:0}),[scope,setScope]=useState({});
- const revision=useRef(0),alive=useRef(true);
+ const [deregisterTarget,setDeregisterTarget]=useState(null);
+ const revision=useRef(0),alive=useRef(true),writer=useRef(null);
  const service=(services||[]).find(s=>s.model===model);
- const resource=service?.resources.find(r=>r.kind===kind)||service?.resources[0];
+ const resource=catalogResource(service,kind);
+ const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
+ const batchOperations=batchDefinitionOperations(service,resource);
+ const batchARN=item=>batchDefinitionARN(service,resource,item,region);
+ const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
  const parentResource=resource?.parent?service.resources.find(r=>r.kind===resource.parent):null;
  // Required list members other than the parent and page token select what
  // the official list returns (ListControls controlType, GetResourceShares
@@ -142,7 +204,15 @@ export default function CatalogView({region,request,catalog,onSaving}){
  const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
  const fresh=()=>++revision.current;const valid=epoch=>alive.current&&epoch===revision.current;
- useEffect(()=>()=>{alive.current=false;revision.current++},[]);
+ // Browser history can unmount this view even while in-app navigation is
+ // locked. Only the owning write may release its parent saving latch.
+ function beginCatalogWrite(){
+  const owner=()=>onSaving(false);writer.current=owner;onSaving(true);return owner;
+ }
+ function endCatalogWrite(owner=writer.current){
+  if(owner&&writer.current===owner){writer.current=null;owner()}
+ }
+ useEffect(()=>()=>{alive.current=false;revision.current++;endCatalogWrite()},[]);
  useEffect(()=>{
   let live=true;const path=catalog?.descriptors;if(!path){setServices([]);return}
   request(path).then(async r=>{if(!r.ok)throw Error(t('Catalog descriptors are unavailable','カタログ記述子を取得できません')+' ('+r.status+').');return r.json()})
@@ -191,7 +261,7 @@ export default function CatalogView({region,request,catalog,onSaving}){
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
-  if(!service||!resource)return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  if(!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   if(!token)setPager({tokens:[''],index:0});
   try{
    let owner=preferred;if(parentResource){owner=await loadParents(epoch,preferred);if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
@@ -202,11 +272,35 @@ export default function CatalogView({region,request,catalog,onSaving}){
    if(valid(epoch)){setItems(listRows(list,page));setNext(list.outputToken?page[list.outputToken]||'':'')}
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
- useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');load('',parent,values)},[model,kind,region]);
+ useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);load('',parent,values)},[model,kind,region]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
   if(index===pager.index+1&&next){setPager(p=>({tokens:[...p.tokens.slice(0,p.index+1),next],index:p.index+1}));load(next);return}
   if(index>=0&&index<pager.tokens.length){const token=pager.tokens[index];if(token){setPager(p=>({...p,index}));load(token)}else load('')}
+ }
+ async function readBatchRevision(item){
+  const arn=batchARN(item),op=batchOperations.describe;
+  if(!arn||!op)throw Error(t('An exact job definition revision is required. Reload the list.','ジョブ定義の正確なリビジョンが必要です。一覧を更新してください。'));
+  const out=await call(op,{[op.names]:[arn]});
+  const value=(out[op.items]||[]).find(row=>batchARN(row)===arn);
+  if(!value)throw Error(t('This job definition revision is no longer listed.','このジョブ定義リビジョンは一覧にありません。'));
+  return value;
+ }
+ // CUR describes at most five definitions per page and has no Get operation.
+ async function readCURDefinition(item,epoch){
+  const op=resource.operations.list;
+  let token;
+  for(let pageNumber=0;pageNumber<5;pageNumber++){
+   const input={MaxResults:5};
+   if(token)input[op.inputToken]=token;
+   const page=await call(op,input);
+   if(!valid(epoch))return null;
+   const current=listRows(op,page).find(row=>row.ReportName===item.ReportName);
+   if(current)return current;
+   token=page[op.outputToken];
+   if(!token)break;
+  }
+  throw Error(t('This report definition is no longer listed.','このレポート定義は一覧にありません。'));
  }
  async function inspect(item){
   const read=resource.operations.read;const epoch=fresh();setError('');setPage('detail');setTags(null);setEditing(null);setSelected(item);setFieldErrors({});
@@ -214,19 +308,30 @@ export default function CatalogView({region,request,catalog,onSaving}){
   // the details; otherwise the listed projection is the detail view.
   try{
    setLoading(true);setDetail(null);
-   let value=item;
-   if(read){const out=await call(read,{...parentInput(read),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;value=read.wrapper?out[read.wrapper]:out}
+   let value=item,token;
+   if(batchDefinition){value=await readBatchRevision(item);if(!valid(epoch))return null}
+   else if(curEdit){value=await readCURDefinition(item,epoch);if(!valid(epoch))return null}
+   else if(read){const out=await call(read,{...parentInput(read),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
    else{
     const describe=resource.operations.describe,list=resource.operations.list;
     // A describe operation whose names member is one string (RDS
     // DescribeDBSubnetGroups DBSubnetGroupName) reads one resource by name.
-    if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
+    if(appBlock){
+     const input=appStreamAppBlockDetailInput(resource,item);
+     if(!input)throw Error(t('App block ARN is unavailable. Reload the list.','App Block ARN がありません。一覧を更新してください。'));
+     const out=await call(list,input);if(!valid(epoch))return null;
+     value=(out[list.items]||[]).find(row=>row.Arn===item.Arn);
+     if(!value)throw Error(t('App block is no longer listed.','App Block が一覧にありません。'));
+    }
+    else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
     else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
    }
-   setDetail(value);await loadTags(epoch,value);return valid(epoch)?value:null;
+   setDetail(value);await loadTags(epoch,value);return valid(epoch)?{value,token}:null;
   }catch(e){if(valid(epoch))setError(e.message);return null}finally{if(valid(epoch))setLoading(false)}
  }
  async function loadTags(epoch,value){
+  // Local foundation model mappings are read-only and have no tag API.
+  if(service.model==='bedrock'&&resource.kind==='foundationModel')return;
   const arn=resourceARN(service,resource,value,region);const listTags=service.tagging?.['list-tags'];
   // Without a list-tags operation the description itself carries the tags.
   if(!listTags&&resource.tagsWire){if(valid(epoch))setTags(value?.[resource.tagsWire]||[]);return}
@@ -250,18 +355,43 @@ export default function CatalogView({region,request,catalog,onSaving}){
   }
   return {input,problems,changed};
  }
- const createOp=resource?.operations.create;
+ const createOp=batchDefinition?batchOperations.create:resource?.operations.create;
  const fields=useMemo(()=>fieldOrder(formMembers(createOp,skipped(createOp)),resource),[createOp]);
  function openCreate(){setForm({});setFieldErrors({});setError('');setNotice('');setPage('create')}
- async function create(){
-  const op=createOp;const {input,problems}=readFields(fields,form);
+ async function create(nativeInput){
+  if(batchDefinition&&(busy||writer.current))return;
+  const op=createOp;const {input,problems}=nativeInput?{input:nativeInput,problems:{}}:readFields(fields,form);
   setFieldErrors(problems);if(Object.keys(problems).length){setError('');return}
-  fresh();setBusy(true);onSaving(true);setError('');setNotice('');
+  const epoch=fresh(),owner=batchDefinition?beginCatalogWrite():null;
+  setBusy(true);if(!owner)onSaving(true);setError('');setNotice('');
   let created=false;
   try{await call(op,{...parentInput(op),...input});created=true}
-  catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);onSaving(false)}}
+  catch(e){if(owner?valid(epoch):alive.current)setError(e.message)}
+  finally{if(owner)endCatalogWrite(owner);if(alive.current){setBusy(false);if(!owner)onSaving(false)}}
   // Reload only after an acknowledged write so a failure stays visible.
-  if(created&&alive.current){await load();if(alive.current){setNotice(t('Resource created.','リソースを作成しました。'));setForm({})}}
+  if(created&&(owner?valid(epoch):alive.current)){
+   const reloadEpoch=revision.current+1;await load();
+   if(owner?valid(reloadEpoch):alive.current){setNotice(t('Resource created.','リソースを作成しました。'));setForm({})}
+  }
+ }
+ async function deregisterBatchRevision(item){
+  const op=batchOperations.deregister,arn=deregisterARN(item);
+  if(!arn||busy||writer.current)return;
+  const epoch=fresh(),owner=beginCatalogWrite();
+  setDeregisterTarget(null);setBusy(true);setError('');setNotice('');
+  let acknowledged=false;
+  try{
+   await call(op,{[op.lookup]:arn});if(!valid(epoch))return;
+   acknowledged=true;setPage('detail');setSelected(item);setChosen([]);setDetail(null);setTags(null);setLoading(true);
+   const value=await readBatchRevision(item);if(!valid(epoch))return;
+   if(value.status!=='INACTIVE')throw Error('The revision is not inactive.');
+   setSelected(value);setDetail(value);
+   setItems(items=>items.map(row=>batchARN(row)===arn?value:row));
+   setNotice(t('Revision deregistered. It remains visible as INACTIVE.','リビジョンの登録を解除しました。INACTIVE として引き続き表示されます。'));
+   await loadTags(epoch,value);
+  }catch(e){if(valid(epoch))setError(acknowledged?
+   t('Deregistration was accepted, but the revision status could not be confirmed. Refresh the revision.','登録解除は受理されましたが、状態を確認できませんでした。リビジョンを更新してください。'):e.message)}
+  finally{endCatalogWrite(owner);if(valid(epoch))setLoading(false);if(alive.current)setBusy(false)}
  }
  async function remove(item){
   const op=resource.operations.delete;setConfirm(null);fresh();setBusy(true);onSaving(true);setError('');setNotice('');
@@ -273,28 +403,61 @@ export default function CatalogView({region,request,catalog,onSaving}){
  // One native write per action; the detail is read again from the service
  // only after the write is acknowledged, and a failure stays visible.
  async function writeDetail(op,input,done){
-  fresh();setBusy(true);onSaving(true);setError('');setNotice('');
+  if(curEdit&&(busy||writer.current))return false;
+  const epoch=fresh(),owner=curEdit?beginCatalogWrite():null;
+  const active=()=>owner?valid(epoch):alive.current;
+  setBusy(true);if(!owner)onSaving(true);setError('');setNotice('');
   let written=false;
   try{await call(op,input);written=true}
-  catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);onSaving(false)}}
-  if(written&&alive.current){const item=selected;await inspect(item);if(alive.current)setNotice(done)}
+  catch(e){if(active())setError(e.message)}
+  finally{if(owner)endCatalogWrite(owner);if(alive.current){setBusy(false);if(!owner)onSaving(false)}}
+  if(!written||!active())return false;
+  const current=await inspect(selected);
+  if(alive.current&&(!owner||current))setNotice(done);
   return written;
  }
  const updateOp=resource?.operations.update;
- const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)),resource):[];
- function startEdit(value=detail){
-  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,value?.[m.locationName||m.name])]));
-  setNotice('');setError('');setFieldErrors({});setEditing({values,initial:values});setPage('edit');
+ const curEdit=service?.model==='cur' && updateOp?.name==='ModifyReportDefinition';
+ const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
+ const retentionEdit=isKinesisVideoRetention(service,resource,updateOp);
+ const canEdit=!batchDefinition&&updateOp&&(retentionEdit||updateFields.length>0);
+ const missingEditToken=()=>t('The service did not return the current version. Reopen Edit to read the resource again.','現在のバージョンを取得できませんでした。編集を開き直してください。');
+ function startEdit(value=detail,token){
+  if(catalogUpdateInput(updateOp,{},{},token)===null){setError(missingEditToken());return}
+  if(retentionEdit){
+   const retention=kinesisRetentionEdit(value,token);
+   if(!retention){setError(t('Current stream name, version, or retention could not be read.','現在のストリーム名、バージョン、または保持期間を取得できませんでした。'));return}
+   setNotice('');setError('');setFieldErrors({});setEditing({retention});setPage('edit');return;
+  }
+  const current={...value};
+  if(curEdit){
+   const definition={...value};delete definition.ReportStatus;
+   current.ReportDefinition=definition;
+  }
+  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,current[m.locationName||m.name])]));
+  setNotice('');setError('');setFieldErrors({});setEditing({values,initial:values,token});setPage('edit');
  }
  // Editing from the list reads the resource first, so the form starts from
  // its current description.
- async function editFromList(item){const value=await inspect(item);if(value&&alive.current)startEdit(value)}
+ async function editFromList(item){const snapshot=await inspect(item);if(snapshot?.value&&alive.current)startEdit(snapshot.value,snapshot.token)}
  async function saveUpdate(){
-  const op=updateOp;const {input,problems,changed}=readFields(updateFields,editing.values,editing.initial);
+  const op=updateOp;
+  if(retentionEdit){
+   const next=kinesisRetentionUpdate(editing.retention);
+   if(next.problem==='hours'){setError('');setFieldErrors({retention:t('Enter a whole number from 1 to 87,600.','1 ～ 87,600 の整数を入力してください。')});return}
+   if(next.problem==='snapshot'){setError(missingEditToken());return}
+   if(next.problem==='unchanged'){setError(t('Choose a different data retention period.','別のデータ保持期間を指定してください。'));return}
+   const ok=await writeDetail(op,next.input,t('Data retention period updated.','データ保持期間を更新しました。'));
+   if(ok&&alive.current)setEditing(null);
+   return;
+  }
+  const {input,problems,changed}=readFields(updateFields,editing.values,editing.initial);
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
-  if(!changed){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
-  const ok=await writeDetail(op,{...parentInput(op),[op.lookup]:lookupValue(selected,op),...input},t('Resource updated.','リソースを更新しました。'));
+  if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
+  const update=catalogUpdateInput(op,{...parentInput(op),[op.lookup]:lookupValue(selected,op)},input,editing.token);
+  if(update===null){setError(missingEditToken());return}
+  const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);
  }
  // Tag operations take the resource's ARN, or the identity their lookup
@@ -340,18 +503,53 @@ export default function CatalogView({region,request,catalog,onSaving}){
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;
  if(!services.length)return <Alert type="info">{t('No catalog services are enabled.','有効なカタログサービスはありません。')}</Alert>;
- const singular=kindName(resource),many=plural(singular);
- const createLabel=t('Create ','作成: ')+phrase(singular);
+ if(service?.model==='timestream-query')return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  <Button onClick={()=>{setModel('timestream-write');setKind('table')}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>
+ </SpaceBetween>;
+ if(['service-quotas','cloudcontrol'].includes(service?.model))return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
+   <CloudControl key={region} request={request} region={region} t={t} beginWrite={()=>{
+    if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+    return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
+   }}/> : <Alert type="info">{t('Cloud Control operations are unavailable.','Cloud Control の操作は利用できません。')}</Alert>) :
+   quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
+ </SpaceBetween>;
+ const singular=kindName(resource),many=appBlock?t('App blocks','App Block'):plural(singular);
+ const createLabel=appBlock?t('Create app block','App Block を作成'):t('Create ','作成: ')+phrase(singular);
  const pick=chosen[0];
  const toList=e=>{e?.preventDefault?.();if(!busy)load()};
  const crumbs=last=><BreadcrumbGroup ariaLabel={t('Catalog location','カタログ内の位置')} onFollow={e=>{e.preventDefault();if(e.detail.href==='#list')toList()}}
-   items={[{text:service.title,href:'#list'},{text:many,href:'#list'},...(last?[{text:last,href:'#here'}]:[])]}/>;
+   items={[{text:service.title,href:'#list'},...(appBlock?[{text:t('Applications Manager','Applications Manager'),href:'#list'}]:[]),{text:many,href:'#list'},...(last?[{text:last,href:'#here'}]:[])]}/>;
  const alerts=<>{error&&<Alert type="error" header={t('Request failed','リクエストに失敗しました')}>{error}</Alert>}
   {notice&&<Alert type="success" dismissible onDismiss={()=>setNotice('')}>{notice}</Alert>}</>;
- const confirmModal=<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
+ const deregisterLabel=t('Deregister revision','リビジョンの登録を解除');
+ const deregisterButton=item=>batchDefinition&&batchOperations.deregister&&batchOperations.describe&&
+  <Button disabled={busy||loading||!deregisterARN(item)} onClick={()=>setDeregisterTarget(item)}>{deregisterLabel}</Button>;
+ const batchModal=batchDefinition&&!!deregisterARN(deregisterTarget)&&<Modal visible onDismiss={()=>setDeregisterTarget(null)} header={deregisterLabel}
+  footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
+   <Button onClick={()=>setDeregisterTarget(null)}>{t('Cancel','キャンセル')}</Button>
+   <Button variant="primary" disabled={busy} onClick={()=>deregisterBatchRevision(deregisterTarget)}>{deregisterLabel}</Button>
+  </SpaceBetween></Box>}>
+  <SpaceBetween size="s"><strong>{deregisterARN(deregisterTarget)}</strong>
+   <div>{t('Only this revision becomes INACTIVE and remains in the list.','このリビジョンのみ INACTIVE になり、一覧には残ります。')}</div>
+  </SpaceBetween>
+ </Modal>;
+ const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
    {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource.operations.delete?.name}</code>.
   </Modal>;
+ if(page==='create'&&createOp&&appBlock){
+  return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
+    <AppStreamAppBlockForm busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={create}/>
+   </ContentLayout>;
+ }
+ if(page==='create'&&createOp&&batchDefinition){
+  return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
+    <BatchJobDefinitionForm busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={create} t={t}/>
+   </ContentLayout>;
+ }
  if(page==='create'&&createOp){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(t('Create','作成'))}<Header variant="h1" description={<>{t('Sends ','送信する操作: ')}<code>{createOp.name}</code>{t(' to the simulator. Unlisted official members are available through SDKs.','。一覧にない公式メンバーは SDK から利用できます。')}</>}>{createLabel}</Header></SpaceBetween>}>
    <form onSubmit={e=>{e.preventDefault();create()}}><Form errorText={error||undefined} errorIconAriaLabel={t('Error','エラー')}
@@ -370,7 +568,9 @@ export default function CatalogView({region,request,catalog,onSaving}){
    <form onSubmit={e=>{e.preventDefault();saveUpdate()}}><Form errorText={error||undefined} errorIconAriaLabel={t('Error','エラー')}
      actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" variant="link" disabled={busy} onClick={()=>{setError('');setFieldErrors({});setEditing(null);setPage('detail')}}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy}>{t('Save changes','変更を保存')}</Button></SpaceBetween>}>
     <Container header={<Header variant="h2">{t('Settings','設定')}</Header>}>
-     <SpaceBetween size="l">{updateFields.map(member=>field(member,editing.values,values=>setEditing(current=>current&&{...current,values:values(current.values)})))}</SpaceBetween>
+     {retentionEdit&&editing.retention?<KinesisVideoRetention edit={editing.retention} busy={busy} error={fieldErrors.retention} t={t}
+      onChange={fields=>{setError('');setFieldErrors({});setEditing(current=>current?.retention&&{...current,retention:{...current.retention,...fields}})}}/>:
+      <SpaceBetween size="l">{updateFields.map(member=>field(member,editing.values,values=>setEditing(current=>current&&{...current,values:values(current.values)})))}</SpaceBetween>}
     </Container></Form></form>
   </ContentLayout>;
  }
@@ -390,14 +590,41 @@ export default function CatalogView({region,request,catalog,onSaving}){
   const pairs=tagPairs(tags);
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
-     {updateOp&&updateFields.length>0&&<Button disabled={busy||loading||!detail} onClick={()=>startEdit()}>{t('Edit','編集')}</Button>}
-     {resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
+     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
+     {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
+     {deregisterButton(detail)}
+     {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
    <SpaceBetween size="l">
     {alerts}
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
+    {!loading&&service.model==='servicediscovery'&&resource.kind==='service'&&detail?.Id&&
+      <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
+      <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
+      contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
+        request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
+    {!loading&&page==='detail'&&service.model==='kinesisvideo'&&resource.kind==='stream'&&currentStream(detail,region)&&<KinesisVideoMedia key={region+'|'+detail.StreamARN} stream={detail} region={region} mediaRequest={mediaRequest} t={t}/>}
+    {!loading&&page==='detail'&&service.model==='timestream-write'&&resource.kind==='table'&&detail?.Arn&&detail.TableName&&detail.DatabaseName&&
+      <TimestreamRecords key={region+'|'+detail.Arn+'|'+detail.CreationTime} table={detail} region={region} request={request} t={t} busy={busy} write={()=>{
+        if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}
+      }}/>}
     {!loading&&complex.map(([k,v])=>section(k,v))}
+    {!loading&&service.model==='budgets'&&resource.kind==='budget'&&detail?.BudgetType==='USAGE'&&detail?.BudgetLimit?.Unit==='Bytes'&&
+     detail.BudgetName===selected?.BudgetName&&resource.operations.DescribeNotificationsForBudget&&<BudgetUsage
+      key={region+'|'+detail.BudgetName} detail={detail} operations={resource.operations} call={call} request={request} busy={busy} t={t} observed={setDetail}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&resourceGroupDetail(service,resource,detail,region)&&<ResourceGroupMembers key={detail.GroupArn}
+      name={detail.Name} arn={detail.GroupArn} region={region} request={request} busy={busy} t={t}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&tags!==null&&<Table variant="container" items={pairs.map(([key,value])=>({key,value}))} trackBy="key" empty={<Box textAlign="center" color="inherit">{t('No tags','タグはありません')}</Box>}
       header={<Header variant="h2" counter={'('+pairs.length+')'} description={t('Tags are written with ','タグは次の操作で書き込みます: ')+[tagOp?.name,untagOp?.name].filter(Boolean).join(t(' and ','、'))+'.'}>{t('Tags','タグ')}</Header>}
       columnDefinitions={[{id:'key',header:t('Key','キー'),cell:tag=>tag.key},{id:'value',header:t('Value','値'),cell:tag=>tag.value||'-'},
@@ -406,11 +633,18 @@ export default function CatalogView({region,request,catalog,onSaving}){
        <FormField label={t('Tag key','タグキー')} controlId="catalog-tag-key" errorText={fieldErrors.tagKey}><Input value={tagForm.key} onChange={e=>{setTagForm(f=>({...f,key:e.detail.value}));setFieldErrors({})}}/></FormField>
        <FormField label={<>{t('Tag value','タグ値')}<i>{' - '+t('optional','任意')}</i></>} controlId="catalog-tag-value"><Input value={tagForm.value} onChange={e=>setTagForm(f=>({...f,value:e.detail.value}))}/></FormField>
       </ColumnLayout><Button formAction="submit" disabled={busy} loading={busy}>{t('Add tag','タグを追加')}</Button></SpaceBetween></form>:undefined}/>}
-    {confirmModal}
+    {confirmModal}{batchModal}
    </SpaceBetween>
   </ContentLayout>;
  }
- const columns=[{id:'name',header:t('Name','名前'),cell:item=><Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
+ const columns=batchDefinition?[
+  {id:'name',header:t('Name','名前'),cell:item=>!busy&&batchARN(item)&&batchOperations.describe?
+   <Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{item.jobDefinitionName}</Link>:item.jobDefinitionName||'-',isRowHeader:true},
+  {id:'revision',header:t('Revision','リビジョン'),cell:item=>item.revision??'-'},
+  {id:'status',header:t('Status','ステータス'),cell:item=>['ACTIVE','INACTIVE'].includes(item.status)?
+   <StatusIndicator type={item.status==='ACTIVE'?'success':'stopped'}>{item.status}</StatusIndicator>:'-'},
+  {id:'arn',header:'ARN',cell:item=>batchARN(item)||'-'},
+ ]:[{id:'name',header:t('Name','名前'),cell:item=><Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
   ...columnKeys.map(k=>({id:'c-'+k,header:humanize(k),cell:item=>item[k]===undefined||item[k]===null||item[k]===''?'-':display(item[k])})),
   ...(keys.arn&&keys.arn!==keys.name?[{id:'arn',header:'ARN',cell:item=>item[keys.arn]||'-'}]:[])];
  const createButton=createOp&&<Button variant="primary" disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>;
@@ -418,11 +652,18 @@ export default function CatalogView({region,request,catalog,onSaving}){
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{t('AWS service catalog','AWS サービスカタログ')}</Header>}>
   <SpaceBetween size="l">
    <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+   {service.model==='ce' && service.queries?.GetCostAndUsage && <CostExplorer key={region} call={call} queries={service.queries} t={t}/>}
+   {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
+     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+   {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
    </ExpandableSection>
    {alerts}
+   {service.model!=='discovery'&&<>
+   {appBlock&&crumbs()}
    <Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>
    {parentResource&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
@@ -435,9 +676,10 @@ export default function CatalogView({region,request,catalog,onSaving}){
     header={<Header counter={'('+items.length+(next?'+':'')+')'} description={<span className="catalog-key">{resource.operations.list?.name}</span>}
      actions={<SpaceBetween direction="horizontal" size="xs">
       <Button iconName="refresh" ariaLabel={t('Refresh','更新')} disabled={busy||loading} onClick={()=>load(pager.tokens[pager.index])}/>
-      <Button disabled={!pick||busy} onClick={()=>inspect(pick)}>{t('View details','詳細を表示')}</Button>
-      {updateOp&&updateFields.length>0&&<Button disabled={!pick||busy} onClick={()=>editFromList(pick)}>{t('Edit','編集')}</Button>}
-      {resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
+      <Button disabled={!pick||busy||batchDefinition&&(!batchOperations.describe||!batchARN(pick))} onClick={()=>inspect(pick)}>{t('View details','詳細を表示')}</Button>
+      {canEdit&&<Button disabled={!pick||busy} onClick={()=>editFromList(pick)}>{t('Edit','編集')}</Button>}
+      {deregisterButton(pick)}
+      {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
      countText={filter?shown.length+' '+t('matches','件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
@@ -447,7 +689,8 @@ export default function CatalogView({region,request,catalog,onSaving}){
     empty={scopeMembers.some(m=>!scope[m.name])?<Box textAlign="center" color="inherit">{(names=>t('Enter '+names+' to list '+phrase(many)+'.','一覧表示するには次を入力してください: '+names))(scopeMembers.filter(m=>!scope[m.name]).map(m=>humanize(m.name)).join(', '))}</Box>:loadError?<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><StatusIndicator type="error">{loadError}</StatusIndicator><Button onClick={()=>load(pager.tokens[pager.index])}>{t('Retry','再試行')}</Button></SpaceBetween></Box>
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
     noMatch={<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No matches','一致する項目はありません')}</b><Button onClick={()=>setFilter('')}>{t('Clear filter','絞り込みを解除')}</Button></SpaceBetween></Box>}/>
-   {confirmModal}
+   {confirmModal}{batchModal}
+   </>}
   </SpaceBetween>
  </ContentLayout>;
 }

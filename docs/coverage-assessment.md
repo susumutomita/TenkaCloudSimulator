@@ -20,6 +20,12 @@ Pinned sources:
 | #288 | Amazon Lookout for Equipment | AWS ended support on 2026-10-07 (<https://aws.amazon.com/lookout-for-equipment>). It stopped accepting new customers on 2024-10-17. |
 | #89 | Amazon Chime (application) | AWS ended support on 2026-02-20 (<https://docs.aws.amazon.com/chime/latest/ag/amazon-chime-transition-features.html>). The Chime SDK (#90) is unaffected and is served. |
 
+## AWS Managed Services Advanced (#120)
+
+AWS publishes a Change Management API for creating, reading, updating and canceling requests for change (RFCs). The official `amscm` and `amsskms` SDK models are distributed through the AMS console Developer’s Resources page. Both are absent from the repository’s pinned botocore 1.41.6 package. The local simulator has no verified RFC approval or execution workflow. [Change Management API](https://docs.aws.amazon.com/managedservices/latest/ApiReference-cm/Welcome.html) · [SDK distribution](https://docs.aws.amazon.com/managedservices/latest/onboardingguide/install-cli.html)
+
+The official incident-reporting workflow uses an AWS Support case with `serviceCode` set to `sentinel-report-incident`. AWS has announced that AMS Advanced will end support on June 30, 2027. Its transition guide identifies AMS Accelerate as a separate option. [Incident reporting](https://docs.aws.amazon.com/managedservices/latest/userguide/report-manage-incidents-api.html) · [AMS Advanced end of support](https://docs.aws.amazon.com/managedservices/latest/userguide/SunsetPlan.html)
+
 ## No public API in the pinned official models
 
 | Issue | Product | Finding |
@@ -43,22 +49,73 @@ Pinned sources:
 | #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No botocore model. |
-| #120 | AWS Managed Services | No botocore model. |
 | #267 | AWS Continuum | No botocore model. |
 | #245 | AWS Network Security Manager | No botocore model. |
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents. |
-| #392 | Data Studio | No discovery document. |
 | #393 | Data Studio Pro | No discovery document. |
 | #330 | Cloud Managed Lustre | No `lustre` discovery document; only references from other APIs. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |
 | #387 | Google Device Cloud | No discovery document. |
-| #323 | Google Cloud Universal Ledger | No discovery document. |
-| #325 | Google Cloud License Manager | No discovery document; `licensing.v1` is the Workspace Enterprise License Manager. |
 | #352 | Cloud Network Insights | No discovery document names it. The closest, `networkmanagement` network monitoring providers, links an external platform and reports observed data. |
+
+## Google Cloud APIs outside the pinned discovery corpus
+
+The 2026-11-07 assessment found no discovery document for these three APIs in
+`google-api-python-client` 2.199.0. Google also publishes the contracts below.
+The simulator serves none of these APIs. Their P0 issues under
+[#317](https://github.com/susumutomita/TenkaCloudSimulator/issues/317) remain open.
+
+### Data Studio
+
+[#392](https://github.com/susumutomita/TenkaCloudSimulator/issues/392) covers
+Data Studio, the name Google gave Looker Studio on 2026-04-16. Data Studio Pro
+is the paid edition (#393). Looker (Google Cloud core) instances have a separate
+API (#402). [Release notes](https://docs.cloud.google.com/data-studio/release-notes#April_16_2026)
+and [Google Cloud services summary](https://cloud.google.com/terms/services).
+
+`GET https://datastudio.googleapis.com/v1/assets:search` searches existing
+assets of exactly one requested type. The API also reads and changes asset
+permissions. Access requires a Google Workspace or Cloud Identity organization
+whose administrator authorizes the app. P0 must identify how local assets and
+their owners would be established before defining search or sharing behavior.
+[Asset search](https://developers.google.com/data-studio/integrate/api/reference/assets/search),
+[API reference](https://developers.google.com/data-studio/integrate/api/reference)
+and [authorization guide](https://developers.google.com/data-studio/integrate/api).
+
+### License Manager
+
+[#325](https://github.com/susumutomita/TenkaCloudSimulator/issues/325) covers
+Google Cloud's per-user third-party licensing service, generally available since
+2025-08-13. The pinned `licensing.v1` document covers Workspace Enterprise
+License Manager. [Compute Engine release notes](https://docs.cloud.google.com/compute/docs/release-notes#August_13_2025).
+
+At `licensemanager.googleapis.com`, v1 lists configurations at
+`/v1/projects/{project}/locations/{location}/configurations`. Configuration
+creation and deletion return long-running operations. Google documents one
+configuration per product per region and a default limit of 5,000 licenses per
+configuration. P0 must distinguish locally stored counts and configuration
+state from VM-agent activation and the billing obligation that creating a
+configuration can incur. [v1 service definition](https://github.com/googleapis/googleapis/blob/4fdff74be5e1d12849d1650f6fb58bd3179fb13f/google/cloud/licensemanager/v1/licensemanager.proto)
+and [License Manager guide](https://docs.cloud.google.com/compute/docs/instances/windows/license-manager).
+
+### Google Cloud Universal Ledger
+
+[#323](https://github.com/susumutomita/TenkaCloudSimulator/issues/323) covers
+Google Cloud Universal Ledger (GCUL). Blockchain Node Engine has a separate
+node resource (#320). At `universalledger.googleapis.com`, v1
+lists endpoints at `/v1/projects/{project}/locations/{location}/endpoints` and
+gets an endpoint by name. The published discovery document (revision
+`20261120`) also defines transaction submission. P0 must identify a source for
+existing endpoints before serving these reads. Project IAM grants endpoint
+reads through `roles/universalledger.viewer`. Submitting signed transactions
+requires a ledger account created by a privileged ledger administrator. Ledger
+execution falls outside configuration metadata. [REST reference](https://docs.cloud.google.com/universal-ledger/reference/rest),
+[v1 discovery document](https://universalledger.googleapis.com/$discovery/rest?version=v1)
+and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-started).
 
 ## Every operation performs real work or reads provider-owned data
 
@@ -72,8 +129,7 @@ Pinned sources:
 | #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. |
 | #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. |
 | #217 | AWS Marketplace | Catalog change sets are listing requests reviewed by AWS; agreements and entitlements are purchases. |
-| #210 | Service Quotas | Quotas, AWS default values and the service list are AWS-owned data. Increase requests and support cases are sent to AWS, request templates need an AWS Organizations management account, and automatic management starts AWS-side utilization monitoring and notifications. |
-| #301 | AWS Support | Cases are real support requests to AWS. |
+| #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
 | #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. |
@@ -85,6 +141,91 @@ Pinned sources:
 | #360 | Media CDN | `networkservices` offers only IAM policy methods for edge cache services, origins and keysets. |
 | #334 | Cloud Storage for Firebase | `addFirebase` links an existing Cloud Storage bucket from another provider; the default bucket provisions a real bucket. |
 | #383 | Cloud Source Repositories | The `sourcerepo.v1` discovery document states end of sales from 2024-06-17: only projects that enabled the API before then can use it. |
-| #346 | Dedicated Interconnect | `compute.v1` `interconnects.insert` orders physical links (`requestedLinkCount`) at an interconnect location. Partner Interconnect attachments (#347) are served. |
-| #348 | Cross-Cloud Interconnect | The same `interconnects.insert` orders physical links to another cloud provider. |
-| #349 | Cross-Site Interconnect | `compute.v1` `wireGroups` group the physical wires between interconnect locations. |
+| #346 | Dedicated Interconnect | [Published colocation facilities](gcp-interconnect-locations.md) can be listed and inspected through Compute v1. Physical circuit and link-count orders require a provider. |
+| #348 | Cross-Cloud Interconnect | [Remote locations and their permitted Google-side facilities](gcp-interconnect-locations.md) are available through Compute v1. Cross-cloud circuit orders and provider-side resources are outside the offline scope. |
+
+## Cross-Site Interconnect
+
+Google announced general availability of Cross-Site Interconnect on
+2025-10-23. [GA announcement](https://cloud.google.com/blog/products/networking/cross-site-interconnect-now-ga-simplifies-l2-connectivity).
+
+[#349](https://github.com/susumutomita/TenkaCloudSimulator/issues/349) has a
+bounded configuration workflow. A `CrossSiteNetwork` is a project-global
+container. Google's CLI creates it with a name and optional description, then
+adds wire groups in a separate command. The console combines those steps in one
+wizard. Each wire group needs Interconnect connections and bandwidth. Billing
+for the wires starts when they are created. The simulator stores empty network
+containers. Requests to order connections and add wires return HTTP 501. [Creation guide](https://docs.cloud.google.com/network-connectivity/docs/interconnect/how-to/cross-site/create-network)
+and [product overview](https://docs.cloud.google.com/network-connectivity/docs/interconnect/concepts/cross-site-overview).
+
+### Contract for the empty container
+
+Use the Compute Engine v1 collection at
+`https://compute.googleapis.com/compute/v1/projects/{project}/global/crossSiteNetworks`.
+Member paths append `/{crossSiteNetwork}`. Mutations return a global Compute
+`Operation`. Polling it requires `compute.globalOperations.get`. The official
+Go client is `compute/apiv1.CrossSiteNetworksClient`. [Client reference](https://pkg.go.dev/cloud.google.com/go/compute/apiv1#CrossSiteNetworksClient)
+and [global operation lookup](https://docs.cloud.google.com/compute/docs/reference/rest/v1/globalOperations/get).
+
+| Method | Request and result | IAM permission suffix under `compute.crossSiteNetworks.` |
+| --- | --- | --- |
+| [insert](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/insert) | POST collection with a 1–63 character RFC 1035 name and optional description | `create` |
+| [get](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/get) | GET member for its name, description and server-generated identity | `get` |
+| [list](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/list) | GET collection for `items[]` and optional `nextPageToken` | `list` |
+| [patch](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/patch) | PATCH member to change its description and preserve its identity | `get`, `update` |
+| [delete](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/delete) | DELETE member with an empty body after removing any wire groups | `delete` |
+
+The pinned discovery document (revision `20260807`) defines all five methods
+and marks `kind`, `id`, `selfLink` and `creationTimestamp` as output-only.
+Its PATCH query includes `updateMask`. The local API accepts an unmasked
+description change or `updateMask=description`. A different name or an unknown
+field is rejected. Client-supplied output-only fields are ignored. The project must have the Compute Engine API enabled on Google
+Cloud. The service guide lists Compute Network Admin (`roles/compute.networkAdmin`)
+among the roles for the workflow. The local catalog authorizes one configured
+project owner. Organization/folder role inheritance and Service Usage enablement
+are outside that local authorization model. [Pinned Compute Engine discovery document](https://github.com/googleapis/google-api-python-client/blob/v2.199.0/googleapiclient/discovery_cache/documents/compute.v1.json),
+[simulator extraction and license](gcp-catalog.md),
+[project service enablement](https://docs.cloud.google.com/service-usage/docs/enable-disable)
+and [creation permissions](https://docs.cloud.google.com/network-connectivity/docs/interconnect/how-to/cross-site/create-network).
+
+### Implementation acceptance
+
+- Create, read, change the description, restart, and delete the same SQLite
+  record through the native REST client. Surface the same record in the local
+  console and API reference. Exercise the Networks list, details and delete
+  action on desktop and at 390 px using the keyboard. Label the empty-container
+  creation separately from Google's wizard for a connected network.
+  [View networks](https://docs.cloud.google.com/network-connectivity/docs/interconnect/how-to/cross-site/view-networks)
+  and [deletion guide](https://docs.cloud.google.com/network-connectivity/docs/interconnect/how-to/cross-site/delete-network).
+- Check two projects in separate team processes and databases with separate
+  tokens. Wrong project and denied subject must leave both databases unchanged.
+  There is no region or zone in this resource name. Verify 400 for malformed
+  input, 404 for a missing member and 409 for a duplicate name. Concurrent
+  inserts must create one record. [Compute errors](https://docs.cloud.google.com/compute/docs/reference/rest/v1/errors).
+- Exercise a nonzero UUID `requestId` retry for each mutation within the
+  catalog's 24-hour replay window, including after restart. A successful retry
+  must return its original operation. Inject
+  interruption between the state change and replay recording. Verify that
+  `validateOnly=true` on insert and patch leaves resources and stored operations
+  unchanged. Test ordered paging with `maxResults` and `pageToken`, including the
+  official range of 0–500 and default of 500. Existing catalog-wide limits differ.
+  Google's resource quota is per project. The local limit is 100 containers
+  per project. [List parameters](https://docs.cloud.google.com/compute/docs/reference/rest/v1/crossSiteNetworks/list)
+  and [Cloud Interconnect quotas](https://docs.cloud.google.com/network-connectivity/quotas).
+- Physical connection orders, wire group provisioning and packet transport stay
+  outside this workflow. Verify the official unimplemented mutation routes
+  refuse requests and leave no simulated wire or connection. The finite
+  [transaction model](../formal/CrossSiteNetworkMutation.tla) checks two team
+  stores, one mutation and one retry. Its controls alter owner or project
+  authorization, publish staged or discarded state, affect a peer, drop
+  the operation or receipt, or return the wrong retry result. The SQLite
+  fault tests separately interrupt receipt storage for each verb. [Catalog bounds](gcp-catalog.md)
+  and [reviewed method selection](../internal/gcp/catalog/selection.json).
+
+## Service Quotas
+
+[#210](https://github.com/susumutomita/TenkaCloudSimulator/issues/210) now serves
+five read operations for the [regional B2BI Profiles limit](aws-catalog.md#b2b-data-interchange-profile-quota),
+including its published default and the actual local applied capacity. Four
+additional operations submit and read local increase requests. A request does
+not change the enforced B2BI limit or open an external Support case.

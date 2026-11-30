@@ -148,9 +148,12 @@ object条件headerを有効にするものではない。
 UploadPartとCompleteは任意指定のbase64 `Content-MD5`を検証する。
 multipart checksum extensions（`x-amz-checksum-*`、
 `x-amz-sdk-checksum-algorithm`）、`if-*`条件header、UploadPartCopy、
-copy-source、ACL、object tagging、任意metadata、storage class、暗号化/KMS/SSE-C、
+copy-source、ACL、object tagging、任意metadata、下記以外のstorage class、暗号化/KMS/SSE-C、
 expected-bucket-owner、request-payerは未対応。streaming署名/aws-chunked、
 presigned URL、AWS session token、virtual-hosted-styleや実AWS規模のobjectも未対応。
+開始時の`x-amz-storage-class: STANDARD`の1指定は省略と同じ扱い。
+これは[CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html)だけに適用し、
+UploadPart・Complete・Abortや他のstorage classを有効にしない。保存形式・一覧や応答は変えない。
 作成時はContent-Type以外のobject metadataとしてCache-Control、
 Content-Disposition、Content-Encoding、Content-Language、Expiresを指定すると
 501 `NotImplemented`を返す。
@@ -164,6 +167,11 @@ S3 bucketのManagementからkeyを指定して開始し、一覧のuploadを選�
 番号とpartファイルを指定して1 partずつSave partし、保存済み番号・size・ETagを確認する。
 画面は大きな1ファイルを自動分割しない。別uploadの選択・開始、part保存の成功後は
 ファイル選択を消し、番号を1へ戻す。次の番号とpartファイルを明示的に選ぶ。
+Save partの成功表示には、200のPUT応答に加えて、同じbucket/key/uploadのListPartsを最後まで取得し、
+送ったpart番号・byte数・返されたETagが保存済みの行と一致することが必要。
+別のSDK等で同番号が上書きされた場合などは、取得した一覧を表示しても元の保存を成功扱いにしない。
+一覧を取得・確認できない場合は、uploadを選び直してから再試行する。自動でPUTは再送しない。
+確認時の観測であり、別の操作によるその後の変更まで防ぐものではない。
 Completeはpart一覧を再取得し、表示済みの番号・size・ETagと比較する。
 SDK等による変更があれば一覧を更新して確認文字列を消し、再確認を求める。
 一致する全partを番号順に送信するため、一部だけを選んで結合するにはSDK/APIを使う。
@@ -186,3 +194,29 @@ Cloudscapeを使う独立Simulatorの画面であり、認証済み実AWSコン�
 本資料は現在HEADの全gate、coverage、モデル、hosted CIの成功を宣言するものではない。
 結果は対象Issue・PRと対象commitのCIを確認する。
 [開発時の参照先](development-status.md)から辿れる。
+
+## ページングの隔離ブラウザー検証
+
+`test/e2e/run_s3_multipart_paging.py` は、ビルド済みbinaryと既存の
+`scripts/requirements-test.txt` で固定されたPlaywright/Chromiumを使う開発用入口である。
+通常のPR CIのconsole jobでは、このlauncherのオフライン拒否テストだけを実行する。
+実ブラウザー検証は `make e2e` を明示的に実行するか、隔離条件を満たすLinuxで
+launcherに `--binary` とビルド済みbinaryのパスを渡して単独実行する。
+launcherはbinaryのSHA-256とPlaywrightのChromiumパスを取得し、現在の非root UIDを
+維持した新しいuser/network namespaceを作る。private namespace内のloopbackだけを上げ、
+capabilitiesを落としてからUID・namespace identity・capabilities・interfaceを再確認し、
+固定の `s3_multipart_paging.py` を実行する。fixture自身のloopback-only検査と
+Chromium sandboxは維持する。`make e2e` のConformanceは `reports/s3-multipart-paging.json` に結果を書く。
+
+fixtureの操作範囲は、使い捨ての認証済みローカルprocess/SQLite上でbucketとuploadを作り、
+SDKで1001個の小さいpartを保存し、実画面から2ページを読み出すこと、最後のpartの変更後に
+古い確認を拒否すること、全1001件を含むCompleteがnativeの最小サイズ検査で拒否されて
+保存状態を変えないこと、画面からpartを保存してSDKで読み戻すこと、abortとbucket削除である。
+実AWSへの接続、DB直接書込み、mock応答は行わず、fixture用のdummy値だけを使う。
+Scalar SendやTerraform、正常なmultipart完成、S3全体の互換性をこのfixtureで検証したとは扱わない。
+
+この入口にはunprivileged namespace作成と、sandboxを保持したChromium実行を許すLinuxが必要である。
+実行時にnamespace作成、capability drop、Chromium sandboxが拒否された場合、その検証は失敗となる。
+skip、sudo、sysctl/AppArmor変更、外部networkや `--no-sandbox` へのfallbackはない。
+offlineのlauncher拒否テストはこれらの検査と入口の配線を確かめるが、namespaceや実ブラウザーの
+実機成功の証拠ではない。結果はそのcandidateの実行ログとCIで別途確認する。

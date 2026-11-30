@@ -1,0 +1,865 @@
+{
+ "components": {
+  "schemas": {
+   "ApplicationState": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ApplicationStatus": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "LastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AssociateDiscoveredResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DiscoveredResource": {
+      "$ref": "#/components/schemas/DiscoveredResource"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName",
+     "DiscoveredResource"
+    ],
+    "type": "object"
+   },
+   "AssociateDiscoveredResourceResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "CreateProgressUpdateStreamRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DryRun": {
+      "type": "boolean"
+     },
+     "ProgressUpdateStreamName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStreamName"
+    ],
+    "type": "object"
+   },
+   "CreateProgressUpdateStreamResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteProgressUpdateStreamRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DryRun": {
+      "type": "boolean"
+     },
+     "ProgressUpdateStreamName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStreamName"
+    ],
+    "type": "object"
+   },
+   "DeleteProgressUpdateStreamResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeApplicationStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ApplicationId"
+    ],
+    "type": "object"
+   },
+   "DescribeApplicationStateResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationStatus": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "LastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DescribeMigrationTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "DescribeMigrationTaskResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTask": {
+      "$ref": "#/components/schemas/MigrationTask"
+     }
+    },
+    "type": "object"
+   },
+   "DisassociateDiscoveredResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ConfigurationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName",
+     "ConfigurationId"
+    ],
+    "type": "object"
+   },
+   "DisassociateDiscoveredResourceResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DiscoveredResource": {
+    "additionalProperties": false,
+    "properties": {
+     "ConfigurationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 500,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConfigurationId"
+    ],
+    "type": "object"
+   },
+   "ImportMigrationTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "ImportMigrationTaskResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "ListApplicationStatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationIds": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListApplicationStatesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationStateList": {
+      "items": {
+       "$ref": "#/components/schemas/ApplicationState"
+      },
+      "maxItems": 1000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDiscoveredResourcesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "ListDiscoveredResourcesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DiscoveredResourceList": {
+      "items": {
+       "$ref": "#/components/schemas/DiscoveredResource"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTaskUpdatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName"
+    ],
+    "type": "object"
+   },
+   "ListMigrationTaskUpdatesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskUpdateList": {
+      "items": {
+       "$ref": "#/components/schemas/MigrationTaskUpdate"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ResourceName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListMigrationTasksResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/MigrationTaskSummary"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListProgressUpdateStreamsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListProgressUpdateStreamsResult": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProgressUpdateStreamSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/ProgressUpdateStreamSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MigrationTask": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceAttributeList": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceAttribute"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Task": {
+      "$ref": "#/components/schemas/Task"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "MigrationTaskSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProgressPercent": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "FAILED",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "StatusDetail": {
+      "maxLength": 2500,
+      "minLength": 0,
+      "type": "string"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "MigrationTaskUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "MigrationTaskState": {
+      "$ref": "#/components/schemas/Task"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "UpdateType": {
+      "enum": [
+       "MIGRATION_TASK_STATE_UPDATED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NotifyApplicationStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "Status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "ApplicationId",
+     "Status"
+    ],
+    "type": "object"
+   },
+   "NotifyApplicationStateResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "NotifyMigrationTaskStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DryRun": {
+      "type": "boolean"
+     },
+     "MigrationTaskName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextUpdateSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ProgressUpdateStream": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Task": {
+      "$ref": "#/components/schemas/Task"
+     },
+     "UpdateDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "ProgressUpdateStream",
+     "MigrationTaskName",
+     "Task",
+     "UpdateDateTime",
+     "NextUpdateSeconds"
+    ],
+    "type": "object"
+   },
+   "NotifyMigrationTaskStateResult": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "ProgressUpdateStreamSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressUpdateStreamName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "Type": {
+      "enum": [
+       "IPV4_ADDRESS",
+       "IPV6_ADDRESS",
+       "MAC_ADDRESS",
+       "FQDN",
+       "VM_MANAGER_ID",
+       "VM_MANAGED_OBJECT_REFERENCE",
+       "VM_NAME",
+       "VM_PATH",
+       "BIOS_ID",
+       "MOTHERBOARD_SERIAL_NUMBER"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "Task": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressPercent": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Status": {
+      "enum": [
+       "NOT_STARTED",
+       "IN_PROGRESS",
+       "FAILED",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "StatusDetail": {
+      "maxLength": 2500,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Status"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Import local server and application membership from a same-Region native S3 CSV using the bounded Application Discovery Service. Migration Hub accepts the stored server IDs for task associations and the stored application IDs for application notifications. Metadata operations do not run a discovery agent or migrate a workload. Task history records successful notifications and expires list cursors after 24 hours. Stream deletion removes its tasks, history and discovered-resource associations. Existing task state remains readable, and past notifications are not fabricated. Application state is explicitly reported; before the first report an imported application is NOT_STARTED with no last-updated timestamp. The shared inventory and application workflow uses us-east-1 as the local home Region. Existing independent stream and task records remain regional. Local limits are 100 streams, 200 tasks per stream, 100 associations per task and 1000 reported updates per task. DryRun returns the modeled permission result without mutation; no migration tool, agent, VM, subtool or AWS account is contacted.",
+  "title": "AWS Migration Hub (simulator catalog)",
+  "version": "2017-05-31"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "mghJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AWSMigrationHub.AssociateDiscoveredResource",
+        "AWSMigrationHub.CreateProgressUpdateStream",
+        "AWSMigrationHub.DeleteProgressUpdateStream",
+        "AWSMigrationHub.DescribeApplicationState",
+        "AWSMigrationHub.DescribeMigrationTask",
+        "AWSMigrationHub.DisassociateDiscoveredResource",
+        "AWSMigrationHub.ImportMigrationTask",
+        "AWSMigrationHub.ListApplicationStates",
+        "AWSMigrationHub.ListDiscoveredResources",
+        "AWSMigrationHub.ListMigrationTaskUpdates",
+        "AWSMigrationHub.ListMigrationTasks",
+        "AWSMigrationHub.ListProgressUpdateStreams",
+        "AWSMigrationHub.NotifyApplicationState",
+        "AWSMigrationHub.NotifyMigrationTaskState"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "AssociateDiscoveredResource": {
+         "summary": "X-Amz-Target: AWSMigrationHub.AssociateDiscoveredResource",
+         "value": {}
+        },
+        "CreateProgressUpdateStream": {
+         "summary": "X-Amz-Target: AWSMigrationHub.CreateProgressUpdateStream",
+         "value": {}
+        },
+        "DeleteProgressUpdateStream": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DeleteProgressUpdateStream",
+         "value": {}
+        },
+        "DescribeApplicationState": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DescribeApplicationState",
+         "value": {}
+        },
+        "DescribeMigrationTask": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DescribeMigrationTask",
+         "value": {}
+        },
+        "DisassociateDiscoveredResource": {
+         "summary": "X-Amz-Target: AWSMigrationHub.DisassociateDiscoveredResource",
+         "value": {}
+        },
+        "ImportMigrationTask": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ImportMigrationTask",
+         "value": {}
+        },
+        "ListApplicationStates": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListApplicationStates",
+         "value": {}
+        },
+        "ListDiscoveredResources": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListDiscoveredResources",
+         "value": {}
+        },
+        "ListMigrationTaskUpdates": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListMigrationTaskUpdates",
+         "value": {}
+        },
+        "ListMigrationTasks": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListMigrationTasks",
+         "value": {}
+        },
+        "ListProgressUpdateStreams": {
+         "summary": "X-Amz-Target: AWSMigrationHub.ListProgressUpdateStreams",
+         "value": {}
+        },
+        "NotifyApplicationState": {
+         "summary": "X-Amz-Target: AWSMigrationHub.NotifyApplicationState",
+         "value": {}
+        },
+        "NotifyMigrationTaskState": {
+         "summary": "X-Amz-Target: AWSMigrationHub.NotifyMigrationTaskState",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Migration Hub JSON 1.1 operations",
+    "tags": [
+     "AWS Migration Hub"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Migration Hub API (2017-05-31). Every other official operation returns HTTP 501 UnknownOperationException. Import local server and application membership from a same-Region native S3 CSV using the bounded Application Discovery Service. Migration Hub accepts the stored server IDs for task associations and the stored application IDs for application notifications. Metadata operations do not run a discovery agent or migrate a workload. Task history records successful notifications and expires list cursors after 24 hours. Stream deletion removes its tasks, history and discovered-resource associations. Existing task state remains readable, and past notifications are not fabricated. Application state is explicitly reported; before the first report an imported application is NOT_STARTED with no last-updated timestamp. The shared inventory and application workflow uses us-east-1 as the local home Region. Existing independent stream and task records remain regional. Local limits are 100 streams, 200 tasks per stream, 100 associations per task and 1000 reported updates per task. DryRun returns the modeled permission result without mutation; no migration tool, agent, VM, subtool or AWS account is contacted.",
+   "name": "AWS Migration Hub"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/mgh/2017-05-31/service-2.json",
+  "sha256": "c3abb3e1e6204b4946104126a9913171d851c4ef807e35be09afb86fe263ff34",
+  "license": "Apache-2.0"
+ }
+}

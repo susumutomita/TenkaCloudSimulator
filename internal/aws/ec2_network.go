@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"sort"
@@ -22,6 +23,10 @@ type EC2IngressRule struct {
 }
 type EC2NetworkResource struct {
 	ID, Kind, Region, StackID                        string
+	MainRouteTableID                                 string                     `json:",omitempty"`
+	MainRouteRepair                                  *nativeVPCMainRepairMarker `json:",omitempty"`
+	NativeDNSUpdates                                 int64                      `json:",omitempty"`
+	NativeACLRules                                   *nativeNetworkACLRuleState `json:",omitempty"`
 	VPCID, SubnetID, GatewayID, RouteTableID         string
 	CIDR, AvailabilityZone, Description              string
 	DNSHostnames, DNSSupport, PublicIP, RouteEnabled bool
@@ -46,7 +51,11 @@ func networkRead(ctx context.Context, tx *sql.Tx, region, id string) (EC2Network
 	if e != nil {
 		return r, e
 	}
-	if json.Unmarshal([]byte(raw), &r) != nil || r.ID != id || r.Region != region || r.Kind != kind || r.StackID != owner || r.Revision != revision {
+	if json.Unmarshal([]byte(raw), &r) != nil || r.ID != id || r.Region != region || r.Kind != kind || r.StackID != owner || r.Revision != revision ||
+		(r.MainRouteTableID != "" && (r.Kind != ec2RTVPC || r.StackID != ec2NativeOwner)) ||
+		(r.MainRouteRepair != nil && !validNativeVPCMainRepair(r)) ||
+		(r.NativeDNSUpdates != 0 && !validNativeDNSGeneration(r)) ||
+		(r.NativeACLRules != nil && !validNativeNetworkACLRuleState(r)) {
 		return r, fmt.Errorf("network state identity invariant failed")
 	}
 	return r, nil
@@ -92,13 +101,20 @@ func networkParent(ctx context.Context, tx *sql.Tx, r EC2NetworkResource, id, ki
 	}
 	return parent, nil
 }
+
+var (
+	errEC2NetworkQuota      = errors.New("local network resource quota exceeded")
+	errEC2NetworkOutsideVPC = errors.New("subnet lies outside VPC")
+	errEC2NetworkOverlap    = errors.New("subnet CIDR overlaps")
+)
+
 func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) error {
 	var count int
 	if e := tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_ec2_network_resources`).Scan(&count); e != nil {
 		return e
 	}
 	if count >= 1000 {
-		return fmt.Errorf("local network resource quota exceeded")
+		return errEC2NetworkQuota
 	}
 	switch r.Kind {
 	case "AWS::EC2::Subnet", "AWS::EC2::RouteTable", "AWS::EC2::SecurityGroup":
@@ -110,7 +126,7 @@ func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) err
 			v, _ := netip.ParsePrefix(vpc.CIDR)
 			sub, _ := netip.ParsePrefix(r.CIDR)
 			if !v.Contains(sub.Addr()) || sub.Bits() < v.Bits() {
-				return fmt.Errorf("subnet lies outside VPC")
+				return errEC2NetworkOutsideVPC
 			}
 		}
 	case "AWS::EC2::VPCGatewayAttachment":
@@ -174,7 +190,7 @@ func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) err
 			a, _ := netip.ParsePrefix(r.CIDR)
 			b, _ := netip.ParsePrefix(v.CIDR)
 			if a.Overlaps(b) {
-				return fmt.Errorf("subnet CIDR overlaps")
+				return errEC2NetworkOverlap
 			}
 		}
 	}
@@ -220,6 +236,7 @@ type EC2NetworkSnapshot struct {
 	PublicRoute                                                       bool
 	SecurityGroupIDs                                                  []string
 	Ingress                                                           []EC2IngressRule
+	vpcID                                                             string
 }
 
 // AllowsIngress is policy admission, not evidence of successful HTTP or a VM.
@@ -261,7 +278,7 @@ func (s *EC2NetworkStore) Snapshot(ctx context.Context, region, owner, subnetID 
 	if !ok || vpc.Kind != "AWS::EC2::VPC" {
 		return out, fmt.Errorf("unknown VPC")
 	}
-	out = EC2NetworkSnapshot{Region: region, StackID: owner, SubnetID: subnetID, VPCCIDR: vpc.CIDR, SubnetCIDR: sub.CIDR, SecurityGroupIDs: append([]string{}, groups...)}
+	out = EC2NetworkSnapshot{Region: region, StackID: owner, SubnetID: subnetID, VPCCIDR: vpc.CIDR, SubnetCIDR: sub.CIDR, vpcID: vpc.ID, SecurityGroupIDs: append([]string{}, groups...)}
 	prefix, err := netip.ParsePrefix(sub.CIDR)
 	vpcPrefix, vpcErr := netip.ParsePrefix(vpc.CIDR)
 	if err != nil || vpcErr != nil || !prefix.Addr().Is4() || !vpcPrefix.Addr().Is4() || prefix.Bits() < 16 || prefix.Bits() > 28 || vpcPrefix.Bits() > prefix.Bits() || !vpcPrefix.Contains(prefix.Addr()) {

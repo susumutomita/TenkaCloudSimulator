@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -19,6 +20,7 @@ import (
 var resourceID = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 type request struct {
+	ctx      context.Context
 	e        *Engine
 	b        *binding
 	bound    *Binding
@@ -74,23 +76,26 @@ func uuid() string {
 
 func (q *request) execute() (any, error) {
 	q.path = q.e.normalize(q.path)
+	if q.bound.Read != nil {
+		return q.bound.Read(q)
+	}
 	switch q.bound.Kind {
 	case Create:
-		return q.create()
+		return q.mutate(q.create)
+	case Patch, Replace:
+		return q.mutate(q.patch)
+	case Delete:
+		return q.mutate(q.remove)
+	case Set:
+		return q.mutate(q.set)
 	case Get:
-		r, err := q.target()
+		r, err := q.target(q.e.store.db)
 		if err != nil {
 			return nil, err
 		}
 		return r.Document, nil
 	case List:
 		return q.list()
-	case Patch, Replace:
-		return q.patch()
-	case Delete:
-		return q.remove()
-	case Set:
-		return q.set()
 	case OperationGet:
 		return q.operation()
 	}
@@ -105,8 +110,8 @@ func (e *Engine) normalize(name string) string {
 	return name
 }
 
-func (q *request) find(name string) (row, error) {
-	r, err := findName(q.e.store.db, q.b.model.Name, name)
+func (q *request) find(db querier, name string) (row, error) {
+	r, err := findName(db, q.b.model.Name, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}, &status{"NOT_FOUND", fmt.Sprintf("Resource '%s' was not found.", name)}
 	}
@@ -114,8 +119,8 @@ func (q *request) find(name string) (row, error) {
 }
 
 // target finds the resource the request path names in the bound collection.
-func (q *request) target() (row, error) {
-	r, err := q.find(q.path)
+func (q *request) target(db querier) (row, error) {
+	r, err := q.find(db, q.path)
 	if err == nil && r.Collection != q.bound.Collection {
 		return row{}, &status{"NOT_FOUND", fmt.Sprintf("Resource '%s' was not found.", q.path)}
 	}
@@ -124,7 +129,7 @@ func (q *request) target() (row, error) {
 }
 
 // parentName validates the parent of a collection path and that it exists.
-func (q *request) parentName(parent string) error {
+func (q *request) parentName(db querier, parent string) error {
 	c := q.collection()
 	if c.Implicit != "" {
 		segments := strings.Split(parent, "/")
@@ -144,7 +149,7 @@ func (q *request) parentName(parent string) error {
 		}
 		return nil
 	}
-	p, err := q.find(parent)
+	p, err := q.find(db, parent)
 	if err != nil {
 		return err
 	}
@@ -204,33 +209,48 @@ func (q *request) generated(value any, name, id, parent string) any {
 	return nil
 }
 
-func (q *request) idempotent(response func() (any, error)) (any, error) {
+// A mutation, its operation and its retry receipt share one transaction. Look
+// up the receipt before reading the target: a successful delete removes it.
+func (q *request) mutate(apply func(*sql.Tx) (any, error)) (any, error) {
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	requestID, _ := q.params["requestId"].(string)
 	if requestID == "" || q.params["validateOnly"] == true {
-		return response()
+		out, err := apply(tx)
+		if err != nil {
+			return nil, err
+		}
+		return out, tx.Commit()
 	}
 	sum := sha256.Sum256([]byte(fmt.Sprint(q.path, q.params, mustJSON(q.body))))
 	fingerprint := hex.EncodeToString(sum[:])
 	var previous, stored string
-	err := q.e.store.db.QueryRow("SELECT fingerprint, response FROM gcp_catalog_requests WHERE api=? AND method=? AND request_id=? AND created>?",
+	err = tx.QueryRow("SELECT fingerprint, response FROM gcp_catalog_requests WHERE api=? AND method=? AND request_id=? AND created>?",
 		q.b.model.Name, q.method.ID, requestID, q.now().Unix()-requestIDLifetime).Scan(&previous, &stored)
 	if err == nil {
 		if previous != fingerprint {
 			return nil, invalid("requestId %q was already used with a different request.", requestID)
 		}
 		var out any
-		_ = json.Unmarshal([]byte(stored), &out)
+		if err := json.Unmarshal([]byte(stored), &out); err != nil {
+			return nil, err
+		}
 		return out, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	out, err := response()
+	out, err := apply(tx)
 	if err != nil {
 		return nil, err
 	}
-	_, err = q.e.store.db.Exec("INSERT OR REPLACE INTO gcp_catalog_requests VALUES(?,?,?,?,?,?)", q.b.model.Name, requestID, q.method.ID, fingerprint, mustJSON(out), q.now().Unix())
-	return out, err
+	if _, err = tx.Exec("INSERT OR REPLACE INTO gcp_catalog_requests VALUES(?,?,?,?,?,?)", q.b.model.Name, requestID, q.method.ID, fingerprint, mustJSON(out), q.now().Unix()); err != nil {
+		return nil, err
+	}
+	return out, tx.Commit()
 }
 
 func mustJSON(v any) string {
@@ -360,14 +380,14 @@ func (q *request) newID(parent string) (string, map[string]any, error) {
 	return id, body, nil
 }
 
-func (q *request) create() (any, error) {
+func (q *request) create(tx *sql.Tx) (any, error) {
 	c := q.collection()
 	parent, segment := q.path, q.segment()
 	if !strings.HasSuffix(parent, "/"+segment) {
 		return nil, invalid("The create path must name the %s collection.", c.ID)
 	}
 	parent = strings.TrimSuffix(parent, "/"+segment)
-	if err := q.parentName(parent); err != nil {
+	if err := q.parentName(tx, parent); err != nil {
 		return nil, err
 	}
 	id, body, err := q.newID(parent)
@@ -401,66 +421,54 @@ func (q *request) create() (any, error) {
 		}
 	}
 	q.flatFields(schema, document, name)
-	return q.idempotent(func() (any, error) {
-		tx, err := q.e.store.db.Begin()
+	// References resolve, conflicts are checked and the document is
+	// encoded inside the writing transaction, so a concurrent delete
+	// of a referenced resource cannot slip in between.
+	if err := q.references(tx, c, document, nil); err != nil {
+		return nil, err
+	}
+	if err := q.conflicts(tx, c, name, document); err != nil {
+		return nil, err
+	}
+	data, err := encode(document)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := findName(tx, q.b.model.Name, name); err == nil {
+		return nil, &status{"ALREADY_EXISTS", fmt.Sprintf("Resource '%s' already exists.", name)}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	limit := c.Limit
+	if limit == 0 {
+		limit = defaultLimit
+	}
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=?", q.b.model.Name, parent, c.ID).Scan(&count); err != nil {
+		return nil, err
+	}
+	if count >= limit {
+		return nil, &status{"RESOURCE_EXHAUSTED", fmt.Sprintf("The simulator allows at most %d %s per parent.", limit, c.ID)}
+	}
+	// Check the parent in the same transaction that inserts its child.
+	if c.Parent != "" {
+		if err := liveParent(tx, q.b.model.Name, q.storedParent(parent)); err != nil {
+			return nil, err
+		}
+	}
+	if q.params["validateOnly"] != true {
+		seq, err := nextSeq(tx)
 		if err != nil {
 			return nil, err
 		}
-		defer tx.Rollback()
-		// References resolve, conflicts are checked and the document is
-		// encoded inside the writing transaction, so a concurrent delete
-		// of a referenced resource cannot slip in between.
-		if err := q.references(tx, c, document, nil); err != nil {
+		if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_resources VALUES(?,?,?,?,?,?,?,1)", q.b.model.Name, name, parent, c.ID, id, data, seq)); err != nil {
 			return nil, err
 		}
-		if err := q.conflicts(tx, c, name, document); err != nil {
+		if err := withinBudget(tx); err != nil {
 			return nil, err
 		}
-		data, err := encode(document)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := findName(tx, q.b.model.Name, name); err == nil {
-			return nil, &status{"ALREADY_EXISTS", fmt.Sprintf("Resource '%s' already exists.", name)}
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-		limit := c.Limit
-		if limit == 0 {
-			limit = defaultLimit
-		}
-		var count int
-		if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=?", q.b.model.Name, parent, c.ID).Scan(&count); err != nil {
-			return nil, err
-		}
-		if count >= limit {
-			return nil, &status{"RESOURCE_EXHAUSTED", fmt.Sprintf("The simulator allows at most %d %s per parent.", limit, c.ID)}
-		}
-		// The parent read before authorization must still exist when the
-		// child is inserted, so a concurrent delete cannot orphan it.
-		if c.Parent != "" {
-			if err := liveParent(tx, q.b.model.Name, q.storedParent(parent)); err != nil {
-				return nil, err
-			}
-		}
-		if q.params["validateOnly"] != true {
-			seq, err := nextSeq(tx)
-			if err != nil {
-				return nil, err
-			}
-			if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_resources VALUES(?,?,?,?,?,?,?,1)", q.b.model.Name, name, parent, c.ID, id, data, seq)); err != nil {
-				return nil, err
-			}
-			if err := withinBudget(tx); err != nil {
-				return nil, err
-			}
-		}
-		out, err := q.respond(document, c.message(), tx)
-		if err != nil {
-			return nil, err
-		}
-		return out, tx.Commit()
-	})
+	}
+	return q.respond(document, c.message(), tx)
 }
 
 type pageToken struct {
@@ -476,40 +484,30 @@ func (q *request) list() (any, error) {
 		return nil, invalid("The list path must name the %s collection.", c.ID)
 	}
 	for _, unsupported := range []string{"filter", "orderBy"} {
-		if text, _ := q.params[unsupported].(string); text != "" {
+		if text, _ := q.params[unsupported].(string); text != "" && !(c.NameOrderedPages && unsupported == "orderBy" && text == "name") {
 			return nil, invalid("Parameter %q is not supported by the simulator.", unsupported)
 		}
 	}
-	if err := q.parentName(parent); err != nil {
-		return nil, err
-	}
-	size, after, err := q.page(parent, c.ID)
-	if err != nil {
+	if err := q.parentName(q.e.store.db, parent); err != nil {
 		return nil, err
 	}
 	rows, err := listChildren(q.e.store.db, q.b.model.Name, parent, c.ID)
 	if err != nil {
 		return nil, err
 	}
-	items := []any{}
-	next := ""
-	for _, r := range rows {
-		if r.Seq <= after {
-			continue
-		}
-		if int64(len(items)) == size {
-			data, _ := json.Marshal(pageToken{parent, c.ID, items[len(items)-1].(map[string]any)["__seq"].(int64)})
-			next = base64.RawURLEncoding.EncodeToString(data)
-			break
-		}
-		doc := map[string]any{"__seq": r.Seq}
-		for k, v := range r.Document {
-			doc[k] = v
-		}
-		items = append(items, doc)
+	var selected []row
+	var next string
+	if c.NameOrderedPages {
+		selected, next, err = q.namePage(rows, parent, c.ID)
+	} else {
+		selected, next, err = q.sequencePage(rows, parent, c.ID)
 	}
-	for _, item := range items {
-		delete(item.(map[string]any), "__seq")
+	if err != nil {
+		return nil, err
+	}
+	items := make([]any, 0, len(selected))
+	for _, r := range selected {
+		items = append(items, r.Document)
 	}
 	out := map[string]any{}
 	response := q.b.model.Schemas[q.method.Response]
@@ -526,6 +524,56 @@ func (q *request) list() (any, error) {
 		out["nextPageToken"] = next
 	}
 	return out, nil
+}
+
+func encodeCursor(value any) string {
+	data, _ := json.Marshal(value)
+	return base64.RawURLEncoding.EncodeToString(data)
+}
+
+func (q *request) sequencePage(rows []row, parent, kind string) ([]row, string, error) {
+	size, after, err := q.page(parent, kind)
+	if err != nil {
+		return nil, "", err
+	}
+	start := sort.Search(len(rows), func(i int) bool { return rows[i].Seq > after })
+	rows = rows[start:]
+	if int64(len(rows)) <= size {
+		return rows, "", nil
+	}
+	return rows[:size], encodeCursor(pageToken{parent, kind, rows[size-1].Seq}), nil
+}
+
+type nameCursor struct {
+	Parent string `json:"p"`
+	Kind   string `json:"k"`
+	After  string `json:"name"`
+}
+
+func (q *request) namePage(rows []row, parent, kind string) ([]row, string, error) {
+	size, _ := q.params["maxResults"].(int64)
+	if size < 0 || size > 500 {
+		return nil, "", invalid("maxResults must be between 0 and 500.")
+	}
+	if size == 0 {
+		size = 500
+	}
+	after := ""
+	if token, supplied := q.params["pageToken"].(string); supplied && token != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(token)
+		var cursor nameCursor
+		if err != nil || json.Unmarshal(raw, &cursor) != nil || cursor.Parent != parent || cursor.Kind != kind || !resourceID.MatchString(cursor.After) {
+			return nil, "", invalid("Invalid page token.")
+		}
+		after = cursor.After
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	start := sort.Search(len(rows), func(i int) bool { return rows[i].ID > after })
+	rows = rows[start:]
+	if int64(len(rows)) <= size {
+		return rows, "", nil
+	}
+	return rows[:size], encodeCursor(nameCursor{parent, kind, rows[size-1].ID}), nil
 }
 
 // page reads pageSize (AIP) or maxResults (Compute Engine) and pageToken.
@@ -553,9 +601,9 @@ func (q *request) page(parent, kind string) (int64, int64, error) {
 	return size, after, nil
 }
 
-func (q *request) patch() (any, error) {
+func (q *request) patch(tx *sql.Tx) (any, error) {
 	c := q.collection()
-	r, err := q.target()
+	r, err := q.target(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -646,14 +694,14 @@ func (q *request) patch() (any, error) {
 			r.Document[field] = value
 		}
 	}
-	return q.save(c, r, written)
+	return q.save(tx, c, r, written)
 }
 
 // set writes every writable request field of a custom method onto the
 // resource; an omitted field is cleared, as setLabels clears labels.
-func (q *request) set() (any, error) {
+func (q *request) set(tx *sql.Tx) (any, error) {
 	c := q.collection()
-	r, err := q.target()
+	r, err := q.target(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -672,7 +720,7 @@ func (q *request) set() (any, error) {
 			delete(r.Document, field)
 		}
 	}
-	return q.save(c, r, written)
+	return q.save(tx, c, r, written)
 }
 
 // guard applies the binding's fingerprint and transition checks.
@@ -691,7 +739,7 @@ func (q *request) guard(current map[string]any) error {
 // save stores an updated resource and returns it or its operation. The
 // written reference fields resolve, conflicts are checked, the document is
 // encoded and the metadata budget is checked inside the transaction.
-func (q *request) save(c *Collection, r row, written map[string]bool) (any, error) {
+func (q *request) save(tx *sql.Tx, c *Collection, r row, written map[string]bool) (any, error) {
 	if fp := q.bound.Fingerprint; fp != "" {
 		r.Document[fp] = fingerprint()
 	}
@@ -702,41 +750,30 @@ func (q *request) save(c *Collection, r row, written map[string]bool) (any, erro
 		r.Document["etag"] = randomHex(8)
 	}
 	q.targetName = r.Name
-	return q.idempotent(func() (any, error) {
-		tx, err := q.e.store.db.Begin()
-		if err != nil {
+	if err := q.references(tx, c, r.Document, written); err != nil {
+		return nil, err
+	}
+	if err := q.conflicts(tx, c, r.Name, r.Document); err != nil {
+		return nil, err
+	}
+	data, err := encode(r.Document)
+	if err != nil {
+		return nil, err
+	}
+	if q.params["validateOnly"] != true {
+		if err := exactlyOne(tx.Exec("UPDATE gcp_catalog_resources SET document=?, generation=generation+1 WHERE api=? AND name=? AND generation=?", data, r.API, r.Name, r.Generation)); err != nil {
 			return nil, err
 		}
-		defer tx.Rollback()
-		if err := q.references(tx, c, r.Document, written); err != nil {
+		if err := withinBudget(tx); err != nil {
 			return nil, err
 		}
-		if err := q.conflicts(tx, c, r.Name, r.Document); err != nil {
-			return nil, err
-		}
-		data, err := encode(r.Document)
-		if err != nil {
-			return nil, err
-		}
-		if q.params["validateOnly"] != true {
-			if err := exactlyOne(tx.Exec("UPDATE gcp_catalog_resources SET document=?, generation=generation+1 WHERE api=? AND name=? AND generation=?", data, r.API, r.Name, r.Generation)); err != nil {
-				return nil, err
-			}
-			if err := withinBudget(tx); err != nil {
-				return nil, err
-			}
-		}
-		out, err := q.respond(r.Document, c.message(), tx)
-		if err != nil {
-			return nil, err
-		}
-		return out, tx.Commit()
-	})
+	}
+	return q.respond(r.Document, c.message(), tx)
 }
 
-func (q *request) remove() (any, error) {
+func (q *request) remove(tx *sql.Tx) (any, error) {
 	c := q.collection()
-	r, err := q.target()
+	r, err := q.target(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -748,53 +785,42 @@ func (q *request) remove() (any, error) {
 	}
 	_, optional := q.method.Parameters["force"]
 	force := q.params["force"] == true || !optional
-	return q.idempotent(func() (any, error) {
-		tx, err := q.e.store.db.Begin()
-		if err != nil {
+	if holder, err := q.referrer(tx, r); err != nil {
+		return nil, err
+	} else if holder != "" && q.b.api.SelfLink != "" {
+		return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("The resource '%s' is already being used by '%s'.", r.Name, holder)}
+	} else if holder != "" {
+		return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' is still referenced by '%s'.", r.Name, holder)}
+	}
+	var children int
+	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND name LIKE ? ESCAPE '\\'", r.API, escapeLike(r.Name)+"/%").Scan(&children); err != nil {
+		return nil, err
+	}
+	if children > 0 && !(force && c.Cascade) {
+		return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' still has child resources.", r.Name)}
+	}
+	if children > 0 {
+		if child, err := q.protectedChild(tx, r); err != nil {
+			return nil, err
+		} else if child != "" {
+			return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' has the protected child '%s'.", r.Name, child)}
+		}
+	}
+	if q.params["validateOnly"] != true {
+		if _, err := tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name LIKE ? ESCAPE '\\'", r.API, escapeLike(r.Name)+"/%"); err != nil {
 			return nil, err
 		}
-		defer tx.Rollback()
-		if holder, err := q.referrer(tx, r); err != nil {
-			return nil, err
-		} else if holder != "" && q.b.api.SelfLink != "" {
-			return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("The resource '%s' is already being used by '%s'.", r.Name, holder)}
-		} else if holder != "" {
-			return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' is still referenced by '%s'.", r.Name, holder)}
-		}
-		var children int
-		if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND name LIKE ? ESCAPE '\\'", r.API, escapeLike(r.Name)+"/%").Scan(&children); err != nil {
+		if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?", r.API, r.Name, r.Generation)); err != nil {
 			return nil, err
 		}
-		if children > 0 && !(force && c.Cascade) {
-			return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' still has child resources.", r.Name)}
-		}
-		if children > 0 {
-			if child, err := q.protectedChild(tx, r); err != nil {
-				return nil, err
-			} else if child != "" {
-				return nil, &status{"FAILED_PRECONDITION", fmt.Sprintf("Resource '%s' has the protected child '%s'.", r.Name, child)}
-			}
-		}
-		if q.params["validateOnly"] != true {
-			if _, err := tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name LIKE ? ESCAPE '\\'", r.API, escapeLike(r.Name)+"/%"); err != nil {
-				return nil, err
-			}
-			if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?", r.API, r.Name, r.Generation)); err != nil {
-				return nil, err
-			}
-		}
-		// Methods such as BigLake catalogs.delete return the deleted
-		// resource, and flat operations name it as their target.
-		deleted := map[string]any{}
-		if q.method.Response == c.Schema || q.flatOperation() {
-			deleted = r.Document
-		}
-		out, err := q.respond(deleted, "", tx)
-		if err != nil {
-			return nil, err
-		}
-		return out, tx.Commit()
-	})
+	}
+	// Methods such as BigLake catalogs.delete return the deleted
+	// resource, and flat operations name it as their target.
+	deleted := map[string]any{}
+	if q.method.Response == c.Schema || q.flatOperation() {
+		deleted = r.Document
+	}
+	return q.respond(deleted, "", tx)
 }
 
 // protectedBy names the field whose stored value protects a resource.

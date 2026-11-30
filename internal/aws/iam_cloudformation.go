@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -483,12 +484,11 @@ func stackHasTrust(p map[string]any) bool { _, exists := p["AssumeRolePolicyDocu
 
 // The serialized generation fence and ownership must survive all subsequent
 // writes, including event/history triggers, before CreateStack can acknowledge.
-func checkStackIAMDocument(tx *sql.Tx, record StackRecord) error {
-	native := false
-	for _, r := range record.Resources {
-		native = native || r.NativeIAM != nil
+func checkStackOwnershipDocument(tx *sql.Tx, record StackRecord) error {
+	versioned := func(r StackResource) bool {
+		return r.NativeIAM != nil || r.Type == stackWebACL || r.Type == stackWebACLAssociation
 	}
-	if !native {
+	if !slices.ContainsFunc(record.Resources, versioned) {
 		return nil
 	}
 	expected, err := json.Marshal(record)
@@ -500,10 +500,10 @@ func checkStackIAMDocument(tx *sql.Tx, record StackRecord) error {
 		return err
 	}
 	if saved != string(expected) {
-		return fmt.Errorf("native IAM stack document acknowledgement failed")
+		return fmt.Errorf("versioned stack document acknowledgement failed")
 	}
 	for _, r := range record.Resources {
-		if r.NativeIAM == nil {
+		if !versioned(r) {
 			continue
 		}
 		var claims int
@@ -511,7 +511,7 @@ func checkStackIAMDocument(tx *sql.Tx, record StackRecord) error {
 			return err
 		}
 		if claims != 1 {
-			return fmt.Errorf("native IAM stack ownership acknowledgement failed")
+			return fmt.Errorf("versioned stack ownership acknowledgement failed")
 		}
 	}
 	return nil

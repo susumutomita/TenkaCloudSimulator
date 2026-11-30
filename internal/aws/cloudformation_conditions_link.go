@@ -34,7 +34,7 @@ func stackConditionalLinks(value any, resources map[string]any, refs map[string]
 			}
 			kind := stringValue(object(resource)["Type"])
 			valid := field == "Arn" && (kind == "AWS::IAM::Role" || kind == "AWS::IAM::InstanceProfile" || kind == "AWS::S3::Bucket" || kind == "AWS::Lambda::Function") || field == "Value" && kind == "AWS::SSM::Parameter" || field == "RootResourceId" && kind == "AWS::ApiGateway::RestApi"
-			if kind == stackVpcOrigin && (field == "Arn" || field == "Id") {
+			if stackWAFAttribute(kind, field) || kind == stackVpcOrigin && (field == "Arn" || field == "Id") {
 				valid = true
 			}
 			if kind == stackTaskDefinition && field == "TaskDefinitionArn" {

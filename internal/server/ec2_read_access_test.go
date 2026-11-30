@@ -69,6 +69,30 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 			}
 		})
 	}
+	// Mutations pass the same token boundary; participants never gain admin.
+	create := func(token, principal string) *httptest.ResponseRecorder {
+		return request("POST", "/", "Action=CreateVpc&Version=2016-11-15&CidrBlock=10.9.0.0%2F16", token, map[string]string{
+			"Content-Type": "application/x-www-form-urlencoded", "X-Simulator-Service": "ec2", "X-Simulator-Region": "us-east-1", "X-Simulator-Principal": principal,
+		})
+	}
+	for _, tc := range []struct {
+		name, token, principal string
+		status                 int
+	}{
+		{"unauthenticated create", "", "", 401},
+		{"participant admin forgery create", participant.AccessToken, "simulator-admin", 403},
+		{"participant missing policy create", participant.AccessToken, "", 403},
+	} {
+		if w := create(tc.token, tc.principal); w.Code != tc.status {
+			t.Fatalf("%s: got %d want %d: %s", tc.name, w.Code, tc.status, w.Body.String())
+		}
+	}
+	if w := request("POST", "/", "Action=DescribeVpcs&Version=2016-11-15", operator, map[string]string{"Content-Type": "application/x-www-form-urlencoded", "X-Simulator-Service": "ec2"}); w.Code != 200 || strings.Contains(w.Body.String(), "<vpcId>") {
+		t.Fatalf("refused creates changed state: %d %s", w.Code, w.Body.String())
+	}
+	if w := create(operator, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "<simulatorManagedBy>ec2</simulatorManagedBy>") {
+		t.Fatalf("operator CreateVpc failed: %d %s", w.Code, w.Body.String())
+	}
 	// A native temporary credential attempt must not fall back to operator access.
 	w := request("POST", "/", "Action=DescribeVpcs&Version=2016-11-15", "", map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded", "X-Simulator-Service": "ec2",
@@ -81,17 +105,66 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	w = request("GET", "/_simulator/v1/capabilities", "", operator, nil)
 	var caps struct {
 		Services map[string]struct {
-			Console            bool     `json:"console"`
-			ReadOnly           bool     `json:"readOnly"`
-			SessionCredentials bool     `json:"sessionCredentials"`
-			Operations         []string `json:"operations"`
+			VpcTagMutationProfile            string              `json:"vpcTagMutationProfile"`
+			SubnetTagMutationProfile         string              `json:"subnetTagMutationProfile"`
+			Console                          bool                `json:"console"`
+			ReadOnly                         bool                `json:"readOnly"`
+			SessionCredentials               bool                `json:"sessionCredentials"`
+			Operations                       []string            `json:"operations"`
+			Pagination                       bool                `json:"pagination"`
+			Filters                          bool                `json:"filters"`
+			ResourceLimit                    int                 `json:"resourceLimit"`
+			DescribeSelectors                map[string][]string `json:"describeSelectors"`
+			DetachedConfigurationOnly        []string            `json:"detachedConfigurationOnly"`
+			DetachedSecurityGroupRuleProfile string              `json:"detachedSecurityGroupRuleProfile"`
+			DetachedSecurityGroupRules       int                 `json:"detachedSecurityGroupRulesPerDirection"`
+			InternetGatewayLifecycle         []string            `json:"internetGatewayLifecycle"`
+			InternetGatewayPageLimit         int                 `json:"internetGatewayPageLimit"`
+			RouteTableLifecycle              []string            `json:"routeTableLifecycle"`
+			RouteTableAssociationLifecycle   []string            `json:"routeTableAssociationLifecycle"`
+			RouteTableAssociationReplacement string              `json:"routeTableAssociationReplacement"`
+			DefaultRouteLifecycle            []string            `json:"defaultRouteLifecycle"`
+			IPv4RoutesPerTable               int                 `json:"ipv4RoutesPerTable"`
 		} `json:"services"`
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &caps) != nil {
 		t.Fatal("capabilities unavailable", w.Code)
 	}
 	ec2, exists := caps.Services["ec2"]
-	if !exists || !ec2.Console || !ec2.ReadOnly || ec2.SessionCredentials || !reflect.DeepEqual(ec2.Operations, []string{"DescribeInstances", "DescribeVpcs"}) {
-		t.Fatalf("unexpected EC2 capabilities: %+v", ec2)
+	if !exists || !ec2.Console || ec2.ReadOnly || ec2.SessionCredentials || ec2.VpcTagMutationProfile != "single-native-vpc" || ec2.SubnetTagMutationProfile != "single-native-subnet" {
+		t.Fatalf("unexpected EC2 access capabilities: %+v", ec2)
+	}
+	// The expected public subset is independent of the provider's registration.
+	// Do not accept a missing operation or advertise any unsupported mutation.
+	wantOperations := []string{
+		"DescribeInstances", "DescribeVpcs", "DescribeSubnets", "DescribeSecurityGroups", "DescribeRouteTables",
+		"CreateVpc", "DeleteVpc", "DescribeVpcAttribute", "ModifyVpcAttribute", "CreateTags", "DeleteTags",
+		"CreateSubnet", "DeleteSubnet", "ModifySubnetAttribute", "CreateSecurityGroup", "DeleteSecurityGroup",
+		"AuthorizeSecurityGroupIngress", "AuthorizeSecurityGroupEgress", "RevokeSecurityGroupIngress", "RevokeSecurityGroupEgress",
+		"CreateNetworkAcl", "DescribeNetworkAcls", "DeleteNetworkAcl",
+		"CreateNetworkAclEntry", "ReplaceNetworkAclEntry", "DeleteNetworkAclEntry", "CreateRouteTable", "DeleteRouteTable",
+		"AssociateRouteTable", "DisassociateRouteTable", "ReplaceRouteTableAssociation",
+		"CreateInternetGateway", "DescribeInternetGateways", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway",
+		"CreateRoute", "DeleteRoute",
+	}
+	if !reflect.DeepEqual(ec2.Operations, wantOperations) {
+		t.Fatalf("unexpected EC2 operations: got %v, want %v", ec2.Operations, wantOperations)
+	}
+	wantSelectors := map[string][]string{
+		"DescribeSecurityGroups":   {"GroupId.N", "vpc-id"},
+		"DescribeNetworkAcls":      {"NetworkAclId.N", "vpc-id"},
+		"DescribeInternetGateways": {"InternetGatewayId.N", "MaxResults", "NextToken"},
+		"DescribeRouteTables":      {"RouteTableId.1", "association.subnet-id"},
+	}
+	if ec2.Pagination || !ec2.Filters || ec2.ResourceLimit != 1000 || !reflect.DeepEqual(ec2.DescribeSelectors, wantSelectors) ||
+		!reflect.DeepEqual(ec2.DetachedConfigurationOnly, []string{"native security groups", "native network ACLs"}) ||
+		ec2.DetachedSecurityGroupRuleProfile != "tcp-ipv4-same-vpc" || ec2.DetachedSecurityGroupRules != 60 ||
+		ec2.InternetGatewayPageLimit != 100 ||
+		!reflect.DeepEqual(ec2.InternetGatewayLifecycle, []string{"DescribeInternetGateways", "CreateInternetGateway", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway"}) ||
+		!reflect.DeepEqual(ec2.RouteTableLifecycle, []string{"DescribeRouteTables", "CreateRouteTable", "DeleteRouteTable"}) ||
+		!reflect.DeepEqual(ec2.RouteTableAssociationLifecycle, []string{"DescribeRouteTables", "DescribeSubnets", "AssociateRouteTable", "DisassociateRouteTable"}) ||
+		ec2.RouteTableAssociationReplacement != "ReplaceRouteTableAssociation" ||
+		!reflect.DeepEqual(ec2.DefaultRouteLifecycle, []string{"DescribeRouteTables", "DescribeInternetGateways", "CreateRoute", "DeleteRoute"}) || ec2.IPv4RoutesPerTable != 16 {
+		t.Fatalf("unexpected EC2 capability limits: %+v", ec2)
 	}
 }

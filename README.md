@@ -5,6 +5,7 @@ English | [日本語](README.ja.md)
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.
 AWS is the main focus, with limited Google Cloud, Azure and optional Sakura support.
 Supported console actions and APIs share the same SQLite state.
+New EC2-owned VPCs have one [main route table and a read-only IPv4 `local` route](docs/ec2-read-discovery.md#native-vpc-lifecycle). The VPC console shows which subnets use the main table without an explicit association. [Route table reads](docs/ec2-read-discovery.md#route-table-readback) support bounded regional pages and an explicit-only subnet association filter. There is no automatic migration. An operator can [repair one legacy native VPC on a stopped copy](docs/ec2-legacy-native-main-repair.md); CloudFormation ownership is unchanged. Native subnet [settings](docs/ec2-native-subnet.md) save the public IPv4 auto-assign preference without allocating an address or forwarding traffic.
 
 One Go binary includes the consoles, API reference, SQLite and Python Lambda runtime.
 **Running a built binary needs no Go, Node.js, host Python, Docker, external database
@@ -14,6 +15,13 @@ An explicitly configured Battle VM runtime is separate from these default API
 simulation requirements: it needs Linux or macOS (amd64 or arm64; WSL2 on Windows), a trusted pinned QEMU/firmware/image
 bundle and private operator configuration. Host clock qualification is also
 required; enabling the flag does not establish it. See [opt-in runtime setup](docs/start.md#explicit-battle-runtime-linux-and-macos).
+Battle capability discovery resolves only after the retained instance is ready and its exact CloudFormation stack is complete.
+A CloudFormation instance must use a subnet and security groups declared by that same stack, all in one VPC. Invalid placement is rejected before any pending stack or guest launch is published.
+
+
+[AWS Cost and Usage Reports](docs/cost-usage-reports.md) can deliver a reproducible CSV of current local S3 storage to a native bucket. [Cost Explorer](docs/cost-explorer.md) queries those observations with operator-defined synthetic pricing, bucket tags, grouping and a two-sample forecast. If a source has invalid stored S3 tags, the previous report and measurements remain available.
+
+[Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
 ## Start and sign in
 
@@ -25,6 +33,9 @@ make start
 
 This builds the current source and starts at `127.0.0.1:4566`, reusing
 `./practice.db` and `./simulator-token`. A failed build never starts an old binary.
+For a temporary session, pass `--state :memory:` when running the simulator
+directly. Committed resources survive a canceled request during that session.
+Stopping the simulator discards the in-memory state.
 
 1. Open <http://127.0.0.1:4566/_simulator/console/>.
 2. Choose **Choose token file**, select `simulator-token`, then **Open sandbox**.
@@ -41,6 +52,20 @@ More: [startup options and existing binaries](docs/start.md),
 [token-file help](docs/login-token-file.md), [sessions](docs/console-sessions.md).
 This README describes this source tree; main and released binaries may differ,
 including Lambda Tail support. Check the [binary's source/version](docs/releases.md).
+
+### Optional: local Cognito and Entra sign-in sample
+
+With this source's built binary, run `./dist/tenkacloud-simulator local-sso`
+to try one synthetic sign-in through the built-in Entra SAML and Cognito
+components. An isolated browser trust store is required. It does not replace
+ordinary Simulator sign-in. Use `--callback-url` to enroll one explicitly selected
+HTTPS loopback application instead. See the [local SSO guide](docs/local-sso.md).
+The IdP creates one synthetic account per run. Every successful SAML
+assertion to its one enrolled SP carries a synthetic `.invalid` email.
+A configured Cognito client receives it in the ID token only with an
+explicit mapping and `email` scope; the sample still uses `openid` only.
+There is no verification claim, and a restart creates a different address.
+See [local SAML mapping](docs/azure-entra-local-saml.md#using-the-synthetic-email-in-a-local-cognito-client).
 
 ## Try it: run a Python Lambda and read its output
 
@@ -83,31 +108,132 @@ console, CloudFormation adapter or Challenge integration.
 
 - **Storage and data:** [S3](docs/s3.md) ([multipart](docs/s3-multipart.md)),
   [DynamoDB](docs/dynamodb.md), [Parameter Store](docs/ssm-parameters.md).
+  S3 treats one explicit `x-amz-storage-class: STANDARD` as omission only for
+  `PutObject` and `CreateMultipartUpload`; archive classes and restore remain unsupported.
+  `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
+  when a strong tag matches the selected version. Write conditions are unchanged.
+- **Systems Manager documents:** [definition and version history](docs/ssm-documents.md).
+- An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
+  List versions through the native read-only API or compare saved definitions in the console.
+  This does not execute the documents.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md),
-  [SQS](docs/sqs.md), [SNS](docs/sns.md), [CloudWatch Logs](docs/cloudwatch-logs.md).
+  [SQS](docs/sqs.md), [SNS](docs/sns.md) (local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
+  [CloudWatch Logs](docs/cloudwatch-logs.md), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
+- [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
+- [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database. A case can carry the AMS Advanced incident service code.
+- [Migration Hub](docs/aws-migration-hub.md) tracks task and application reports against a team’s local S3 inventory. Import the CSV through Application Discovery Service and read progress, history and server associations through Migration Hub.
+- [AWS Cloud Control API](docs/aws-cloud-control.md) creates, reads, updates and deletes native SSM Standard String parameters. Follow the returned request token to completion or cancel a pending change.
+- [Cloud9 environment sharing](docs/aws-cloud9.md) stores environment membership and permissions in the team database. Invite an active local STS session of a native IAM role through the Cloud9 Console, SDK or API reference.
+- [CodeCommit](docs/aws-codecommit.md) stores local Git files, commits and branch tips in the owning repository. Open its Console details to edit a file, inspect a parent commit or create a branch at that revision.
 - **Identity and secrets:** [IAM](docs/iam.md), [native SDK / STS](docs/sts-native.md),
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
-- **Networking:** [Elastic Load Balancing](docs/elb.md) (Lambda targets),
-  [CloudFront VPC origins](docs/cloudfront-vpc-origin.md), [Route 53](docs/route53.md).
-- **Scaling:** [Auto Scaling plans for local DynamoDB tables](docs/autoscaling-plans.md).
+  A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
+  Manage role trust in the IAM Console, read the role in the API reference and
+  assume it through the local STS SDK.
+- **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
+  [EC2/VPC discovery and VPC create/delete](docs/ec2-read-discovery.md),
+  [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
+  [VPC DNS settings through the EC2 Query API and console](docs/ec2-vpc-dns-attributes.md),
+  [read-only Resource map for a selected VPC](docs/ec2-vpc-console.md#read-only-resource-map),
+  [local internet gateway allocation and VPC attachment in SDK and Console](docs/ec2-internet-gateways.md),
+  [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),
+  [native IPv4 route configuration](docs/ec2-native-default-route.md),
+  [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
+  [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),
+  [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
+  [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
+  [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
+  [Elastic Load Balancing](docs/elb.md) (Console placement, listener and Lambda target health views, editable health check paths, and 13 Query presets),
+  [CloudFront VPC origins](docs/cloudfront-vpc-origin.md),
+  [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),
+  [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
+- **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
+  [host-issued custom-resource callbacks](docs/cloudformation-callbacks.md),
+  [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
+  [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),
   [native IAM profiles](docs/cloudformation-iam-profiles.md),
   [pinned SSM policy](docs/iam-ssm-managed-policy.md).
 - **Local AI inference (opt-in):** [Bedrock Runtime InvokeModel/Converse through your own
-  Ollama or an optional macOS Foundation Models helper](docs/bedrock-runtime.md). Off by default; no cloud fallback, streaming or tool use.
+  Ollama or an optional macOS Foundation Models helper](docs/bedrock-runtime.md). Off by default; no cloud fallback, streaming or tool use. Bedrock ListFoundationModels and GetFoundationModel expose the IDs and regional ARNs of explicitly mapped local aliases through the native SDK, console and API reference.
 - **Other clouds:** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md),
+  [Azure Blob conditional and CRC64 read limits](docs/azure-blob.md#single-range-download-subset),
   [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md),
+  [Cloud DNS (bounded zone and record changes; Console SRV editor)](docs/acceptance/gcp-cloud-dns.md),
+  [Cloud Trace v1 ingestion, Trace explorer and paginated views](docs/gcp-trace.md),
   [Google Cloud console](docs/gcp-console.md), [Azure console](docs/azure-console.md),
+  [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
+  [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).
+- **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4
+  supports pool creation, description, listing and deletion, plus groups, administrator-created users and group membership. The team database retains immutable user subjects and both membership views across restart. A public app client supports registration, administrator confirmation, password login, refresh and revocation. Each pool publishes its signing keys at its local issuer. A signed-in participant can open **Amazon Cognito** in the Console or its linked Scalar reference to register, sign in, inspect the current subject, refresh or revoke an application session. Explicit
+  [local configuration opt-in](docs/design/cognito-federation-configuration.md) adds Create/Describe for
+  synthetic SAML providers and Create/Describe/Update for a bounded public federation client profile; that mode alone does not enable sign-in,
+  issuance, Console or Scalar support. The separate [local SSO sample](docs/local-sso.md)
+  runs an isolated browser flow on demand.
+- **SimpleDB:** Native `PutAttributes` and `DeleteAttributes` accept one SDK-style `Expected` condition. It
+  can compare a single value or require that an attribute be absent. The check and
+  change share one transaction. Delete individual values, entire attributes or the item;
+  repeat unconditional deletion safely. [Native `Select`](docs/simpledb-select.md) reads matching items or their names
+  with a single predicate and paged results. Batch operations are not supported. A write that exceeds the [256-pair item limit](docs/simpledb-item-limits.md)
+  is rejected atomically. In the [SimpleDB console](docs/simpledb-console.md),
+  find item names by an optional exact attribute value, read an item, then conditionally replace or delete a single attribute.
+  The [local API reference](docs/simpledb-console.md#create-a-practice-domain-in-the-api-reference) can also create a practice domain with the native Query API.
+- **SES v2 template preview.** `TestRenderEmailTemplate` returns a MIME message from the stored subject and text or HTML body. Supply flat string values for `{{name}}` tags. The operation uses the template’s regional IAM ARN and sends no email. [AWS catalog service bounds](docs/aws-catalog-services.md)
+- **SES v2 local domain verification.** Register a regional domain under `.test`, publish its three verification CNAMEs in its local public hosted zone, and inspect the current verification status. [Domain identity workflow](docs/ses-domain-identities.md)
+- **SES v2 local mail.** `SendEmail` accepts simple UTF-8 messages and saved templates for a verified local sender. The operator can inspect a local receipt and download the MIME bytes that reached the team inbox. [Local mail workflow](docs/ses-domain-identities.md#send-and-inspect-a-local-message)
+- **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
+- **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md).
+  Google Compute stores empty Cross-Site networks with a name and description.
+  [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
+  Amazon MSK stores custom configurations and attaches a compatible revision
+  at cluster creation. Revision 1 returns the original `server.properties`
+  bytes. Tagged cluster creation also requires permission to tag the new cluster.
+  The console, SDK and MSK API reference share these records.
+  [Supported MSK operations and limits](docs/aws-catalog.md#msk-custom-configurations)
+  `--rds-private-postgres-topology` optionally validates private standalone
+  PostgreSQL configuration against native EC2 on authenticated loopback. It
+  starts no database and returns no endpoint.
+  Native RDS DB instances return saved parameter and option group names, not an
+  applied status: the optional `ParameterApplyStatus` and option-group `Status`
+  are omitted. Reading an older SQLite record does not rewrite it. An authorized
+  modification drops any stale application statuses without changing unrelated
+  configuration. Instance status is still `creating` (`deleting` in a successful
+  delete response), with no database endpoint.
   These do not run workloads, provide data planes or provision real cloud resources.
+  AppFlow stores S3-to-S3 flow definitions only. An `OnDemand` definition
+  rejects schedule settings; a `Scheduled` definition requires a nonblank
+  schedule expression. AppFlow does not start jobs or move objects.
+  AWS Batch validates job-queue time-limit actions against the queue family
+  and allows time limits from 600 to 86,400 seconds; it does not execute them.
+  A scheduling policy cannot be deleted while a saved job queue references it.
+  An existing FIFO job queue cannot be assigned a fair-share scheduling policy.
+  Disable a job queue before deleting it; a refused deletion leaves it unchanged.
+  To delete a compute environment, disable it and remove it from every job queue in the same Region.
+  Batch also stores and deregisters bounded EC2 single-container job definition
+  revisions; it does not pull images, run containers, or submit jobs.
+  Service Quotas shows the AWS default and the enforced local limit for regional B2B Data Interchange Profiles. It stores account-level increase requests that you can retrieve by ID or filter by status. [Supported quota and request lifecycle](docs/aws-catalog.md#b2b-data-interchange-profile-quota).
+  Resource Groups shows local ECR repository ARNs matching a named group’s tag key and value. Open the group in the service catalog to edit its saved filter.
+  Policies for `CreateGroup` and `ListGroups` require `Resource: "*"`, including when all groups share an ARN pattern. All eleven supported operations return HTTP 403 `ForbiddenException` on IAM denial. Plain and tag-query groups omit `ApplicationTag`. [Resource Groups workflow and IAM requirements](docs/aws-catalog.md#ecr-repository-group-membership)
+  The AWS catalog console registers a name, image name, vCPUs and memory,
+  and deregisters exact revision ARNs without deleting inactive history.
+  Redshift can read tags on one existing stored resource ARN; it does not
+  enumerate account-wide tags or execute SQL.
+- **Opt-in owned PostgreSQL:** The [local operator flag](docs/design/rds-owned-workload.md)
+  admits one pinned private workload on Linux/amd64 authenticated loopback,
+  separately from Battle and the metadata-only default. A qualifying,
+  authorized create is still required; the API publishes no endpoint,
+  credentials, guest connectivity, or readiness claim.
 
 After signing in, open <http://127.0.0.1:4566/_simulator/docs/> for the API reference.
 Examples are static; **Test Request → Send** makes a live local request.
 See [API navigation](docs/api-reference.md) and [SDK connection examples](test/platform/README.md).
 Use an explicit local endpoint and the guide's local authentication, never real cloud credentials.
+
+- Kinesis Video Streams accepts bounded local Matroska/AVC uploads. Use the native media endpoint to store fragments and read back their original encoded frames across restarts. [Local video media](docs/kinesis-video-media.md)
 
 ## Before using it with others
 
@@ -151,3 +277,9 @@ The identified runtime portions were independently reimplemented against public
 AWS contracts. We retain the [original MIT notice](third_party/KUMO-LICENSE.txt)
 and [reviewed replacement scope](third_party/independent-native-source.json).
 These records are not a clean-room or legal certification.
+
+The local SimpleDB Query reference also offers explicit PutAttributes and
+DeleteDomain practice examples. Put replaces one named attribute; whole-domain
+cleanup must target only a disposable domain owned by the caller.
+
+AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).

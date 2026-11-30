@@ -11,9 +11,13 @@ import unittest
 
 from jsonschema import ValidationError
 from openapi_json10 import validator
-from route53_openapi import project_before_route53
+from kms_reference_projection import project_before_kms_grants_and_deletion
+from route53_openapi import project_before_route53, project_before_route53_console
+from cloudwatch_reference_projection import project_monitoring
+from route53_ptr_reference import project_before_ptr
 from batch_reference_projection import project_batches
 from secret_reference_projection import project_secret_description
+from ssm_document_reference import project_before_ssm_document_versions
 
 ROOT = Path(__file__).resolve().parents[2]
 COLLECTION = '/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/disk'
@@ -34,7 +38,211 @@ def operations(spec):
 
 
 
+def project_elbv2_query_examples(spec):
+    """Remove the thirteen reviewed ELBv2 templates before checking the inherited API."""
+    post = spec['paths']['/']['post']
+    form = post['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    actions = ('CreateLoadBalancer', 'DescribeLoadBalancers', 'DeleteLoadBalancer',
+               'CreateTargetGroup', 'DescribeTargetGroups', 'ModifyTargetGroup', 'DeleteTargetGroup',
+               'RegisterTargets', 'DeregisterTargets', 'DescribeTargetHealth',
+               'CreateListener', 'DescribeListeners', 'DeleteListener')
+    enum = props['Action']['enum']
+    assert tuple(enum[-len(actions):]) == actions and all(enum.count(action) == 1 for action in actions)
+    del enum[-len(actions):]
+    services = next(p['schema']['enum'] for p in post['parameters'] if p.get('name') == 'X-Simulator-Service')
+    for values, added in ((services, 'elasticloadbalancing'), (props['Version']['enum'], '2015-12-01')):
+        assert values.count(added) == 1 and values[-1] == added
+        values.pop()
+    examples = {action: form['examples'].pop(action, None) for action in actions}
+    assert digest(examples) == 'cf8ce99242075bf67a4e3fd472baf4807f3fc0b08a8e15f2ee05449a65785bd6'
+    added_fields = ('Name', 'Subnets.member.1', 'Subnets.member.2', 'SecurityGroups.member.1',
+                    'Names.member.1', 'PageSize', 'LoadBalancerArns.member.1', 'LoadBalancerArn',
+                    'TargetType', 'TargetGroupArn', 'HealthCheckEnabled', 'HealthCheckPath',
+                    'Targets.member.1.Id', 'Protocol', 'Port', 'DefaultActions.member.1.Type',
+                    'DefaultActions.member.1.TargetGroupArn', 'ListenerArn')
+    fields = {key: props.pop(key, None) for key in added_fields}
+    assert digest(fields) == '7fcd469f0ea13612a2bd707f0c924c75831e330aa7732ab7854f8e440bea93f9'
+
+
+def project_simpledb_write_cleanup(spec):
+    """Remove only the exact two additive practice examples and optional fields."""
+    project_elbv2_query_examples(spec)
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    actions = props['Action']['enum']
+    assert actions[-2:] == ['PutAttributes', 'DeleteDomain'], 'SimpleDB write actions changed'
+    assert all(actions.count(a) == 1 for a in actions[-2:]), 'SimpleDB write actions duplicated'
+    del actions[-2:]
+    assert next(iter(form['examples'])) == 'DescribeStacks', 'Default Query example changed'
+    examples = {k: form['examples'].pop(k, None) for k in ('PutAttributes', 'DeleteDomain')}
+    assert digest(examples) == '90a08915badff0c9cdef93abc0e81ec9fceb8509f518c4398e67fc7893b61f9f', 'SimpleDB write presets changed'
+    fields = {k: props.pop(k, None) for k in ('Attribute.1.Name', 'Attribute.1.Value', 'Attribute.1.Replace')}
+    assert digest(fields) == 'bb4261ea7d0fe27a84acff96ce4b4dd8b6936318b921012a6c0f199e53b20b1a', 'SimpleDB write fields changed'
+
+
+def project_simpledb_create_domain(spec):
+    """Undo only the bounded CreateDomain preset before the historical guards."""
+    project_simpledb_write_cleanup(spec)
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    fields = form['schema']['properties']
+    actions = fields['Action']['enum']
+    assert actions.count('CreateDomain') == 1 and actions[-1] == 'CreateDomain', 'SimpleDB CreateDomain action changed'
+    actions.pop()
+    examples = form['examples']
+    assert next(iter(examples)) == 'DescribeStacks', 'Default Query example changed'
+    assert digest(examples.pop('CreateDomain', None)) == 'd6a8cee60d5cdb13ff54982c39ba0da3d68c6b9023daf96c2f6492b5eb64bdb6', 'SimpleDB CreateDomain preset changed'
+    domain = fields.get('DomainName', {})
+    assert domain.get('description') == 'For CreateDomain, choose a disposable local domain name. For DomainMetadata, GetAttributes or DeleteAttributes, use an existing local domain. Do not include DomainName for Select; use the domain in SelectExpression.', 'SimpleDB CreateDomain DomainName note changed'
+    domain['description'] = 'Existing local domain for DomainMetadata, GetAttributes or DeleteAttributes. Do not include DomainName for Select; use the domain in SelectExpression.'
+
+
+def project_ec2_network_reads(spec):
+    """Validate merged EC2 additions before the older exact reference guards."""
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    actions = form['schema']['properties']['Action']['enum']
+    assert actions[-2:] == ['DescribeInternetGateways', 'DescribeRouteTables'], 'EC2 network actions changed'
+    assert all(actions.count(a) == 1 for a in actions[-2:]), 'EC2 network actions duplicated'
+    del actions[-2:]
+    examples = {k: form['examples'].pop(k, None) for k in ('DescribeInternetGateways', 'DescribeRouteTables')}
+    assert digest(examples) == '8400e431ce9b8cfa6f51e2580b7c2e87adc1939a20f8eba2722f63bd490c33e2', 'EC2 network presets changed'
+    fields = {k: form['schema']['properties'].pop(k, None) for k in ('MaxResults', 'NextToken', 'RouteTableId.1')}
+    assert digest(fields) == '16f740c0ef9bf36df542b00b41622fead2864cc421133ce1967202ececd57f0e', 'EC2 network fields changed'
+    form['schema']['properties']['NextToken'] = {'type': 'string', 'description': 'Omit on the first page. For Select, copy the token from the previous XML result without changing the expression or ConsistentRead.'}
+
+
+def project_ec2_describe_instances(spec):
+    """Undo exactly the one EC2 Query preset, leaving all inherited defaults intact."""
+    project_ec2_network_reads(spec)
+    post = spec['paths']['/']['post']
+    service, = (p for p in post['parameters'] if p.get('name') == 'X-Simulator-Service')
+    form = post['requestBody']['content']['application/x-www-form-urlencoded']
+    fields = form['schema']['properties']
+    for choices, value in ((service['schema']['enum'], 'ec2'),
+                           (fields['Action']['enum'], 'DescribeInstances'),
+                           (fields['Version']['enum'], '2016-11-15')):
+        assert choices.count(value) == 1 and choices[-1] == value, 'EC2 option changed: ' + value
+        choices.pop()
+    examples = form['examples']
+    assert next(iter(examples)) == 'DescribeStacks', 'Default Query example changed'
+    assert digest(examples.pop('DescribeInstances', None)) == '98e0dc514c8397bec15a2535638fc0a14778a98a42c97aa09b85e0d2950fa674', 'EC2 DescribeInstances preset changed'
+
+
+def project_simpledb_get_attributes(spec):
+    """Undo only the reviewed GetAttributes preset and its shared field notes."""
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    actions = props['Action']['enum']
+    assert actions.count('GetAttributes') == 1 and actions[-1] == 'GetAttributes', 'SimpleDB GetAttributes action changed'
+    actions.pop()
+    assert next(iter(form['examples'])) == 'DescribeStacks', 'Existing root POST default example changed'
+    assert digest(form['examples'].pop('GetAttributes', None)) == '7d9e2594400ac49720ee8792e67549ebb027ac64aa5cb1489c389e0d6abe01fd', 'SimpleDB GetAttributes preset changed'
+    assert digest(props.pop('ItemName', None)) == '4f3ce58d185af32421e5714428e0a11cebb1124e92add7445387ca04d831f516', 'SimpleDB ItemName field changed'
+    domain = props.get('DomainName', {})
+    assert domain.get('description') == 'Existing local domain for DomainMetadata, GetAttributes or DeleteAttributes. Do not include DomainName for Select; use the domain in SelectExpression.', 'SimpleDB GetAttributes domain note changed'
+    domain['description'] = 'Existing local domain for DomainMetadata or DeleteAttributes. Do not include DomainName for Select; use the domain in SelectExpression.'
+    consistent = props.get('ConsistentRead', {})
+    assert consistent.get('description') == 'Optional for GetAttributes or Select. Keep the same value on every Select page.', 'SimpleDB GetAttributes consistency note changed'
+    consistent['description'] = 'Optional for Select. Keep the same value on every page.'
+
+
+def project_simpledb_select(spec):
+    """Project only the precise reviewed additions, preserving all earlier guards."""
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    actions = props['Action']['enum']
+    # DeleteAttributes previously had a template but was missing from the enum.
+    assert actions[-2:] == ['DeleteAttributes', 'Select'] and all(actions.count(a) == 1 for a in actions[-2:]), 'SimpleDB Select action list changed'
+    del actions[-2:]
+    fields = {k: props.pop(k, None) for k in ('SelectExpression', 'ConsistentRead', 'NextToken')}
+    assert digest(fields) == '1f253a796e2b3f502a9bfd70be5f1c0140ea8cd974db9646497a7a743401111a', 'SimpleDB Select fields changed'
+    assert digest(form['examples'].pop('Select', None)) == '2d5602fc395a166ae8ded1f65fb99b43e0aaee42ec97751cceb224e565d62c2c', 'SimpleDB Select example changed'
+    domain = props.get('DomainName', {})
+    assert domain.get('description') == 'Existing local domain for DomainMetadata or DeleteAttributes. Do not include DomainName for Select; use the domain in SelectExpression.', 'SimpleDB domain documentation changed'
+    domain['description'] = 'Existing local SimpleDB domain name, required for DomainMetadata only in these presets.'
+
+
+def project_simpledb_domain_metadata(spec):
+    """Validate and remove the exact additive read-only metadata preset."""
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    actions = props['Action']['enum']
+    assert actions.count('DomainMetadata') == 1 and actions[-1] == 'DomainMetadata', 'SimpleDB metadata action changed'
+    actions.pop()
+    assert digest(props.pop('DomainName', None)) == 'd83344e74f00a68db4243541dc1c653b379c0dfcc964f9c6d932fc72a69bfe44', 'SimpleDB metadata domain input changed'
+    assert digest(form['examples'].pop('DomainMetadata', None)) == 'd5fbab8045e59efb874fa56f007e41554cbc01660f44b57f34bc7e3637191c69', 'SimpleDB metadata example changed'
+
+
+def project_simpledb_list_domains(spec):
+    """Validate then remove only the reviewed root POST reference additions."""
+    post = spec['paths']['/']['post']
+    services = [p for p in post['parameters'] if p.get('name') == 'X-Simulator-Service']
+    assert len(services) == 1, 'SimpleDB service selector changed'
+    form = post['requestBody']['content']['application/x-www-form-urlencoded']
+    props = form['schema']['properties']
+    for values, choice in ((services[0]['schema']['enum'], 'sdb'),
+                           (props['Action']['enum'], 'ListDomains'),
+                           (props['Version']['enum'], '2009-04-15')):
+        assert values.count(choice) == 1 and values[-1] == choice, 'SimpleDB option changed: ' + choice
+        values.pop()
+    example = form['examples'].pop('ListDomains', None)
+    assert digest(example) == '46fb6adf3e85a3be1ce01bfb2aedf045387aae365b8715f1fe7b127d1ee536ef', 'SimpleDB ListDomains example changed'
+    response = post['responses']['200']['content'].pop('text/xml', None)
+    assert digest(response) == '11a7932f16b348011034c0f82be5a858922db9d92fcec924d3190612c5c6bc09', 'SimpleDB XML media/example changed'
+
+
+
+def project_simpledb_delete_attributes(spec):
+    """Validate the exact conditional single-value XML Query preset."""
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+    example = form['examples'].pop('DeleteAttributes', None)
+    assert digest(example) == '155821983ff943031d61913b8d87b4a4bf6ea735567231b1fb51bfff69e18536', 'SimpleDB DeleteAttributes preset changed'
+
+
+SERVER_COLLECTION = '/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/server'
+
+
+def project_sakura_server_list_only(spec):
+    """Check and remove only the reviewed Sakura Server list path and tag."""
+    spec = copy.deepcopy(spec)
+    tag = {'name': 'Sakura Server metadata',
+           'description': 'Read saved Server metadata in the configured local zone; no VM or network state.'}
+    declared = [entry for entry in spec['tags'] if entry['name'] == tag['name']]
+    grouped = [group for group in spec['x-tagGroups'] if tag['name'] in group['tags']]
+    assert declared == [tag], 'Server List tag missing or changed'
+    assert len(grouped) == 1 and grouped[0]['name'] == 'Sakura Cloud', 'Server List tag misgrouped'
+    assert grouped[0]['tags'].count(tag['name']) == 1, 'Server List tag duplicated'
+    spec['tags'].remove(tag)
+    grouped[0]['tags'].remove(tag['name'])
+    server = spec['paths'].pop(SERVER_COLLECTION, None)
+    assert digest(server) == '81203e3d7065de93e30b5941964ba52f94a11c12888f61b85dbe7c542dc9a521', 'Server List reference changed'
+    return spec
+
+
+def project_server_list(spec):
+    spec = project_sakura_server_list_only(spec)
+    project_before_kms_grants_and_deletion(spec, digest)
+    project_monitoring(spec)
+    project_simpledb_create_domain(spec)
+    project_ec2_describe_instances(spec)
+    project_simpledb_delete_attributes(spec)
+    project_simpledb_get_attributes(spec)
+    project_simpledb_select(spec)
+    project_simpledb_domain_metadata(spec)
+    project_simpledb_list_domains(spec)
+    inherited = copy.deepcopy(spec)
+    project_before_route53_console(inherited)
+    project_before_ptr(inherited['paths'])
+    # The older Sakura guard already covered the preceding SSM API. The
+    # full SSM projection later still sees and validates all seven operations.
+    project_before_ssm_document_versions(inherited)
+    assert digest(inherited['paths']) == '1dce93acc032ee7c312d7a8bd9e7442368953b59403f494e5fb3ab8e20d2ede8', 'Pre-existing reference paths changed'
+    assert digest(inherited) == '62dc82bc8496d80e92364df28c940012d22498553e779929dd10fa431a0a57c6', 'Pre-existing reference spec changed'
+    return spec
+
+
 def preserved(spec):
+    spec = project_server_list(spec)
     spec = project_before_route53(spec)
     # Validate the three reviewed DeleteLogStream additions exactly, then remove
     # only those additions from a copy. Every pre-existing digest below is kept
@@ -111,8 +319,322 @@ class SakuraReference(unittest.TestCase):
     def setUpClass(cls):
         cls.spec=json.loads((ROOT/'internal/server/apidocs/openapi.json').read_text())
 
+    def test_simpledb_create_domain_adds_only_the_existing_bounded_operation(self):
+        def form(spec):
+            return spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+
+        media = form(self.spec)
+        value = media['examples']['CreateDomain']['value']
+        validator(self.spec, media['schema']).validate(value)
+        self.assertEqual(value, {'Action': 'CreateDomain', 'Version': '2009-04-15',
+                                 'DomainName': 'scalar-practice-domain'})
+        for label, change in (
+            ('duplicate action', lambda f: f['schema']['properties']['Action']['enum'].append('CreateDomain')),
+            ('extra operation', lambda f: f['examples'].update(DeleteDomain={'value': {'Action': 'DeleteDomain'}})),
+            ('unbounded body', lambda f: f['examples']['CreateDomain']['value'].update(ItemName='unexpected')),
+            ('misleading read hint', lambda f: f['examples']['CreateDomain'].update(summary='SimpleDB CreateDomain (read-only)')),
+            ('hidden scope note', lambda f: f['schema']['properties']['DomainName'].update(description='Domain name')),
+            ('default example reordered', lambda f: f['examples'].update(DescribeStacks=f['examples'].pop('DescribeStacks'))),
+        ):
+            with self.subTest(label=label), self.assertRaises(AssertionError):
+                changed = copy.deepcopy(self.spec)
+                change(form(changed))
+                project_server_list(changed)
+        preserved(self.spec)
+
+    def test_ec2_preset_allows_only_bounded_read(self):
+        post = self.spec['paths']['/']['post']
+        media = 'application/x-www-form-urlencoded'
+        form = post['requestBody']['content'][media]
+        value = form['examples']['DescribeInstances']['value']
+        self.assertEqual(value, {'Action': 'DescribeInstances', 'Version': '2016-11-15'})
+        for label, change in (
+            ('unsupported launch', lambda p, f: f['examples'].update(RunInstances={'value': {'Action': 'RunInstances'}})),
+            ('unsupported filter', lambda p, f: f['examples']['DescribeInstances']['value'].update({'Filter.1.Name': 'tag:Name'})),
+            ('missing service choice', lambda p, f: next(h for h in p['parameters'] if h.get('name') == 'X-Simulator-Service')['schema']['enum'].remove('ec2')),
+            ('duplicate version', lambda p, f: f['schema']['properties']['Version']['enum'].append('2016-11-15')),
+        ):
+            with self.subTest(label=label):
+                broken = copy.deepcopy(self.spec)
+                p = broken['paths']['/']['post']
+                change(p, p['requestBody']['content'][media])
+                with self.assertRaises(AssertionError):
+                    project_server_list(broken)
+        project_server_list(self.spec)
+
+    def test_single_server_list_preserves_every_old_path(self):
+        server = self.spec['paths'][SERVER_COLLECTION]
+        assert set(server) == {'parameters', 'get'}
+        assert server['get']['operationId'] == 'SakuraListServers'
+        for change in (
+            lambda paths: paths.pop(SERVER_COLLECTION),
+            lambda paths: paths[SERVER_COLLECTION].update(post={}),
+            lambda paths: paths[COLLECTION]['get'].update(summary='mutated Disk'),
+            lambda paths: paths.update({'/unrelated-new': {}}),
+        ):
+            broken = copy.deepcopy(self.spec)
+            change(broken['paths'])
+            with self.assertRaises(AssertionError):
+                project_server_list(broken)
+        project_server_list(self.spec)
+
+    def test_server_list_navigation_rejects_missing_and_misgrouped_tag(self):
+        for change in ('declaration', 'missing-group', 'wrong-group', 'duplicate'):
+            broken = copy.deepcopy(self.spec)
+            tag = 'Sakura Server metadata'
+            owner = next(group for group in broken['x-tagGroups'] if group['name'] == 'Sakura Cloud')
+            if change == 'declaration':
+                broken['tags'] = [entry for entry in broken['tags'] if entry['name'] != tag]
+            elif change == 'duplicate':
+                owner['tags'].append(tag)
+            else:
+                owner['tags'].remove(tag)
+                if change == 'wrong-group':
+                    next(group for group in broken['x-tagGroups'] if group is not owner)['tags'].append(tag)
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                project_server_list(broken)
+
+    def test_simpledb_write_cleanup_preservation_and_negative_controls(self):
+        preserved(copy.deepcopy(self.spec))
+        def form(s):
+            return s['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+        for action in ('PutAttributes', 'DeleteDomain'):
+            validator(self.spec, form(self.spec)['schema']).validate(form(self.spec)['examples'][action]['value'])
+        for mutate in (
+            lambda f: f['examples']['PutAttributes']['value'].update({'Attribute.1.Replace': 'false'}),
+            lambda f: f['examples']['DeleteDomain']['value'].update(DomainName='shared-domain'),
+            lambda f: f['schema']['properties']['Attribute.1.Replace'].update(type='boolean'),
+            lambda f: f['schema']['properties']['Action']['enum'].append('PutAttributes'),
+            lambda f: f['schema'].update(required=['Attribute.1.Name']),
+            lambda f: f['examples']['DescribeInternetGateways']['value'].update(MaxResults=5),
+            lambda f: f['schema']['properties']['NextToken'].update(description='changed'),
+            lambda f: f['examples']['DescribeStacks']['value'].update(StackName='changed'),
+        ):
+            broken = copy.deepcopy(self.spec)
+            mutate(form(broken))
+            with self.assertRaises(AssertionError):
+                preserved(broken)
+
+    def test_kms_grant_and_deletion_projection_rejects_drift(self):
+        root = ('paths', '/', 'post')
+        examples = root + ('requestBody', 'content', JSON11, 'examples')
+        operations = root + ('x-simulator-kms-operation-schemas',)
+        schemas = ('components', 'schemas')
+
+        def at(spec, path):
+            for key in path:
+                spec = spec[key]
+            return spec
+
+        def rejected(path, change):
+            spec = copy.deepcopy(self.spec)
+            change(at(spec, path))
+            fingerprint = digest(spec)
+            with self.assertRaises(AssertionError):
+                preserved(spec)
+            self.assertEqual(digest(spec), fingerprint)
+
+        for path, name in ((examples, 'KMSCreateGrant'), (operations, 'RevokeGrant'), (schemas, 'KMSGrantEntry')):
+            with self.subTest(path=path, name=name):
+                rejected(path, lambda entries: entries.pop(name))
+                rejected(path, lambda entries: entries[name].update(unreviewed=True))
+                rejected(path, lambda entries: entries.update(UnreviewedKMS=copy.deepcopy(entries[name])))
+
+        for path, name in (
+                (root + ('requestBody', 'content', JSON11, 'schema', 'anyOf'), 'KMSCreateGrantInput'),
+                (root + ('responses', '200', 'content', JSON11, 'schema', 'anyOf'), 'KMSGrantPage')):
+            ref = {'$ref': '#/components/schemas/' + name}
+
+            def swap_with_previous(branches):
+                i = branches.index(ref)
+                branches[i - 1], branches[i] = branches[i], branches[i - 1]
+
+            with self.subTest(union=name):
+                rejected(path, lambda branches: branches.remove(ref))
+                rejected(path, lambda branches: branches.append(ref))
+                rejected(path, swap_with_previous)
+
+        metadata = schemas + ('KMSKeyMetadata', 'properties')
+        for path, change in (
+                (operations + ('DescribeKey', 'request'), lambda entry: entry.update({'$ref': '#/components/schemas/KMSKeyInput'})),
+                (metadata + ('DeletionDate',), lambda entry: entry.update(type='string')),
+                (metadata + ('KeyState', 'enum'), lambda states: states.reverse()),
+                (examples + ('KMSListAliases', 'value'), lambda entry: entry.update(Limit=999)),
+                (schemas + ('KMSListAliasesInput',), lambda entry: entry.update(additionalProperties=True)),
+                (operations + ('Encrypt',), lambda entry: entry.update(target='unexpected')),
+                (examples + ('SSMGetParameter', 'value'), lambda entry: entry.update(Name='different-parameter')),
+                (('paths',), lambda paths: paths.update({'/unreviewed': {}}))):
+            with self.subTest(inherited_or_revised=path):
+                rejected(path, change)
+
     def test_all_existing_operations_components_and_28_templates_are_exact(self):
         preserved(self.spec)
+
+    def test_read_only_simpledb_select_projection(self):
+        def form(d):
+            return d['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+        example = form(self.spec)['examples']['Select']['value']
+        validator(self.spec, form(self.spec)['schema']).validate(example)
+        self.assertEqual(example, {'Action': 'Select', 'Version': '2009-04-15',
+            'SelectExpression': 'select itemName() from `example-domain` limit 25', 'ConsistentRead': 'true'})
+        preceding = copy.deepcopy(self.spec)
+        project_monitoring(preceding)
+        project_simpledb_create_domain(preceding)
+        project_ec2_describe_instances(preceding)
+        project_simpledb_get_attributes(preceding)
+        project_simpledb_select(copy.deepcopy(preceding))
+        for change in (
+            lambda f: f['schema']['properties']['Action']['enum'].append('Select'),
+            lambda f: f['schema']['properties'].pop('ConsistentRead'),
+            lambda f: f['schema']['properties']['NextToken'].update(type='integer'),
+            lambda f: f['examples']['Select']['value'].update(Action='DeleteAttributes'),
+            lambda f: f['examples']['Select']['value'].update(DomainName='elsewhere'),
+        ):
+            changed = copy.deepcopy(preceding)
+            change(form(changed))
+            with self.assertRaises(AssertionError):
+                project_simpledb_select(changed)
+
+    def test_read_only_simpledb_get_attributes_preserves_previous_presets(self):
+        def form(spec):
+            return spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']
+
+        actual = form(self.spec)
+        example = actual['examples']['GetAttributes']['value']
+        validator(self.spec, actual['schema']).validate(example)
+        self.assertEqual(example, {'Action': 'GetAttributes', 'Version': '2009-04-15',
+                                   'DomainName': 'scalar-practice-domain', 'ItemName': 'scalar-practice-item',
+                                   'ConsistentRead': 'true'})
+        preceding = copy.deepcopy(self.spec)
+        project_monitoring(preceding)
+        project_simpledb_create_domain(preceding)
+        project_ec2_describe_instances(preceding)
+        project_simpledb_get_attributes(copy.deepcopy(preceding))
+        preserved(self.spec)
+        for label, change in (
+            ('missing action', lambda f: f['schema']['properties']['Action']['enum'].remove('GetAttributes')),
+            ('duplicate action', lambda f: f['schema']['properties']['Action']['enum'].append('GetAttributes')),
+            ('foreign write', lambda f: f['examples']['GetAttributes']['value'].update(Action='PutAttributes')),
+            ('write controls', lambda f: f['examples']['GetAttributes']['value'].update({'Expected.Exists': 'false'})),
+            ('wrong default', lambda f: f['examples'].update(DescribeStacks=f['examples'].pop('DescribeStacks'))),
+            ('unbounded item name', lambda f: f['schema']['properties']['ItemName'].pop('maxLength')),
+            ('changed authority note', lambda f: f['examples']['GetAttributes'].update(description='unreviewed')),
+            ('changed shared field', lambda f: f['schema']['properties']['DomainName'].update(description='unreviewed')),
+            ('changed consistency note', lambda f: f['schema']['properties']['ConsistentRead'].update(description='unreviewed')),
+        ):
+            changed = copy.deepcopy(self.spec)
+            change(form(changed))
+            with self.subTest(change=label), self.assertRaises(AssertionError):
+                preserved(changed)
+
+    def test_simpledb_projection_cannot_hide_missing_changed_or_inherited_contracts(self):
+        def post(spec):
+            return spec['paths']['/']['post']
+
+        def service(spec):
+            return next(p for p in post(spec)['parameters'] if p.get('name') == 'X-Simulator-Service')
+
+        def form(spec):
+            return post(spec)['requestBody']['content']['application/x-www-form-urlencoded']
+
+        def response(spec):
+            return post(spec)['responses']['200']['content']
+
+        for label, change in (
+            ('missing selector', lambda spec: service(spec)['schema']['enum'].remove('sdb')),
+            ('duplicate selector', lambda spec: service(spec)['schema']['enum'].append('sdb')),
+            ('selector promoted to default', lambda spec: service(spec)['schema']['enum'].insert(
+                0, service(spec)['schema']['enum'].pop())),
+            ('missing action', lambda spec: form(spec)['schema']['properties']['Action']['enum'].remove('ListDomains')),
+            ('wrong query version', lambda spec: form(spec)['schema']['properties']['Version']['enum'].__setitem__(-1, '2020-01-01')),
+            ('missing form example', lambda spec: form(spec)['examples'].pop('ListDomains')),
+            ('missing metadata action', lambda spec: form(spec)['schema']['properties']['Action']['enum'].remove('DomainMetadata')),
+            ('missing metadata field', lambda spec: form(spec)['schema']['properties'].pop('DomainName')),
+            ('wrong metadata domain field shape', lambda spec: form(spec)['schema']['properties']['DomainName'].update(type='integer')),
+            ('missing metadata example', lambda spec: form(spec)['examples'].pop('DomainMetadata')),
+            ('changed metadata action', lambda spec: form(spec)['examples']['DomainMetadata']['value'].update(Action='ListDomains')),
+            ('extra metadata form field', lambda spec: form(spec)['examples']['DomainMetadata']['value'].update(Unexpected='bad')),
+            ('changed metadata permission note', lambda spec: form(spec)['examples']['DomainMetadata'].update(description='changed')),
+            ('extra form field', lambda spec: form(spec)['examples']['ListDomains']['value'].update(Unexpected='bad')),
+            ('changed access note', lambda spec: form(spec)['examples']['ListDomains'].update(description='changed')),
+            ('missing XML media', lambda spec: response(spec).pop('text/xml')),
+            ('unreviewed XML addition', lambda spec: response(spec)['text/xml']['examples'].update(
+                Unexpected={'value': '<unexpected/>'})),
+            ('inherited CloudFormation example changed', lambda spec: form(spec)['examples']['DescribeStacks']['value'].update(
+                StackName='unexpected')),
+            # Keep the batch projection's required union structurally valid so
+            # the inherited digest rejects the change as an assertion.
+            ('inherited JSON media changed', lambda spec: response(spec)['application/x-amz-json-1.0'].update(
+                description='unreviewed media description')),
+            ('inherited non-root path changed', lambda spec: spec['paths']['/{bucket}']['put'].update(
+                summary='unreviewed description')),
+        ):
+            broken = copy.deepcopy(self.spec)
+            change(broken)
+            with self.subTest(change=label), self.assertRaises(AssertionError):
+                preserved(broken)
+
+    def test_simpledb_delete_attributes_preset_is_one_conditional_pair(self):
+        def examples(spec):
+            return spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']['examples']
+
+        value = examples(self.spec)['DeleteAttributes']['value']
+        self.assertEqual(value, {
+            'Action': 'DeleteAttributes', 'Version': '2009-04-15',
+            'DomainName': 'example-domain', 'ItemName': 'example-item',
+            'Attribute.1.Name': 'example-attribute', 'Attribute.1.Value': 'replace-with-current-value',
+            'Expected.Name': 'example-attribute', 'Expected.Value': 'replace-with-current-value',
+        })
+        for label, change in (
+            ('missing preset', lambda x: x.pop('DeleteAttributes')),
+            ('missing row selector', lambda x: x['DeleteAttributes']['value'].pop('Attribute.1.Name')),
+            ('unconditional delete', lambda x: x['DeleteAttributes']['value'].pop('Expected.Value')),
+            ('wrong expected value', lambda x: x['DeleteAttributes']['value'].update({'Expected.Value': 'elsewhere'})),
+            ('unreviewed extra input', lambda x: x['DeleteAttributes']['value'].update(Unexpected='extra')),
+            ('changed authority note', lambda x: x['DeleteAttributes'].update(description='unreviewed')),
+        ):
+            broken = copy.deepcopy(self.spec)
+            change(examples(broken))
+            with self.subTest(change=label), self.assertRaisesRegex(AssertionError, 'SimpleDB DeleteAttributes preset changed'):
+                project_server_list(broken)
+
+    def test_document_version_projection_cannot_hide_reference_or_inherited_drift(self):
+        name = 'SSMListDocumentVersions'
+
+        def root(spec):
+            return spec['paths']['/']['post']
+
+        def request(spec):
+            return root(spec)['requestBody']['content'][JSON11]
+
+        def response(spec):
+            return root(spec)['responses']['200']['content'][JSON11]
+
+        def move_version(spec):
+            union = response(spec)['schema']['anyOf']
+            ref = {'$ref': '#/components/schemas/' + name + 'Output'}
+            union.remove(ref)
+            union.insert(0, ref)
+
+        for label, change, expected in (
+            ('missing request', lambda s: request(s)['examples'].pop(name), 'reference changed'),
+            ('wrong target', lambda s: request(s)['examples'][name].update(summary='X-Amz-Target: other'), 'reference changed'),
+            ('invented response', lambda s: response(s)['examples'][name]['value'].update(Content='new'), 'reference changed'),
+            ('weakened input', lambda s: s['components']['schemas'][name + 'Input'].update(additionalProperties=True), 'reference changed'),
+            ('widened version model', lambda s: s['components']['schemas']['SSMDocumentVersionInfo']['properties']['DocumentFormat'].update(enum=['JSON', 'YAML']), 'reference changed'),
+            ('missing output model', lambda s: s['components']['schemas'].pop(name + 'Output'), 'reference changed'),
+            ('wrong IAM permission', lambda s: root(s)['x-simulator-ssm-document-operation-schemas']['AmazonSSM.ListDocumentVersions'].update(permission='unreviewed'), 'reference changed'),
+            ('duplicate request reference', lambda s: request(s)['schema']['anyOf'].append({'$ref': '#/components/schemas/' + name + 'Input'}), 'union binding changed'),
+            ('moved response reference', move_version, 'union order changed'),
+            ('changed operation text', lambda s: root(s).update(description=root(s)['description'].replace('the preset does not create anything', 'the preset writes a parent')), 'description changed'),
+            ('changed previous SSM operation', lambda s: request(s)['examples']['SSMListDocuments']['value'].update(MaxResults=49), 'Pre-existing reference paths changed'),
+            ('unreviewed similar schema', lambda s: s['components']['schemas'].update(SSMUnreviewedVersion={'type': 'object'}), 'Pre-existing reference spec changed'),
+        ):
+            broken = copy.deepcopy(self.spec)
+            change(broken)
+            error = expected if expected.startswith('Pre-existing') else 'SSM ListDocumentVersions ' + expected
+            with self.subTest(change=label), self.assertRaisesRegex(AssertionError, error):
+                project_server_list(broken)
 
     def test_sqs_batch_projection_cannot_hide_contract_or_inherited_drift(self):
         def media(spec):

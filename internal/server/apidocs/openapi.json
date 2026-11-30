@@ -78,7 +78,7 @@
       },
       "post": {
         "summary": "AWS native JSON or Query operation",
-        "description": "**Static request templates:** choose the correct Content-Type and routing headers before Test Request \u2192 Send. SSM/SQS send JSON with X-Amz-Target (JSON 1.1 for SSM, JSON 1.0 for SQS); CloudFormation/IAM send URL-encoded Query fields. The 200 response is JSON for SSM/SQS and XML for Query protocols. A successful DeleteStack has no result payload beyond Query response metadata.\n\nNative regional root endpoint. SQS: X-Amz-Target AmazonSQS.CreateQueue, ListQueues, GetQueueUrl, DeleteQueue, SendMessage, ReceiveMessage, DeleteMessage, DeleteMessageBatch, ChangeMessageVisibility, GetQueueAttributes (JSON 1.0, Standard queues only; local body limit 256 KiB, aggregate physical storage 10000 messages/64 MiB across queues/regions including expired foreign rows until scoped cleanup; bytes count body UTF-8 plus stored attribute JSON. Over-budget SendMessage returns local SimulatorQuotaExceeded without mutation; existing over-cap data remains readable/deletable; FIFO, Query protocol, SendMessageBatch, ChangeMessageVisibilityBatch and dead-letter redrive are unsupported). SSM: X-Amz-Target AmazonSSM.PutParameter, GetParameter, GetParameters, GetParametersByPath, DescribeParameters, DeleteParameter, DeleteParameters. DeleteParameters requires 1\u201310 names and ssm:DeleteParameters on every distinct target, including missing names. The simulator validates and authorizes the complete batch before one atomic transaction. Duplicate names appear once in first-occurrence order within DeletedParameters or InvalidParameters. These ordering and atomicity guarantees are local bounds, not AWS equivalence. CloudFormation: CreateStack, DescribeStacks, DeleteStack; S3 buckets, SSM parameters, inline Python Lambda functions, one inline IAM identity policy per role, five Regional REST API Gateway resource types, and bounded Lambda::Permission. Unsupported options fail. Real credentials and session tokens are rejected. Create/DeleteStack also require the caller to allow the underlying S3/SSM/IAM/Lambda actions; CAPABILITY_IAM grants no permissions. API resources use NONE/POST AWS_PROXY local Lambda, same-stack API children, explicit deployment DependsOn methods and reverse guarded cleanup. Lambda permission uses only apigateway.amazonaws.com and local execute-api SourceArn. No service RoleArn or general CloudFormation lifecycle is supported. IAM customer-managed policies and role attachments are also available through the dedicated IAM provider template, with explicit ListPolicies Scope=Local. IAM is global: send X-Simulator-Service: iam, Version2010-05-08 and one of CreateRole/GetRole/ListRoles/DeleteRole/PutRolePolicy/GetRolePolicy/DeleteRolePolicy/ListRolePolicies/UpdateAssumeRolePolicy. Policy documents are JSON strings; successful IAM XML returns them RFC3986 URL-encoded. Native role names use the local alphanumeric/underscore/hyphen subset,1\u201364; inline policy names1\u2013128 AWS characters. Trust and aggregate policies32KiB, at most10 inline policies/100 statements,1000 active+retired name claims. Deleted role names cannot be adopted by legacy identity writes. Customer-managed grants and the exact read-only AmazonSSMManagedInstanceCore v2 builtin are supported; no general AWS policy catalog or session issuance.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.\n\nUse X-Amz-Target TrentService.<operation> matching the selected body example; example choice does not change routing headers automatically. CreateKey first, copy returned KeyId into later requests, and copy an actual local Encrypt CiphertextBlob into Decrypt (the valid-base64 documentation placeholder is deliberately not decryptable). All calls require host X-Simulator-Token or signed-in local session. Dummy TCSIM SigV4 scope is not authentication.\n\nCreateKey/ListKeys require their exact kms action on *. DescribeKey/EnableKey/DisableKey/GetKeyPolicy/Encrypt/Decrypt require the actual key ARN. Decrypt without KeyId resolves the local blob key. Explicit Deny wins. Programmatic default policy only enables local identity-policy delegation; no grant for all participants.\n\nEnabled/Disabled only; disabled blocks Encrypt/Decrypt, metadata/default policy remain readable. Local request64KiB,1000keys,plaintext1\u20134096bytes,context100entries/8192canonicalbytes,counter2^32 ceiling. Ciphertext/material are simulator-local; SQLite stores raw material, not an at-rest security boundary. Unsupported aliases/tags/grants/custom policies/asymmetric/data keys/rotation/deletion/multi-region/CFN/other-service encryption fail; no problem availability is implied. Actual AWS eventual consistency and ciphertext portability are not reproduced.\n\nKMS JSON1.1 targets TrentService.CreateKey/DescribeKey/ListKeys/EnableKey/DisableKey/GetKeyPolicy/Encrypt/Decrypt are also accepted here. This root JSON1.1 section includes all eight bounded KMS body templates and limitations.\n\nSQS static templates use application/x-amz-json-1.0 with X-Amz-Target: AmazonSQS.<operation> and X-Simulator-Service: sqs. Replace QueueUrl and ReceiptHandle fixtures with current native values; static examples are not live saved state. CloudWatch Logs JSON1.1 uses Logs_20140328.<operation> and service=logs; only the seven declared operations are implemented. Choose the matching headers separately from the body example. Secrets Manager adds seven bounded JSON1.1 operations over this same root; practice values are plaintext, not KMS-encrypted. No recovery window or rotation.\n\n**DynamoDB JSON 1.0 static templates:** select application/x-amz-json-1.0 and set X-Amz-Target to the exact DynamoDB_20120810.<operation> shown by the selected example. X-Simulator-Service may be dynamodb. Use a private practice table name; samples are not current state and selecting a body does not automatically change the target header. Seven basic operations only; immediate local lifecycle, no indexes/Query/Scan/console/CFN. DeleteItem of an absent key is idempotent; unsupported options fail. Item bytes use UTF-8 and decoded binary rather than JSON transfer length; numeric sizing is approximate. Failed conditional, oversized and IAM-refused writes leave saved state unchanged. DeleteTable permanently removes that practice table and all its items.\n\nKMS aliases: TrentService.CreateAlias, ListAliases, UpdateAlias, DeleteAlias. Customer alias names include alias/ and are case-sensitive; alias/aws/ is reserved. Alias targets are concrete local key IDs/ARNs in the same account/Region. Create requires kms:CreateAlias on alias+target, Update kms:UpdateAlias on alias+old+new, Delete kms:DeleteAlias on alias+target, List kms:ListAliases on *. Local aliases are capped at1000 total/50 per key; ListAliases defaults50 and accepts1\u2013100. Create/Update/Delete return empty200. Encrypt/Decrypt accept aliases, resolving and authorizing the concrete key in the same transaction. No alias identifiers for DescribeKey/EnableKey/DisableKey/GetKeyPolicy, AWS-managed aliases, alias ABAC, key deletion lifecycle, grants or CFN KMS resources.\n\nSQS DeleteMessageBatch: 1\u201310 distinct entry IDs, IAM sqs:DeleteMessage on the queue ARN. HTTP200 always includes Successful and Failed arrays; inspect both even on success. Invalid/stale/expired/peer receipts are per-entry SenderFault failures. Local partitions retain input order and repeated handles with different IDs succeed only on the first occurrence, unlike an AWS ordering guarantee. A required SQL, cancellation, commit or acknowledgement failure returns sanitized500 and rolls back every deletion and scoped expiry cleanup, without a success list. No batch console action is added.\n\nSSM documents: CreateDocument, GetDocument, DescribeDocument, ListDocuments,\nUpdateDocument and DeleteDocument manage local definitions only. Stored Command\nschema 2.2 JSON contains bounded literal aws:runShellScript steps but is never\nexecuted by these APIs. Status Active means the definition is stored, not that\ncommands ran. No SendCommand, inventory or sessions are added.\n\nAll calls require the existing host session/token and action-specific IAM on\narn:aws:ssm:<region>:000000000000:document/<name>; ListDocuments uses *. Update\nrequires both ssm:UpdateDocument and ssm:GetDocument. Create starts version 1;\nUpdate appends a version only when DocumentVersion is current or $LATEST.\nDefault remains 1. Get/Describe accept $DEFAULT/$LATEST or a saved version.\nDelete removes all versions and returns HTTP 200 with an empty body. Examples\nare static and destructive examples must use disposable local definitions.\n\nOnly the declared input fields are accepted. Names 3..128 ASCII letters/digits/\nunderscore/hyphen/dot, no aws/amazon/amzn prefix. Content <=64 KiB, envelope <=512\nKiB, global <=100 documents/8 MiB content, <=100 versions/document. List page\nsize 1..50; tokens bind caller/region/page size/current snapshot and expire by\nmutation. Unsupported formats, tags, attachments, roles, sharing, interpolation,\nversion-specific deletion and other schema features fail rather than being\nsilently ignored. Local transactions/pagination/quota are simulator contracts,\nnot promises of identical AWS behavior. No batch console UI or document console\nis added by this increment.\n\nOpt-in native RunCommand: SendCommand, GetCommandInvocation and ListCommands require the configured canonical guest backend, host access token and verified assumed-role SigV4 SSM credentials. They are unavailable by default; console cookies or dummy signature credentials alone cannot invoke them. Only AWS-RunShellScript is accepted; saved custom document definitions remain non-executable. SendCommand can execute guest shell code and is intentionally not prefilled as a runnable example. It requires ssm:SendCommand on the AWS document ARN and every instance, from one current policy snapshot. Targets must share one retained deployment. List/Get require their IAM action on * and additionally restrict visibility to the current role incarnation and region (a local restriction, not AWS account-wide parity). ListCommands requires exactly one InvokedAfter RFC3339 filter, page size 1..50, and immutable ten-minute cursors. Command quota 128 retained; at most eight targets, 32 script strings totaling 8192 UTF-8 bytes, 4096 output bytes per stream. Unknown results are errors, never successful execution; discover existing commands instead of resubmitting after an uncertain response. No CancelCommand, arbitrary documents, session-manager-plugin compatibility or real-guest acceptance is implied. The document-management section above describes a separate definition-only API.",
+        "description": "**Static request templates:** choose the correct Content-Type and routing headers before Test Request \u2192 Send. SSM/SQS send JSON with X-Amz-Target (JSON 1.1 for SSM, JSON 1.0 for SQS); CloudFormation/IAM send URL-encoded Query fields. The 200 response is JSON for SSM/SQS and XML for Query protocols. A successful DeleteStack has no result payload beyond Query response metadata.\n\nNative regional root endpoint. SQS: X-Amz-Target AmazonSQS.CreateQueue, ListQueues, GetQueueUrl, DeleteQueue, SendMessage, ReceiveMessage, DeleteMessage, DeleteMessageBatch, ChangeMessageVisibility, GetQueueAttributes (JSON 1.0, Standard queues only; local body limit 256 KiB, aggregate physical storage 10000 messages/64 MiB across queues/regions including expired foreign rows until scoped cleanup; bytes count body UTF-8 plus stored attribute JSON. Over-budget SendMessage returns local SimulatorQuotaExceeded without mutation; existing over-cap data remains readable/deletable; FIFO, Query protocol, SendMessageBatch, ChangeMessageVisibilityBatch and dead-letter redrive are unsupported). SSM: X-Amz-Target AmazonSSM.PutParameter, GetParameter, GetParameters, GetParametersByPath, DescribeParameters, DeleteParameter, DeleteParameters. DeleteParameters requires 1\u201310 names and ssm:DeleteParameters on every distinct target, including missing names. The simulator validates and authorizes the complete batch before one atomic transaction. Duplicate names appear once in first-occurrence order within DeletedParameters or InvalidParameters. These ordering and atomicity guarantees are local bounds, not AWS equivalence. CloudFormation: CreateStack, DescribeStacks, DeleteStack; S3 buckets, SSM parameters, inline Python Lambda functions, one inline IAM identity policy per role, five Regional REST API Gateway resource types, and bounded Lambda::Permission. Unsupported options fail. Real credentials and session tokens are rejected. Create/DeleteStack also require the caller to allow the underlying S3/SSM/IAM/Lambda actions; CAPABILITY_IAM grants no permissions. API resources use NONE/POST AWS_PROXY local Lambda, same-stack API children, explicit deployment DependsOn methods and reverse guarded cleanup. Lambda permission uses only apigateway.amazonaws.com and local execute-api SourceArn. No service RoleArn or general CloudFormation lifecycle is supported. IAM customer-managed policies and role attachments are also available through the dedicated IAM provider template, with explicit ListPolicies Scope=Local. IAM is global: send X-Simulator-Service: iam, Version2010-05-08 and one of CreateRole/GetRole/ListRoles/DeleteRole/PutRolePolicy/GetRolePolicy/DeleteRolePolicy/ListRolePolicies/UpdateAssumeRolePolicy. Policy documents are JSON strings; successful IAM XML returns them RFC3986 URL-encoded. Native role names use the local alphanumeric/underscore/hyphen subset,1\u201364; inline policy names1\u2013128 AWS characters. Trust and aggregate policies32KiB, at most10 inline policies/100 statements,1000 active+retired name claims. Deleted role names cannot be adopted by legacy identity writes. Customer-managed grants and the exact read-only AmazonSSMManagedInstanceCore v2 builtin are supported; no general AWS policy catalog or session issuance.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.\n\nUse X-Amz-Target TrentService.<operation> matching the selected body example; example choice does not change routing headers automatically. CreateKey first, copy returned KeyId into later requests, and copy an actual local Encrypt CiphertextBlob into Decrypt (the valid-base64 documentation placeholder is deliberately not decryptable). All calls require host X-Simulator-Token or signed-in local session. Dummy TCSIM SigV4 scope is not authentication.\n\nCreateKey/ListKeys require their exact kms action on *. DescribeKey/EnableKey/DisableKey/GetKeyPolicy/Encrypt/Decrypt require the actual key ARN. Decrypt without KeyId resolves the local blob key. Explicit Deny wins. Programmatic default policy only enables local identity-policy delegation; no grant for all participants.\n\nEnabled/Disabled only; disabled blocks Encrypt/Decrypt, metadata/default policy remain readable. Local request64KiB,1000keys,plaintext1\u20134096bytes,context100entries/8192canonicalbytes,counter2^32 ceiling. Ciphertext/material are simulator-local; SQLite stores raw material, not an at-rest security boundary. Unsupported aliases/tags/grants/custom policies/asymmetric/data keys/rotation/deletion/multi-region/CFN/other-service encryption fail; no problem availability is implied. Actual AWS eventual consistency and ciphertext portability are not reproduced.\n\nKMS JSON1.1 targets TrentService.CreateKey/DescribeKey/ListKeys/EnableKey/DisableKey/GetKeyPolicy/Encrypt/Decrypt are also accepted here. This root JSON1.1 section includes all eight bounded KMS body templates and limitations.\n\nSQS static templates use application/x-amz-json-1.0 with X-Amz-Target: AmazonSQS.<operation> and X-Simulator-Service: sqs. Replace QueueUrl and ReceiptHandle fixtures with current native values; static examples are not live saved state. CloudWatch Logs JSON1.1 uses Logs_20140328.<operation> and service=logs; only the seven declared operations are implemented. Choose the matching headers separately from the body example. Secrets Manager adds seven bounded JSON1.1 operations over this same root; practice values are plaintext, not KMS-encrypted. No recovery window or rotation.\n\n**DynamoDB JSON 1.0 static templates:** select application/x-amz-json-1.0 and set X-Amz-Target to the exact DynamoDB_20120810.<operation> shown by the selected example. X-Simulator-Service may be dynamodb. Use a private practice table name; samples are not current state and selecting a body does not automatically change the target header. Seven basic operations only; immediate local lifecycle, no indexes/Query/Scan/console/CFN. DeleteItem of an absent key is idempotent; unsupported options fail. Item bytes use UTF-8 and decoded binary rather than JSON transfer length; numeric sizing is approximate. Failed conditional, oversized and IAM-refused writes leave saved state unchanged. DeleteTable permanently removes that practice table and all its items.\n\nKMS aliases: TrentService.CreateAlias, ListAliases, UpdateAlias, DeleteAlias. Customer alias names include alias/ and are case-sensitive; alias/aws/ is reserved. Alias targets are concrete local key IDs/ARNs in the same account/Region. Create requires kms:CreateAlias on alias+target, Update kms:UpdateAlias on alias+old+new, Delete kms:DeleteAlias on alias+target, List kms:ListAliases on *. Local aliases are capped at1000 total/50 per key; ListAliases defaults50 and accepts1\u2013100. Create/Update/Delete return empty200. Encrypt/Decrypt accept aliases, resolving and authorizing the concrete key in the same transaction. No alias identifiers for DescribeKey/EnableKey/DisableKey/GetKeyPolicy, AWS-managed aliases, alias ABAC, key deletion lifecycle, grants or CFN KMS resources.\n\nSQS DeleteMessageBatch: 1\u201310 distinct entry IDs, IAM sqs:DeleteMessage on the queue ARN. HTTP200 always includes Successful and Failed arrays; inspect both even on success. Invalid/stale/expired/peer receipts are per-entry SenderFault failures. Local partitions retain input order and repeated handles with different IDs succeed only on the first occurrence, unlike an AWS ordering guarantee. A required SQL, cancellation, commit or acknowledgement failure returns sanitized500 and rolls back every deletion and scoped expiry cleanup, without a success list. No batch console action is added.\n\nSSM documents: CreateDocument, GetDocument, DescribeDocument, ListDocuments,\nListDocumentVersions, UpdateDocument and DeleteDocument manage definitions only. Stored Command\nschema 2.2 JSON contains bounded literal aws:runShellScript steps but is never\nexecuted by these APIs. Status Active means the definition is stored, not that\ncommands ran. No SendCommand, inventory or sessions are added.\n\nAll calls require the existing host session/token and action-specific IAM on\narn:aws:ssm:<region>:000000000000:document/<name>; ListDocuments uses *. Update\nrequires both ssm:UpdateDocument and ssm:GetDocument. Create starts version 1;\nUpdate appends a version only when DocumentVersion is current or $LATEST.\nDefault remains 1. Get/Describe accept $DEFAULT/$LATEST or a saved version.\nDelete removes all versions and returns HTTP 200 with an empty body. Examples\nare static and destructive examples must use disposable local definitions.\n\nOnly the declared input fields are accepted. Names 3..128 ASCII letters/digits/\nunderscore/hyphen/dot, no aws/amazon/amzn prefix. Content <=64 KiB, envelope <=512\nKiB, global <=100 documents/8 MiB content, <=100 versions/document. List page\nsize 1..50; tokens bind caller/region/page size/current snapshot and expire by\nmutation. Unsupported formats, tags, attachments, roles, sharing, interpolation,\nversion-specific deletion and other schema features fail rather than being\nsilently ignored. Local transactions/pagination/quota are simulator contracts,\nnot promises of identical AWS behavior. ListDocumentVersions accepts a local\nName, with optional MaxResults and NextToken, and returns version metadata only.\nAn update invalidates a cursor for that document, not other documents. Missing\ndocuments return InvalidDocument. Supply the document name and header manually\nwhen using this example; the preset does not create anything.\n\nOpt-in native RunCommand: SendCommand, GetCommandInvocation and ListCommands require the configured canonical guest backend, host access token and verified assumed-role SigV4 SSM credentials. They are unavailable by default; console cookies or dummy signature credentials alone cannot invoke them. Only AWS-RunShellScript is accepted; saved custom document definitions remain non-executable. SendCommand can execute guest shell code and is intentionally not prefilled as a runnable example. It requires ssm:SendCommand on the AWS document ARN and every instance, from one current policy snapshot. Targets must share one retained deployment. List/Get require their IAM action on * and additionally restrict visibility to the current role incarnation and region (a local restriction, not AWS account-wide parity). ListCommands requires exactly one InvokedAfter RFC3339 filter, page size 1..50, and immutable ten-minute cursors. Command quota 128 retained; at most eight targets, 32 script strings totaling 8192 UTF-8 bytes, 4096 output bytes per stream. Unknown results are errors, never successful execution; discover existing commands instead of resubmitting after an uncertain response. No CancelCommand, arbitrary documents, session-manager-plugin compatibility or real-guest acceptance is implied. The document-management section above describes a separate definition-only API.",
         "operationId": "awsRegionalOperation",
         "parameters": [
           {
@@ -116,7 +116,11 @@
                 "sqs",
                 "logs",
                 "secretsmanager",
-                "dynamodb"
+                "dynamodb",
+                "sdb",
+                "ec2",
+                "elasticloadbalancing",
+                "monitoring"
               ]
             },
             "description": "Optional native service hint; when supplied it must match the selected service target. iam selects IAM Query; cloudformation selects CloudFormation Query. SSM/Logs/KMS/Secrets Manager use JSON 1.1; SQS/DynamoDB use JSON 1.0. This routing hint grants no access."
@@ -186,6 +190,21 @@
                     "$ref": "#/components/schemas/KMSDeleteAliasInput"
                   },
                   {
+                    "$ref": "#/components/schemas/KMSDescribeKeyInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KMSCreateGrantInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KMSListGrantsInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KMSRevokeGrantInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KMSScheduleKeyDeletionInput"
+                  },
+                  {
                     "$ref": "#/components/schemas/SecretsListSecretVersionIdsInput"
                   },
                   {
@@ -208,6 +227,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SSMListDocumentsInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SSMListDocumentVersionsInput"
                   },
                   {
                     "$ref": "#/components/schemas/SSMUpdateDocumentInput"
@@ -491,6 +513,47 @@
                     "AliasName": "alias/practice"
                   }
                 },
+                "KMSCreateGrant": {
+                  "summary": "X-Amz-Target: TrentService.CreateGrant",
+                  "description": "Replace the example key ID, role ARN or grant ID with existing local resources. Grant management uses a concrete key ID or ARN.",
+                  "value": {
+                    "KeyId": "11111111-1111-4111-8111-111111111111",
+                    "GranteePrincipal": "arn:aws:iam::000000000000:role/practice",
+                    "Operations": [
+                      "DescribeKey"
+                    ]
+                  }
+                },
+                "KMSListGrants": {
+                  "summary": "X-Amz-Target: TrentService.ListGrants",
+                  "description": "Replace the example key ID, role ARN or grant ID with existing local resources. Grant management uses a concrete key ID or ARN.",
+                  "value": {
+                    "KeyId": "11111111-1111-4111-8111-111111111111"
+                  }
+                },
+                "KMSRevokeGrant": {
+                  "summary": "X-Amz-Target: TrentService.RevokeGrant",
+                  "description": "Replace the example key ID, role ARN or grant ID with existing local resources. Grant management uses a concrete key ID or ARN.",
+                  "value": {
+                    "KeyId": "11111111-1111-4111-8111-111111111111",
+                    "GrantId": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                },
+                "KMSScheduleKeyDeletion": {
+                  "summary": "X-Amz-Target: TrentService.ScheduleKeyDeletion",
+                  "description": "Replace KeyId with the ID or ARN of your own local practice key.",
+                  "value": {
+                    "KeyId": "11111111-1111-4111-8111-111111111111",
+                    "PendingWindowInDays": 7
+                  }
+                },
+                "KMSCancelKeyDeletion": {
+                  "summary": "X-Amz-Target: TrentService.CancelKeyDeletion",
+                  "description": "Replace KeyId with the ID or ARN of your own local practice key.",
+                  "value": {
+                    "KeyId": "11111111-1111-4111-8111-111111111111"
+                  }
+                },
                 "ListSecretVersionIds": {
                   "summary": "X-Amz-Target: secretsmanager.ListSecretVersionIds",
                   "description": "Static metadata-only request. Create training/version-list first or replace SecretId with the exact saved name/full ARN. Set JSON1.1 and this target explicitly; changing a body example does not change Scalar headers. IncludeDeprecated includes retained unlabeled versions. Continuation is live and scoped, not a snapshot.",
@@ -551,6 +614,13 @@
                   "summary": "X-Amz-Target: AmazonSSM.ListDocuments (definition only)",
                   "value": {
                     "MaxResults": 10
+                  }
+                },
+                "SSMListDocumentVersions": {
+                  "summary": "X-Amz-Target: AmazonSSM.ListDocumentVersions (definition metadata only)",
+                  "value": {
+                    "Name": "local-definition",
+                    "MaxResults": 1
                   }
                 },
                 "SSMUpdateDocument": {
@@ -679,14 +749,47 @@
                       "DeleteInstanceProfile",
                       "AddRoleToInstanceProfile",
                       "RemoveRoleFromInstanceProfile",
-                      "ListInstanceProfilesForRole"
+                      "ListInstanceProfilesForRole",
+                      "ListDomains",
+                      "DomainMetadata",
+                      "DeleteAttributes",
+                      "Select",
+                      "GetAttributes",
+                      "DescribeInstances",
+                      "DescribeInternetGateways",
+                      "DescribeRouteTables",
+                      "CreateDomain",
+                      "PutAttributes",
+                      "DeleteDomain",
+                      "CreateLoadBalancer",
+                      "DescribeLoadBalancers",
+                      "DeleteLoadBalancer",
+                      "CreateTargetGroup",
+                      "DescribeTargetGroups",
+                      "ModifyTargetGroup",
+                      "DeleteTargetGroup",
+                      "RegisterTargets",
+                      "DeregisterTargets",
+                      "DescribeTargetHealth",
+                      "CreateListener",
+                      "DescribeListeners",
+                      "DeleteListener",
+                      "DescribeAlarms",
+                      "GetMetricStatistics",
+                      "PutMetricAlarm",
+                      "PutMetricData",
+                      "DeleteAlarms"
                     ]
                   },
                   "Version": {
                     "type": "string",
                     "enum": [
                       "2010-05-15",
-                      "2010-05-08"
+                      "2010-05-08",
+                      "2009-04-15",
+                      "2016-11-15",
+                      "2015-12-01",
+                      "2010-08-01"
                     ]
                   },
                   "StackName": {
@@ -694,6 +797,18 @@
                   },
                   "TemplateBody": {
                     "type": "string"
+                  },
+                  "MaxResults": {
+                    "type": "integer",
+                    "description": "EC2 DescribeRouteTables: 5\u2013100 for regional pages, optionally with association.subnet-id. EC2 DescribeInternetGateways: 5\u20131000, at most 100 emitted per page. Do not combine EC2 exact IDs with pagination."
+                  },
+                  "NextToken": {
+                    "type": "string",
+                    "description": "Omit on the first page. For EC2 DescribeRouteTables or DescribeInternetGateways, copy nextToken from the last XML result and keep the same caller, region, selector and page-size request; restart if the token is stale. For SimpleDB Select, keep the same expression and ConsistentRead."
+                  },
+                  "RouteTableId.1": {
+                    "type": "string",
+                    "description": "Optional single exact DescribeRouteTables selector. Cannot be combined with filters or pagination."
                   },
                   "RoleName": {
                     "type": "string",
@@ -750,6 +865,182 @@
                     "minLength": 1,
                     "maxLength": 128,
                     "pattern": "^[A-Za-z0-9_+=,.@-]+$"
+                  },
+                  "DomainName": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255,
+                    "pattern": "^[A-Za-z0-9_.-]+$",
+                    "description": "For CreateDomain, choose a disposable local domain name. For DomainMetadata, GetAttributes or DeleteAttributes, use an existing local domain. Do not include DomainName for Select; use the domain in SelectExpression."
+                  },
+                  "ItemName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "Exact local item name for GetAttributes or DeleteAttributes. The native API enforces a 1024-byte UTF-8 limit."
+                  },
+                  "SelectExpression": {
+                    "type": "string",
+                    "description": "SimpleDB Select only. Use a bounded expression against a domain you can query."
+                  },
+                  "ConsistentRead": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "description": "Optional for GetAttributes or Select. Keep the same value on every Select page."
+                  },
+                  "Attribute.1.Name": {
+                    "type": "string",
+                    "description": "PutAttributes: one practice attribute name."
+                  },
+                  "Attribute.1.Value": {
+                    "type": "string",
+                    "description": "PutAttributes: one practice value; an empty string is a value."
+                  },
+                  "Attribute.1.Replace": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "description": "PutAttributes: true replaces existing values of this attribute only; other attributes are preserved."
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "Name of a local Application Load Balancer or Lambda target group."
+                  },
+                  "Subnets.member.1": {
+                    "type": "string",
+                    "description": "First EC2-managed subnet ID."
+                  },
+                  "Subnets.member.2": {
+                    "type": "string",
+                    "description": "Second EC2-managed subnet ID in a different zone of the same VPC."
+                  },
+                  "SecurityGroups.member.1": {
+                    "type": "string",
+                    "description": "EC2-managed security group ID in that VPC."
+                  },
+                  "Names.member.1": {
+                    "type": "string",
+                    "description": "Optional exact load balancer or target group name."
+                  },
+                  "PageSize": {
+                    "type": "integer",
+                    "description": "Maximum results in this ELBv2 page, from 1 to 400."
+                  },
+                  "LoadBalancerArns.member.1": {
+                    "type": "string",
+                    "description": "Optional exact LoadBalancerArn for a DescribeLoadBalancers query."
+                  },
+                  "LoadBalancerArn": {
+                    "type": "string",
+                    "description": "LoadBalancerArn returned by ELBv2 in this region."
+                  },
+                  "TargetType": {
+                    "type": "string",
+                    "description": "Use lambda for a local target group."
+                  },
+                  "TargetGroupArn": {
+                    "type": "string",
+                    "description": "TargetGroupArn returned by ELBv2 in this region."
+                  },
+                  "HealthCheckEnabled": {
+                    "type": "boolean",
+                    "description": "Enable periodic checks of the local Lambda target."
+                  },
+                  "HealthCheckPath": {
+                    "type": "string",
+                    "description": "Request path passed to the function for health checks."
+                  },
+                  "Targets.member.1.Id": {
+                    "type": "string",
+                    "description": "ARN of the local Lambda function."
+                  },
+                  "Protocol": {
+                    "type": "string",
+                    "description": "Use HTTP for a local listener."
+                  },
+                  "Port": {
+                    "type": "integer",
+                    "description": "Listener port, from 1 to 65535."
+                  },
+                  "DefaultActions.member.1.Type": {
+                    "type": "string",
+                    "description": "Use forward to send requests to the target group."
+                  },
+                  "DefaultActions.member.1.TargetGroupArn": {
+                    "type": "string",
+                    "description": "Returned ARN of the group receiving listener traffic."
+                  },
+                  "ListenerArn": {
+                    "type": "string",
+                    "description": "ListenerArn returned for this load balancer."
+                  },
+                  "AlarmNames.member.1": {
+                    "type": "string"
+                  },
+                  "Namespace": {
+                    "type": "string"
+                  },
+                  "MetricName": {
+                    "type": "string"
+                  },
+                  "Unit": {
+                    "type": "string"
+                  },
+                  "StartTime": {
+                    "type": "string"
+                  },
+                  "EndTime": {
+                    "type": "string"
+                  },
+                  "Period": {
+                    "type": "string"
+                  },
+                  "Statistics.member.1": {
+                    "type": "string"
+                  },
+                  "AlarmName": {
+                    "type": "string"
+                  },
+                  "Statistic": {
+                    "type": "string"
+                  },
+                  "Threshold": {
+                    "type": "string"
+                  },
+                  "ComparisonOperator": {
+                    "type": "string"
+                  },
+                  "EvaluationPeriods": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.MetricName": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.Unit": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.Value": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.Timestamp": {
+                    "type": "string"
+                  },
+                  "Dimensions.member.1.Name": {
+                    "type": "string"
+                  },
+                  "Dimensions.member.1.Value": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.Dimensions.member.1.Name": {
+                    "type": "string"
+                  },
+                  "MetricData.member.1.Dimensions.member.1.Value": {
+                    "type": "string"
                   }
                 }
               },
@@ -1011,6 +1302,313 @@
                     "Action": "ListInstanceProfilesForRole",
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor"
+                  }
+                },
+                "ListDomains": {
+                  "summary": "SimpleDB ListDomains (read-only Query)",
+                  "description": "Select the application/x-www-form-urlencoded body and set X-Simulator-Service to sdb. Use us-east-1 or leave X-Simulator-Region unset, clear X-Amz-Target and remove any fields left from another example. Send using your existing local sign-in or simulator access token with sdb:ListDomains permission. The result lists your configured local scope and returns XML.",
+                  "value": {
+                    "Action": "ListDomains",
+                    "Version": "2009-04-15"
+                  }
+                },
+                "Select": {
+                  "summary": "SimpleDB Select (read-only item names)",
+                  "description": "Set X-Simulator-Service to sdb, clear X-Amz-Target, and use us-east-1 or leave the region header unset. Replace example-domain inside SelectExpression with your existing local domain. Send only the fields below under your local identity with sdb:Select on that domain. The XML result lists matching item names from the same store used by the console. To continue, copy NextToken from the response (even after an empty page), preserving the exact expression and ConsistentRead; stop when NextToken is absent.",
+                  "value": {
+                    "Action": "Select",
+                    "Version": "2009-04-15",
+                    "SelectExpression": "select itemName() from `example-domain` limit 25",
+                    "ConsistentRead": "true"
+                  }
+                },
+                "DeleteAttributes": {
+                  "summary": "SimpleDB DeleteAttributes (single value, conditional write)",
+                  "description": "Use a disposable local item that you own. Replace DomainName, ItemName, the attribute name, and BOTH copies of its current single value before choosing Send. Set X-Simulator-Service to sdb, clear X-Amz-Target, and use the existing local identity with sdb:DeleteAttributes on the domain. This example deletes only the matching value; deleting the last value removes the item. A stale value does not change data. Use GetAttributes to read back.",
+                  "value": {
+                    "Action": "DeleteAttributes",
+                    "Version": "2009-04-15",
+                    "DomainName": "example-domain",
+                    "ItemName": "example-item",
+                    "Attribute.1.Name": "example-attribute",
+                    "Attribute.1.Value": "replace-with-current-value",
+                    "Expected.Name": "example-attribute",
+                    "Expected.Value": "replace-with-current-value"
+                  }
+                },
+                "DomainMetadata": {
+                  "summary": "SimpleDB DomainMetadata (read-only Query)",
+                  "description": "Set X-Simulator-Service to sdb, use us-east-1 or leave X-Simulator-Region unset, and clear X-Amz-Target. Replace the example DomainName with an existing domain in your configured local scope. Send using your existing local sign-in or simulator access token with sdb:DomainMetadata permission. The XML result gives committed local domain statistics; this request does not create or change the domain.",
+                  "value": {
+                    "Action": "DomainMetadata",
+                    "Version": "2009-04-15",
+                    "DomainName": "scalar-practice-domain"
+                  }
+                },
+                "GetAttributes": {
+                  "summary": "SimpleDB GetAttributes (read-only item values)",
+                  "description": "Set X-Simulator-Service to sdb, clear X-Amz-Target, and use us-east-1 or leave X-Simulator-Region unset. Replace DomainName and ItemName with your local domain and exact item name. Send using your existing local identity with sdb:GetAttributes on that domain. The XML lists the item's saved name/value pairs from the same store used by the console and SDK. An unknown item in an existing domain returns no attributes; nothing is created or changed.",
+                  "value": {
+                    "Action": "GetAttributes",
+                    "Version": "2009-04-15",
+                    "DomainName": "scalar-practice-domain",
+                    "ItemName": "scalar-practice-item",
+                    "ConsistentRead": "true"
+                  }
+                },
+                "DescribeInstances": {
+                  "summary": "EC2 DescribeInstances (read-only discovery)",
+                  "description": "Set X-Simulator-Service to ec2, clear X-Amz-Target, and select a local X-Simulator-Region. Send with your existing simulator sign-in or host-issued token and ec2:DescribeInstances on *. The XML lists saved instance metadata for that region; an empty reservationSet is valid. No instance is launched or changed, and simulatorRuntimeState is not proof of a running VM. Do not add IDs, filters or pagination fields.",
+                  "value": {
+                    "Action": "DescribeInstances",
+                    "Version": "2016-11-15"
+                  }
+                },
+                "DescribeInternetGateways": {
+                  "summary": "EC2 DescribeInternetGateways (read-only configuration)",
+                  "description": "Set X-Simulator-Service to ec2, clear X-Amz-Target, and choose a local X-Simulator-Region. Send with your existing local sign-in or simulator token and ec2:DescribeInternetGateways on *. Shows the first page of saved CloudFormation and EC2-managed gateways, including their configured VPC attachment. Use nextToken as NextToken to continue. This read does not change attachments or verify routing or internet access.",
+                  "value": {
+                    "Action": "DescribeInternetGateways",
+                    "Version": "2016-11-15",
+                    "MaxResults": 100
+                  }
+                },
+                "DescribeRouteTables": {
+                  "summary": "EC2 DescribeRouteTables (read-only configuration)",
+                  "description": "Set X-Simulator-Service to ec2, clear X-Amz-Target, and choose a local X-Simulator-Region. Requires ec2:DescribeRouteTables on *. Lists a bounded page of verified saved route tables and explicit routes and associations from local SQLite. Keep MaxResults and the optional association.subnet-id filter unchanged and use XML nextToken as NextToken to continue. To read one existing RouteTableId.1, remove pagination and the filter first. Use the SDK or VPC console to create and delete up to 16 saved native IPv4 routes per table to the native gateway attached to the same VPC. Non-default destinations must not overlap the VPC IPv4 block or reserved service range. An existing native subnet association can move to another table of the same VPC using ReplaceRouteTableAssociation from the SDK or Console. Confirm the old ID is absent and the new ID is on the destination; the reference preset only reads configuration. No implicit main/local route or packet forwarding.",
+                  "value": {
+                    "Action": "DescribeRouteTables",
+                    "Version": "2016-11-15",
+                    "MaxResults": 100
+                  }
+                },
+                "CreateDomain": {
+                  "summary": "SimpleDB CreateDomain (writes local state)",
+                  "description": "Set X-Simulator-Service to sdb, clear X-Amz-Target, and use us-east-1 or leave X-Simulator-Region unset. Replace DomainName with a disposable local practice name (3\u2013255 ASCII letters, digits, dots, underscores or hyphens). Send creates the domain in your local simulator using sdb:CreateDomain on the target domain ARN. Sending the same name again keeps the existing domain and items. Use the native SDK DeleteDomain only to clean up your practice domain.",
+                  "value": {
+                    "Action": "CreateDomain",
+                    "Version": "2009-04-15",
+                    "DomainName": "scalar-practice-domain"
+                  }
+                },
+                "PutAttributes": {
+                  "summary": "SimpleDB PutAttributes (writes one practice attribute)",
+                  "description": "Use only a disposable local domain and item that you own. Set X-Simulator-Service to sdb, clear X-Amz-Target, and use us-east-1 or leave X-Simulator-Region unset. Replace the practice names and value before Send. Requires sdb:PutAttributes on the domain ARN. Replace=true replaces values of this attribute only, preserving other attributes and items. Read back with GetAttributes. This unconditional example is not a compare-and-swap; use the console or native SDK for conditional writes.",
+                  "value": {
+                    "Action": "PutAttributes",
+                    "Version": "2009-04-15",
+                    "DomainName": "scalar-practice-domain",
+                    "ItemName": "scalar-practice-item",
+                    "Attribute.1.Name": "practice-attribute",
+                    "Attribute.1.Value": "sample-blue",
+                    "Attribute.1.Replace": "true"
+                  }
+                },
+                "DeleteDomain": {
+                  "summary": "SimpleDB DeleteDomain (deletes whole practice domain)",
+                  "description": "Destructive: deletes the named local domain and all its items and attributes. Use only your disposable practice domain, never a shared domain. Set X-Simulator-Service to sdb, clear X-Amz-Target, and use us-east-1 or leave X-Simulator-Region unset. Replace DomainName before Send. Requires sdb:DeleteDomain on that domain ARN. Verify cleanup with ListDomains; use DeleteAttributes instead to remove only an item value.",
+                  "value": {
+                    "Action": "DeleteDomain",
+                    "Version": "2009-04-15",
+                    "DomainName": "scalar-practice-domain"
+                  }
+                },
+                "CreateLoadBalancer": {
+                  "summary": "ELBv2: Create an Application Load Balancer",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Use EC2 to create one VPC, two subnets in different Availability Zones, and a security group in the same VPC. Paste their returned IDs. Retain the returned LoadBalancerArn for listener operations.",
+                  "value": {
+                    "Action": "CreateLoadBalancer",
+                    "Version": "2015-12-01",
+                    "Name": "scalar-practice-alb",
+                    "Subnets.member.1": "REPLACE_WITH_FIRST_SUBNET_ID",
+                    "Subnets.member.2": "REPLACE_WITH_SECOND_SUBNET_ID",
+                    "SecurityGroups.member.1": "REPLACE_WITH_SECURITY_GROUP_ID"
+                  }
+                },
+                "DescribeLoadBalancers": {
+                  "summary": "ELBv2: Look up an Application Load Balancer by ARN",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste its ARN to see its VPC, security groups, subnets and zones. Omit LoadBalancerArns.member.1 to list all regional load balancers.",
+                  "value": {
+                    "Action": "DescribeLoadBalancers",
+                    "Version": "2015-12-01",
+                    "LoadBalancerArns.member.1": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "PageSize": 20
+                  }
+                },
+                "DeleteLoadBalancer": {
+                  "summary": "ELBv2: Delete a local Application Load Balancer",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of your disposable load balancer. Deletion removes its listeners and releases its EC2 placement references.",
+                  "value": {
+                    "Action": "DeleteLoadBalancer",
+                    "Version": "2015-12-01",
+                    "LoadBalancerArn": "REPLACE_WITH_LOAD_BALANCER_ARN"
+                  }
+                },
+                "CreateTargetGroup": {
+                  "summary": "ELBv2: Create a Lambda target group",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Choose a name for a disposable local target group. Copy the returned TargetGroupArn for subsequent operations. Newly created Lambda target groups have health checks disabled by default.",
+                  "value": {
+                    "Action": "CreateTargetGroup",
+                    "Version": "2015-12-01",
+                    "Name": "scalar-practice-targets",
+                    "TargetType": "lambda"
+                  }
+                },
+                "DescribeTargetGroups": {
+                  "summary": "ELBv2: Find a target group by name",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Use the name of a saved target group. Omit Names.member.1 to list regional target groups.",
+                  "value": {
+                    "Action": "DescribeTargetGroups",
+                    "Version": "2015-12-01",
+                    "Names.member.1": "scalar-practice-targets"
+                  }
+                },
+                "ModifyTargetGroup": {
+                  "summary": "ELBv2: Enable health checks for a target group",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste its returned ARN. The local health checker calls a registered Lambda function when the group is attached to a listener.",
+                  "value": {
+                    "Action": "ModifyTargetGroup",
+                    "Version": "2015-12-01",
+                    "TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN",
+                    "HealthCheckEnabled": true,
+                    "HealthCheckPath": "/health"
+                  }
+                },
+                "DeleteTargetGroup": {
+                  "summary": "ELBv2: Delete a local target group",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. First remove listeners that forward to this disposable group. Paste its actual ARN.",
+                  "value": {
+                    "Action": "DeleteTargetGroup",
+                    "Version": "2015-12-01",
+                    "TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN"
+                  }
+                },
+                "RegisterTargets": {
+                  "summary": "ELBv2: Register a local Lambda target",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the target group ARN and the ARN of your saved function. For invocation, the function policy must allow elasticloadbalancing.amazonaws.com to invoke it from this group.",
+                  "value": {
+                    "Action": "RegisterTargets",
+                    "Version": "2015-12-01",
+                    "TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN",
+                    "Targets.member.1.Id": "REPLACE_WITH_FUNCTION_ARN"
+                  }
+                },
+                "DeregisterTargets": {
+                  "summary": "ELBv2: Deregister a Lambda target",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the group and function ARNs used for registration.",
+                  "value": {
+                    "Action": "DeregisterTargets",
+                    "Version": "2015-12-01",
+                    "TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN",
+                    "Targets.member.1.Id": "REPLACE_WITH_FUNCTION_ARN"
+                  }
+                },
+                "DescribeTargetHealth": {
+                  "summary": "ELBv2: Read saved target health",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the target group ARN. The XML response identifies its registered function and the current health state and reason, when applicable.",
+                  "value": {
+                    "Action": "DescribeTargetHealth",
+                    "Version": "2015-12-01",
+                    "TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN"
+                  }
+                },
+                "CreateListener": {
+                  "summary": "ELBv2: Create an HTTP listener",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of your disposable load balancer and target group. The listener forwards requests on the specified port to that group.",
+                  "value": {
+                    "Action": "CreateListener",
+                    "Version": "2015-12-01",
+                    "LoadBalancerArn": "REPLACE_WITH_LOAD_BALANCER_ARN",
+                    "Protocol": "HTTP",
+                    "Port": 80,
+                    "DefaultActions.member.1.Type": "forward",
+                    "DefaultActions.member.1.TargetGroupArn": "REPLACE_WITH_TARGET_GROUP_ARN"
+                  }
+                },
+                "DescribeListeners": {
+                  "summary": "ELBv2: List the listeners of a load balancer",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste its saved ARN to see listener ARNs, ports and configured actions.",
+                  "value": {
+                    "Action": "DescribeListeners",
+                    "Version": "2015-12-01",
+                    "LoadBalancerArn": "REPLACE_WITH_LOAD_BALANCER_ARN"
+                  }
+                },
+                "DeleteListener": {
+                  "summary": "ELBv2: Delete a local listener",
+                  "description": "Select the elasticloadbalancing service header and clear X-Amz-Target. Paste the ARN of the disposable listener returned by CreateListener or DescribeListeners.",
+                  "value": {
+                    "Action": "DeleteListener",
+                    "Version": "2015-12-01",
+                    "ListenerArn": "REPLACE_WITH_LISTENER_ARN"
+                  }
+                },
+                "DescribeAlarms": {
+                  "summary": "CloudWatch DescribeAlarms (read one named alarm)",
+                  "description": "Set X-Simulator-Service to monitoring, leave X-Amz-Target unset and select the local region. Enter the exact alarm name to read its current evaluated state.",
+                  "value": {
+                    "Action": "DescribeAlarms",
+                    "Version": "2010-08-01",
+                    "AlarmNames.member.1": "practice-queue-depth"
+                  }
+                },
+                "GetMetricStatistics": {
+                  "summary": "CloudWatch GetMetricStatistics (query one minute of samples)",
+                  "description": "Set X-Simulator-Service to monitoring, leave X-Amz-Target unset and select the local region. Replace StartTime and EndTime with a recent completed UTC minute. For a dimensioned metric, include its exact dimension set.",
+                  "value": {
+                    "Action": "GetMetricStatistics",
+                    "Version": "2010-08-01",
+                    "Namespace": "Training/Observability",
+                    "MetricName": "QueueDepth",
+                    "Unit": "Count",
+                    "StartTime": "2000-01-01T00:00:00Z",
+                    "EndTime": "2000-01-01T00:01:00Z",
+                    "Period": "60",
+                    "Statistics.member.1": "Average",
+                    "Dimensions.member.1.Name": "Queue",
+                    "Dimensions.member.1.Value": "practice"
+                  }
+                },
+                "PutMetricAlarm": {
+                  "summary": "CloudWatch PutMetricAlarm (create or update a metric alarm)",
+                  "description": "Set X-Simulator-Service to monitoring, leave X-Amz-Target unset and select the local region. Use a disposable alarm name. This replaces its configuration if it exists. The local evaluator compares one completed UTC minute.",
+                  "value": {
+                    "Action": "PutMetricAlarm",
+                    "Version": "2010-08-01",
+                    "AlarmName": "practice-queue-depth",
+                    "Namespace": "Training/Observability",
+                    "MetricName": "QueueDepth",
+                    "Unit": "Count",
+                    "Period": "60",
+                    "Statistic": "Average",
+                    "Threshold": "4",
+                    "ComparisonOperator": "GreaterThanThreshold",
+                    "EvaluationPeriods": "1",
+                    "Dimensions.member.1.Name": "Queue",
+                    "Dimensions.member.1.Value": "practice"
+                  }
+                },
+                "PutMetricData": {
+                  "summary": "CloudWatch PutMetricData (append one sample)",
+                  "description": "Set X-Simulator-Service to monitoring, leave X-Amz-Target unset and select the local region. Send appends a sample. Omitting its timestamp uses the current time. To measure a completed minute, set MetricData.member.1.Timestamp to a recent observation inside that minute.",
+                  "value": {
+                    "Action": "PutMetricData",
+                    "Version": "2010-08-01",
+                    "Namespace": "Training/Observability",
+                    "MetricData.member.1.MetricName": "QueueDepth",
+                    "MetricData.member.1.Unit": "Count",
+                    "MetricData.member.1.Value": "1",
+                    "MetricData.member.1.Dimensions.member.1.Name": "Queue",
+                    "MetricData.member.1.Dimensions.member.1.Value": "practice"
+                  }
+                },
+                "DeleteAlarms": {
+                  "summary": "CloudWatch DeleteAlarms (delete one named alarm)",
+                  "description": "Set X-Simulator-Service to monitoring, leave X-Amz-Target unset and select the local region. Enter the name of the disposable alarm to delete. Metric observations retain their own lifetime.",
+                  "value": {
+                    "Action": "DeleteAlarms",
+                    "Version": "2010-08-01",
+                    "AlarmNames.member.1": "practice-queue-depth"
                   }
                 }
               }
@@ -1387,6 +1985,18 @@
                       "$ref": "#/components/schemas/KMSAliasPage"
                     },
                     {
+                      "$ref": "#/components/schemas/KMSCreateGrantResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KMSGrantPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KMSScheduledDeletion"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KMSCanceledDeletion"
+                    },
+                    {
                       "type": "object"
                     },
                     {
@@ -1412,6 +2022,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/SSMListDocumentsOutput"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SSMListDocumentVersionsOutput"
                     },
                     {
                       "$ref": "#/components/schemas/SSMSendCommandOutput"
@@ -1584,6 +2197,21 @@
                       ]
                     }
                   },
+                  "SSMListDocumentVersions": {
+                    "summary": "Static document version metadata, without definition content",
+                    "value": {
+                      "DocumentVersions": [
+                        {
+                          "Name": "local-definition",
+                          "DocumentVersion": "1",
+                          "CreatedDate": 1794268800,
+                          "DocumentFormat": "JSON",
+                          "IsDefaultVersion": true,
+                          "Status": "Active"
+                        }
+                      ]
+                    }
+                  },
                   "AutoScalingCreateScalingPlan": {
                     "summary": "CreateScalingPlan local response",
                     "value": {
@@ -1667,6 +2295,17 @@
                   "AutoScalingDeleteScalingPlan": {
                     "summary": "DeleteScalingPlan local response",
                     "value": {}
+                  }
+                }
+              },
+              "text/xml": {
+                "schema": {
+                  "type": "string"
+                },
+                "examples": {
+                  "SimpleDBListDomains": {
+                    "summary": "Static SimpleDB XML example, not saved state",
+                    "value": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListDomainsResponse xmlns=\"http://sdb.amazonaws.com/doc/2009-04-15/\"><ListDomainsResult><DomainName>reference-example</DomainName></ListDomainsResult><ResponseMetadata><RequestId>00000000000000000000000000000000</RequestId></ResponseMetadata></ListDomainsResponse>"
                   }
                 }
               }
@@ -1769,7 +2408,7 @@
           "DescribeKey": {
             "target": "TrentService.DescribeKey",
             "request": {
-              "$ref": "#/components/schemas/KMSKeyInput"
+              "$ref": "#/components/schemas/KMSDescribeKeyInput"
             },
             "response": {
               "$ref": "#/components/schemas/KMSKeyResponse"
@@ -1863,6 +2502,51 @@
             },
             "response": {
               "description": "empty HTTP200 body"
+            }
+          },
+          "CreateGrant": {
+            "target": "TrentService.CreateGrant",
+            "request": {
+              "$ref": "#/components/schemas/KMSCreateGrantInput"
+            },
+            "response": {
+              "$ref": "#/components/schemas/KMSCreateGrantResponse"
+            }
+          },
+          "ListGrants": {
+            "target": "TrentService.ListGrants",
+            "request": {
+              "$ref": "#/components/schemas/KMSListGrantsInput"
+            },
+            "response": {
+              "$ref": "#/components/schemas/KMSGrantPage"
+            }
+          },
+          "RevokeGrant": {
+            "target": "TrentService.RevokeGrant",
+            "request": {
+              "$ref": "#/components/schemas/KMSRevokeGrantInput"
+            },
+            "response": {
+              "description": "empty HTTP200 body"
+            }
+          },
+          "ScheduleKeyDeletion": {
+            "target": "TrentService.ScheduleKeyDeletion",
+            "request": {
+              "$ref": "#/components/schemas/KMSScheduleKeyDeletionInput"
+            },
+            "response": {
+              "$ref": "#/components/schemas/KMSScheduledDeletion"
+            }
+          },
+          "CancelKeyDeletion": {
+            "target": "TrentService.CancelKeyDeletion",
+            "request": {
+              "$ref": "#/components/schemas/KMSKeyInput"
+            },
+            "response": {
+              "$ref": "#/components/schemas/KMSCanceledDeletion"
             }
           }
         },
@@ -2029,6 +2713,12 @@
             "permission": "ssm:ListDocuments on *",
             "responseBody": "JSON metadata; GetDocument additionally returns definition content, never execution output",
             "response": "#/components/schemas/SSMListDocumentsOutput"
+          },
+          "AmazonSSM.ListDocumentVersions": {
+            "request": "#/components/schemas/SSMListDocumentVersionsInput",
+            "permission": "ssm:ListDocumentVersions on the local document ARN",
+            "responseBody": "JSON version metadata only; no definition content or execution result",
+            "response": "#/components/schemas/SSMListDocumentVersionsOutput"
           },
           "AmazonSSM.UpdateDocument": {
             "request": "#/components/schemas/SSMUpdateDocumentInput",
@@ -12568,6 +13258,169 @@
         }
       }
     },
+    "/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/server": {
+      "parameters": [
+        {
+          "name": "zone",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "default": "is1a"
+          },
+          "description": "Exact zone fixed by host startup; is1a is only a static tutorial example. This parameter cannot switch the configured zone; wrong literal zone404, encoded syntax400."
+        }
+      ],
+      "get": {
+        "operationId": "SakuraListServers",
+        "summary": "List saved Server metadata",
+        "tags": [
+          "Sakura Server metadata"
+        ],
+        "description": "Read local Server configuration metadata only. This provider is disabled by default. Enable it on the simulator host, use the host-configured zone and owner identity, and use the simulator session or token. The fixed local dummy Basic marker TCSIMSAKURA / dummy-local-only is also required; it grants no authority. Never supply real Sakura credentials. Use Test Request \u2192 Send with no query to list saved metadata. Responses do not describe running VMs, network attachments or billing.",
+        "security": [
+          {
+            "SakuraDummyProtocolMarker": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "$ref": "#/components/parameters/SakuraExerciseIdentity"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved local Server metadata only.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Leaf response is not cacheable."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "From",
+                    "Count",
+                    "Total",
+                    "Servers",
+                    "is_ok"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "From": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "Count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "Total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "Servers": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "ID",
+                          "Name",
+                          "Description",
+                          "ServerPlan",
+                          "CreatedAt",
+                          "ModifiedAt"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "ID": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]*$"
+                          },
+                          "Name": {
+                            "type": "string"
+                          },
+                          "Description": {
+                            "type": "string"
+                          },
+                          "ServerPlan": {
+                            "type": "object",
+                            "required": [
+                              "CPU",
+                              "MemoryMB"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "CPU": {
+                                "type": "integer"
+                              },
+                              "MemoryMB": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "CreatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "ModifiedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "is_ok": {
+                      "const": true
+                    }
+                  }
+                },
+                "examples": {
+                  "Empty": {
+                    "summary": "Static empty response example",
+                    "value": {
+                      "From": 0,
+                      "Count": 0,
+                      "Total": 0,
+                      "Servers": [],
+                      "is_ok": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid literal route or unsupported list query."
+          },
+          "401": {
+            "description": "Host authorization or fixed local dummy Basic marker missing."
+          },
+          "403": {
+            "description": "Host or configured owner authorization denied."
+          },
+          "404": {
+            "description": "Provider disabled or configured zone does not match."
+          },
+          "413": {
+            "description": "List query exceeds the local bound."
+          },
+          "500": {
+            "description": "Local state read failed."
+          }
+        }
+      }
+    },
     "/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/disk": {
       "parameters": [
         {
@@ -14207,7 +15060,7 @@
         "tags": [
           "Route53 public hosted zones"
         ],
-        "description": "Requires route53:ChangeResourceRecordSets on selected hostedzone ARN. Atomic batch, 1..100 CREATE/UPSERT/DELETE changes; simple A/AAAA/CNAME/TXT/MX only, TTL required. DELETE exactly matches canonical saved RRset. Host token/session authentication is required. Global state uses us-east-1 signing scope and dummy TCSIM credentials only. Unsupported fields fail explicitly.",
+        "description": "Requires route53:ChangeResourceRecordSets on selected hostedzone ARN. Atomic batch, 1..100 CREATE/UPSERT/DELETE changes; simple A/AAAA/CNAME/TXT/MX/PTR only, TTL required. DELETE exactly matches canonical saved RRset. Host token/session authentication is required. Global state uses us-east-1 signing scope and dummy TCSIM credentials only. Unsupported fields fail explicitly.",
         "parameters": [
           {
             "name": "Id",
@@ -15509,6 +16362,10 @@
           "CreationDate": {
             "type": "number"
           },
+          "DeletionDate": {
+            "type": "number",
+            "description": "UTC deadline in seconds since the Unix epoch, present while PendingDeletion."
+          },
           "Enabled": {
             "type": "boolean"
           },
@@ -15523,7 +16380,8 @@
             "type": "string",
             "enum": [
               "Enabled",
-              "Disabled"
+              "Disabled",
+              "PendingDeletion"
             ]
           },
           "Origin": {
@@ -17228,6 +18086,277 @@
           }
         ]
       },
+      "KMSDescribeKeyInput": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "GrantTokens": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "description": "Optional tokens for the verified grant grantee."
+          }
+        },
+        "required": [
+          "KeyId"
+        ],
+        "additionalProperties": false
+      },
+      "KMSCreateGrantInput": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "GranteePrincipal": {
+            "type": "string",
+            "pattern": "^arn:aws:iam::000000000000:role/[A-Za-z0-9_-]{1,64}$"
+          },
+          "Operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "DescribeKey"
+              ]
+            }
+          },
+          "Name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9:/_-]+$"
+          }
+        },
+        "required": [
+          "KeyId",
+          "GranteePrincipal",
+          "Operations"
+        ],
+        "additionalProperties": false
+      },
+      "KMSListGrantsInput": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "Limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "Marker": {
+            "type": "string",
+            "minLength": 1
+          },
+          "GrantId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "GranteePrincipal": {
+            "type": "string",
+            "pattern": "^arn:aws:iam::000000000000:role/[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "KeyId"
+        ],
+        "additionalProperties": false
+      },
+      "KMSRevokeGrantInput": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "GrantId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "KeyId",
+          "GrantId"
+        ],
+        "additionalProperties": false
+      },
+      "KMSCreateGrantResponse": {
+        "type": "object",
+        "properties": {
+          "GrantId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "GrantToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "GrantId",
+          "GrantToken"
+        ],
+        "additionalProperties": false
+      },
+      "KMSGrantEntry": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "GrantId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "Name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9:/_-]+$"
+          },
+          "CreationDate": {
+            "type": "number"
+          },
+          "GranteePrincipal": {
+            "type": "string",
+            "pattern": "^arn:aws:iam::000000000000:role/[A-Za-z0-9_-]{1,64}$"
+          },
+          "IssuingAccount": {
+            "type": "string"
+          },
+          "Operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "DescribeKey"
+              ]
+            }
+          }
+        },
+        "required": [
+          "KeyId",
+          "GrantId",
+          "CreationDate",
+          "GranteePrincipal",
+          "IssuingAccount",
+          "Operations"
+        ],
+        "additionalProperties": false
+      },
+      "KMSGrantPage": {
+        "type": "object",
+        "properties": {
+          "Grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KMSGrantEntry"
+            }
+          },
+          "Truncated": {
+            "type": "boolean"
+          },
+          "NextMarker": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Grants",
+          "Truncated"
+        ],
+        "additionalProperties": false
+      },
+      "KMSScheduleKeyDeletionInput": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Local UUID key ID or full same-region/account ARN. Replace example IDs with CreateKey output. Aliases and cross-account keys are unsupported."
+          },
+          "PendingWindowInDays": {
+            "type": "integer",
+            "minimum": 7,
+            "maximum": 30,
+            "default": 30
+          }
+        },
+        "required": [
+          "KeyId"
+        ],
+        "additionalProperties": false
+      },
+      "KMSScheduledDeletion": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "description": "Full canonical ARN of the local KMS key."
+          },
+          "DeletionDate": {
+            "type": "number"
+          },
+          "KeyState": {
+            "type": "string",
+            "const": "PendingDeletion"
+          },
+          "PendingWindowInDays": {
+            "type": "integer",
+            "minimum": 7,
+            "maximum": 30,
+            "default": 30
+          }
+        },
+        "required": [
+          "KeyId",
+          "DeletionDate",
+          "KeyState",
+          "PendingWindowInDays"
+        ],
+        "additionalProperties": false
+      },
+      "KMSCanceledDeletion": {
+        "type": "object",
+        "properties": {
+          "KeyId": {
+            "type": "string",
+            "description": "Full canonical ARN of the local KMS key."
+          }
+        },
+        "required": [
+          "KeyId"
+        ],
+        "additionalProperties": false
+      },
       "SecretsListSecretVersionIdsInput": {
         "type": "object",
         "additionalProperties": false,
@@ -18086,6 +19215,30 @@
           }
         }
       },
+      "SSMListDocumentVersionsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Name"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^(?![Aa][Ww][Ss]|[Aa][Mm][Aa][Zz][Oo][Nn]|[Aa][Mm][Zz][Nn])[a-zA-Z0-9_.-]{3,128}$"
+          },
+          "MaxResults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "NextToken": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
       "SSMUpdateDocumentInput": {
         "type": "object",
         "additionalProperties": false,
@@ -18242,6 +19395,48 @@
           }
         }
       },
+      "SSMDocumentVersionInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Name",
+          "DocumentVersion",
+          "CreatedDate",
+          "DocumentFormat",
+          "IsDefaultVersion",
+          "Status"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^(?![Aa][Ww][Ss]|[Aa][Mm][Aa][Zz][Oo][Nn]|[Aa][Mm][Zz][Nn])[a-zA-Z0-9_.-]{3,128}$"
+          },
+          "DocumentVersion": {
+            "type": "string",
+            "pattern": "^(?:[1-9][0-9]?|100)$"
+          },
+          "CreatedDate": {
+            "type": "number"
+          },
+          "DocumentFormat": {
+            "type": "string",
+            "enum": [
+              "JSON"
+            ]
+          },
+          "IsDefaultVersion": {
+            "type": "boolean"
+          },
+          "Status": {
+            "type": "string",
+            "enum": [
+              "Active"
+            ]
+          }
+        }
+      },
       "SSMCreateDocumentOutput": {
         "type": "object",
         "additionalProperties": false,
@@ -18330,6 +19525,27 @@
           },
           "NextToken": {
             "type": "string"
+          }
+        }
+      },
+      "SSMListDocumentVersionsOutput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "DocumentVersions"
+        ],
+        "properties": {
+          "DocumentVersions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/SSMDocumentVersionInfo"
+            }
+          },
+          "NextToken": {
+            "type": "string",
+            "maxLength": 2048
           }
         }
       },
@@ -19196,12 +20412,16 @@
       "description": "Optional Disk configuration API only, disabled by default. The five operations below require explicit host opt-in, fixed local scope and host owner authentication; an unregistered provider returns plain-text404. Console availability is a separate capability; this native reference does not claim console workflow/fidelity, real VM/block storage, Object Storage/AppRun or general service coverage. Community SDK serializer/decoder compatibility uses a separately tested terminal local middleware, not stock authentication/retry certification."
     },
     {
+      "name": "Sakura Server metadata",
+      "description": "Read saved Server metadata in the configured local zone; no VM or network state."
+    },
+    {
       "name": "Sakura Disk configuration",
       "description": "Five actual local API1.1 Disk metadata operations. **Static examples, not saved state.** Enable the provider on the host first; use real returned Disk IDs. The Basic Auth fields take public TCSIMSAKURA / dummy-local-only only; host cookie or X-Simulator-Token remains independently required. Exact subset/deviations: docs/sakura.md; primary public Disk API https://manual.sakura.ad.jp/cloud-api/1.1/disk/ ."
     },
     {
       "name": "Route53 public hosted zones",
-      "description": "Bounded public zones and saved-state answers only. No external DNS, private VPC zones, aliases, routing policies, console or CloudFormation."
+      "description": "Bounded public zones and saved-state answers only. A dedicated Route53 Console is available. No external DNS, private VPC zones, aliases, routing policies or CloudFormation."
     },
     {
       "name": "AWS Auto Scaling plans",
@@ -19244,7 +20464,8 @@
       "name": "Sakura Cloud",
       "tags": [
         "Sakura Cloud status",
-        "Sakura Disk configuration"
+        "Sakura Disk configuration",
+        "Sakura Server metadata"
       ]
     },
     {

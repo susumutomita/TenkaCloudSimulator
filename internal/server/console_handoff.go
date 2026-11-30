@@ -17,10 +17,16 @@ import (
 )
 
 type consoleScopeKey struct{}
+
+type managedInventoryHandler struct {
+	http.Handler
+	commands *aws.SSMCommandAPI
+}
 type consoleScope struct {
-	ParameterName string `json:"parameterName,omitempty"`
-	InstanceID    string `json:"instanceId,omitempty"`
-	Region        string `json:"region"`
+	ParameterName       string `json:"parameterName,omitempty"`
+	InventoryInstanceID string `json:"inventoryInstanceId,omitempty"`
+	InstanceID          string `json:"instanceId,omitempty"`
+	Region              string `json:"region"`
 }
 
 var consoleInstancePattern = regexp.MustCompile(`^i-[a-f0-9]{8,32}$`)
@@ -30,9 +36,13 @@ func consoleScopeFromRequest(r *http.Request) any { return r.Context().Value(con
 
 // Only the Access wrapper sets this response marker. Request headers cannot
 // make an unauthenticated embedding advertise an authority it does not provide.
-func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, capabilities map[string]any) map[string]any {
+func addConsoleHandoffCapabilities(w http.ResponseWriter, r *http.Request, inventory bool, capabilities map[string]any) map[string]any {
 	if w.Header().Get("X-Simulator-Authentication") == "required" {
-		capabilities["consoleHandoff"] = map[string]any{"version": 1, "services": []string{"ssm-parameter", "ec2-instance"}}
+		services := []string{"ssm-parameter", "ec2-instance"}
+		if inventory {
+			services = append(services, "ssm-inventory")
+		}
+		capabilities["consoleHandoff"] = map[string]any{"version": 1, "services": services}
 		// Native SigV4 is verified by the same Access wrapper; an embedding without it has none.
 		capabilities["nativeSdk"] = map[string]any{"version": 1, "services": aws.NativeSDKServices}
 		if scope := consoleScopeFromRequest(r); scope != nil {
@@ -56,15 +66,25 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	// Exactly one target: a Parameter Store parameter or an EC2 instance.
+	// Each handoff retains just one explicit service and target.
 	var input struct {
-		ParameterName, InstanceId *string
-		Region                    string
+		ParameterName, InstanceId, InventoryInstanceId *string
+		Region                                         string
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	d.DisallowUnknownFields()
 	regionOK := false
-	if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF || (input.ParameterName == nil) == (input.InstanceId == nil) {
+	if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF {
+		http.Error(w, "Invalid console destination", 400)
+		return
+	}
+	count := 0
+	for _, target := range []*string{input.ParameterName, input.InstanceId, input.InventoryInstanceId} {
+		if target != nil {
+			count++
+		}
+	}
+	if count != 1 {
 		http.Error(w, "Invalid console destination", 400)
 		return
 	}
@@ -74,7 +94,15 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	var scope consoleScope
 	var bind func(*http.Request) (*http.Request, aws.SDKIdentity, error)
 	var err error
-	if input.InstanceId != nil {
+	if input.InventoryInstanceId != nil {
+		runtime, ok := a.next.(*managedInventoryHandler)
+		if !ok || !regionOK || !consoleInstancePattern.MatchString(*input.InventoryInstanceId) {
+			http.Error(w, "Managed inventory destination unavailable", 400)
+			return
+		}
+		scope = consoleScope{InventoryInstanceID: *input.InventoryInstanceId, Region: input.Region}
+		bind, err = runtime.commands.InventoryConsoleBinding(r, a.sdk, input.Region, *input.InventoryInstanceId)
+	} else if input.InstanceId != nil {
 		if !regionOK || !consoleInstancePattern.MatchString(*input.InstanceId) {
 			http.Error(w, "Invalid console destination", 400)
 			return
@@ -112,6 +140,9 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 	// Sign-in starts at the neutral console home. The scoped resource remains
 	// discoverable, but its value is read only after explicit user navigation.
 	destination := "/_simulator/console/#/home?" + url.Values{"region": {input.Region}}.Encode()
+	if scope.InventoryInstanceID != "" {
+		destination = "/_simulator/console/#/ssm-inventory?" + url.Values{"region": {input.Region}}.Encode()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pruneConsoleSessions(now)
@@ -226,7 +257,9 @@ func (a *Access) consoleBrowserRequest(r *http.Request, token string) (*http.Req
 	// The embedded reference is static documentation, not an API grant. Its
 	// same-origin request client still passes through the scoped native checks.
 	allowed := r.Method == "GET" && (r.URL.Path == "/_simulator/v1/capabilities" || strings.HasPrefix(r.URL.Path, "/_simulator/console/") || strings.HasPrefix(r.URL.Path, "/_simulator/docs/"))
-	if session.scope.InstanceID != "" {
+	if session.scope.InventoryInstanceID != "" {
+		allowed = allowed || inventoryConsoleRequestAllowed(r, session.scope.Region)
+	} else if session.scope.InstanceID != "" {
 		allowed = allowed || instanceConsoleRequestAllowed(r)
 	} else {
 		nativeHeaders := r.Header.Get("Authorization") == "" && r.Header.Get("X-Amz-Security-Token") == "" && (r.Header.Get("X-Simulator-Service") == "" || r.Header.Get("X-Simulator-Service") == "ssm")
@@ -271,4 +304,25 @@ func instanceConsoleRequestAllowed(r *http.Request) bool {
 		return r.Header.Get("Origin") != ""
 	}
 	return false
+}
+
+func inventoryConsoleRequestAllowed(r *http.Request, region string) bool {
+	if r.Method != "POST" || r.URL.Path != "/" || r.URL.RawPath != "" || r.URL.RawQuery != "" || r.Header.Get("Content-Type") != "application/x-amz-json-1.1" {
+		return false
+	}
+	target := r.Header.Get("X-Amz-Target")
+	if target != "AmazonSSM.PutInventory" && target != "AmazonSSM.ListInventoryEntries" {
+		return false
+	}
+	for _, k := range []string{"Content-Type", "X-Amz-Target", "X-Simulator-Service", "X-Simulator-Region"} {
+		if len(r.Header.Values(k)) > 1 {
+			return false
+		}
+	}
+	for _, k := range []string{"Authorization", "X-Amz-Security-Token", "X-Simulator-Token", "X-Simulator-Principal"} {
+		if len(r.Header.Values(k)) != 0 {
+			return false
+		}
+	}
+	return (r.Header.Get("X-Simulator-Service") == "" || r.Header.Get("X-Simulator-Service") == "ssm") && (r.Header.Get("X-Simulator-Region") == "" || r.Header.Get("X-Simulator-Region") == region)
 }

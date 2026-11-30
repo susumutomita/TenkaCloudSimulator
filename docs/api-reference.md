@@ -21,6 +21,32 @@ DynamoDB also have short **documentation-only service guides**. These explain
 which existing shared root POST template and routing headers to use. They are
 not separate API operations or proof of additional service coverage.
 
+Native EC2 Query is documented in the
+[EC2/VPC guide](ec2-read-discovery.md), including the
+[explicit subnet route table association API](ec2-read-discovery.md#native-subnet-route-table-associations).
+For read-only instance discovery, choose the shared root POST, select
+`application/x-www-form-urlencoded` and its **EC2 DescribeInstances** example,
+set `X-Simulator-Service: ec2`, clear `X-Amz-Target`, and choose a local region.
+Send with the existing signed-in identity and `ec2:DescribeInstances` on `*`.
+The XML lists saved metadata (possibly empty), not running-VM evidence. No EC2
+launch, mutation, filter or pagination is provided by this preset.
+
+The **EC2 DescribeInternetGateways** example on the same shared Query endpoint
+uses the same EC2 headers and requires `ec2:DescribeInternetGateways` on `*`.
+It reads the first page of regional [saved internet gateway configuration](ec2-internet-gateways.md)
+with `MaxResults=100`, including recorded VPC attachments from CloudFormation.
+Use the returned `nextToken` as `NextToken` to continue in the same scope. It
+does not create, attach or route through a gateway.
+
+The **EC2 DescribeRouteTables** example requires `ec2:DescribeRouteTables` on
+`*`. It reads the first page of the same [saved route tables](ec2-read-discovery.md#route-table-readback)
+with `MaxResults=100`. For the next page, copy XML `nextToken` into `NextToken`
+with the same authenticated local caller, region and query. For single-table readback, remove
+`MaxResults` and `NextToken` before entering one `RouteTableId.1`. New native
+VPCs include their main association and `local` route in this metadata; the
+explicit subnet filter does not include implicit main-table use. The reference
+does not change a table or test routes.
+
 The stable internal tag `KMS local symmetric keys` now displays as **Shared AWS
 JSON/Query endpoint**, accurately reflecting its existing
 `awsRegionalOperation`. Its underlying tag name and operation remain intact.

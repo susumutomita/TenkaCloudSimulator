@@ -34,16 +34,29 @@ func main() {
 	}
 }
 func run(ctx context.Context, args []string, output io.Writer) (result error) {
+	if len(args) != 0 && args[0] == localSSOCommand {
+		return runLocalSSO(ctx, args[1:], output)
+	}
+	if len(args) != 0 && args[0] == entraFixtureCommand {
+		return runEntraVerificationFixture(ctx, args[1:], output)
+	}
+	if len(args) != 0 && args[0] == ec2NativeMainRepairCommand {
+		return runEC2NativeMainRepair(ctx, args[1:], output)
+	}
 	flags := flag.NewFlagSet("simulator", flag.ContinueOnError)
 	flags.SetOutput(output)
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	statePath := flags.String("state", ":memory:", "SQLite state path; default is ephemeral memory")
+	cognitoConfig := flags.Bool("cognito-local-federation-config", false, "Explicit signed local-only Cognito IdP and public client configuration (no sign-in)")
+	rdsTopology := flags.Bool("rds-private-postgres-topology", false, "Validate explicitly private standalone PostgreSQL metadata against native EC2 (does not enable a database by itself)")
+	rdsOwned := flags.String("rds-owned-postgres-config", "", "Optional pinned private PostgreSQL provider configuration (Linux/amd64; incompatible with Battle; no endpoint)")
 	remote := flags.Bool("allow-remote", false, "Allow binding beyond loopback; use only in an isolated trusted network")
 	tokenFile := flags.String("token-file", "simulator-token", "Private local operator access-token file (created with mode 0600)")
 	unsafe := flags.Bool("unsafe-no-auth", false, "Development-only: disable access tokens on numeric loopback")
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
+	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -58,6 +71,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments")
+	}
+	if *rdsOwned != "" && *battleRuntime != "" {
+		return errors.New("--rds-owned-postgres-config cannot be combined with --battle-runtime-config")
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(*cloudOwner) {
 		return fmt.Errorf("--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens")
@@ -81,6 +97,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	ip := net.ParseIP(host)
+	if *cognitoConfig && (*remote || *unsafe || ip == nil || !ip.IsLoopback()) {
+		return errors.New("--cognito-local-federation-config requires authenticated numeric loopback")
+	}
+	if err := validateSakuraServerConsole(sakuraOptions.serverConsole, sakuraScope, *unsafe, *remote, ip); err != nil {
+		return err
+	}
 	if !*remote && (ip == nil || !ip.IsLoopback()) {
 		return fmt.Errorf("non-loopback binding requires --allow-remote; use a trusted authenticated host proxy")
 	}
@@ -90,6 +112,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *unsafe && *remote {
 		return fmt.Errorf("--unsafe-no-auth cannot be combined with --allow-remote")
 	}
+	if *rdsTopology && (*unsafe || *remote) {
+		return fmt.Errorf("--rds-private-postgres-topology requires authenticated numeric loopback")
+	}
 	if *battleRuntime != "" && (*unsafe || *remote) {
 		return fmt.Errorf("Battle runtime requires authenticated numeric loopback")
 	}
@@ -97,6 +122,13 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if err := validateBattlePlatform(); err != nil {
 			return err
 		}
+	}
+	options := server.ProviderConfig{CostExplorerMicrosPerByteDay: *billingRate, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
+		CognitoLocalFederationConfig: *cognitoConfig}
+	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
+	if err != nil {
+		return err
 	}
 	var ownedClock *probeclock.Clock
 	if *clockFD != 0 {
@@ -119,7 +151,6 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	var handler http.Handler
 	var closeState func() error
-	options := server.ProviderConfig{CloudStorage: cloudConfig, SakuraDisks: sakuraScope, BedrockRuntime: bedrockRuntime}
 	if *battleRuntime != "" {
 		handler, closeState, err = newBattleServer(ctx, *battleRuntime, "http://"+l.Addr().String(), *statePath, options, ownedClock)
 	} else {

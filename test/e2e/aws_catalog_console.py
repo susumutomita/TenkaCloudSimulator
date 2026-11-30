@@ -10,16 +10,189 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from reflow import assert_reflow
 from aws_catalog import Team, refused
+from service_quotas_catalog_sweep import check_service_quotas_catalog_view
+from msk_configuration_scalar import check_msk_reference
+from cloud9_memberships_console import check_cloud9_memberships
 
 REPORTS = Path(os.environ.get('SIMULATOR_REPORTS', 'reports')).resolve()
 # Optional directory for the two review screenshots (RDS list, reference Send).
 SHOTS = os.environ.get('CATALOG_SHOTS')
+
+
+def check_versioned_edits(page, team, field, back):
+    """A real native read sets the version used by exactly one edited record."""
+    aws = team.client('network-firewall')
+    name = 'catalog-edit-policy'
+    policy = {'StatelessDefaultActions': ['aws:pass'], 'StatelessFragmentDefaultActions': ['aws:pass']}
+    aws.create_firewall_policy(FirewallPolicyName=name, FirewallPolicy=policy, Description='initial description')
+
+    def select_service(title):
+        page.get_by_role('button', name=re.compile('^Catalog service')).click()
+        page.get_by_role('option', name=re.compile('^' + re.escape(title))).click()
+
+    def target(operation):
+        return lambda response: response.request.headers.get('x-amz-target', '').endswith('.' + operation)
+
+    def save_when(predicate):
+        with page.expect_response(predicate) as pending:
+            page.get_by_role('button', name='Save changes', exact=True).click()
+        return pending.value
+
+    try:
+        select_service('AWS Network Firewall')
+        page.get_by_role('link', name=name, exact=True).click()
+        expect(page.get_by_text('initial description', exact=True)).to_be_visible()
+        with page.expect_response(target('DescribeFirewallPolicy')) as first_read:
+            page.get_by_role('button', name='Edit', exact=True).click()
+        saved_description = field('Description')
+        expect(saved_description).to_have_value('initial description')
+        assert json.loads(field('FirewallPolicy').input_value()) == policy
+        first_version = first_read.value.json()['UpdateToken']
+
+        # Another authorized writer changes the record after Edit opened.
+        # The browser must not silently re-read and overwrite that change.
+        external = aws.update_firewall_policy(FirewallPolicyName=name, FirewallPolicy=policy,
+                                              UpdateToken=first_version, Description='changed by SDK')
+        next_version = external['UpdateToken']
+        assert first_version != next_version
+        saved_description.fill('stale browser edit')
+        stale = save_when(target('UpdateFirewallPolicy'))
+        assert stale.status == 400, stale.text()
+        assert stale.request.post_data_json['UpdateToken'] == first_version
+        expect(saved_description).to_have_value('stale browser edit')
+        expect(page.get_by_text(re.compile('read it again before retrying')).first).to_be_visible()
+        assert aws.describe_firewall_policy(FirewallPolicyName=name)['FirewallPolicyResponse']['Description'] == 'changed by SDK'
+
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        page.get_by_role('button', name='Edit', exact=True).click()
+        expect(saved_description).to_have_value('changed by SDK')
+        saved_description.fill('current browser edit')
+        current = save_when(target('UpdateFirewallPolicy'))
+        assert current.ok, current.text()
+        assert current.request.post_data_json['UpdateToken'] == next_version
+        assert current.request.post_data_json['FirewallPolicy'] == policy
+        expect(page.get_by_text('Resource updated.', exact=True)).to_be_visible()
+        expect(page.get_by_text('current browser edit', exact=True)).to_be_visible()
+        described = aws.describe_firewall_policy(FirewallPolicyName=name)
+        assert described['FirewallPolicyResponse']['Description'] == 'current browser edit'
+        assert described['FirewallPolicy'] == policy and described['UpdateToken'] != next_version
+        back()
+    finally:
+        aws.delete_firewall_policy(FirewallPolicyName=name)
+
+    video = team.client('kinesisvideo')
+    name = 'catalog-edit-stream'
+    arn = video.create_stream(StreamName=name, MediaType='video/h264', DataRetentionInHours=24)['StreamARN']
+    try:
+        select_service('Amazon Kinesis Video Streams')
+        page.get_by_role('link', name=name, exact=True).click()
+        expect(page.get_by_text('video/h264', exact=True)).to_be_visible()
+        original = video.describe_stream(StreamARN=arn)['StreamInfo']
+        video.update_stream(StreamARN=arn, CurrentVersion=original['Version'], MediaType='video/h265')
+        media = video.describe_stream(StreamARN=arn)['StreamInfo']
+        assert media['MediaType'] == 'video/h265' and media['Version'] != original['Version']
+        refused('VersionMismatchException', lambda: video.update_stream(
+            StreamARN=arn, CurrentVersion=original['Version'], MediaType='video/h266'))
+        assert video.describe_stream(StreamARN=arn)['StreamInfo'] == media
+        back()
+        page.get_by_role('link', name=name, exact=True).click()
+        expect(page.get_by_text('video/h265', exact=True)).to_be_visible()
+
+        with page.expect_response(lambda response: urlsplit(response.url).path == '/describeStream') as read:
+            page.get_by_role('button', name='Edit', exact=True).click()
+        token = read.value.json()['StreamInfo']['Version']
+        assert token == media['Version']
+        hours = page.get_by_role('spinbutton', name='Retention (hours)', exact=True)
+        expect(hours).to_have_value('24')
+        video.update_data_retention(StreamARN=arn, CurrentVersion=token,
+                                    Operation='INCREASE_DATA_RETENTION', DataRetentionChangeInHours=1)
+        external = video.describe_stream(StreamARN=arn)['StreamInfo']
+        assert external['DataRetentionInHours'] == 25 and external['Version'] != token
+        hours.fill('30')
+        stale = save_when(lambda response: urlsplit(response.url).path == '/updateDataRetention')
+        assert stale.status == 400, stale.text()
+        assert stale.request.post_data_json == {
+            'StreamName': name, 'CurrentVersion': token,
+            'Operation': 'INCREASE_DATA_RETENTION', 'DataRetentionChangeInHours': 6}
+        assert stale.headers.get('x-amzn-errortype') == 'VersionMismatchException'
+        expect(page.get_by_text(re.compile('read it again before retrying')).first).to_be_visible()
+        expect(hours).to_have_value('30')
+        assert video.describe_stream(StreamARN=arn)['StreamInfo'] == external
+
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        with page.expect_response(lambda response: urlsplit(response.url).path == '/describeStream') as fresh:
+            page.get_by_role('button', name='Edit', exact=True).click()
+        assert fresh.value.json()['StreamInfo']['Version'] == external['Version']
+        expect(hours).to_have_value('25')
+        hours.fill('30')
+        written = save_when(lambda response: urlsplit(response.url).path == '/updateDataRetention')
+        assert written.status == 200, written.text()
+        assert written.request.post_data_json == {
+            'StreamName': name, 'CurrentVersion': external['Version'],
+            'Operation': 'INCREASE_DATA_RETENTION', 'DataRetentionChangeInHours': 5}
+        expect(page.get_by_text('Data retention period updated.', exact=True)).to_be_visible()
+        expect(page.get_by_text('video/h265', exact=True)).to_be_visible()
+        current = video.describe_stream(StreamARN=arn)['StreamInfo']
+        assert current['MediaType'] == 'video/h265' and current['DataRetentionInHours'] == 30
+        assert current['Version'] != external['Version']
+        with page.expect_response(lambda response: urlsplit(response.url).path == '/describeStream') as saved:
+            page.get_by_role('button', name='Edit', exact=True).click()
+        assert saved.value.json()['StreamInfo']['Version'] == current['Version']
+        expect(hours).to_have_value('30')
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        back()
+    finally:
+        original_failure = sys.exception()
+        try:
+            video.delete_stream(StreamARN=arn)
+            refused('ResourceNotFoundException', lambda: video.describe_stream(StreamARN=arn))
+        except Exception:
+            if original_failure is None:
+                raise
+            original_failure.add_note('Native Kinesis Video stream cleanup also failed.')
+
+
+
+def check_appstream_app_block_create(page, team, create_action):
+    """The dedicated app-block wizard reviews metadata without publishing it."""
+    client = team.client('appstream')
+    name, source = 'catalog-sweep-appblock', 's3://catalog-sweep-appblock'
+    before = client.describe_app_blocks()['AppBlocks']
+    assert all(row['Name'] != name for row in before)
+    creates = []
+
+    def observe(request):
+        if request.headers.get('x-amz-target') == 'PhotonAdminProxyService.CreateAppBlock':
+            creates.append(request)
+
+    page.on('request', observe)
+    try:
+        expect(create_action).to_have_text('Create app block')
+        create_action.click()
+        expect(page.get_by_role('radio', name='WorkSpaces Applications', exact=True)).to_be_checked()
+        expect(page.get_by_role('button', name='Next', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Create', exact=True)).to_have_count(0)
+        page.get_by_role('textbox', name='Name', exact=True).fill(name)
+        page.get_by_role('textbox', name='S3 location', exact=True).fill(source)
+        page.get_by_role('button', name='Next', exact=True).click()
+        expect(page.get_by_role('heading', name='Review app block details', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Create app block', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Previous', exact=True)).to_be_visible()
+        expect(page.get_by_text(name, exact=True)).to_be_visible()
+        expect(page.get_by_text(source, exact=True)).to_be_visible()
+        page.get_by_role('button', name='Cancel', exact=True).click()
+        expect(page.get_by_role('heading', level=1, name='AWS service catalog')).to_be_visible()
+        assert not creates, 'Review or cancellation issued CreateAppBlock'
+        assert client.describe_app_blocks()['AppBlocks'] == before
+    finally:
+        page.remove_listener('request', observe)
 
 
 def run():
@@ -141,6 +314,7 @@ def run():
                 assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config'], configurations
                 for configuration in configurations:
                     broker.delete_configuration(ConfigurationId=configuration['Id'])
+                check_versioned_edits(page, team, field, back)
                 # Identifier-only lists: ECS ListClusters and ListTaskDefinitions
                 # return ARNs; each opens through its describe operation.
                 containers = team.client('ecs')
@@ -515,6 +689,10 @@ def run():
                 descriptors = team.control('GET', team.control('GET', '/_simulator/v1/capabilities')['services']['catalog']['descriptors'])['services']
                 swept, failures = 0, []
                 for described in descriptors:
+                    if described['model'] == 'service-quotas':
+                        check_service_quotas_catalog_view(page, team, described, team.database)
+                        swept += len(described['resources'])
+                        continue
                     page.get_by_role('button', name=re.compile('^Catalog service')).click()
                     page.get_by_role('option', name=described['title'] + ' ' + str(len(described['operations'])) + ' / ' + str(described['officialOperations']) + ' official operations', exact=True).click()
                     tabs = page.get_by_role('tab')
@@ -530,10 +708,13 @@ def run():
                         assert page.get_by_text('Request failed', exact=True).count() == 0, (described['model'], kind['kind'])
                         create_action = page.get_by_role('button', name=re.compile('^Create ')).first
                         if kind['operations'].get('create') and create_action.is_enabled():
-                            create_action.click()
-                            expect(page.get_by_role('button', name='Create', exact=True)).to_be_visible()
-                            assert page.locator('[id^="catalog-field-"]').count() > 0 or page.get_by_text('This operation takes no editable members.').count() == 1, (described['model'], kind['kind'])
-                            page.get_by_role('button', name='Cancel', exact=True).click()
+                            if described['model'] == 'appstream' and kind['kind'] == 'appBlock':
+                                check_appstream_app_block_create(page, team, create_action)
+                            else:
+                                create_action.click()
+                                expect(page.get_by_role('button', name='Create', exact=True)).to_be_visible()
+                                assert page.locator('[id^="catalog-field-"]').count() > 0 or page.get_by_text('This operation takes no editable members.').count() == 1, (described['model'], kind['kind'])
+                                page.get_by_role('button', name='Cancel', exact=True).click()
                         swept += 1
                 assert not failures, failures
                 assert swept == sum(len(d['resources']) for d in descriptors), swept
@@ -582,6 +763,8 @@ def run():
                 assert '<DBParameterGroupName>example</DBParameterGroupName>' in send('DescribeDBParameterGroups').text()
                 docs.get_by_role('button', name='Close Client', exact=True).click()
                 databases.delete_db_parameter_group(DBParameterGroupName='example')
+                check_cloud9_memberships(browser, team)
+                check_msk_reference(browser)
                 browser.close()
             refused('BadRequestException', lambda: hosting.delete_app(appId=app['appId']))
             hosting.delete_branch(appId=app['appId'], branchName='main')

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -87,6 +88,8 @@ var timestreamWrite = &Service{
 				"RetentionProperties": map[string]any{"MemoryStoreRetentionPeriodInHours": 6, "MagneticStoreRetentionPeriodInDays": 73000}}},
 	},
 	Ops: []Op{
+		{Name: "WriteRecords", Kind: Native, Handle: (*request).writeTimeRecords},
+		{Name: "DescribeEndpoints", Kind: Native, Handle: (*request).timeEndpoints},
 		{Name: "CreateDatabase", Kind: Create, Resource: "database"},
 		{Name: "DescribeDatabase", Kind: Read, Resource: "database", Lookup: "DatabaseName"},
 		{Name: "ListDatabases", Kind: List, Resource: "database"},
@@ -103,7 +106,7 @@ var timestreamWrite = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Databases and tables are stored configuration: no record is written, stored, tiered or queried, and WriteRecords, DescribeEndpoints and the batch load APIs return UnknownOperationException with HTTP 501. SDK clients reach the simulator through an explicit endpoint URL, which disables endpoint discovery.",
+		"WriteRecords saves bounded single-measure records in the table memory window, returns indexed rejections and accepts higher versions. The separate native Query API reads the same records. DescribeEndpoints returns the current numeric loopback listener. No magnetic-store delivery, external KMS or InfluxDB engine is provided.",
 		"Tables keep the documented default retention of 6 hours in the memory store and 73000 days in the magnetic store unless RetentionProperties is given; magnetic store rejected-data locations in S3 are stored but never written. KMS keys are stored without contacting KMS, and the Timestream managed key is not reported when KmsKeyId is omitted.",
 		"Database TableCount is not reported. A database with tables cannot be deleted, and ListTables requires DatabaseName instead of listing every table of the Region.",
 	},
@@ -669,41 +672,157 @@ var msk = &Service{
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "ClusterInfo", ID: "uuid", ARN: "arn:{partition}:kafka:{region}:{account}:cluster/{name}/{id}",
 			ARNMember: "ClusterArn", NameMember: "ClusterName", Unique: true, Limit: 20,
-			Generate: map[string]any{"State": "CREATING", "CreationTime": "$now", "CurrentVersion": mskClusterVersion, "EnhancedMonitoring": "DEFAULT", "StorageMode": "LOCAL",
-				"EncryptionInfo": map[string]any{"EncryptionInTransit": map[string]any{"ClientBroker": "TLS_PLAINTEXT", "InCluster": true}}}},
+			Refs: map[string]string{"CurrentBrokerSoftwareInfo.ConfigurationArn": "configuration"}, CheckRef: mskClusterConfiguration,
+			Generate: map[string]any{"State": "CREATING", "CreationTime": "$now", "CurrentVersion": mskClusterVersion, "EnhancedMonitoring": "DEFAULT", "StorageMode": "LOCAL"}},
+		{Kind: "configuration", Shape: "Configuration", ID: "uuid", ARN: "arn:{partition}:kafka:{region}:{account}:configuration/{name}/{id}",
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 100,
+			Beside: []string{"ServerProperties", "Revision"}, Generate: map[string]any{"State": "ACTIVE", "CreationTime": "$now", "Revision": 1},
+			InitDocument: mskFirstConfigurationRevision, InUse: "BadRequestException", InUseMessage: "This configuration is attached to a cluster."},
 	},
 	Ops: []Op{
 		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: mskCreateCluster},
-		{Name: "DescribeCluster", Kind: Read, Resource: "cluster", Lookup: "ClusterArn"},
-		{Name: "ListClusters", Kind: List, Resource: "cluster"},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "ClusterArn", Accept: []string{"CurrentVersion"}, Check: mskCurrentVersion,
+		{Name: "DescribeCluster", Kind: Read, Resource: "cluster", Lookup: "ClusterArn", Check: mskClusterARN},
+		{Name: "ListClusters", Kind: List, Resource: "cluster", ListRequiresWildcard: true},
+		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "ClusterArn", Accept: []string{"CurrentVersion"}, Check: mskDeleteCluster,
 			Set: map[string]any{"State": "DELETING"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateConfiguration", Kind: Create, Resource: "configuration", Check: mskConfigurationName},
+		{Name: "DescribeConfigurationRevision", Kind: Read, Resource: "configuration", Lookup: "Arn", Match: []string{"Revision"}, Check: mskConfigurationARN},
+		{Name: "DescribeConfiguration", Kind: Read, Resource: "configuration", Lookup: "Arn", Check: mskConfigurationARN},
+		{Name: "ListConfigurations", Kind: List, Resource: "configuration", ListRequiresWildcard: true},
+		{Name: "DeleteConfiguration", Kind: Delete, Resource: "configuration", Lookup: "Arn", Check: mskConfigurationARN, Set: map[string]any{"State": "DELETING"}},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: mskTagTarget},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: mskTagTarget},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn", Check: mskTagTarget},
 	},
 	Bounds: []string{
 		"Provisioned clusters are configuration records that stay CREATING: no broker, ZooKeeper or KRaft controller, topic, bootstrap endpoint or network interface exists, no record is produced or consumed, and GetBootstrapBrokers, topic, replicator, VPC connection and SCRAM secret APIs return UnknownOperationException with HTTP 501.",
-		"The V2 and serverless APIs, configurations (whose server properties need revision storage), ConfigurationInfo, cluster policies and every cluster update operation are not implemented. CurrentVersion is the constant K1 because no update is possible, and DeleteCluster refuses any other version.",
-		"NumberOfBrokerNodes must be a multiple of the number of client subnets; subnets, security groups, certificate authorities, KMS keys and log destinations are stored without being checked. ListClusters refuses ClusterNameFilter.",
+		"Custom configurations store one immutable revision. DescribeConfigurationRevision returns the original server.properties bytes. The 64 KiB catalog record limit includes the base64 content and metadata. CreateCluster can attach revision 1 of a compatible configuration in the same account and Region. DescribeCluster and ListClusters return its ARN and revision. DeleteConfiguration requires all attached clusters to be deleted first. UpdateConfiguration and ListConfigurationRevisions are unavailable.",
+		"The V2 and serverless APIs, cluster policies and every cluster update operation are not implemented. CurrentVersion is the constant K1 because no update is possible, and DeleteCluster refuses any other version.",
+		"Provisioned clusters require two or three distinct subnet identifiers in supported Regions and the same number of brokers per subnet. Subnet availability zones, security groups, certificate authorities, KMS keys and log destinations are not resolved. New encryption-in-transit metadata defaults to TLS and inCluster=true. ListClusters supports a name prefix.",
 	},
 }
 
-// mskCreateCluster checks the broker layout and stores the requested Kafka
-// version as the official current broker software.
-func mskCreateCluster(input map[string]any) error {
-	if _, ok := input["ConfigurationInfo"]; ok {
-		return Failure("BadRequestException", "MSK configurations are not supported by the simulator; omit ConfigurationInfo.")
+var mskClusterARNPattern = regexp.MustCompile(`^arn:aws:kafka:[a-z0-9-]+:[0-9]{12}:cluster/(?s:.+)/[0-9A-Za-z-]+$`)
+var mskConfigurationNamePattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z-]*$`)
+var mskConfigurationARNPattern = regexp.MustCompile(`^arn:aws:kafka:[a-z0-9-]+:[0-9]{12}:configuration/[0-9A-Za-z][0-9A-Za-z-]*/[0-9A-Za-z-]+$`)
+
+func mskConfigurationName(input map[string]any) error {
+	if !mskConfigurationNamePattern.MatchString(dataText(input["Name"])) {
+		return Failure("BadRequestException", "Use a configuration name beginning with a letter or digit and containing only letters, digits or hyphens.")
 	}
+	return nil
+}
+
+func mskFirstConfigurationRevision(document map[string]any) {
+	latest := map[string]any{"Revision": document["Revision"], "CreationTime": document["CreationTime"]}
+	if description, supplied := document["Description"]; supplied {
+		latest["Description"] = description
+	}
+	document["LatestRevision"] = latest
+}
+
+func mskConfigurationARN(input map[string]any) error {
+	if !mskConfigurationARNPattern.MatchString(dataText(input["Arn"])) {
+		return Failure("BadRequestException", "Supply an MSK configuration ARN.")
+	}
+	return nil
+}
+
+// MSK configuration ARNs are outside the supported resources for these tag actions.
+func mskTagTarget(input map[string]any) error {
+	if mskConfigurationARNPattern.MatchString(dataText(input["ResourceArn"])) {
+		return Failure("BadRequestException", "MSK configurations do not support this tag operation.")
+	}
+	return nil
+}
+
+// mskCreateCluster projects the selected Kafka version and optional custom
+// configuration into the broker software metadata returned by Describe/List.
+func mskCreateCluster(input map[string]any) error {
 	group, _ := input["BrokerNodeGroupInfo"].(map[string]any)
 	subnets, _ := group["ClientSubnets"].([]any)
 	brokers, _ := input["NumberOfBrokerNodes"].(int64)
-	if len(subnets) == 0 || brokers%int64(len(subnets)) != 0 {
+	if len(subnets) < 2 || len(subnets) > 3 {
+		return Failure("BadRequestException", "Specify two or three client subnets.")
+	}
+	seen := make(map[string]bool, len(subnets))
+	for _, value := range subnets {
+		subnet := dataText(value)
+		if strings.TrimSpace(subnet) == "" || seen[subnet] {
+			return Failure("BadRequestException", "Client subnet identifiers must be nonempty and distinct.")
+		}
+		seen[subnet] = true
+	}
+	if name := dataText(input["ClusterName"]); strings.Contains(name, "/") {
+		return Failure("BadRequestException", "A local cluster name must fit in one cluster ARN path segment.")
+	}
+	if brokers%int64(len(subnets)) != 0 {
 		return Failure("BadRequestException", "NumberOfBrokerNodes must be a multiple of the number of client subnets.")
 	}
-	input["CurrentBrokerSoftwareInfo"] = map[string]any{"KafkaVersion": input["KafkaVersion"]}
+	// Apply current REST defaults only to newly stored records, retaining explicit choices.
+	encryption, _ := input["EncryptionInfo"].(map[string]any)
+	if encryption == nil {
+		encryption = map[string]any{}
+		input["EncryptionInfo"] = encryption
+	}
+	transit, _ := encryption["EncryptionInTransit"].(map[string]any)
+	if transit == nil {
+		transit = map[string]any{}
+		encryption["EncryptionInTransit"] = transit
+	}
+	if _, supplied := transit["ClientBroker"]; !supplied {
+		transit["ClientBroker"] = "TLS"
+	}
+	if _, supplied := transit["InCluster"]; !supplied {
+		transit["InCluster"] = true
+	}
+	software := map[string]any{"KafkaVersion": input["KafkaVersion"]}
+	if info, supplied := input["ConfigurationInfo"].(map[string]any); supplied {
+		if err := mskConfigurationARN(info); err != nil {
+			return err
+		}
+		if info["Revision"] != int64(1) {
+			return Failure("BadRequestException", "Only configuration revision 1 is available.")
+		}
+		software["ConfigurationArn"] = info["Arn"]
+		software["ConfigurationRevision"] = info["Revision"]
+		delete(input, "ConfigurationInfo")
+	}
+	input["CurrentBrokerSoftwareInfo"] = software
 	delete(input, "KafkaVersion")
 	return nil
+}
+
+func mskClusterConfiguration(region, account string, document map[string]any, configuration row) error {
+	if configuration.Region != region || !strings.HasPrefix(configuration.ARN, "arn:aws:kafka:"+region+":"+account+":configuration/") {
+		return Failure("BadRequestException", "Supply a configuration from this account and Region.")
+	}
+	revision, err := integerValue(configuration.Document["Revision"], "Revision")
+	if err != nil || revision != 1 {
+		return Failure("BadRequestException", "The selected configuration revision is unavailable.")
+	}
+	if versions, supplied := configuration.Document["KafkaVersions"]; supplied {
+		allowed, ok := versions.([]any)
+		software := document["CurrentBrokerSoftwareInfo"].(map[string]any)
+		if !ok || !slices.Contains(allowed, software["KafkaVersion"]) {
+			return Failure("BadRequestException", "The configuration does not support the requested Kafka version.")
+		}
+	}
+	return nil
+}
+
+func mskClusterARN(input map[string]any) error {
+	if !mskClusterARNPattern.MatchString(dataText(input["ClusterArn"])) {
+		return Failure("BadRequestException", "Supply an MSK cluster ARN.")
+	}
+	return nil
+}
+
+func mskDeleteCluster(input map[string]any) error {
+	if err := mskClusterARN(input); err != nil {
+		return err
+	}
+	return mskCurrentVersion(input)
 }
 
 func mskCurrentVersion(input map[string]any) error {
@@ -798,10 +917,11 @@ func odbNetwork(input map[string]any) error {
 	return nil
 }
 
-// rds serves RDS configuration groups over the Query protocol. Nothing that
-// provisions or runs a database is bound.
+// rds serves RDS configuration groups and, as configuration records, DB
+// instances and DB clusters over the Query protocol. Nothing that acts on a
+// running database is bound.
 var rds = &Service{
-	Model: "rds", Title: "Amazon Relational Database Service", IAMPrefix: "rds", Issues: []int{130},
+	Model: "rds", Title: "Amazon Relational Database Service", IAMPrefix: "rds", Issues: []int{122, 124, 128, 130},
 	Resources: []*Resource{
 		{Kind: "dbSubnetGroup", Shape: "DBSubnetGroup", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:subgrp:{name}",
 			ARNMember: "DBSubnetGroupArn", NameMember: "DBSubnetGroupName", Unique: true, Limit: 50},
@@ -811,6 +931,12 @@ var rds = &Service{
 			ARNMember: "DBClusterParameterGroupArn", NameMember: "DBClusterParameterGroupName", Unique: true, Limit: 50},
 		{Kind: "optionGroup", Shape: "OptionGroup", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:og:{name}",
 			ARNMember: "OptionGroupArn", NameMember: "OptionGroupName", Unique: true, Limit: 20, Generate: map[string]any{"Options": []any{}}},
+		{Kind: "dbInstance", Shape: "DBInstance", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:db:{name}",
+			ARNMember: "DBInstanceArn", NameMember: "DBInstanceIdentifier", Unique: true, Limit: 40, Aliases: rdsInstanceAliases,
+			Generate: map[string]any{"DBInstanceStatus": "creating", "InstanceCreateTime": "$now"}, ProjectResponse: rdsOmitUnappliedInstanceGroupStatuses},
+		{Kind: "dbCluster", Shape: "DBCluster", ID: "name", ARN: "arn:{partition}:rds:{region}:{account}:cluster:{name}",
+			ARNMember: "DBClusterArn", NameMember: "DBClusterIdentifier", Unique: true, Limit: 40, Aliases: rdsClusterAliases,
+			Generate: map[string]any{"Status": "creating", "ClusterCreateTime": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateDBSubnetGroup", Kind: Create, Resource: "dbSubnetGroup", Check: rdsCreateSubnetGroup},
@@ -827,15 +953,33 @@ var rds = &Service{
 		{Name: "DescribeOptionGroups", Kind: List, Resource: "optionGroup", Names: "OptionGroupName",
 			Filters: map[string]string{"EngineName": "EngineName", "MajorEngineVersion": "MajorEngineVersion"}, Check: rdsDescribeOptionGroups},
 		{Name: "DeleteOptionGroup", Kind: Delete, Resource: "optionGroup", Lookup: "OptionGroupName"},
+		{Name: "CreateDBInstance", Kind: Create, Resource: "dbInstance", Check: rdsCreateInstance},
+		{Name: "DescribeDBInstances", Kind: List, Resource: "dbInstance", Names: "DBInstanceIdentifier", Check: rdsDescribe("DBInstanceIdentifier")},
+		{Name: "ModifyDBInstance", Kind: Update, Resource: "dbInstance", Lookup: "DBInstanceIdentifier", Accept: []string{"ApplyImmediately", "AllowMajorVersionUpgrade"},
+			Fields: rdsInstanceFields, Check: rdsModifyInstance, Merged: rdsMergeInstanceGroupConfiguration},
+		{Name: "DeleteDBInstance", Kind: Delete, Resource: "dbInstance", Lookup: "DBInstanceIdentifier", Accept: []string{"SkipFinalSnapshot", "DeleteAutomatedBackups"},
+			Check: rdsDeleteRecord("DBInstanceIdentifier", false), Set: map[string]any{"DBInstanceStatus": "deleting"}},
+		{Name: "CreateDBCluster", Kind: Create, Resource: "dbCluster", Check: rdsCreateCluster},
+		{Name: "DescribeDBClusters", Kind: List, Resource: "dbCluster", Names: "DBClusterIdentifier", Check: rdsDescribe("DBClusterIdentifier")},
+		{Name: "ModifyDBCluster", Kind: Update, Resource: "dbCluster", Lookup: "DBClusterIdentifier", Accept: []string{"ApplyImmediately", "AllowMajorVersionUpgrade"},
+			Fields: rdsClusterFields, Check: rdsModifyCluster},
+		{Name: "DeleteDBCluster", Kind: Delete, Resource: "dbCluster", Lookup: "DBClusterIdentifier", Accept: []string{"SkipFinalSnapshot", "DeleteAutomatedBackups"},
+			Check: rdsDeleteRecord("DBClusterIdentifier", true), Set: map[string]any{"Status": "deleting"}},
 		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceName", Check: rdsTags},
 		{Name: "RemoveTagsFromResource", Kind: Untag, Lookup: "ResourceName"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceName", Check: rdsNoFilters},
 	},
 	Bounds: []string{
-		"DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration served over the Query protocol: no DB instance, cluster, proxy, snapshot, event subscription, network or database engine exists, and CreateDBInstance, CreateDBCluster, CreateDBSnapshot and every other official operation return UnknownOperationException with HTTP 501.",
+		"By default, DB instances and DB clusters are stored configuration records that stay in the creating state: no database engine, storage, endpoint, address, port, listener, network interface, backup or monitoring exists, no endpoint, address or port is ever returned, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration too. Operations that act on a running database (RebootDBInstance, FailoverDBCluster, StartDBInstance, StopDBInstance, snapshots, restores, point-in-time restores, read replicas, promotion, switchover, backtrack, cluster activity streams, proxies, global clusters, blue/green deployments, event subscriptions) and every other official operation return UnknownOperationException with HTTP 501.",
+		"The RDS API accepts no caller-supplied database credentials: MasterUserPassword, TdeCredentialPassword, TdeCredentialArn, ManageMasterUserPassword, RotateMasterUserPassword, MasterUserSecretKmsKeyId, DomainAuthSecretArn and PreSignedUrl are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created with MasterUsername and no password (AWS would require a password or a managed secret). Port and DBPortNumber are refused because the RDS API exposes no configurable listener; Active Directory (Domain*), EC2-Classic DBSecurityGroups, renaming (NewDBInstanceIdentifier, NewDBClusterIdentifier), replication sources, global clusters, CloudwatchLogsExportConfiguration (use EnableCloudwatchLogsExports at creation) and deletion protection set to true (it is not enforced) are refused, and so is every member the official DB instance or DB cluster description does not hold.",
+		"A record keeps exactly the settings it was given: the engine, version, instance class, storage, backup and maintenance windows, Availability Zone, encryption, monitoring and similar settings are stored without checking them against AWS offerings (no engine version, instance class or Region availability is validated) and no default is filled in. DBInstanceStatus and Status are creating from creation until deletion; ModifyDBInstance and ModifyDBCluster save metadata changes immediately. ApplyImmediately is accepted for SDK compatibility: it does not apply requested database settings or create pending values. Delete returns the record with status deleting. DB instance and DB cluster identifiers are 1 to 63 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; Engine must be a documented value (DB instances: aurora-mysql, aurora-postgresql, db2-ae, db2-se, docdb, mariadb, mysql, neptune, the oracle and sqlserver editions, postgres; DB clusters: aurora-mysql, aurora-postgresql, docdb, mysql, neptune, postgres); BackupRetentionPeriod is 0 to 35, PromotionTier 0 to 15 and MonitoringInterval one of 0, 1, 5, 10, 15, 30 or 60. At most 40 DB instances and 40 DB clusters exist per Region (local limits).",
+		"No snapshot can be taken, so deleting a DB instance or DB cluster refuses FinalDBSnapshotIdentifier and a SkipFinalSnapshot of false with InvalidParameterValue, and a DB cluster delete must also state SkipFinalSnapshot true. A DB instance delete may leave it out (the DocumentDB model has no such member, and AWS would otherwise demand a final snapshot name), which skips the snapshot. Neither the instances of a DB cluster nor the other direction is tracked: the records are independent, a DB instance may name a DBClusterIdentifier that does not exist, and a cluster is deletable while instances name it.",
+		"In the default metadata-only mode, references to configuration groups are stored by name and not checked, because the engine cannot resolve a name held inside a nested member: the DB parameter group, option group, DB subnet group and VPC security group of a DB instance and the DB cluster parameter group, DB subnet group, option group and VPC security groups of a DB cluster need not exist, a group in use can be deleted, and a DB instance reports the configuration names with no VPC, subnets or Availability Zones. Group attachment here does not mean runtime settings were applied: DB instances with native RDS engines omit ParameterApplyStatus and option group Status, including for older stored records. Security group status remains active. The shared Aurora, Neptune and DocumentDB descriptions are unchanged. DB parameter group, option group and DB subnet group names given to an instance or cluster may also contain periods, so default.mysql8.0 is accepted.",
 		"Parameter and option values are not modeled: ModifyDBParameterGroup, ResetDBParameterGroup, DescribeDBParameters, the cluster equivalents, CopyDBParameterGroup, ModifyOptionGroup and DescribeOptionGroupOptions are not implemented. Default parameter, option and subnet groups are not pre-created, and parameter group families, major engine versions and subnet IDs are stored without checking that they exist.",
-		"A subnet group needs 2 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs and is not checked for Availability Zone coverage; it reports no VPC, Availability Zone, Outpost, status or network type. DB subnet group and DB (cluster) parameter group names are stored in lowercase as documented, \"default\" subnet groups are refused, and option groups accept only the documented EngineName values.",
+		"In the default metadata-only mode, a subnet group needs 2 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs and is not checked for Availability Zone coverage; it reports no VPC, Availability Zone, Outpost, status or network type. DB subnet group and DB (cluster) parameter group names are stored in lowercase as documented, \"default\" subnet groups are refused, and option groups accept only the documented EngineName values.",
 		"Describe operations and ListTagsForResource refuse a non-empty Filters list (an empty one means no filter), Describe operations accept MaxRecords from 20 to 100 and fail with the operation's not-found fault for an unknown name, and DescribeOptionGroups refuses OptionGroupName together with EngineName or MajorEngineVersion. Tag keys are 1 to 128 and values at most 256 characters of letters, digits, spaces and _.:/=+-@, and neither may start with aws: or rds:. Tag operations on an unknown ARN fail with DBInstanceNotFound, the first not-found fault the official tag operations model.",
+		"The optional --rds-private-postgres-topology setting validates qualifying standalone private PostgreSQL references against native EC2 topology. A separate --rds-owned-postgres-config option can admit one pinned PostgreSQL 15.20 workload on non-root Linux/amd64 with private persistent state and work directories. Only a qualifying authorized new DB instance generation can start that private process; authorized mutations retire it. Its fixed internal SCRAM-authenticated SQL probe does not add an RDS SQL API, published endpoint or port, caller credentials, guest connectivity, console controls, or a readiness claim: the RDS response remains creating. Default startup and topology validation alone start no database. The earlier host-only SQL and programmatic ownership checks are recorded in #531 and #543. A one-time managed Linux/amd64 trial of the #563 CLI at commit c2c07669 observed the private PostgreSQL child and its SQLite ownership record after native creation, their removal after authorized deletion, and clean CLI shutdown. Successful startup requires the fixed probe. The trial did not capture SQL traffic or exercise a guest connection. See the validation record in https://github.com/susumutomita/TenkaCloudSimulator/pull/648. Snapshots and restores remain unsupported. See docs/design/rds-owned-workload.md and docs/design/rds-owned-generation.md for prerequisites and limits.",
+		"Amazon Aurora, Amazon Neptune and Amazon DocumentDB are managed through this same RDS API (Version 2014-10-31, signing name rds, rds: IAM actions, rds ARNs), and the boto3 neptune and docdb clients and the rds client with Aurora engines were run against these operations. Only configuration and records are served, not the products: no Aurora, Neptune or DocumentDB database, endpoint, snapshot or global cluster exists, no DB cluster or DB instance of those engines runs, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. The neptune client can use 21 of the 24 operations and the docdb client 18: neither model has option groups, and DocumentDB has no DB parameter groups. Parameter group families such as aurora-mysql8.0, neptune1.3 and docdb5.0 are stored without being checked. Responses omit SubnetOutpost, which the neptune and docdb models lack, and SupportedNetworkTypes, which the neptune model lacks. The RDS rules apply to every client: a non-empty Filters list is refused although those models define it, subnet group names must start with a letter although the neptune and docdb models do not say so, and tag keys and values may contain : and @, which the neptune and docdb models do not list.",
 	},
 }
 
@@ -1015,4 +1159,310 @@ func rdsTagText(text string, least, most int) bool {
 	lower := strings.ToLower(text)
 	n := utf8.RuneCountInString(text)
 	return n >= least && n <= most && rdsTagPattern.MatchString(text) && !strings.HasPrefix(lower, "aws:") && !strings.HasPrefix(lower, "rds:")
+}
+
+// DB instance and DB cluster records. They hold the settings a request names
+// and nothing that a running database would report.
+
+var (
+	// rdsIdentifierPattern is the documented DB instance and DB cluster
+	// identifier rule: 1 to 63 letters, digits or hyphens, first a letter.
+	rdsIdentifierPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,62}$`)
+	// rdsReferencePattern admits periods so that default.mysql8.0 and default:mysql-8-0 style names
+	// of groups that are not pre-created can still be referenced.
+	rdsReferencePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.:-]{0,254}$`)
+	rdsSecurityPattern  = regexp.MustCompile(`^sg-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
+
+	rdsInstanceEngines = []string{"aurora-mysql", "aurora-postgresql", "db2-ae", "db2-se", "docdb", "mariadb", "mysql", "neptune", "oracle-ee", "oracle-ee-cdb",
+		"oracle-se2", "oracle-se2-cdb", "postgres", "sqlserver-ee", "sqlserver-ex", "sqlserver-se", "sqlserver-web"}
+	rdsClusterEngines = []string{"aurora-mysql", "aurora-postgresql", "docdb", "mysql", "neptune", "postgres"}
+	rdsEngineModes    = []string{"global", "multimaster", "parallelquery", "provisioned", "serverless"}
+
+	// rdsInstanceAliases and rdsClusterAliases map request members onto the
+	// differently named members of the official descriptions.
+	rdsInstanceAliases = map[string]string{
+		"EnableIAMDatabaseAuthentication": "IAMDatabaseAuthenticationEnabled",
+		"EnablePerformanceInsights":       "PerformanceInsightsEnabled",
+		"EnableCloudwatchLogsExports":     "EnabledCloudwatchLogsExports",
+		"EnableCustomerOwnedIp":           "CustomerOwnedIpEnabled",
+	}
+	rdsClusterAliases = map[string]string{
+		"DBClusterParameterGroupName":     "DBClusterParameterGroup",
+		"DBSubnetGroupName":               "DBSubnetGroup",
+		"EnableIAMDatabaseAuthentication": "IAMDatabaseAuthenticationEnabled",
+		"EnableCloudwatchLogsExports":     "EnabledCloudwatchLogsExports",
+		"EnableHttpEndpoint":              "HttpEndpointEnabled",
+		"EnablePerformanceInsights":       "PerformanceInsightsEnabled",
+		"ScalingConfiguration":            "ScalingConfigurationInfo",
+	}
+
+	// rdsInstanceFields and rdsClusterFields are the members a modification
+	// may change, named as the modify request names them after Check has
+	// turned group names into the official membership members.
+	rdsInstanceFields = []string{"AllocatedStorage", "DBInstanceClass", "DBSubnetGroup", "VpcSecurityGroups", "DBParameterGroups", "BackupRetentionPeriod",
+		"PreferredBackupWindow", "PreferredMaintenanceWindow", "MultiAZ", "EngineVersion", "AutoMinorVersionUpgrade", "LicenseModel", "Iops", "StorageThroughput",
+		"OptionGroupMemberships", "StorageType", "CACertificateIdentifier", "CopyTagsToSnapshot", "MonitoringInterval", "PubliclyAccessible", "MonitoringRoleArn",
+		"PromotionTier", "EnableIAMDatabaseAuthentication", "DatabaseInsightsMode", "EnablePerformanceInsights", "PerformanceInsightsKMSKeyId",
+		"PerformanceInsightsRetentionPeriod", "ProcessorFeatures", "DeletionProtection", "MaxAllocatedStorage", "EnableCustomerOwnedIp", "NetworkType",
+		"MultiTenant", "DedicatedLogVolume"}
+	rdsClusterFields = []string{"BackupRetentionPeriod", "DBClusterParameterGroupName", "VpcSecurityGroups", "DBClusterOptionGroupMemberships", "PreferredBackupWindow",
+		"PreferredMaintenanceWindow", "EnableIAMDatabaseAuthentication", "BacktrackWindow", "EngineVersion", "DeletionProtection", "EnableHttpEndpoint",
+		"CopyTagsToSnapshot", "DBClusterInstanceClass", "AllocatedStorage", "StorageType", "Iops", "AutoMinorVersionUpgrade", "NetworkType",
+		"ServerlessV2ScalingConfiguration", "ScalingConfiguration", "MonitoringInterval", "MonitoringRoleArn", "DatabaseInsightsMode", "EnablePerformanceInsights",
+		"PerformanceInsightsKMSKeyId", "PerformanceInsightsRetentionPeriod"}
+
+	rdsCredentialMembers = []string{"MasterUserPassword", "TdeCredentialPassword", "TdeCredentialArn", "ManageMasterUserPassword", "RotateMasterUserPassword",
+		"MasterUserSecretKmsKeyId", "DomainAuthSecretArn", "PreSignedUrl"}
+	rdsListenerMembers   = []string{"Port", "DBPortNumber"}
+	rdsUnsimulatedMember = []string{"Domain", "DomainFqdn", "DomainOu", "DomainDnsIps", "DomainIAMRoleName", "DisableDomain", "DBSecurityGroups",
+		"NewDBInstanceIdentifier", "NewDBClusterIdentifier", "ReplicationSourceIdentifier", "GlobalClusterIdentifier", "CloudwatchLogsExportConfiguration",
+		"RdsCustomClusterConfiguration", "EnableGlobalWriteForwarding", "EnableLocalWriteForwarding", "EnableLimitlessDatabase", "ReplicaMode", "AutomationMode"}
+)
+
+// rdsRefuseMembers rejects members the bounded records cannot honour. A
+// credential is refused rather than accepted and dropped, so nothing the
+// caller believes is stored is lost silently.
+func rdsRefuseMembers(input map[string]any) error {
+	for _, member := range rdsCredentialMembers {
+		if _, ok := input[member]; ok {
+			return invalid("The RDS API never stores caller-supplied passwords, tokens or secrets: omit %s and create the record without one.", member)
+		}
+	}
+	for _, member := range rdsListenerMembers {
+		if _, ok := input[member]; ok {
+			return invalid("%s configures a network listener. The RDS API exposes no configurable listener, so no port is stored.", member)
+		}
+	}
+	for _, member := range rdsUnsimulatedMember {
+		if _, ok := input[member]; ok {
+			return invalid("%s is not supported by the simulator: it needs a resource or behavior the stored record does not provide.", member)
+		}
+	}
+	if protected, _ := input["DeletionProtection"].(bool); protected {
+		return invalid("Deletion protection is not enforced by the simulator.")
+	}
+	return nil
+}
+
+func rdsIdentifier(input map[string]any, member string) error {
+	name, _ := input[member].(string)
+	if !rdsIdentifierPattern.MatchString(name) || strings.HasSuffix(name, "-") || strings.Contains(name, "--") {
+		return invalid("%s must be 1 to 63 letters, digits or hyphens, start with a letter and neither end with a hyphen nor contain two consecutive hyphens.", member)
+	}
+	lowerMember(input, member)
+	return nil
+}
+
+func rdsEngine(input map[string]any, allowed []string) error {
+	if engine, ok := input["Engine"].(string); ok && !slices.Contains(allowed, engine) {
+		return invalid("Engine must be one of %s.", strings.Join(allowed, ", "))
+	}
+	return nil
+}
+
+// rdsSettings applies the documented ranges of settings both records hold.
+func rdsSettings(input map[string]any) error {
+	for member, bounds := range map[string][2]int64{"BackupRetentionPeriod": {0, 35}, "PromotionTier": {0, 15}} {
+		if n, ok := input[member].(int64); ok && (n < bounds[0] || n > bounds[1]) {
+			return invalid("%s must be from %d to %d.", member, bounds[0], bounds[1])
+		}
+	}
+	if n, ok := input["MonitoringInterval"].(int64); ok && !slices.Contains([]int64{0, 1, 5, 10, 15, 30, 60}, n) {
+		return invalid("MonitoringInterval must be 0, 1, 5, 10, 15, 30 or 60.")
+	}
+	if mode, ok := input["EngineMode"].(string); ok && !slices.Contains(rdsEngineModes, mode) {
+		return invalid("EngineMode must be one of %s.", strings.Join(rdsEngineModes, ", "))
+	}
+	return nil
+}
+
+// rdsReference turns a group name into the lowercase stored form.
+func rdsReference(input map[string]any, member string, pattern *regexp.Regexp) (string, bool, error) {
+	name, ok := input[member].(string)
+	if !ok {
+		return "", false, nil
+	}
+	if !pattern.MatchString(name) {
+		return "", true, invalid("%s is not a valid group name.", member)
+	}
+	return strings.ToLower(name), true, nil
+}
+
+// rdsSecurityGroups stores VpcSecurityGroupIds as the official memberships.
+func rdsSecurityGroups(input map[string]any) error {
+	ids, ok := input["VpcSecurityGroupIds"].([]any)
+	if !ok {
+		return nil
+	}
+	memberships := make([]any, 0, len(ids))
+	for _, value := range ids {
+		id, _ := value.(string)
+		if !rdsSecurityPattern.MatchString(id) {
+			return invalid("Security group IDs look like sg-0123456789abcdef0.")
+		}
+		memberships = append(memberships, map[string]any{"VpcSecurityGroupId": id, "Status": "active"})
+	}
+	delete(input, "VpcSecurityGroupIds")
+	input["VpcSecurityGroups"] = memberships
+	return nil
+}
+
+// rdsInstanceReferences stores the group names of a DB instance as the
+// official membership members of the DB instance description.
+func rdsInstanceReferences(input map[string]any) error {
+	if name, ok, err := rdsReference(input, "DBParameterGroupName", rdsReferencePattern); err != nil {
+		return err
+	} else if ok {
+		delete(input, "DBParameterGroupName")
+		input["DBParameterGroups"] = []any{map[string]any{"DBParameterGroupName": name, "ParameterApplyStatus": "in-sync"}}
+	}
+	if name, ok, err := rdsReference(input, "OptionGroupName", rdsReferencePattern); err != nil {
+		return err
+	} else if ok {
+		delete(input, "OptionGroupName")
+		input["OptionGroupMemberships"] = []any{map[string]any{"OptionGroupName": name, "Status": "in-sync"}}
+	}
+	if name, ok, err := rdsReference(input, "DBSubnetGroupName", rdsReferencePattern); err != nil {
+		return err
+	} else if ok {
+		delete(input, "DBSubnetGroupName")
+		input["DBSubnetGroup"] = map[string]any{"DBSubnetGroupName": name}
+	}
+	return rdsSecurityGroups(input)
+}
+
+// rdsOmitUnappliedInstanceGroupStatuses keeps the names of configured groups
+// without claiming changes were applied to a working database. Existing
+// Aurora, Neptune and DocumentDB compatibility records are outside this scope.
+func rdsOmitUnappliedInstanceGroupStatuses(doc map[string]any) {
+	switch engine, _ := doc["Engine"].(string); engine {
+	case "", "aurora-mysql", "aurora-postgresql", "neptune", "docdb":
+		return
+	}
+	for _, field := range [...]struct{ groups, status string }{
+		{"DBParameterGroups", "ParameterApplyStatus"},
+		{"OptionGroupMemberships", "Status"},
+	} {
+		groups, _ := doc[field.groups].([]any)
+		var projected []any
+		for i, value := range groups {
+			group, _ := value.(map[string]any)
+			if _, hasStatus := group[field.status]; !hasStatus {
+				continue
+			}
+			if projected == nil {
+				projected = slices.Clone(groups)
+			}
+			entry := maps.Clone(group)
+			delete(entry, field.status)
+			projected[i] = entry
+		}
+		if projected != nil {
+			doc[field.groups] = projected
+		}
+	}
+}
+
+func rdsMergeInstanceGroupConfiguration(doc, _ map[string]any) error {
+	rdsOmitUnappliedInstanceGroupStatuses(doc)
+	return nil
+}
+
+// rdsClusterReferences stores the option group and security groups of a DB
+// cluster as memberships; the two group names it also holds are aliased.
+func rdsClusterReferences(input map[string]any) error {
+	for _, member := range []string{"DBClusterParameterGroupName", "DBSubnetGroupName"} {
+		if name, ok, err := rdsReference(input, member, rdsReferencePattern); err != nil {
+			return err
+		} else if ok {
+			input[member] = name
+		}
+	}
+	if name, ok, err := rdsReference(input, "OptionGroupName", rdsReferencePattern); err != nil {
+		return err
+	} else if ok {
+		delete(input, "OptionGroupName")
+		input["DBClusterOptionGroupMemberships"] = []any{map[string]any{"DBClusterOptionGroupName": name, "Status": "in-sync"}}
+	}
+	return rdsSecurityGroups(input)
+}
+
+func rdsCreateInstance(input map[string]any) error {
+	if err := rdsRefuseMembers(input); err != nil {
+		return err
+	}
+	if err := rdsIdentifier(input, "DBInstanceIdentifier"); err != nil {
+		return err
+	}
+	lowerMember(input, "DBClusterIdentifier")
+	if err := rdsEngine(input, rdsInstanceEngines); err != nil {
+		return err
+	}
+	if err := rdsSettings(input); err != nil {
+		return err
+	}
+	if err := rdsInstanceReferences(input); err != nil {
+		return err
+	}
+	rdsOmitUnappliedInstanceGroupStatuses(input)
+	return rdsTags(input)
+}
+
+func rdsModifyInstance(input map[string]any) error {
+	if err := rdsRefuseMembers(input); err != nil {
+		return err
+	}
+	lowerMember(input, "DBInstanceIdentifier")
+	if err := rdsSettings(input); err != nil {
+		return err
+	}
+	return rdsInstanceReferences(input)
+}
+
+func rdsCreateCluster(input map[string]any) error {
+	if err := rdsRefuseMembers(input); err != nil {
+		return err
+	}
+	if err := rdsIdentifier(input, "DBClusterIdentifier"); err != nil {
+		return err
+	}
+	if err := rdsEngine(input, rdsClusterEngines); err != nil {
+		return err
+	}
+	if err := rdsSettings(input); err != nil {
+		return err
+	}
+	if err := rdsClusterReferences(input); err != nil {
+		return err
+	}
+	return rdsTags(input)
+}
+
+func rdsModifyCluster(input map[string]any) error {
+	if err := rdsRefuseMembers(input); err != nil {
+		return err
+	}
+	lowerMember(input, "DBClusterIdentifier")
+	if err := rdsSettings(input); err != nil {
+		return err
+	}
+	return rdsClusterReferences(input)
+}
+
+// rdsDeleteRecord refuses the final snapshot a delete would otherwise take:
+// no snapshot can exist, so the caller must skip it explicitly. A DB instance
+// delete may leave SkipFinalSnapshot out because the DocumentDB model has no
+// such member; an explicit false is still refused.
+func rdsDeleteRecord(member string, required bool) func(map[string]any) error {
+	return func(input map[string]any) error {
+		lowerMember(input, member)
+		if _, ok := input["FinalDBSnapshotIdentifier"]; ok {
+			return invalid("No snapshot can be taken because the simulator has no snapshots: omit FinalDBSnapshotIdentifier and set SkipFinalSnapshot to true.")
+		}
+		skip, given := input["SkipFinalSnapshot"].(bool)
+		if given && !skip || !given && required {
+			return invalid("SkipFinalSnapshot must be true: the simulator cannot take a final snapshot.")
+		}
+		return nil
+	}
 }

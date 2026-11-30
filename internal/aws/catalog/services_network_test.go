@@ -134,6 +134,7 @@ func TestAppMeshChildrenMetadataAndDeletion(t *testing.T) {
 // original one for a repeated creator request.
 func TestCloudMapNamespaceOperations(t *testing.T) {
 	h := networkHarness(t)
+	cloudMapTestPolicy(h)
 	input := map[string]any{"Name": "apps", "CreatorRequestId": "r-1"}
 	first := h.json1("servicediscovery", "CreateHttpNamespace", input)
 	expect(t, first, 200, "")
@@ -151,7 +152,7 @@ func TestCloudMapNamespaceOperations(t *testing.T) {
 		t.Fatalf("update operation %v", updated.body)
 	}
 	expect(t, h.json1("servicediscovery", "ListNamespaces", map[string]any{"Filters": []any{map[string]any{"Name": "TYPE", "Values": []any{"HTTP"}}}}), 400, "")
-	expect(t, h.json1("servicediscovery", "CreateService", map[string]any{"Name": "web"}), 501, "UnknownOperationException")
+	expect(t, h.json1("servicediscovery", "CreateService", map[string]any{"Name": "web"}), 400, "InvalidInput")
 	expect(t, h.json1("servicediscovery", "DeleteNamespace", map[string]any{"Id": id}), 200, "")
 	expect(t, h.json1("servicediscovery", "GetNamespace", map[string]any{"Id": id}), 400, "NamespaceNotFound")
 }

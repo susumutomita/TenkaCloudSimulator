@@ -32,6 +32,918 @@ PROBE_BOUNDS = 'Three nonzero keys plus invalid zero; two opaque scope-owner lab
 PROBE_SEEDS = 'SeedTargets == <<EmptyState, Sealed, One, ScopedOne, Worker, Routed, Dispatched,\n TimedOut, Ended, Published, Settled, Rejected, FailedEnded, FailedSettled,\n WireSuccess, WireFailure, PoisonedSuccess, ExpiredSuccess, FullRetired, BusySecond, ExpiredRetained,\n ScopedRetired>>\n'
 
 
+class EC2LegacyNativeMainRepairRegistryTests(unittest.TestCase):
+    def test_exact_repair_scope_and_independent_failure_controls(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2LegacyNativeMainRepair')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK',
+            'AtomicRepair',
+            'OneStoredRow',
+            'ExactAdmission',
+            'NoPartialRefusal',
+            'PlanAndRepeatAreReadOnly',
+            'RetainedFrame',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'cmd/simulator/ec2_native_main_route_repair.go',
+            'cmd/simulator/ec2_native_main_route_repair_other.go',
+            'cmd/simulator/ec2_native_main_route_repair_posix.go',
+            'cmd/simulator/main.go',
+            'internal/aws/ec2_native_vpc_main_repair.go',
+            'internal/aws/ec2_native_vpc_main_route.go',
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_route_tables_native.go',
+            'internal/aws/ec2_route_tables_read.go',
+            'internal/aws/ec2_vpc.go',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'PartialNativeMain': 'AtomicRepair',
+            'CountSyntheticAssociation': 'OneStoredRow',
+            'SkipOperatorOwnership': 'ExactAdmission',
+            'AllowAmbiguousOwner': 'ExactAdmission',
+            'UseOriginalDirectly': 'ExactAdmission',
+            'IgnoreStalePlan': 'ExactAdmission',
+            'IgnoreFullQuota': 'ExactAdmission',
+            'AllowDependentCascade': 'ExactAdmission',
+            'AcknowledgeLateRefusal': 'ExactAdmission',
+            'CommitRefusedPartial': 'NoPartialRefusal',
+            'PlanWrites': 'PlanAndRepeatAreReadOnly',
+            'ReapplyWrites': 'PlanAndRepeatAreReadOnly',
+            'AlterRetainedAssociation': 'RetainedFrame',
+        })
+
+
+class EC2NativeVPCMainRouteRegistryTests(unittest.TestCase):
+    def test_exact_model_registration_and_independent_counterexamples(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2NativeVPCMainRoute')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK',
+            'AtomicPairedSlot',
+            'OwnedLocalOnly',
+            'NoImplicitWire',
+            'CountersExcludeLocal',
+            'RetainedFencesDelete',
+            'ReadInvalidRefuses',
+            'UnrelatedOwnershipUnchanged',
+            'EffectiveNeedsFreshInventories',
+            'EffectiveOnlyUnassociated',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_native_default_route_store.go',
+            'internal/aws/ec2_native_vpc_main_route.go',
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_route_tables_native.go',
+            'internal/aws/ec2_route_tables_native_query.go',
+            'internal/aws/ec2_route_tables_read.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-native-route-tables.mjs',
+            'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-response.mjs',
+            'tools/console/src/ec2-route-table-pages.mjs',
+            'tools/console/src/ec2-route-tables.mjs',
+            'tools/console/src/ec2-vpc-native-route-tables.jsx',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'CreateUnpaired': 'AtomicPairedSlot',
+            'OmitAutomaticLocal': 'OwnedLocalOnly',
+            'DeleteMainDirect': 'AtomicPairedSlot',
+            'DropReferenceFence': 'RetainedFencesDelete',
+            'DropFinalFence': 'RetainedFencesDelete',
+            'InventExplicitBinding': 'NoImplicitWire',
+            'ChargeAutomaticRoute': 'CountersExcludeLocal',
+            'IgnoreIndependentDeclaration': 'ReadInvalidRefuses',
+            'RewriteLegacy': 'UnrelatedOwnershipUnchanged',
+            'AdmitEffectiveDeniedSubnets': 'EffectiveNeedsFreshInventories',
+            'AdmitEffectivePartialTables': 'EffectiveNeedsFreshInventories',
+            'AdmitEffectiveStaleScope': 'EffectiveNeedsFreshInventories',
+            'IgnoreUnconfirmedEffectiveOwnership': 'EffectiveNeedsFreshInventories',
+            'DoubleCountExplicitSubnet': 'EffectiveOnlyUnassociated',
+        })
+
+class EC2NativeSubnetPublicIPv4RegistryTests(unittest.TestCase):
+    def test_scoped_settings_contract(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2NativeSubnetPublicIPv4')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK',
+            'ExactAdmission',
+            'RefusalNoEffect',
+            'ExactPreference',
+            'SameFrame',
+            'CurrentConfirmedNotice',
+            'NoReplay',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_internet_gateway_store.go',
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_subnet_native.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-native-subnets.mjs',
+            'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-vpc-native-subnets.jsx',
+            'tools/console/src/main.jsx',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'RequireSubnetGrant': 'ExactAdmission',
+            'RejectScopedHandoff': 'ExactAdmission',
+            'RequireSameRegion': 'ExactAdmission',
+            'RequireExistingSubnet': 'ExactAdmission',
+            'KeepStackOwnership': 'ExactAdmission',
+            'RejectRetainedClaim': 'ExactAdmission',
+            'RejectRetainedDeclaration': 'ExactAdmission',
+            'RequireBooleanInput': 'ExactAdmission',
+            'RejectStoreFailure': 'ExactAdmission',
+            'RejectStorageDrift': 'ExactAdmission',
+            'NeverPersistRefusal': 'RefusalNoEffect',
+            'PersistTheRequestedBoolean': 'ExactPreference',
+            'DoNotAdvanceIdempotentRevision': 'ExactPreference',
+            'PreserveSiblingAndTopology': 'SameFrame',
+            'RequirePostWriteRead': 'CurrentConfirmedNotice',
+            'RequireCompleteRead': 'CurrentConfirmedNotice',
+            'RequireSameTarget': 'CurrentConfirmedNotice',
+            'RequireRequestedValue': 'CurrentConfirmedNotice',
+            'RequireCurrentView': 'CurrentConfirmedNotice',
+            'NoRetryOnRefresh': 'NoReplay',
+        })
+
+
+class EC2NativeRouteAssociationReplacementRegistryTests(unittest.TestCase):
+    def test_registered_properties_sources_and_oracles(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2NativeRouteAssociationReplacement')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK',
+            'ExactOutcome',
+            'NoEffectOnRefusal',
+            'OneExplicit',
+            'ExactMove',
+            'OtherStateUnchanged',
+            'ConfirmedNotice',
+            'RetiredRetryNeverApplies',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_internet_gateway_store.go',
+            'internal/aws/ec2_route_association_native_query.go',
+            'internal/aws/ec2_route_association_native_store.go',
+            'internal/aws/ec2_route_association_replace.go',
+            'internal/aws/ec2_route_tables_native.go',
+            'internal/aws/ec2_route_tables_read.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-native-route-tables.mjs',
+            'tools/console/src/ec2-route-table-pages.mjs',
+            'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-vpc-native-route-tables.jsx',
+            'tools/console/src/main.jsx',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'RequireScopedSession': 'ExactOutcome',
+            'RequireResolvedRegion': 'ExactOutcome',
+            'RetainCFNIncumbent': 'ExactOutcome',
+            'RequireDestinationGrant': 'ExactOutcome',
+            'RequireIncumbentGrant': 'ExactOutcome',
+            'RequireSubnetGrant': 'ExactOutcome',
+            'RequireDistinctDestination': 'ExactOutcome',
+            'RequireSameVPC': 'ExactOutcome',
+            'RetainCFNDestination': 'ExactOutcome',
+            'RequireNoCFNClaim': 'ExactOutcome',
+            'RequireNoCFNDeclaration': 'ExactOutcome',
+            'RejectStorageFault': 'ExactOutcome',
+            'RejectDurableDrift': 'ExactOutcome',
+            'DryRunNeverWrites': 'NoEffectOnRefusal',
+            'RemoveRetiredID': 'OneExplicit',
+            'GenerateDistinctID': 'ExactMove',
+            'PreserveSibling': 'ExactMove',
+            'NoRouteChanges': 'OtherStateUnchanged',
+            'RequireReadback': 'ConfirmedNotice',
+            'RequireCompleteReadback': 'ConfirmedNotice',
+            'RequireSourceReadback': 'ConfirmedNotice',
+            'RequireExactNewReadback': 'ConfirmedNotice',
+            'RequireRetiredAbsence': 'ConfirmedNotice',
+            'RequireSiblingReadback': 'ConfirmedNotice',
+            'RequireCurrentView': 'ConfirmedNotice',
+            'RejectRetiredReplay': 'RetiredRetryNeverApplies',
+        })
+
+
+class EC2RouteTableInventoryPagesRegistryTests(unittest.TestCase):
+    def test_registered_properties_sources_and_oracles(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2RouteTableInventoryPages')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK',
+            'PageAuthorized',
+            'PageBounds',
+            'ScopedContinuation',
+            'CurrentAssembly',
+            'CompletePublication',
+            'ExactWriteReadback',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/cloudformation.go',
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_route_tables_read.go',
+            'internal/aws/ec2_route_table_page.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-response.mjs',
+            'tools/console/src/ec2-route-table-pages.mjs',
+            'tools/console/src/ec2-route-tables.mjs',
+            'tools/console/src/ec2-native-route-tables.mjs',
+            'tools/console/src/ec2-vpc-route-tables.jsx',
+            'tools/console/src/ec2-vpc-native-route-tables.jsx',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'RequirePageIAM': 'PageAuthorized',
+            'RequireBoundActor': 'PageAuthorized',
+            'AdmitExactIDWithPaging': 'PageAuthorized',
+            'AdmitInvalidPageSize': 'PageAuthorized',
+            'SkipVerifiedRegionalGraph': 'PageBounds',
+            'IgnoreEncodedByteBound': 'PageBounds',
+            'OverfullTerminalPage': 'PageBounds',
+            'AdmitEmptyContinuation': 'PageBounds',
+            'AdmitShortNonterminalPage': 'PageBounds',
+            'SkipCursorSeal': 'ScopedContinuation',
+            'ReuseAcrossRegion': 'ScopedContinuation',
+            'ReuseOtherActor': 'ScopedContinuation',
+            'ChangeSubnetsOnResume': 'ScopedContinuation',
+            'ChangeLimitOnResume': 'ScopedContinuation',
+            'ContinueAcrossSavedSnapshots': 'ScopedContinuation',
+            'AdmitRepeatedOrDisorderedRows': 'CurrentAssembly',
+            'UseRetiredScopeReply': 'CurrentAssembly',
+            'PublishBeforeTerminal': 'CompletePublication',
+            'ConfirmWriteWithWrongSavedState': 'ExactWriteReadback',
+        })
+
+
+class EC2NativeIPv4RouteSetRegistryTests(unittest.TestCase):
+    def test_registered_properties_and_exact_oracles(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2NativeIPv4RouteSet')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'OwnedCanonical', 'PerTableLimit', 'AtomicClass',
+            'ExactRouteEffect', 'CompleteReadback', 'ConfirmedNotice',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'AdmitReservedDestination': 'OwnedCanonical', 'SkipAliasCanonicalization': 'OwnedCanonical',
+            'AdmitNonExactDelete': 'AtomicClass', 'ReplaceCanonicalDuplicate': 'AtomicClass',
+            'SkipTableCapacity': 'PerTableLimit', 'AdoptForeignOwner': 'AtomicClass',
+            'AcceptWrongGateway': 'AtomicClass', 'ApplyDeniedWrite': 'AtomicClass',
+            'ApplyDryRun': 'AtomicClass', 'CommitWithoutStorageReadback': 'AtomicClass',
+            'EraseSiblingRoute': 'ExactRouteEffect', 'IgnoreSiblingReadback': 'CompleteReadback',
+            'ConfirmWrongTable': 'CompleteReadback', 'ConfirmIncompleteReply': 'CompleteReadback',
+            'ReuseEarlierScope': 'CompleteReadback', 'PublishWithoutReadback': 'CompleteReadback',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_native_default_route_query.go', 'internal/aws/ec2_native_default_route_store.go',
+            'internal/aws/ec2_internet_gateway_store.go', 'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_route_tables_native.go', 'internal/aws/ec2_route_tables_read.go',
+            'internal/server/server.go', 'internal/server/web/app.js',
+            'tools/console/src/ec2-ipv4-route-prefix.mjs', 'tools/console/src/ec2-native-route-tables.mjs',
+            'tools/console/src/ec2-readonly.jsx', 'tools/console/src/ec2-response.mjs',
+            'tools/console/src/ec2-route-tables.mjs', 'tools/console/src/ec2-vpc-native-route-tables.jsx',
+            'tools/console/src/main.jsx',
+        })
+
+
+class EC2NativeDefaultRouteRegistryTests(unittest.TestCase):
+    def test_registered_properties_sources_and_mutation_oracles(self):
+        model = next(m for m in json.loads((ROOT / 'formal/models.json').read_text())['models']
+                     if m['id'] == 'EC2NativeDefaultRouteLifecycle')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'OwnedGraph', 'GrantAndScope', 'AtomicEffect', 'ExactReadback', 'VerifiedNotice',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_read.go', 'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_native_default_route_query.go', 'internal/aws/ec2_native_default_route_store.go',
+            'internal/aws/ec2_internet_gateway_attachment_store.go', 'internal/aws/ec2_internet_gateway_store.go',
+            'internal/aws/ec2_route_tables_native.go', 'internal/aws/ec2_route_tables_read.go',
+            'internal/server/server.go', 'internal/server/web/app.js',
+            'tools/console/src/ec2-native-route-tables.mjs', 'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-vpc-native-route-tables.jsx', 'tools/console/src/main.jsx',
+        })
+        self.assertEqual({item['id']: item['expect_invariant'] for item in model['mutants']}, {
+            'AdmitStaleOrForeignActor': 'GrantAndScope', 'IgnoreRouteTableGrant': 'GrantAndScope',
+            'AdoptCFNRouteTable': 'GrantAndScope', 'AdoptCFNGateway': 'GrantAndScope',
+            'IgnoreOwnershipClaim': 'GrantAndScope', 'IgnoreStackDeclaration': 'GrantAndScope',
+            'ApplyDryRun': 'AtomicEffect', 'ApplyAtQuota': 'AtomicEffect',
+            'AcknowledgeFailedReadback': 'AtomicEffect', 'AllowForeignGatewayTarget': 'OwnedGraph',
+            'AllowDetachedGatewayTarget': 'OwnedGraph', 'OverwriteExistingRoute': 'AtomicEffect',
+            'DeleteAbsentRoute': 'AtomicEffect', 'OrphanSavedRoute': 'OwnedGraph',
+            'AcceptOldScopeRead': 'ExactReadback', 'AcceptPartialRead': 'ExactReadback',
+            'AcceptDifferentTable': 'ExactReadback', 'AcceptWrongSavedTarget': 'ExactReadback',
+            'PublishBeforeRead': 'ExactReadback', 'KeepNoticeOnScopeChange': 'VerifiedNotice',
+        })
+
+
+class CloudDNSRegistryControlTests(unittest.TestCase):
+    def test_required_models_properties_sources_and_control_identities(self):
+        expected = {
+            'CloudDNSAtomicChange': (
+                {'TypeOK', 'NoOrphanRecords', 'AtomicPair', 'ApexPreserved', 'PendingInvisible',
+                 'DeniedStateUnchanged', 'OnlyOwnerCommits', 'ExactDeletionRequired',
+                 'CommittedStateMatchesIntent', 'OtherProjectUnchanged', 'HistoryPrefixPreserved',
+                 'ReceiptSequenceExact', 'NonemptyDeletionRefused', 'CleanupAdmissibleAtQuota'},
+                {'internal/gcp/dns/engine.go', 'internal/gcp/dns/model.go',
+                 'internal/gcp/dns/operations.go', 'internal/gcp/dns/pagination.go',
+                 'internal/gcp/dns/records.go', 'internal/gcp/dns/store.go'},
+                {'AcceptPreviousPairedState': 'CommittedStateMatchesIntent',
+                 'AcceptMissingNewestReceipt': 'CommittedStateMatchesIntent'},
+            ),
+            'CloudDNSConsoleScope': (
+                {'TypeOK', 'CapabilityAuthorized', 'OnlyCurrentDiscovery', 'OnlyCurrentReadVisible',
+                 'NoStaleContinuation'},
+                {'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/src/main.jsx',
+                 'tools/console/src/console-navigation.mjs', 'tools/console/src/gcp-console-shell.jsx',
+                 'tools/console/src/gcp-dns.jsx', 'tools/console/src/gcp-dns-requests.mjs'},
+                {'AllowUntrusted': 'CapabilityAuthorized', 'AllowHandoff': 'CapabilityAuthorized',
+                 'AllowNonOwner': 'CapabilityAuthorized', 'ReuseSamePrincipal': 'OnlyCurrentDiscovery',
+                 'ExposeStaleRead': 'OnlyCurrentReadVisible', 'ContinueStaleRead': 'NoStaleContinuation'},
+            ),
+            'CloudDNSChildToken': (
+                {'TypeOK', 'NoOldGenerationReuse'},
+                {'internal/gcp/dns/engine.go', 'internal/gcp/dns/model.go',
+                 'internal/gcp/dns/operations.go', 'internal/gcp/dns/pagination.go'},
+                {'AcceptOldGeneration': 'NoOldGenerationReuse'},
+            ),
+        }
+        ids = set(expected)
+        self.assertLessEqual(ids, BASE_MODELS)
+        original = json.loads((ROOT / 'formal/models.json').read_text())
+        models = [m for m in original['models'] if m['id'] in ids]
+        self.assertEqual({m['id'] for m in models}, ids)
+        self.assertEqual(len(models), len(ids))
+        for model in models:
+            properties, scope, controls = expected[model['id']]
+            self.assertEqual(set(model['properties']), properties)
+            self.assertEqual(set(model['source_scope']), scope)
+            self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, controls)
+        pristine = {**original, 'models': models}
+        out_of_scope = 'internal/server/cloud_storage.go'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = {}
+            for model in models:
+                for field in ('model', 'config'):
+                    relative = model[field]
+                    target = root / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT / relative, target)
+                config[model['id']] = (root / model['config']).read_text()
+            checksum = root / original['tool']['checksum_file']
+            checksum.write_text('0' * 64 + '  tla2tools.jar\n')
+            leaves = {path for _, scope, _ in expected.values() for path in scope}
+            for relative in leaves | {out_of_scope}:
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('// Path fixture; not runtime correspondence.\n')
+            record = root / 'formal/models.json'
+
+            def write(obj):
+                record.write_text(json.dumps(obj))
+
+            def variant(mid):
+                edit = json.loads(json.dumps(pristine))
+                return edit, next(m for m in edit['models'] if m['id'] == mid)
+
+            # All checks except the unrelated catalog ID set remain production code.
+            with patch('formal_model_gate.BASE_MODELS', ids):
+                write(pristine)
+                self.assertEqual(load_registry(root)['models'], models)
+                for mid, (properties, scope, controls) in expected.items():
+                    edit, model = variant(mid)
+                    edit['models'].remove(model)
+                    write(edit)
+                    with self.subTest(model=mid, check='identity'):
+                        with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                            load_registry(root)
+                    for name in sorted(properties):
+                        edit, model = variant(mid)
+                        model['properties'].remove(name)
+                        cfg = root / model['config']
+                        text = config[mid]
+                        line = 'INVARIANT ' + name + '\n'
+                        self.assertEqual(text.count(line), 1)
+                        # Remove both descriptions to reach the required-set check,
+                        # not the earlier registry/CFG consistency check.
+                        write(edit)
+                        cfg.write_text(text.replace(line, '', 1))
+                        try:
+                            with self.subTest(model=mid, property=name):
+                                with self.assertRaisesRegex(GateError, 'required invariant was removed'):
+                                    load_registry(root)
+                        finally:
+                            cfg.write_text(text)
+                    for name in sorted(scope | {out_of_scope}):
+                        edit, model = variant(mid)
+                        if name in scope:
+                            model['source_scope'].remove(name)
+                        else:
+                            model['source_scope'].append(name)
+                        write(edit)
+                        with self.subTest(model=mid, scope=name):
+                            with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                                load_registry(root)
+                    for name in sorted(controls):
+                        edit, model = variant(mid)
+                        mutant = next(m for m in model['mutants'] if m['id'] == name)
+                        # Rename rather than empty a singleton controls list;
+                        # unchanged valid edit reaches the required-ID check.
+                        mutant['id'] = 'UnexpectedControlIdentity'
+                        write(edit)
+                        with self.subTest(model=mid, mutant=name):
+                            with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                                load_registry(root)
+class SakuraServerRegistryControlTests(unittest.TestCase):
+    def test_required_scope_invariants_and_controls_fail_closed_on_removal(self):
+        model_id = 'SakuraServerMetadata'
+        scopes = {'internal/sakura/iaas/server_http.go', 'internal/sakura/iaas/server_store.go'}
+        controls = {'AcceptWrongServerRealm', 'ReuseDeletedServerID'}
+        properties = {'TypeOK', 'FrozenScope', 'OnlyOwnerRealmLookup', 'ReopenBinding',
+                      'FailureFrame', 'PeerFrame', 'ReadAndReopenSnapshot', 'FreshCommittedID',
+                      'AllocatorOnlyCreate', 'CommitExact', 'StoredIDsAndQuota'}
+        saved = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in saved['models'] if m['id'] == model_id)
+        self.assertEqual(set(model['source_scope']), scopes)
+        self.assertEqual(set(model['properties']), properties)
+        self.assertEqual({m['id'] for m in model['mutants']}, controls)
+        pristine = {**saved, 'models': [model]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (model['model'], model['config']):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, target)
+            checksum = root / saved['tool']['checksum_file']
+            checksum.parent.mkdir(parents=True, exist_ok=True)
+            checksum.write_text('0' * 64 + '  tla2tools.jar\n')
+            for relative in scopes:
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('package iaas\n')
+            record = root / 'formal/models.json'
+            cfg = root / model['config']
+            config = cfg.read_text()
+            def write(item):
+                record.write_text(json.dumps(item))
+            # Only the set of other required models is narrowed for this
+            # fixture. Sakura's production properties/scopes/controls run unchanged.
+            with patch('formal_model_gate.BASE_MODELS', {model_id}):
+                write(pristine)
+                self.assertEqual(load_registry(root)['models'], [model])
+                write({**pristine, 'models': []})
+                with self.assertRaisesRegex(GateError, 'empty model registry'):
+                    load_registry(root)
+                for field, names, message in (
+                    ('source_scope', scopes, 'required exact source scope changed'),
+                    ('properties', properties, 'required invariant was removed'),
+                    ('mutants', controls, 'required mutation control was removed'),
+                ):
+                    for name in sorted(names):
+                        with self.subTest(field=field, name=name):
+                            changed = json.loads(json.dumps(pristine))
+                            changed_model = changed['models'][0]
+                            changed_model[field] = [v for v in changed_model[field]
+                                if (v['id'] if field == 'mutants' else v) != name]
+                            write(changed)
+                            if field == 'properties':
+                                cfg.write_text(config.replace(' ' + name + ' ', ' ', 1)
+                                               if not config.endswith(' ' + name + '\n')
+                                               else config.removesuffix(' ' + name + '\n') + '\n')
+                            try:
+                                with self.assertRaisesRegex(GateError, message):
+                                    load_registry(root)
+                            finally:
+                                cfg.write_text(config)
+
+
+class SakuraServerReadEpochControls(unittest.TestCase):
+    def test_exact_read_scope_and_expected_mutants(self):
+        models = json.loads((ROOT / 'formal/models.json').read_text())['models']
+        model = next(model for model in models if model['id'] == 'SakuraServerReadEpoch')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'NoUnadvertisedMount', 'OnlyCurrentResult', 'NoDifferentServer'})
+        self.assertEqual(set(model['source_scope']), {
+            'internal/server/sakura_provider.go', 'internal/server/web/app.js',
+            'tools/console/src/main.jsx', 'tools/console/src/console-navigation.mjs',
+            'tools/console/src/sakura-console.jsx', 'tools/console/src/sakura-server-read.mjs',
+            'tools/console/src/sakura-servers.jsx'})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'IgnoreDisabled': 'NoUnadvertisedMount', 'IgnoreMalformed': 'NoUnadvertisedMount',
+            'IgnoreHandoff': 'NoUnadvertisedMount', 'IgnoreContext': 'OnlyCurrentResult',
+            'IgnoreRevision': 'OnlyCurrentResult', 'AcceptWrongServer': 'NoDifferentServer'})
+        source = (ROOT / model['model']).read_text()
+        for mutant in model['mutants']:
+            with self.subTest(mutant=mutant['id']):
+                self.assertEqual(len(mutant['edits']), 1)
+                edit = mutant['edits'][0]
+                self.assertEqual(source.count(edit['old']), 1)
+                mutant_name, edited = apply_mutant(source, model['id'], mutant)
+                self.assertEqual(edited, source.replace(
+                    'MODULE SakuraServerReadEpoch', 'MODULE ' + mutant_name, 1
+                ).replace(edit['old'], edit['new'], 1))
+
+
+class SimpleDBSelectConsoleControls(unittest.TestCase):
+    def test_console_owner_cursor_and_action_boundaries(self):
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'SimpleDBSelectConsoleEpoch')
+        self.assertEqual(set(model['source_scope']), {
+            'internal/server/web/app.js', 'tools/console/src/main.jsx',
+            'tools/console/src/simpledb-client.mjs', 'tools/console/src/simpledb.jsx',
+        })
+        controls = {c['id']: c['expect_invariant'] for c in model['mutants']}
+        self.assertEqual(controls, {
+            'AcceptUnadvertised': 'ReadAdmission',
+            'AllowInvalidCriteria': 'ReadAdmission',
+            'BypassItemBusy': 'ReadAdmission',
+            'WidenPageSize': 'BoundedReadRequest',
+            'AllowConcurrentQuery': 'SingleCurrentRead',
+            'CarryCursorOnFreshRun': 'CursorOrigin',
+            'ContinueWithChangedQuery': 'CursorOrigin',
+            'SkipContinuationPage': 'CursorOrigin',
+            'OfferNextAtEnd': 'NextOfferedExactly',
+            'HideNextAfterEmpty': 'NextOfferedExactly',
+            'KeepOwnerOnPrincipal': 'OnlyCurrentOwner',
+            'KeepOwnerOnDomain': 'OnlyCurrentOwner',
+            'KeepOwnerOnCriteria': 'OnlyCurrentOwner',
+            'KeepOwnerOnNavigation': 'OnlyCurrentOwner',
+            'KeepOwnerOnCapability': 'OnlyCurrentOwner',
+            'KeepOwnerOnWrite': 'OnlyCurrentOwner',
+            'AcceptObsoleteResult': 'OnlyCurrentOwner',
+            'AcceptObsoleteFailure': 'OnlyCurrentOwner',
+            'AcceptRepeatedCursor': 'OnlyAcceptedPages',
+            'ExposeDenialAsEmpty': 'OnlyAcceptedPages',
+            'DropEmptyContinuation': 'CursorMirrorsReply',
+            'KeepCursorAfterFailure': 'FailureClearsPage',
+            'UseAttributeReadAsSearch': 'EffectIsolation',
+            'ReadOnSelection': 'EffectIsolation',
+            'KeepObservationOnSelection': 'ChoiceDoesNotObserve',
+        })
+        source = (ROOT / model['model']).read_text()
+        for control in model['mutants']:
+            with self.subTest(control=control['id']):
+                self.assertEqual(len(control['edits']), 1)
+                edit = control['edits'][0]
+                self.assertEqual(source.count(edit['old']), 1)
+                module, actual = apply_mutant(source, model['id'], control)
+                expected = source.replace('MODULE ' + model['id'], 'MODULE ' + module, 1)
+                self.assertEqual(actual, expected.replace(edit['old'], edit['new'], 1))
+
+
+class EntraVerificationFixtureControls(unittest.TestCase):
+    def test_isolated_local_fixture_scope_and_controls(self):
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EntraVerificationFixture')
+        self.assertEqual(set(model['source_scope']), {
+            'cmd/simulator/main.go', 'cmd/simulator/azure_entra_fixture.go',
+            'internal/azure/entra/verification_fixture.go',
+        })
+        self.assertEqual(set(model['properties']), {
+            'FixtureIsolated', 'NumericLoopback', 'ExplicitValidToken',
+            'SyntheticTokenOnly', 'ReadOnlyAdmission', 'PublicVerificationOnly',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'IgnoreCommand': 'FixtureIsolated',
+            'AllowRemote': 'NumericLoopback',
+            'IgnoreTokenOptIn': 'ExplicitValidToken',
+            'AllowArbitraryIdentity': 'SyntheticTokenOnly',
+            'AllowHTTPWrite': 'ReadOnlyAdmission',
+            'AllowForeignHost': 'ReadOnlyAdmission',
+            'AllowRemotePeer': 'ReadOnlyAdmission',
+            'AllowUnexpectedInput': 'ReadOnlyAdmission',
+            'PublishPrivateKey': 'PublicVerificationOnly',
+        })
+
+
+class EC2InstanceStackConsoleControls(unittest.TestCase):
+    def test_exact_capability_receipt_and_readback_controls(self):
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EC2InstanceStackConsole')
+        self.assertEqual(set(model['properties']), {'NoGuestLivenessClaim', 'QualifiedMutation', 'ReceiptBelongsToView', 'SingleMutation', 'TypeOK', 'VerifiedMeansMatch'})
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_cloudformation_runtime_unix.go',
+            'internal/server/battle_runtime_unix.go',
+            'internal/server/ec2_instance_stack_launch.go',
+            'internal/server/sakura_provider.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-instance-stack-launch.jsx',
+            'tools/console/src/ec2-instance-stack-launch.mjs',
+            'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/main.jsx',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, {
+            'OmitCurrentCapability': 'QualifiedMutation',
+            'OfferParticipant': 'QualifiedMutation',
+            'AcceptRetiredReceipt': 'ReceiptBelongsToView',
+            'ReceiptAsCompletion': 'VerifiedMeansMatch',
+            'ApproveMismatchedRead': 'VerifiedMeansMatch',
+            'MutateOnCheckAgain': 'SingleMutation',
+            'InventGuestLiveness': 'NoGuestLivenessClaim',
+        })
+
+class EC2TemplatePreviewEpochControls(unittest.TestCase):
+    def test_preview_declares_fixed_operation_and_independent_scope_controls(self):
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EC2TemplatePreviewEpoch')
+        targets = {
+            'AdmitClosed': 'OrdinaryPreview', 'AdmitHandoff': 'OrdinaryPreview', 'OversizeDraft': 'BoundedDraft',
+            'AllowMutation': 'FixedDeclarationRead', 'AllowTemplateURL': 'FixedDeclarationRead',
+            'AcceptStaleIdentity': 'OnlyCurrentIdentity', 'AcceptStaleRegion': 'OnlyCurrentRegion',
+            'AcceptStaleDraft': 'OnlyCurrentDraft', 'RetainOldDraft': 'OnlyCurrentDraft',
+            'AcceptAfterClose': 'NoClosedOrHandoffResult', 'AcceptAfterHandoff': 'NoClosedOrHandoffResult',
+            'RefusalAsAccepted': 'EvidencePreserved', 'InvalidAsAccepted': 'EvidencePreserved',
+            'MalformedAsAccepted': 'EvidencePreserved', 'ShowReturnedValue': 'NoReturnedValues'}
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, targets)
+        self.assertEqual(set(model['properties']), {'TypeOK', *targets.values()})
+        self.assertEqual(set(model['source_scope']), {
+            'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-template-preview.jsx', 'tools/console/src/ec2-template-preview.mjs',
+            'tools/console/src/main.jsx'})
+
+
+class EC2RouteTableConsoleEpochControls(unittest.TestCase):
+    def test_selected_pane_scope_and_projection_counterexamples(self):
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EC2RouteTableConsoleEpoch')
+        expected = {
+            **{k: 'EligibleRead' for k in ('UnsignedRead', 'UnadvertisedRead', 'HandoffRead', 'NativeRead', 'UnverifiedRead')},
+            'OfferWrongOperation': 'FixedRead', 'AcceptOldPrincipal': 'CurrentIdentity',
+            'KeepPreviousPrincipal': 'CurrentIdentity', 'AcceptOldRegion': 'CurrentRegion',
+            'AcceptOldVPC': 'CurrentTarget', 'AcceptOldRevision': 'CurrentRevision',
+            'AcceptOldGate': 'CurrentGate', 'IncludeForeignRows': 'StatusIsEvidence',
+            'MaskRefusalAsEmpty': 'StatusIsEvidence', 'InventDefault': 'DefaultIsRecorded',
+            'InventAssociation': 'AssociationIsExplicit', 'InventMain': 'NoImplicitMain',
+            'AcceptOldSubnet': 'CurrentSubnet', 'QueryIncompleteSubnet': 'ValidSubnetRequest',
+            'MaskNonmatchingSubnetResponse': 'StatusIsEvidence'}
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, expected)
+        self.assertEqual(set(model['properties']), {'TypeOK', *expected.values()})
+        self.assertEqual(set(model['source_scope']), {
+            'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-response.mjs', 'tools/console/src/ec2-route-tables.mjs',
+            'tools/console/src/ec2-vpc-route-tables.jsx', 'tools/console/src/main.jsx'})
+
+
+class CognitoPoolMetadataControls(unittest.TestCase):
+    def test_pinned_pool_metadata_scope_and_oracles(self):
+        name = 'CognitoUserPoolMetadata'
+        model = next(m for m in load_registry(ROOT)['models'] if m['id'] == name)
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/cognito_user_pools.go',
+            'internal/aws/cognitoidp/http.go',
+            'internal/aws/cognitoidp/pagination.go',
+            'internal/aws/cognitoidp/pools.go',
+            'internal/aws/s3.go',
+            'internal/aws/ssm.go',
+            'internal/aws/sts_signature.go',
+            'internal/server/access_sdk.go',
+            'internal/server/cognito_user_pools_capabilities.go',
+            'internal/server/server.go',
+        })
+        expectation = {
+            'AcceptUnsignedLocal': 'AdmissionBeforeStorage',
+            'AcceptDummySigning': 'AdmissionBeforeStorage',
+            'AcceptBrowserCredential': 'AdmissionBeforeStorage',
+            'AcceptOtherSigningService': 'AdmissionBeforeStorage',
+            'IgnoreCredentialPrincipal': 'AdmissionBeforeStorage',
+            'AcceptUnboundHeaders': 'AdmissionBeforeStorage',
+            'AdmitUnsupportedOperation': 'AdmissionBeforeStorage',
+            'AllowUnsupportedInput': 'AdmissionBeforeStorage',
+            'ExpandPageSizeRange': 'AdmissionBeforeStorage',
+            'ApproveWildcardItem': 'AdmissionBeforeStorage',
+            'IgnoreRequestedAction': 'AdmissionBeforeStorage',
+            'TrustCursorForAuthorization': 'AdmissionBeforeStorage',
+            'DecodeBeforeAuthorization': 'AdmissionBeforeStorage',
+            'IgnoreCursorIntegrity': 'AdmissionBeforeStorage',
+            'IgnoreCursorMarkerShape': 'AdmissionBeforeStorage',
+            'AcceptRetiredStoreCursor': 'AdmissionBeforeStorage',
+            'IgnoreCursorAccount': 'AdmissionBeforeStorage',
+            'IgnoreCursorRegion': 'AdmissionBeforeStorage',
+            'IgnoreCursorCredential': 'AdmissionBeforeStorage',
+            'IgnoreCursorExercise': 'AdmissionBeforeStorage',
+            'IgnoreCursorPageSize': 'AdmissionBeforeStorage',
+            'ExpireDeletedMarker': 'AdmissionBeforeStorage',
+            'IgnorePoolCapacity': 'ScopedCRUD',
+            'AcceptCreateCollision': 'ScopedCRUD',
+            'ReadOrDeletePeerAccount': 'ScopedCRUD',
+            'ReadOrDeletePeerRegion': 'ScopedCRUD',
+            'ListPeerAccount': 'ExactOrderedPage',
+            'ListPeerRegion': 'ExactOrderedPage',
+            'ReplayCursorMarker': 'ExactOrderedPage',
+            'DropRemainingPage': 'ExactNextToken',
+            'InventTerminalCursor': 'ExactNextToken',
+            'SkipAfterCursor': 'ExactNextToken',
+            'LosePersistedRows': 'RestartPersistsRows',
+        }
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, expectation)
+        self.assertEqual(len(expectation), len(model['mutants']))
+        source = (ROOT / model['model']).read_text()
+        for mutant in model['mutants']:
+            with self.subTest(mutant=mutant['id']):
+                self.assertEqual(len(mutant['edits']), 1)
+                edit = mutant['edits'][0]
+                self.assertEqual(source.count(edit['old']), 1)
+                module, actual = apply_mutant(source, name, mutant)
+                self.assertEqual(actual, source.replace('MODULE ' + name, 'MODULE ' + module, 1)
+                                 .replace(edit['old'], edit['new'], 1))
+
+
+class EC2RouteTableReadControls(unittest.TestCase):
+    def test_ec2_route_table_read_has_independent_controls(self):
+        name = 'EC2RouteTableRead'
+        registry = load_registry(ROOT)
+        model = next(m for m in registry['models'] if m['id'] == name)
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_read.go', 'internal/aws/ec2_route_tables_read.go', 'internal/aws/ec2_vpc.go'})
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'Admission', 'BoundSnapshot', 'SameVPC', 'TypedDefault', 'ExplicitOnly', 'CurrentDefault', 'FilterMatchesExplicit'})
+        expected = {
+            'AllowUnknownAction': 'Admission', 'SkipIAM': 'Admission',
+            'AllowInstanceScope': 'Admission', 'SkipRegion': 'Admission',
+            'DropDeclaration': 'BoundSnapshot', 'DropOwnership': 'BoundSnapshot',
+            'DropStoredRows': 'BoundSnapshot', 'AllowLossyXML': 'BoundSnapshot',
+            'CrossVPCSubnet': 'SameVPC', 'CrossVPCGateway': 'SameVPC',
+            'InventAssociation': 'ExplicitOnly', 'InventMain': 'ExplicitOnly',
+            'ShowRemovedRoute': 'CurrentDefault', 'IgnoreMalformedFlag': 'TypedDefault',
+            'AdmitMalformedSelector': 'FilterMatchesExplicit', 'ReturnUnmatchedTable': 'FilterMatchesExplicit',
+            'ReturnImplicitSubnetTable': 'FilterMatchesExplicit'}
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, expected)
+
+
+class RegistryObligations:
+    def check_obligations(self, name):
+        registry = json.loads((ROOT / 'formal/models.json').read_bytes())
+        model = next(m for m in registry['models'] if m['id'] == name)
+        with tempfile.TemporaryDirectory() as directory, patch('formal_model_gate.BASE_MODELS', {name}):
+            root = Path(directory)
+            for path in [registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']]:
+                copy = root / path
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, copy)
+            record, config = root / 'formal/models.json', root / model['config']
+            original = config.read_text()
+            for field, message in [('properties', 'required invariant'), ('mutants', 'required mutation'),
+                                   ('source_scope', 'required exact source scope')]:
+                for index in range(len(model[field])):
+                    remaining = model[field][:index] + model[field][index+1:]
+                    changed = {**model, field: remaining}
+                    record.write_text(json.dumps({**registry, 'models': [changed]}))
+                    if field == 'properties':
+                        config.write_text(original.replace(' '.join(model[field]), ' '.join(remaining)))
+                    with self.subTest(field=field, index=index), self.assertRaisesRegex(GateError, message):
+                        load_registry(root)
+                    config.write_text(original)
+
+
+
+class KinesisVideoRegistryTests(RegistryObligations, unittest.TestCase):
+    def test_retention_obligations(self):
+        self.check_obligations('KinesisVideoRetention')
+
+    def test_console_obligations(self):
+        self.check_obligations('KinesisVideoConsole')
+
+
+class SSMInventoryRegistryTests(RegistryObligations, unittest.TestCase):
+    def test_snapshot_obligations(self):
+        self.check_obligations('SSMInventorySnapshots')
+
+
+class ServiceQuotaDiscoveryRegistryTests(unittest.TestCase):
+    def test_projection_controls_and_exact_source_scope_are_required(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == 'ServiceQuotaDiscovery')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, target)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                record.write_text(json.dumps(registry))
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, message in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        changed = {**model, field: [v for v in model[field] if v != item]}
+                        record.write_text(json.dumps({**registry, 'models': [changed]}))
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(changed[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, message):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class ProtectedModelControlAssertions:
+    def assert_protected_model_controls(self, model_id):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == model_id)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, path)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            record.write_text(json.dumps(registry))
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, error in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        modified = dict(model, **{field: [v for v in model[field] if v != item]})
+                        record.write_text(json.dumps({**registry, 'models': [modified]}))
+                        # Match the config to the shortened registry so the canonical pin is tested.
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(modified[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, error):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class CodeCommitGitRegistryTests(unittest.TestCase):
+    def test_codecommit_properties_mutants_and_source_scope_are_pinned(self):
+        self.assert_pinned_codecommit_model('CodeCommitGitReferences')
+
+    def test_git_console_intent_and_source_scope_are_pinned(self):
+        self.assert_pinned_codecommit_model('CodeCommitConsoleIntent')
+
+    def assert_pinned_codecommit_model(self, identifier):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == identifier)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, path)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            record.write_text(json.dumps(registry))
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, error in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        modified = dict(model, **{field: [v for v in model[field] if v != item]})
+                        record.write_text(json.dumps({**registry, 'models': [modified]}))
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(modified[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, error):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class CrossSiteNetworkRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_transaction_regressions_and_source_scope_are_required(self):
+        self.assert_protected_model_controls('CrossSiteNetworkMutation')
+
+
+class CloudControlParameterRequestTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_cloud_control_parameter_request_controls(self):
+        self.assert_protected_model_controls('CloudControlParameterRequest')
+
+
+class CloudTraceRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_trace_properties_mutations_and_source_scope_are_required(self):
+        self.assert_protected_model_controls('CloudTraceObservations')
+
+
+class CognitoParticipantConsoleRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_each_property_mutation_and_source_scope_is_required(self):
+        self.assert_protected_model_controls('CognitoParticipantConsole')
+
+
+class BedrockFoundationCatalogRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_each_property_mutation_and_source_scope_is_required(self):
+        self.assert_protected_model_controls('BedrockFoundationCatalog')
+
+
 class FormalGateTests(unittest.TestCase):
     def setUp(self):
         self.output_capture = contextlib.redirect_stdout(io.StringIO())
@@ -49,6 +961,151 @@ class FormalGateTests(unittest.TestCase):
             target = self.root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, target)
+
+    def test_selected_vpc_models_declare_exact_contract_and_controls(self):
+        models = {m['id']: m for m in load_registry(self.root)['models']}
+        dns = models['EC2VPCDNSAttributes']
+        self.assertEqual(set(dns['properties']), {
+            'TypeOK', 'ExactReceipt', 'Frame', 'RefusalOrReadUnchanged',
+            'ExactSetting', 'NoSpuriousRevision',
+        })
+        self.assertEqual(set(dns['source_scope']), {
+            'internal/aws/ec2_native_vpc_main_repair.go',
+            'internal/aws/ec2_native_vpc_main_route.go',
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_vpc_dns.go',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in dns['mutants']}, {
+            'IgnoreExactVpcGrant': 'ExactReceipt',
+            'WriteStackVpc': 'ExactReceipt',
+            'IgnoreDNSDependency': 'ExactReceipt',
+            'AlwaysAdvanceGeneration': 'NoSpuriousRevision',
+        })
+        topology = models['EC2VpcResourceMap']
+        self.assertEqual(set(topology['properties']), {
+            'TypeOK', 'AssociationQualityExact', 'ExplicitNeedsEvidence', 'MainNeedsWitness',
+            'ExactAttachedGatewayEdges', 'GatewayFailureNotEmpty', 'GatewayHoleReported',
+        })
+        self.assertEqual(set(topology['source_scope']), {
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-vpc-resource-map.jsx',
+            'tools/console/src/ec2-vpc-topology-read.mjs',
+        })
+        self.assertEqual({m['id']: m['expect_invariant'] for m in topology['mutants']}, {
+            'IgnoreAssociationConflict': 'AssociationQualityExact',
+            'InventExplicitForAbsent': 'ExplicitNeedsEvidence',
+            'InventUnseenMain': 'MainNeedsWitness',
+            'AcceptStackNativeMarkers': 'AssociationQualityExact',
+            'AllowDetachedOrPeerRoute': 'ExactAttachedGatewayEdges',
+            'IgnoreAttachmentWitness': 'ExactAttachedGatewayEdges',
+            'TreatDeniedAsEmpty': 'GatewayFailureNotEmpty',
+            'HidePartialMissingTarget': 'GatewayHoleReported',
+            'DropOtherConfirmedRoute': 'ExactAttachedGatewayEdges',
+        })
+
+    def test_selected_vpc_gate_cannot_lose_model_invariants_or_scope(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        names = ('EC2VPCDNSAttributes', 'EC2VpcResourceMap')
+        for name in names:
+            with self.subTest(model=name, removed='model and artifacts'):
+                changed = json.loads(original)
+                row = next(m for m in changed['models'] if m['id'] == name)
+                files = [self.root / row[key] for key in ('model', 'config')]
+                saved = [file.read_bytes() for file in files]
+                try:
+                    changed['models'].remove(row)
+                    path.write_text(json.dumps(changed))
+                    for file in files:
+                        file.unlink()
+                    with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                        load_registry(self.root)
+                finally:
+                    path.write_bytes(original)
+                    for file, data in zip(files, saved, strict=True):
+                        file.write_bytes(data)
+
+            changed = json.loads(original)
+            row = next(m for m in changed['models'] if m['id'] == name)
+            config = self.root / row['config']
+            saved_config = config.read_text()
+            for prop in row['properties'][:]:
+                with self.subTest(model=name, removed=prop):
+                    try:
+                        row['properties'].remove(prop)
+                        path.write_text(json.dumps(changed))
+                        target = f'INVARIANT {prop}\n'
+                        self.assertEqual(saved_config.count(target), 1)
+                        config.write_text(saved_config.replace(target, ''))
+                        with self.assertRaisesRegex(GateError, 'required invariant was removed'):
+                            load_registry(self.root)
+                    finally:
+                        row['properties'].append(prop)
+                        path.write_bytes(original)
+                        config.write_text(saved_config)
+
+            scopes = row['source_scope']
+            for wrong in (scopes[1:], scopes + ['tools/console/src/ec2-readonly.jsx']):
+                with self.subTest(model=name, wrong_scope=wrong):
+                    try:
+                        row['source_scope'] = wrong
+                        path.write_text(json.dumps(changed))
+                        with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                            load_registry(self.root)
+                    finally:
+                        path.write_bytes(original)
+
+    def test_rds_owned_operator_composition_control_oracles(self):
+        model = next(m for m in load_registry(self.root)['models']
+                     if m['id'] == 'RDSOwnedOperatorComposition')
+        self.assertEqual(set(model['source_scope']), {
+            'cmd/simulator/main.go', 'cmd/simulator/rds_owned_config.go',
+            'internal/server/battle_runtime_unix.go', 'internal/server/rds_owned_operator.go',
+            'internal/server/rds_owned_operator_linux_amd64.go',
+            'internal/server/rds_owned_operator_unsupported.go',
+            'internal/server/sakura_provider.go', 'internal/server/server.go'})
+        group = {
+            'MixedRefusesBeforeEffects': {'AllowMixedMode'},
+            'OwnedAdmissionRequiresPreflight': {'IgnoreLocalScope', 'IgnoreBundlePin'},
+            'DefaultRemainsMetadata': {'SelectOwnerByDefault'},
+            'IndependentClosersAttempted': {'SkipLambdaAfterDebt', 'SkipAppEngineAfterDebt'},
+            'ObservedJoinBeforeReturn': {'SkipHealthWait'},
+            'DebtKeepsSQLite': {'CloseDespiteDebt'},
+            'CleanAttemptsSQLiteClose': {'RetainCleanStore'},
+            'ReportsCloseCauses': {'SuppressOwnerError', 'SuppressIndependentErrorsOnDebt'}}
+        self.assertEqual(set(model['properties']), {'TypeOK', *group})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']},
+                         {name: prop for prop, names in group.items() for name in names})
+
+    def test_rds_guest_peer_preflight_control_oracles(self):
+        model = next(m for m in load_registry(self.root)['models']
+                     if m['id'] == 'RDSGuestPeerPreflight')
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/catalog/rds_guest_peer_linux_amd64.go',
+            'internal/aws/catalog/rds_owned_runtime_linux_amd64.go',
+            'internal/aws/catalog/rds_private_postgres_topology.go',
+            'internal/aws/ec2_completed_guest_unix.go', 'internal/aws/rds_guest_peer_linux_amd64.go'})
+        group = {
+            'CanonicalGuest': {'AcceptBorrowedGuest'},
+            'SameProviderOwner': {'AcceptForeignProvider'},
+            'CurrentPrivateGeneration': {'SkipOwnedGeneration', 'SkipNativePrivateBindings'},
+            'DestinationIngress': {'UseSourceSG', 'IgnoreProtocol', 'IgnorePort', 'IgnoreNICAddressRange'},
+            'SnapshotClosedBeforeHost': {'IgnoreFailedCommit', 'ProbeWithSnapshotOpen'},
+            'HostAuthenticated': {'AcceptFailedHostSCRAM'},
+            'LiveAtReturn': {'SkipNICRecheck', 'SkipCommandRecheck'},
+            'ObservationOnly': {'IssueReusablePermit'},
+            'DenialDoesNotRetireOwner': {'RetireOwnerOnPeerDenial'},
+            'HealthyObservation': {'DenyAllHealthyGuests', 'RefuseInPlaceRevision'},
+            'DestinationAtFinalSnapshot': {'AcceptLostDestinationAfterInitialRead'},
+            'FinalSnapshotCommitted': {'IgnoreFailedFinalCommit', 'SkipCommittedPostProbeSnapshot'},
+            'OriginalGroupBeforeProbe': {'AcceptReplacementBeforeProbe'},
+            'OriginalGroupAtFinalSnapshot': {'AcceptReplacementAfterProbe'},
+            'MatchingGroupSnapshotRevisions': {'AcceptChangedGroupRevision'}}
+        self.assertEqual(set(model['properties']), {'TypeOK', *group})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']},
+                         {name: prop for prop, names in group.items() for name in names})
 
     def test_mac_models_cannot_drop_controls_or_expand_scope(self):
         path = self.root / 'formal/models.json'
@@ -209,6 +1266,65 @@ class FormalGateTests(unittest.TestCase):
         changed['models'] = [m for m in changed['models'] if m['id'] != entry['id']]
         path.write_text(json.dumps(changed))
         with self.assertRaises(GateError):
+            load_registry(self.root)
+
+    def test_cloudwatch_metric_transaction_protects_model_properties_and_scope(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        registry = json.loads(original)
+        name = 'CloudWatchMetricTransaction'
+        model = next(m for m in registry['models'] if m['id'] == name)
+        config = self.root / model['config']
+        saved_config = config.read_text()
+        for field, message in [('properties', 'required invariant was removed'),
+                               ('source_scope', 'required exact source scope changed')]:
+            for item in model[field]:
+                with self.subTest(field=field, item=item):
+                    changed = json.loads(original)
+                    entry = next(m for m in changed['models'] if m['id'] == name)
+                    entry[field].remove(item)
+                    path.write_text(json.dumps(changed))
+                    if field == 'properties':
+                        config.write_text(saved_config.replace(' ' + item, '', 1))
+                    with self.assertRaisesRegex(GateError, message):
+                        load_registry(self.root)
+                    config.write_text(saved_config)
+        registry['models'].remove(model)
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+            load_registry(self.root)
+
+    def test_cloudwatch_alarm_evaluation_protected_contract(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        registry = json.loads(original)
+        name = 'CloudWatchAlarmEvaluation'
+        model = next(m for m in registry['models'] if m['id'] == name)
+        config = self.root / model['config']
+        saved_config = config.read_text()
+        for field, message in [('properties', 'required invariant was removed'),
+                               ('source_scope', 'required exact source scope changed')]:
+            for item in model[field]:
+                with self.subTest(field=field, item=item):
+                    changed = json.loads(original)
+                    next(m for m in changed['models'] if m['id'] == name)[field].remove(item)
+                    path.write_text(json.dumps(changed))
+                    if field == 'properties':
+                        config.write_text(saved_config.replace(' ' + item, '', 1))
+                    with self.assertRaisesRegex(GateError, message):
+                        load_registry(self.root)
+                    config.write_text(saved_config)
+        for control in model['mutants']:
+            with self.subTest(control=control['id']):
+                changed = json.loads(original)
+                entry = next(m for m in changed['models'] if m['id'] == name)
+                entry['mutants'] = [m for m in entry['mutants'] if m['id'] != control['id']]
+                path.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                    load_registry(self.root)
+        registry['models'].remove(model)
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required existing model was removed'):
             load_registry(self.root)
 
     def test_autoscaling_plan_targets_required_contract(self):
@@ -505,6 +1621,26 @@ class FormalGateTests(unittest.TestCase):
         path.write_text(original)
         load_registry(self.root)
 
+    def test_support_case_controls_and_storage_bindings(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        for field, error in [('mutants', 'a required mutation control was removed'),
+                             ('source_scope', 'required exact source scope changed')]:
+            data = json.loads(original)
+            model = next(m for m in data['models'] if m['id'] == 'SupportCaseLifecycle')
+            model[field].pop()
+            path.write_text(json.dumps(data))
+            with self.subTest(field=field), self.assertRaisesRegex(GateError, error):
+                load_registry(self.root)
+        data = json.loads(original)
+        model = next(m for m in data['models'] if m['id'] == 'SupportCaseLifecycle')
+        control = next(x for x in model['mutants'] if x['id'] == 'CreateSurvivesLateAttachmentFailure')
+        control['expect_invariant'] = 'PeerFrame'
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(GateError, 'Support case controls changed'):
+            load_registry(self.root)
+        path.write_text(original)
+
     def test_sts_registry_guards_and_source_scope_are_required(self):
         path = self.root / 'formal/models.json'
         original = path.read_text()
@@ -599,6 +1735,113 @@ class FormalGateTests(unittest.TestCase):
             with self.subTest(mutant=mutant['id']), self.assertRaisesRegex(GateError, 'mutation anchor count mismatch'):
                 apply_mutant(source, entry['id'], broken)
 
+
+    def test_simpledb_registry_requires_every_model_property_control_and_exact_scope(self):
+        expected = {
+            'SimpleDBSelectPage': (
+                'TypeOK AdmissionBeforeRead CursorScopeBound ExactCurrentPage ExactConsumedCursor',
+                'SkipSyntax SkipPageAuthorization InspectDeniedRows InspectInvalidCursorRows '
+                'AcceptForeignAccount AcceptForeignRegion IgnoreExactExpression IgnoreConsistency '
+                'AcceptRetiredStore AdmitSiblingOperation AdmitTamperedCursor ReplayIssuanceImage '
+                'RepeatCursorItem ResumeAfterLastMatch SkipFirstDeferred DropMatches',
+                'internal/aws/simpledb/http.go internal/aws/simpledb/pagination.go '
+                'internal/aws/simpledb/select.go internal/aws/simpledb/select_grammar.go '
+                'internal/server/server.go'),
+            'SimpleDBAttributeDelete': (
+                'NoPhantomItem NoUnacknowledgedChange OnlyEligibleMayAck ExactSurvivors',
+                'LoseUnselectedValues DropCondition',
+                'internal/aws/simpledb/delete.go internal/aws/simpledb/http.go internal/aws/simpledb/item.go'),
+            'SimpleDBDomainMetadata': (
+                'TypeOK ReadRequiresDomainAuthority ExactCommittedTotals',
+                'CountMetadataKeysPerItem LoseMetadataValueBytes AdmitDeniedMetadataRead',
+                'internal/aws/simpledb/metadata.go internal/aws/simpledb/http.go'),
+            'SimpleDBLifecycle': (
+                'TypeOK NoOrphans PendingInvisible RefusalUnchanged AuthorizedCommit PeerFrame CommittedExact DurableAck RestartExact DeleteEmpty CreateIdempotent PutSetExact',
+                'PublishStagedSimpleDB LoseExistingSimpleDBValuesOnAppend',
+                'internal/aws/simpledb/store.go internal/aws/simpledb/domain.go internal/aws/simpledb/item.go'),
+            'SimpleDBPageCursor': (
+                'TypeOK CursorBinding ExactPage ReadOnly',
+                'IncludeAnchor AcceptPreviousEpoch',
+                'internal/aws/simpledb/pagination.go internal/aws/simpledb/store.go'),
+            'SimpleDBQueryAdmission': (
+                'TypeOK OneDispatch MalformedNeverDispatches TrustedAdmissionBeforeDispatch ConfiguredScopeBinding EnvelopeMatchesOutcome',
+                'SkipTypedDomainGuard SelectPeerScope',
+                'internal/aws/simpledb/validation.go internal/aws/simpledb/http.go internal/aws/simpledb_gateway.go'),
+        }
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        load_registry(self.root)  # Make exact baseline validity a prerequisite for every detector.
+        models = {entry['id']: entry for entry in json.loads(original)['models']}
+
+        select_targets = {
+            **dict.fromkeys(('SkipSyntax', 'SkipPageAuthorization', 'InspectDeniedRows'), 'AdmissionBeforeRead'),
+            **dict.fromkeys(('InspectInvalidCursorRows', 'AcceptForeignAccount', 'AcceptForeignRegion',
+                             'IgnoreExactExpression', 'IgnoreConsistency', 'AcceptRetiredStore',
+                             'AdmitSiblingOperation', 'AdmitTamperedCursor'), 'CursorScopeBound'),
+            **dict.fromkeys(('ReplayIssuanceImage', 'RepeatCursorItem', 'DropMatches'), 'ExactCurrentPage'),
+            **dict.fromkeys(('ResumeAfterLastMatch', 'SkipFirstDeferred'), 'ExactConsumedCursor'),
+        }
+        self.assertEqual({m['id']: m['expect_invariant'] for m in models['SimpleDBSelectPage']['mutants']},
+                         select_targets)
+
+        def without_property(config, name):
+            lines = []
+            dropped = 0
+            for line in config.splitlines(keepends=True):
+                parts = line.split()
+                if parts and parts[0] in ('INVARIANT', 'INVARIANTS') and name in parts[1:]:
+                    parts.remove(name)
+                    dropped += 1
+                    if len(parts) > 1:
+                        lines.append(' '.join(parts) + '\n')
+                else:
+                    lines.append(line)
+            self.assertEqual(dropped, 1)
+            return ''.join(lines)
+
+        for name, (properties, controls, scopes) in expected.items():
+            entry = models[name]
+            self.assertEqual(set(entry['properties']), set(properties.split()))
+            self.assertEqual({control['id'] for control in entry['mutants']}, set(controls.split()))
+            self.assertEqual(set(entry['source_scope']), set(scopes.split()))
+            cfg = self.root / entry['config']
+            cfg_original = cfg.read_bytes()
+
+            def reject(kind, member, message):
+                with self.subTest(model=name, change=kind, member=member):
+                    altered = json.loads(original)
+                    target = next(item for item in altered['models'] if item['id'] == name)
+                    try:
+                        if kind == 'model deletion':
+                            altered['models'].remove(target)
+                        elif kind == 'property deletion':
+                            target['properties'].remove(member)
+                            target['mutants'] = [m for m in target['mutants'] if m['expect_invariant'] != member]
+                            # Remove it from CFG too so the required-invariant guard is the one tested.
+                            cfg.write_text(without_property(cfg_original.decode(), member))
+                        elif kind == 'control deletion':
+                            target['mutants'] = [m for m in target['mutants'] if m['id'] != member]
+                        elif kind == 'scope deletion':
+                            target['source_scope'].remove(member)
+                        elif kind == 'scope expansion':
+                            target['source_scope'].append(member)
+                        else:
+                            self.fail('unknown detector change')
+                        path.write_text(json.dumps(altered))
+                        with self.assertRaisesRegex(GateError, message):
+                            load_registry(self.root)
+                    finally:
+                        cfg.write_bytes(cfg_original)
+                        path.write_bytes(original)
+
+            reject('model deletion', name, 'required existing model was removed')
+            for prop in properties.split():
+                reject('property deletion', prop, 'existing required invariant was removed')
+            for control in controls.split():
+                reject('control deletion', control, 'required mutation control was removed')
+            for scope in scopes.split():
+                reject('scope deletion', scope, 'required exact source scope changed')
+            reject('scope expansion', 'internal/core/store.go', 'required exact source scope changed')
 
     def test_cfn_event_history_inventory_properties_controls_and_scopes_required(self):
         path = self.root / 'formal/models.json'
@@ -781,6 +2024,46 @@ class FormalGateTests(unittest.TestCase):
         finally:
             path.write_text(original)
             cfg.write_bytes(config)
+
+    def test_ses_mailbox_requires_exact_receipts_and_interrupted_frames(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        try:
+            removals = (
+                ('properties', 'UnpublishedFrame'),
+                ('mutants', 'EchoLostIdentifier'),
+                ('mutants', 'AttachPriorIdentifier'),
+                ('source_scope', 'internal/aws/catalog/ses_sink_receipts.go'),
+            )
+            for field, name in removals:
+                registry = json.loads(original)
+                entry = next(m for m in registry['models'] if m['id'] == 'SESLocalMailbox')
+                entry[field] = [v for v in entry[field] if (v['id'] if isinstance(v, dict) else v) != name]
+                path.write_text(json.dumps(registry))
+                with self.subTest(field=field, name=name), self.assertRaises(GateError):
+                    load_registry(self.root)
+        finally:
+            path.write_bytes(original)
+
+    def test_ses_local_domain_proof_requires_revocation_and_scoped_authority(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        try:
+            removals = (
+                ('properties', 'ReadCurrentProof'),
+                ('mutants', 'AdoptReplacementZone'),
+                ('mutants', 'BorrowOtherRegionSelectors'),
+                ('source_scope', 'internal/aws/route53_ses_identity.go'),
+            )
+            for field, name in removals:
+                registry = json.loads(original)
+                entry = next(m for m in registry['models'] if m['id'] == 'SESLocalDomainProof')
+                entry[field] = [v for v in entry[field] if (v['id'] if isinstance(v, dict) else v) != name]
+                path.write_text(json.dumps(registry))
+                with self.subTest(field=field, name=name), self.assertRaises(GateError):
+                    load_registry(self.root)
+        finally:
+            path.write_bytes(original)
 
     def test_route53_model_properties_six_controls_and_source_scopes_cannot_disappear(self):
         path = self.root / 'formal/models.json'
@@ -967,11 +2250,544 @@ class FormalGateTests(unittest.TestCase):
         finally:
             path.write_text(original)
 
+    def test_azure_conditional_crc_read_registration_is_required(self):
+        name = 'AzureConditionalCRCRead'
+        properties = ('TypeOK', 'DeniedBeforeOptions', 'OptionsBeforeLookup',
+                      'MissingBeforeDate', 'CacheHitHasNoPartialOutput', 'EligibleSelectedCRC',
+                      'CRCRejectsOversize', 'CRCEmitsOnlyWhenRequested')
+        controls = {
+            'OptionsBeforeOwner': 'DeniedBeforeOptions',
+            'LookupBeforeOptions': 'OptionsBeforeLookup',
+            'CacheBeforeExistence': 'MissingBeforeDate',
+            'EmitCRCOnCacheHit': 'CacheHitHasNoPartialOutput',
+            'OmitCap': 'CRCRejectsOversize',
+        }
+        scope = {
+            'internal/azure/blob/http.go', 'internal/azure/blob/range.go',
+            'internal/azure/blob/store.go', 'internal/azure/blob/types.go',
+            'internal/azure/blob/range_crc64_test.go',
+            'internal/azure/blob/read_time_condition_test.go',
+            'internal/azure/blob/read_time_range_checksum_test.go',
+        }
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        config_path = self.root / 'formal/AzureConditionalCRCRead.cfg'
+        config = config_path.read_text()
+
+        def write_variant(transform, remove_invariant=None):
+            changed = json.loads(original)
+            target = next(model for model in changed['models'] if model['id'] == name)
+            transform(changed, target)
+            path.write_text(json.dumps(changed))
+            config_path.write_text(config if remove_invariant is None else
+                                   config.replace(' ' + remove_invariant, ''))
+
+        entry = next(model for model in load_registry(self.root)['models'] if model['id'] == name)
+        self.assertEqual(tuple(entry['properties']), properties)
+        self.assertEqual({m['id']: m['expect_invariant'] for m in entry['mutants']}, controls)
+        self.assertEqual(set(entry['source_scope']), scope)
+        try:
+            write_variant(lambda changed, target: changed['models'].remove(target))
+            with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                load_registry(self.root)
+            for prop in properties:
+                with self.subTest(property=prop):
+                    write_variant(lambda _, target: target['properties'].remove(prop), prop)
+                    with self.assertRaisesRegex(GateError, 'required invariant was removed'):
+                        load_registry(self.root)
+            for control in controls:
+                with self.subTest(control=control):
+                    write_variant(lambda _, target: target.update(
+                        mutants=[m for m in target['mutants'] if m['id'] != control]))
+                    with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                        load_registry(self.root)
+            for path_name in sorted(scope):
+                with self.subTest(scope=path_name):
+                    write_variant(lambda _, target: target['source_scope'].remove(path_name))
+                    with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                        load_registry(self.root)
+            write_variant(lambda _, target: target['source_scope'].append('docs/azure-blob.md'))
+            with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                load_registry(self.root)
+        finally:
+            path.write_text(original)
+            config_path.write_text(config)
+
+    def test_azure_blob_row_download_controls_remain_bound(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        reg = load_registry(self.root)
+        model = next(m for m in reg['models'] if m['id'] == 'AzureBlobRowDownload')
+        self.assertEqual(set(model['source_scope']),
+                         {'internal/server/web/app.js', 'tools/console/src/azure-blob.jsx'})
+        self.assertEqual(set(model['properties']),
+                         {'TypeOK', 'RowIsRequestTarget', 'CurrentDownloadOnly', 'SuccessfulBytesOnly'})
+        chk = json.loads(original)
+        row = next(m for m in chk['models'] if m['id'] == 'AzureBlobRowDownload')
+        controls = {m['id']: m for m in row['mutants']}
+        self.assertEqual(set(controls),
+                         {'UseToolbarSelection', 'AllowRetiredCompletion', 'AllowBadPayload'})
+        source = (self.root / row['model']).read_text()
+        first = controls['UseToolbarSelection']
+        alternate = controls['AllowRetiredCompletion']
+        first['edits'] = alternate['edits']
+        first['expect_invariant'] = alternate['expect_invariant']
+        apply_mutant(source, row['id'], first)
+        try:
+            path.write_text(json.dumps(chk))
+            with self.assertRaisesRegex(GateError, 'Azure Blob row download mutation controls changed'):
+                load_registry(self.root)
+        finally:
+            path.write_bytes(original)
+
+    def test_detached_acl_rule_model_contract_and_required_controls(self):
+        name = "EC2DetachedNetworkACLRules"
+        path = self.root / "formal/models.json"
+        original = path.read_text()
+        baseline = next(m for m in load_registry(self.root)["models"] if m["id"] == name)
+        self.assertEqual(set(baseline["source_scope"]), {
+            'internal/aws/ec2_network.go',
+            'internal/aws/ec2_network_acl.go',
+            'internal/aws/ec2_network_acl_entry.go',
+            'internal/aws/ec2_network_acl_store.go',
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-network-acl-inventory.jsx',
+            'tools/console/src/ec2-network-acls.mjs',
+        })
+        expected = {
+            'ScopeFrame': {
+                'AllowForeignRegion',
+                'AllowForeignOwnedRow',
+                'AllowWrongParent',
+                'AllowPersistentCFNClaim',
+                'AllowAttachedRow',
+                'AllowCorruptGeneration',
+                'AllowDifferentIAMAction',
+                'AllowDifferentIAMResource',
+                'IgnoreIndependentCFNDeclaration',
+                'AllowExtraneousQueryShape',
+                'ModifyPeerFrame',
+            },
+            'OnlyEditablePersisted': {
+                'TreatTerminalAsEditable',
+                'LosePerDirectionLimit',
+                'KeepUnknownIPv4HostBits',
+                'AllProtocolKeepsPorts',
+                'AllowTCPWithoutPortPair',
+                'AllowReversedUDPPorts',
+                'AllowNonIPv4Prefix',
+                'AllowUnsupportedProtocol',
+            },
+            'AtomicGeneration': {
+                'CountsEqualReplaceAsUpdate',
+                'OnlyIncrementSQLGeneration',
+                'ForgetUpdatedEmptyRecord',
+            },
+            'ExactNativeOperation': {
+                'KeyDropsDirection',
+                'CreateOverwritesExistingNumber',
+                'ReplaceCreatesMissingSlot',
+                'IgnoreFailedSQLWrite',
+                'IgnoreExactRowReread',
+                'IgnorePostWriteClaim',
+                'IgnoreGenerationOverflow',
+                'AcknowledgeCommitRefusal',
+            },
+            'ExactReadProjection': {
+                'ReadStaleSlots',
+                'ReturnWrongTerminalVerdict',
+                'ProjectUnorderedEditableRows',
+                'InventSubnetAssociation',
+                'ClaimPacketEnforcement',
+            },
+            'VerifiedSelectedConsole': {
+                'AllowUnadvertisedConsole',
+                'SkipExactPreWriteRule',
+                'IgnoreConsoleDirectionCapacity',
+                'AcceptFalseWriteReturn',
+                'AcceptOtherACLReadback',
+                'AcceptDifferentRuleReadback',
+                'PublishRetiredConsoleResult',
+            },
+        }
+        self.assertEqual(set(baseline["properties"]), {"TypeOK", *expected})
+        self.assertEqual({m["id"]: m["expect_invariant"] for m in baseline["mutants"]},
+                         {control: prop for prop, controls in expected.items() for control in controls})
+
+        def edit_model(edit):
+            candidate = json.loads(original)
+            edit(next(m for m in candidate["models"] if m["id"] == name))
+            path.write_text(json.dumps(candidate))
+
+        model_file, config_file = (self.root / baseline[k] for k in ("model", "config"))
+        model_bytes, config_bytes = model_file.read_bytes(), config_file.read_bytes()
+        try:
+            edit_model(lambda m: m["source_scope"].remove("internal/aws/ec2_network_acl_entry.go"))
+            with self.assertRaisesRegex(GateError, "required exact source scope changed"):
+                load_registry(self.root)
+
+            edit_model(lambda m: m.update(mutants=[
+                c for c in m["mutants"] if c["id"] != "AcceptDifferentRuleReadback"]))
+            with self.assertRaisesRegex(GateError, "required mutation control was removed"):
+                load_registry(self.root)
+
+            def strip_invariant(model):
+                model["properties"].remove("AtomicGeneration")
+                model["mutants"] = [c for c in model["mutants"] if c["expect_invariant"] != "AtomicGeneration"]
+            edit_model(strip_invariant)
+            config_file.write_text(config_bytes.decode().replace(" AtomicGeneration", ""))
+            with self.assertRaisesRegex(GateError, "existing required invariant was removed"):
+                load_registry(self.root)
+
+            candidate = json.loads(original)
+            candidate["models"] = [m for m in candidate["models"] if m["id"] != name]
+            path.write_text(json.dumps(candidate))
+            model_file.unlink()
+            config_file.unlink()
+            with self.assertRaisesRegex(GateError, "required existing model was removed"):
+                load_registry(self.root)
+        finally:
+            path.write_text(original)
+            model_file.write_bytes(model_bytes)
+            config_file.write_bytes(config_bytes)
+
+    def test_native_vpc_tag_contract_and_required_controls(self):
+        name = 'EC2NativeVPCTags'
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        model = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_vpc_tag.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-readonly.jsx',
+            'tools/console/src/ec2-vpc-tags-panel.jsx',
+            'tools/console/src/ec2-vpc-tags.mjs',
+        })
+        expected = {
+            'ExactNativeAdmission': {
+                'IgnoreRegionalTarget',
+                'IgnoreVPCIdentity',
+                'IgnoreGrantedAction',
+                'IgnoreGrantedRegion',
+                'IgnoreGrantedVPC',
+                'AdmitSecondResource',
+                'AdmitSecondTag',
+                'AdmitMissingTagKey',
+                'AdmitInvalidTagText',
+                'AdmitCFNOwner',
+                'IgnorePersistentCFNClaim',
+                'IgnoreIndependentCFNDeclaration',
+                'IgnoreMainSlotFence',
+                'RewriteNoncanonicalDocument',
+                'IgnoreGenerationWitness',
+                'AllowReservedPrefix',
+                'AllowOmittedCreate',
+                'AllowFiftyFirstTag',
+                'RejectReplacementAtQuota',
+            },
+            'ExactTagEffect': {
+                'TreatEmptyDeleteAsOmitted',
+                'RefuseKeyOnlyDeletion',
+                'DeleteDifferentValue',
+                'PhysicallyRewriteIdenticalTag',
+                'PhysicallyRewriteMissingDeletion',
+            },
+            'AtomicTagCommit': {
+                'IgnoreExactCASDocument',
+                'IgnoreExactlyOneAffectedRow',
+                'IgnoreDocumentReread',
+                'IgnoreOwnershipReread',
+                'AcknowledgeWithoutCommit',
+                'KeepUncommittedDocument',
+                'AssumeConsolePreReadIsCAS',
+            },
+            'NonTagFrame': {
+                'AdvanceTopologyRevisionForTag',
+                'AdvanceDNSGenerationForTag',
+                'DropNeighborTagFromDocument',
+                'RetagPeerVPC',
+            },
+            'ExactConsoleRequest': {
+                'OperateUnadvertisedConsole',
+                'OperateScopedParticipantConsole',
+                'IgnoreOtherActorCapture',
+                'IgnoreOtherPaneLease',
+                'SkipFreshObservedValue',
+                'IgnoreScopeOfPreRead',
+                'UseKeyOnlyConsoleRemoval',
+            },
+            'VerifiedConsoleOutcome': {
+                'PublishOnRefusedMutation',
+                'AcceptFalseReturn',
+                'PublishRetiredResult',
+                'ReadbackFromWrongRegion',
+                'ReadbackFromOtherVPC',
+                'ReadbackFromOtherKey',
+                'ReadbackFromWrongOwner',
+                'SkipExpectedTagReadback',
+                'DisplayDraftAsVerifiedName',
+            },
+            'NoConfirmationRollback': {
+                'UndoCommittedTagOnUnconfirmedUI',
+            },
+        }
+        self.assertEqual(set(model['properties']), {'TypeOK', *expected})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']},
+                         {control: prop for prop, controls in expected.items() for control in controls})
+
+        def edit_row(edit):
+            data = json.loads(original)
+            edit(next(m for m in data['models'] if m['id'] == name))
+            path.write_text(json.dumps(data))
+
+        model_file, config_file = (self.root / model[k] for k in ('model', 'config'))
+        source, config = model_file.read_bytes(), config_file.read_bytes()
+        try:
+            edit_row(lambda row: row['source_scope'].remove('internal/aws/ec2_vpc_tag.go'))
+            with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                load_registry(self.root)
+
+            edit_row(lambda row: row.update(mutants=[
+                m for m in row['mutants'] if m['id'] != 'UndoCommittedTagOnUnconfirmedUI']))
+            with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                load_registry(self.root)
+
+            def drop_commit_invariant(row):
+                row['properties'].remove('AtomicTagCommit')
+                row['mutants'] = [m for m in row['mutants'] if m['expect_invariant'] != 'AtomicTagCommit']
+            edit_row(drop_commit_invariant)
+            config_file.write_text(config.decode().replace(' AtomicTagCommit', ''))
+            with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
+                load_registry(self.root)
+
+            data = json.loads(original)
+            data['models'] = [row for row in data['models'] if row['id'] != name]
+            path.write_text(json.dumps(data))
+            model_file.unlink()
+            config_file.unlink()
+            with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                load_registry(self.root)
+        finally:
+            path.write_text(original)
+            model_file.write_bytes(source)
+            config_file.write_bytes(config)
+
+    def test_native_subnet_tag_contract_and_required_controls(self):
+        name = 'EC2NativeSubnetTags'
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        model = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
+        self.assertEqual(set(model['source_scope']), {
+            'internal/aws/ec2_read.go',
+            'internal/aws/ec2_subnet_native.go',
+            'internal/aws/ec2_subnet_tag.go',
+            'internal/aws/ec2_vpc.go',
+            'internal/aws/ec2_vpc_tag.go',
+            'internal/server/server.go',
+            'internal/server/web/app.js',
+            'tools/console/src/ec2-native-subnets.mjs',
+            'tools/console/src/ec2-subnets-console.jsx',
+            'tools/console/src/ec2-vpc-resource-view.jsx',
+            'tools/console/src/ec2-vpc-tags-panel.jsx',
+        })
+        expected = {
+            'SubnetAndParentFences': {
+                'IgnoreRegionalSubnetTarget',
+                'IgnoreExactSubnetTarget',
+                'AllowMismatchedTagAction',
+                'AllowVPCGrantForSubnetTag',
+                'AllowOtherRegionSubnetGrant',
+                'AllowCloudFormationSubnet',
+                'IgnoreSubnetOwnershipClaim',
+                'IgnoreChildCanonicalCIDR',
+                'IgnoreChildCIDRContainment',
+                'IgnoreRegionalAZ',
+                'AllowMissingNativeParent',
+                'AllowForeignOwnedParent',
+                'IgnoreParentOwnershipClaim',
+                'IgnoreParentCanonicalCIDR',
+                'IgnoreDeclaredSubnet',
+                'IgnoreDeclaredParent',
+                'IgnoreVPCMainSlot',
+                'IgnoreParentDNSGeneration',
+                'RewriteNoncanonicalSubnetDocument',
+            },
+            'SingleDocumentCommit': {
+                'IgnoreExactPriorSubnetRow',
+                'IgnoreCollateralWriteCount',
+                'IgnoreExactSubnetReload',
+                'AcknowledgeFailedSubnetCommit',
+                'RewriteNoOpSubnetTag',
+            },
+            'UnchangedNetworkFrame': {
+                'AdvanceSubnetRevisionForTag',
+                'ChangePublicIPv4Preference',
+                'AlterExistingRouteAssociation',
+            },
+            'ExactNativeTagProjection': {
+                'InventoryDropsStoredTag',
+                'InventWriteOnlyRequirementOnInventory',
+                'ShowUnprovedSubnetInventory',
+            },
+            'ExactSelectedSubnetRequest': {
+                'PreReadIgnoresParent',
+                'PreReadIgnoresCIDR',
+                'PreReadIgnoresAZ',
+                'ReuseStaleCaptureTag',
+                'RunScopedHandoffTagPane',
+                'IgnoreSubnetTagCapability',
+                'AllowBusyTagPane',
+                'SendKeyOnlySubnetConsoleDelete',
+            },
+            'ExactSelectedSubnetConfirmation': {
+                'ReadbackIgnoresRegion',
+                'ReadbackIgnoresSubnet',
+                'ReadbackIgnoresParent',
+                'ReadbackIgnoresCIDR',
+                'ReadbackIgnoresAZ',
+                'ReadbackIgnoresDuplicateSubnet',
+                'ReadbackIgnoresSavedTagValue',
+                'AcceptFalseSubnetTagAck',
+                'ShowWithoutCommittedSubnetTag',
+                'PublishRetiredSubnetSelection',
+            },
+            'NoUnconfirmedUndo': {
+                'UndoTagAfterFailedConsoleReadback',
+            },
+        }
+        self.assertEqual(set(model['properties']), {'TypeOK', *expected})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']},
+                         {control: prop for prop, controls in expected.items() for control in controls})
+
+        def edit_row(edit):
+            data = json.loads(original)
+            edit(next(m for m in data['models'] if m['id'] == name))
+            path.write_text(json.dumps(data))
+
+        model_file, config_file = (self.root / model[k] for k in ('model', 'config'))
+        source, config = model_file.read_bytes(), config_file.read_bytes()
+        try:
+            edit_row(lambda row: row['source_scope'].remove('internal/aws/ec2_subnet_tag.go'))
+            with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                load_registry(self.root)
+
+            edit_row(lambda row: row.update(mutants=[
+                m for m in row['mutants'] if m['id'] != 'UndoTagAfterFailedConsoleReadback']))
+            with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                load_registry(self.root)
+
+            def drop_commit_invariant(row):
+                row['properties'].remove('SingleDocumentCommit')
+                row['mutants'] = [m for m in row['mutants'] if m['expect_invariant'] != 'SingleDocumentCommit']
+            edit_row(drop_commit_invariant)
+            config_file.write_text(config.decode().replace(' SingleDocumentCommit', ''))
+            with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
+                load_registry(self.root)
+
+            data = json.loads(original)
+            data['models'] = [row for row in data['models'] if row['id'] != name]
+            path.write_text(json.dumps(data))
+            model_file.unlink()
+            config_file.unlink()
+            with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                load_registry(self.root)
+        finally:
+            path.write_text(original)
+            model_file.write_bytes(source)
+            config_file.write_bytes(config)
+
+    def test_local_sso_registration_controls_and_removal_guards(self):
+        name = 'LocalSSOSyntheticLifecycle'
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        baseline = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
+        self.assertEqual(set(baseline['source_scope']), {
+            'cmd/simulator/local_sso.go', 'cmd/simulator/local_sso_relying_party.go',
+            'cmd/simulator/main.go', 'go.mod', 'go.sum',
+            'internal/aws/cognitoidp/federation_config.go',
+            'internal/aws/cognitoidp/federation_metadata.go',
+            'internal/aws/cognitoidp/federation_publisher.go',
+            'internal/aws/cognitoidp/hosted_browser.go',
+            'internal/aws/cognitoidp/hosted_completion.go',
+            'internal/aws/cognitoidp/hosted_profile.go',
+            'internal/aws/cognitoidp/hosted_saml.go',
+            'internal/aws/cognitoidp/hosted_state.go',
+            'internal/azure/entraidp/directory.go', 'internal/azure/entraidp/fixture.go',
+            'internal/azure/entraidp/saml.go', 'internal/server/cognito_hosted.go',
+            'internal/server/server.go',
+        })
+        expected = {
+            'ExplicitOnly': {'PublishByDefault'},
+            'ReadyAfterPrivateBootstrap': {'PublishDuringBootstrap', 'PublishUnverifiedBootstrap',
+                                           'PublishOperatorListener', 'HideReadyEndpoints'},
+            'NoPublicCredentialValues': {'PublishCodeValue'},
+            'PinnedPromptOnly': {'PromptForUnexpectedRequest'},
+            'OneShotPerFixture': {'ReuseOneShotCode'},
+            'IssuanceBoundToBrowserAndCode': {'AcceptDifferentCode', 'AcceptDifferentBrowser'},
+            'ExactACSWitness': {'AcceptDifferentSAMLOrigin', 'AcceptDifferentSigningPin',
+                                'AcceptOtherRequest', 'AcceptOtherACSBrowser',
+                                'GrantWithStaleRegistration', 'GrantWithUnusablePrincipal'},
+            'ACSConsumesPendingAndMarksReplay': {'OmitReplayReceipt', 'RetainCognitoPending'},
+            'BoundSingleExchange': {'KeepAuthorizationCode', 'IgnorePKCE',
+                                    'ExchangeForOtherClient', 'ExchangeForOtherCallback',
+                                    'ExchangeWithoutAppBrowserState', 'ExchangeExpiredCode'},
+            'AppRequiresVerifiedCallback': {'SkipTokenExchange', 'AcceptWrongOIDCNonce',
+                                            'AcceptWrongOIDCIssuerOrAudience',
+                                            'AcceptInvalidAppTokenSignature'},
+            'RetiredHasNoLiveState': {'RetainPrivateRunFiles', 'LeaveListenerOnRetirement'},
+        }
+        self.assertEqual(set(baseline['properties']), {'TypeOK', *expected})
+        self.assertEqual({m['id']: m['expect_invariant'] for m in baseline['mutants']},
+                         {m: prop for prop, mutants in expected.items() for m in mutants})
+
+        def edit_model(update):
+            updated = json.loads(original)
+            update(next(m for m in updated['models'] if m['id'] == name))
+            path.write_text(json.dumps(updated))
+
+        files = [self.root / baseline[field] for field in ('model', 'config')]
+        saved = [file.read_bytes() for file in files]
+        try:
+            edit_model(lambda m: m['source_scope'].remove('internal/azure/entraidp/fixture.go'))
+            with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                load_registry(self.root)
+
+            edit_model(lambda m: m['mutants'].pop())
+            with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                load_registry(self.root)
+
+            def remove_property(model):
+                model['properties'].remove('AppRequiresVerifiedCallback')
+                model['mutants'] = [m for m in model['mutants']
+                                    if m['expect_invariant'] != 'AppRequiresVerifiedCallback']
+            edit_model(remove_property)
+            files[1].write_text(saved[1].decode().replace(' AppRequiresVerifiedCallback', ''))
+            with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
+                load_registry(self.root)
+
+            updated = json.loads(original)
+            updated['models'] = [m for m in updated['models'] if m['id'] != name]
+            path.write_text(json.dumps(updated))
+            for file in files:
+                file.unlink()
+            with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                load_registry(self.root)
+        finally:
+            path.write_text(original)
+            for file, data in zip(files, saved):
+                file.write_bytes(data)
+
     def test_complete_registry_and_exact_mutations(self):
         registry = load_registry(self.root)
         # Keep this inventory independent of the implementation's required set.
         # A newly registered model must be reviewed and named here explicitly.
-        self.assertEqual({model['id'] for model in registry['models']}, {'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2ReadDiscovery', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation'})
+        self.assertEqual({model['id'] for model in registry['models']}, {'TimestreamRecordLifecycle', 'MigrationHubTracking', 'MigrationHubInventoryView', 'CURReportDelivery', 'CostExplorerMeasuredQueries', 'BudgetUsageThreshold', 'BedrockFoundationCatalog', 'CloudMapHTTPRegistry', 'CloudControlParameterRequest', 'GCPInterconnectLocationDirectory', 'CrossSiteNetworkMutation', 'CFNWAFBinding', 'CFNCallbackLifecycle', 'CognitoParticipantConsole', 'CognitoPoolGroupLifecycle', 'CognitoDirectoryMembership', 'CognitoPasswordFamilies', 'KinesisVideoConsole', 'SSMInventorySnapshots', 'KinesisVideoRetention', 'SESLocalMailbox', 'SESLocalDomainProof', 'CloudWatchAlarmEvaluation', 'CloudWatchMetricTransaction', 'CodeStarBranchNotificationDelivery', 'NotificationRuleConsole', 'CodeCommitConsoleIntent', 'CodeCommitGitReferences', 'SNSNotificationPolicyLifetime', 'ALBNativePlacement', 'ALBConsoleWorkflow', 'KMSScheduledDeletion', 'KMSRoleGrantLifecycle', 'CloudFrontConsoleEpoch', 'CloudFrontLocalCache', 'ServiceQuotaRequestConsole', 'ServiceQuotaRequests', 'ServiceQuotaDiscovery', 'SupportCaseLifecycle', 'CloudTraceObservations', 'StoreConnectionLifetime', 'LocalSSOSyntheticLifecycle', 'EC2NativeSubnetTags', 'EC2NativeVPCTags', 'EC2DetachedNetworkACLRules', 'CognitoFederationNativeAdmission', 'CognitoFederationConfiguration', 'CognitoFederationPoolOwnership', 'SimpleDBSelectConsoleEpoch', 'SimpleDBSelectPage', 'SimpleDBAttributeDelete', 'SimpleDBDomainMetadata', 'SimpleDBLifecycle', 'SimpleDBPageCursor', 'SimpleDBQueryAdmission', 'CognitoUserPoolMetadata', 'SimpleDBConsoleEpoch', 'ScalingPlanConsole', 'RDSPrivatePostgresTopology', 'RDSOwnedPostgresRuntime', 'RDSOwnedGenerationFence', 'RDSOwnedOperatorComposition', 'RDSGuestPeerPreflight', 'SARPolicyAuthorizationTarget', 'AzureConditionalCRCRead', 'AzureStructuredReadAdmission', 'AzureBlobRowDownload', 'EC2VPCOwnership', 'CloudDNSAtomicChange', 'CloudDNSChildToken', 'CloudDNSConsoleScope', 'SakuraServerMetadata', 'SakuraServerReadEpoch', 'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzureQueueLifecycle', 'AzureQueueOwnerAccess', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2InternetGatewayLifecycle', 'EC2InternetGatewayAttachment', 'EC2InternetGatewayInventoryPages', 'EC2ReadDiscovery', 'EC2RouteTableConsoleEpoch', 'EC2NativeSubnetLifecycle', 'EC2NativeVPCChildren', 'EC2DetachedNetworkConsole', 'EC2NativeRouteAssociationLifecycle', 'EC2NativeRouteTableLifecycle', 'EC2TemplatePreviewEpoch', 'EntraVerificationFixture', 'EC2RouteTableRead', 'EC2SecurityGroupRead', 'EC2SecurityGroupConsoleEpoch', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartConsolePaging', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SNSSubscriptionReadback', 'SNSConsoleResponseAdmission', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDocumentVersionPage', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation', 'EC2NativeDefaultRouteLifecycle', 'EC2NativeIPv4RouteSet', 'EC2RouteTableInventoryPages', 'EC2NativeRouteAssociationReplacement', 'S3MultipartPartReceipt', 'EC2NativeSubnetPublicIPv4', 'EC2DetachedSecurityGroupRules', 'EC2NativeVPCMainRoute', 'EC2InstanceStackConsole', 'EC2LegacyNativeMainRepair', 'BattleDisruptionRoleCleanup', 'EC2RegionalSubnetConsole', 'EC2VPCCreateForm', 'EC2VpcConsoleNavigation', 'EC2VPCDNSAttributes', 'EC2VpcResourceMap', 'Cloud9Memberships'})
 
         for model in registry['models']:
             source = (self.root / model['model']).read_text()
@@ -979,6 +2795,138 @@ class FormalGateTests(unittest.TestCase):
                 name, mutated = apply_mutant(source, model['id'], mutant)
                 self.assertNotEqual(mutated, source)
                 self.assertIn('MODULE ' + name, mutated)
+
+    def test_s3_part_receipt_registers_exact_scope_and_rejects_same_id_control_changes(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        registry = load_registry(self.root)
+        model = next(m for m in registry['models'] if m['id'] == 'S3MultipartPartReceipt')
+        self.assertEqual(set(model['properties']), {
+            'TypeOK', 'ConfirmedReadback', 'CurrentViewNotice', 'NoMutationReplay',
+        })
+        self.assertEqual(set(model['source_scope']), {
+            'internal/server/web/app.js', 'tools/console/src/s3-multipart-parts.mjs',
+            'tools/console/src/s3-multipart.jsx',
+        })
+        self.assertEqual({m['id']:m['expect_invariant'] for m in model['mutants']}, {
+            'RequireSuccessfulWrite': 'ConfirmedReadback',
+            'RequireStrongETag': 'ConfirmedReadback',
+            'RequireCurrentUpload': 'ConfirmedReadback',
+            'RequireCompleteListing': 'ConfirmedReadback',
+            'RequirePartNumber': 'ConfirmedReadback',
+            'RequirePartSize': 'ConfirmedReadback',
+            'RequirePartETag': 'ConfirmedReadback',
+            'FenceRetiredView': 'CurrentViewNotice',
+            'DoNotPublishFromPUT': 'ConfirmedReadback',
+            'DoNotReplayOnRefresh': 'NoMutationReplay',
+        })
+        variants = {
+            'altered oracle': ('expect_invariant', 'CurrentViewNotice'),
+            'valid but unrelated edit': ('edits', model['mutants'][-1]['edits']),
+        }
+        for case, (field, replacement) in variants.items():
+            with self.subTest(change=case):
+                changed = json.loads(original)
+                required = next(m for m in changed['models'] if m['id'] == model['id'])
+                target = next(m for m in required['mutants'] if m['id'] == 'RequireSuccessfulWrite')
+                target[field] = replacement
+                path.write_text(json.dumps(changed))
+                try:
+                    with self.assertRaisesRegex(GateError, 'S3 part receipt mutation controls changed'):
+                        load_registry(self.root)
+                finally:
+                    path.write_bytes(original)
+
+    def test_s3_listparts_paging_inventory_properties_and_scope_are_required(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        model_id = 'S3MultipartConsolePaging'
+        expected_properties = {'TypeOK', 'OnlyCanonicalRows', 'OnlyProgressingCursor',
+                               'OnlyCompleteListing', 'NoReadAfterStop'}
+        expected_scope = {'internal/server/web/app.js', 'tools/console/src/s3-multipart-parts.mjs',
+                          'tools/console/src/s3-multipart.jsx'}
+        registered = load_registry(self.root)
+        model = next(m for m in registered['models'] if m['id'] == model_id)
+        self.assertEqual(set(model['properties']), expected_properties)
+        self.assertEqual(set(model['source_scope']), expected_scope)
+        cfg = self.root / model['config']
+        source = self.root / model['model']
+        cfg_bytes = cfg.read_bytes()
+        source_bytes = source.read_bytes()
+        try:
+            missing = json.loads(original)
+            missing['models'] = [m for m in missing['models'] if m['id'] != model_id]
+            path.write_text(json.dumps(missing))
+            cfg.unlink()
+            source.unlink()
+            with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+                load_registry(self.root)
+        finally:
+            path.write_bytes(original)
+            cfg.write_bytes(cfg_bytes)
+            source.write_bytes(source_bytes)
+
+        for prop in sorted(expected_properties):
+            with self.subTest(removed_property=prop):
+                altered = json.loads(original)
+                candidate = next(m for m in altered['models'] if m['id'] == model_id)
+                candidate['properties'].remove(prop)
+                candidate['mutants'] = [m for m in candidate['mutants'] if m['expect_invariant'] != prop]
+                parts = cfg_bytes.decode().splitlines()
+                self.assertEqual(sum(prop in ln.split()[1:] for ln in parts if ln.startswith('INVARIANT')), 1)
+                cfg.write_text('\n'.join(' '.join(p for p in ln.split() if p != prop)
+                                         if ln.startswith('INVARIANT') else ln for ln in parts) + '\n')
+                path.write_text(json.dumps(altered))
+                try:
+                    with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
+                        load_registry(self.root)
+                finally:
+                    cfg.write_bytes(cfg_bytes)
+                    path.write_bytes(original)
+
+        for scope in [expected_scope - {p} for p in sorted(expected_scope)] + [expected_scope | {'internal/core/store.go'}]:
+            with self.subTest(modified_scope=sorted(scope)):
+                altered = json.loads(original)
+                candidate = next(m for m in altered['models'] if m['id'] == model_id)
+                candidate['source_scope'] = sorted(scope)
+                path.write_text(json.dumps(altered))
+                try:
+                    with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                        load_registry(self.root)
+                finally:
+                    path.write_bytes(original)
+
+    def test_s3_listparts_same_id_semantic_substitutions_are_rejected(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        baseline = load_registry(self.root)
+        model = next(m for m in baseline['models'] if m['id'] == 'S3MultipartConsolePaging')
+        by_id = {item['id']: item for item in model['mutants']}
+        self.assertEqual(set(by_id), {'BypassRowOrder', 'BypassCursor', 'AcceptUnknownFlag',
+                                      'ReturnPartial', 'ContinueAfterStop'})
+        source = (self.root / model['model']).read_text()
+        replacement = by_id['ContinueAfterStop']
+        for mutant_id, control in by_id.items():
+            alternate = replacement if mutant_id != replacement['id'] else by_id['BypassRowOrder']
+            distinct_oracle = alternate['expect_invariant']
+            self.assertNotEqual(control['expect_invariant'], distinct_oracle)
+            for field_set in (('edits',), ('expect_invariant',), ('edits', 'expect_invariant')):
+                with self.subTest(mutant=mutant_id, replaced=field_set):
+                    altered = json.loads(original)
+                    target = next(m for m in altered['models'] if m['id'] == model['id'])
+                    damaged = next(m for m in target['mutants'] if m['id'] == mutant_id)
+                    for field in field_set:
+                        damaged[field] = alternate[field]
+                    # Same ID and a valid literal edit: don't count a malformed edit
+                    # or unregistered expected invariant as semantic enforcement.
+                    apply_mutant(source, model['id'], damaged)
+                    self.assertIn(damaged['expect_invariant'], model['properties'])
+                    path.write_text(json.dumps(altered))
+                    try:
+                        with self.assertRaisesRegex(GateError, 'ListParts paging mutation controls changed'):
+                            load_registry(self.root)
+                    finally:
+                        path.write_bytes(original)
 
     def test_sakura_metadata_admission_and_startup_inventory_and_properties_are_required(self):
         path = self.root / 'formal/models.json'
@@ -3866,6 +5814,7 @@ class FormalGateTests(unittest.TestCase):
                                                    'SavedOperationAuthority'],
                                     'source_scope': ['internal/aws/ec2_cloudformation_adapter_unix.go',
                                                      'internal/aws/ec2_cloudformation_runtime_unix.go',
+                                                     'internal/aws/ec2_completed_guest_unix.go',
                                                      'internal/aws/ec2_vm_backend_unix.go',
                                                      'internal/aws/ec2_vm_nic_guard.go',
                                                      'internal/aws/ec2_vm_nic_unix.go',

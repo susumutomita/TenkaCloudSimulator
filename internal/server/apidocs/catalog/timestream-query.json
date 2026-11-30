@@ -1,0 +1,478 @@
+{
+ "components": {
+  "schemas": {
+   "ColumnInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Type": {
+      "$ref": "#/components/schemas/Type"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "Datum": {
+    "additionalProperties": false,
+    "properties": {
+     "ArrayValue": {
+      "items": {
+       "$ref": "#/components/schemas/Datum"
+      },
+      "type": "array"
+     },
+     "NullValue": {
+      "type": "boolean"
+     },
+     "RowValue": {
+      "$ref": "#/components/schemas/Row"
+     },
+     "ScalarValue": {
+      "type": "string"
+     },
+     "TimeSeriesValue": {
+      "items": {
+       "$ref": "#/components/schemas/TimeSeriesDataPoint"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEndpointsRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeEndpointsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Endpoints": {
+      "items": {
+       "$ref": "#/components/schemas/Endpoint"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Endpoints"
+    ],
+    "type": "object"
+   },
+   "Endpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "Address": {
+      "type": "string"
+     },
+     "CachePeriodInMinutes": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Address",
+     "CachePeriodInMinutes"
+    ],
+    "type": "object"
+   },
+   "QueryInsights": {
+    "additionalProperties": false,
+    "properties": {
+     "Mode": {
+      "enum": [
+       "ENABLED_WITH_RATE_CONTROL",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Mode"
+    ],
+    "type": "object"
+   },
+   "QueryInsightsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OutputBytes": {
+      "type": "integer"
+     },
+     "OutputRows": {
+      "type": "integer"
+     },
+     "QuerySpatialCoverage": {
+      "$ref": "#/components/schemas/QuerySpatialCoverage"
+     },
+     "QueryTableCount": {
+      "type": "integer"
+     },
+     "QueryTemporalRange": {
+      "$ref": "#/components/schemas/QueryTemporalRange"
+     },
+     "UnloadPartitionCount": {
+      "type": "integer"
+     },
+     "UnloadWrittenBytes": {
+      "type": "integer"
+     },
+     "UnloadWrittenRows": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "QueryRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 128,
+      "minLength": 32,
+      "type": "string"
+     },
+     "MaxRows": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryInsights": {
+      "$ref": "#/components/schemas/QueryInsights"
+     },
+     "QueryString": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "QueryString"
+    ],
+    "type": "object"
+   },
+   "QueryResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ColumnInfo": {
+      "items": {
+       "$ref": "#/components/schemas/ColumnInfo"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryInsightsResponse": {
+      "$ref": "#/components/schemas/QueryInsightsResponse"
+     },
+     "QueryStatus": {
+      "$ref": "#/components/schemas/QueryStatus"
+     },
+     "Rows": {
+      "items": {
+       "$ref": "#/components/schemas/Row"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "QueryId",
+     "Rows",
+     "ColumnInfo"
+    ],
+    "type": "object"
+   },
+   "QuerySpatialCoverage": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "$ref": "#/components/schemas/QuerySpatialCoverageMax"
+     }
+    },
+    "type": "object"
+   },
+   "QuerySpatialCoverageMax": {
+    "additionalProperties": false,
+    "properties": {
+     "PartitionKey": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "TableArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "QueryStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "CumulativeBytesMetered": {
+      "type": "integer"
+     },
+     "CumulativeBytesScanned": {
+      "type": "integer"
+     },
+     "ProgressPercentage": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "QueryTemporalRange": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "$ref": "#/components/schemas/QueryTemporalRangeMax"
+     }
+    },
+    "type": "object"
+   },
+   "QueryTemporalRangeMax": {
+    "additionalProperties": false,
+    "properties": {
+     "TableArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Row": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "items": {
+       "$ref": "#/components/schemas/Datum"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Data"
+    ],
+    "type": "object"
+   },
+   "TimeSeriesDataPoint": {
+    "additionalProperties": false,
+    "properties": {
+     "Time": {
+      "type": "string"
+     },
+     "Value": {
+      "$ref": "#/components/schemas/Datum"
+     }
+    },
+    "required": [
+     "Time",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "Type": {
+    "additionalProperties": false,
+    "properties": {
+     "ArrayColumnInfo": {
+      "$ref": "#/components/schemas/ColumnInfo"
+     },
+     "RowColumnInfo": {
+      "items": {
+       "$ref": "#/components/schemas/ColumnInfo"
+      },
+      "type": "array"
+     },
+     "ScalarType": {
+      "enum": [
+       "VARCHAR",
+       "BOOLEAN",
+       "BIGINT",
+       "DOUBLE",
+       "TIMESTAMP",
+       "DATE",
+       "TIME",
+       "INTERVAL_DAY_TO_SECOND",
+       "INTERVAL_YEAR_TO_MONTH",
+       "UNKNOWN",
+       "INTEGER"
+      ],
+      "type": "string"
+     },
+     "TimeSeriesMeasureValueColumnInfo": {
+      "$ref": "#/components/schemas/ColumnInfo"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Timestream Query API (2018-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Query supports SELECT of time, measure_name, measure_value::DOUBLE/BIGINT/BOOLEAN/VARCHAR and dimension names FROM a database.table, optional measure_name equality, ORDER BY time ASC/DESC and LIMIT. Result pages are scoped to the local table generation, region and principal. Unsupported SQL and Query Insights are rejected. No InfluxDB or remote execution.",
+  "title": "Amazon Timestream for LiveAnalytics Query (simulator catalog)",
+  "version": "2018-11-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "timestream-queryJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "Timestream_20181101.DescribeEndpoints",
+        "Timestream_20181101.Query"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "DescribeEndpoints": {
+         "summary": "X-Amz-Target: Timestream_20181101.DescribeEndpoints",
+         "value": {}
+        },
+        "Query": {
+         "summary": "X-Amz-Target: Timestream_20181101.Query",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon Timestream for LiveAnalytics Query JSON 1.0 operations",
+    "tags": [
+     "Amazon Timestream for LiveAnalytics Query"
+    ]
+   }
+  },
+  "/#Query": {
+   "post": {
+    "description": "Replace measurements.metrics with an existing table or edit the bounded SELECT.",
+    "operationId": "timestream-queryQuery",
+    "parameters": [
+     {
+      "example": "Timestream_20181101.Query",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Timestream_20181101.Query",
+       "enum": [
+        "Timestream_20181101.Query"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "example": {
+        "QueryString": "SELECT time, measure_name, measure_value::double FROM measurements.metrics ORDER BY time DESC"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/QueryRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "$ref": "#/components/schemas/QueryResponse"
+        }
+       }
+      },
+      "description": "The native response from this local table."
+     },
+     "400": {
+      "description": "A modeled LiveAnalytics error."
+     }
+    },
+    "summary": "Query",
+    "tags": [
+     "Amazon Timestream for LiveAnalytics Query"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Timestream Query API (2018-11-01). Every other official operation returns HTTP 501 UnknownOperationException. Query supports SELECT of time, measure_name, measure_value::DOUBLE/BIGINT/BOOLEAN/VARCHAR and dimension names FROM a database.table, optional measure_name equality, ORDER BY time ASC/DESC and LIMIT. Result pages are scoped to the local table generation, region and principal. Unsupported SQL and Query Insights are rejected. No InfluxDB or remote execution.",
+   "name": "Amazon Timestream for LiveAnalytics Query"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/timestream-query/2018-11-01/service-2.json",
+  "sha256": "a80e96d3518571ced6d41c8a5d188c7e51c21fc6755c64fae9a1401e25231f3a",
+  "license": "Apache-2.0"
+ }
+}

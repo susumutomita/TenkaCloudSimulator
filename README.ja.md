@@ -5,6 +5,7 @@
 クラウドのアカウントなしで、APIやコンソールの操作をローカルで練習できる、非公式の学習用シミュレーターです。
 AWSを中心に、Google Cloud・Azure・任意で有効化するSakuraの一部にも対応しています。
 対応する画面とAPIは、同じSQLiteのデータを操作します。
+新規の EC2 管理 VPC には[メインルートテーブルと読み取り専用の IPv4 `local` ルート](docs/ec2-read-discovery.md#native-vpc-lifecycle)が作成されます。明示的な関連付けのないサブネットがどのメインテーブルを利用するかは、VPC コンソールで確認できます。自動移行はありません。既存の EC2 管理 VPC は、停止済みの状態ファイルのコピーに対して[1件ずつ修復](docs/ec2-legacy-native-main-repair.md)できます。CloudFormation の所有権は変更しません。
 
 コンソール、APIリファレンス、SQLite、Python Lambdaの実行環境を1つのGoバイナリに同梱しています。
 **ビルド済みバイナリの実行にはGo・Node.js・ホストのPython・Docker・外部DB・実クラウド接続は不要です。
@@ -35,6 +36,12 @@ operator tokenは、この環境を管理するための資格情報です。参
 [セッション](docs/console-sessions.md)を参照してください。
 このREADMEは、このソースツリーの機能を説明しています。mainと配布済みバイナリでは、Lambda Tailなどの対応が異なる場合があります。
 [バイナリのソース・バージョン](docs/releases.md)を確認してください。
+
+### オプション：ローカルの Cognito と Entra のサインインを試す
+
+このソースから作ったバイナリで `./dist/tenkacloud-simulator local-sso` を実行すると、
+使い捨てのテストユーザーで、内蔵の Entra SAML と Cognito を通るサインインを試せます。
+通常のシミュレーターのログインとは別です。[起動と隔離ブラウザーの設定](docs/local-sso.md)。
 
 ## まず試す：Python Lambdaを実行してログを見る
 
@@ -76,9 +83,15 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [SQS](docs/sqs.md)、[SNS](docs/sns.md)、[CloudWatch Logs](docs/cloudwatch-logs.md)。
 - **認可・シークレット：** [IAM](docs/iam.md)、[native SDK / STS](docs/sts-native.md)、
   [Secrets Manager](docs/secrets-manager.md)、[KMS](docs/kms.md)。
-- **ネットワーク：** [Elastic Load Balancing](docs/elb.md)（Lambda ターゲット）、
+- **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
+  [選択した VPC のリソースマップ（参照のみ）](docs/ec2-vpc-console.md#read-only-resource-map)、
+  [VPC の DNS 設定](docs/ec2-vpc-dns-attributes.md)、
+  [EC2 管理 VPC の名前とタグの設定 API](docs/ec2-read-discovery.md#native-vpc-tag-editing)、
+  [保存済みの EC2 管理サブネットの名前とタグの設定 API](docs/ec2-native-subnet.md#native-subnet-tag-editing)、
+  [未接続ネットワーク ACL と IPv4 ルールの設定 API](docs/ec2-detached-network-acls.md)、
+  [Elastic Load Balancing](docs/elb.md)（コンソールでの配置・リスナー・Lambda ターゲット状態の確認とヘルスチェックパスの編集）、
   [Route 53](docs/route53.md)。
-- **スケーリング：** [ローカルDynamoDBテーブル向けAuto Scaling plans](docs/autoscaling-plans.md)。
+- **スケーリング：** [コンソールでスケーリングプランを作成し、DynamoDB テーブルの容量を確認する](docs/autoscaling-plans.md)。
 - **構成の作成：** [CloudFormation](docs/cloudformation-rest.md)、
   [SSM値パラメータ](docs/cloudformation-ssm-parameters.md)、
   [native IAM profile](docs/cloudformation-iam-profiles.md)、
@@ -113,6 +126,8 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 参加者向けに運用する前に、[セキュリティ境界](SECURITY.md)を確認してください。
 
 ## 開発する
+
+- [ブラウザーから教材を始めるための要件案（Web 常設・教材リンク・学習記録）](docs/design/browser-learning-access.md)。
 
 - [作業ルール](AGENTS.md)、[設計](docs/design/0001-go-standalone.md)、
   [並行開発](docs/contributing/parallel-development.md)、[開発状況](docs/development-status.md)。

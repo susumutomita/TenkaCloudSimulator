@@ -805,9 +805,14 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                             'IgnoreOrphanScope',
                             'OpenDatabaseBeforeCheck',
                             'OpenListenerBeforeCheck',
+                            'OptInWithNonLoopback',
+                            'OptInWithNonNumeric',
+                            'OptInWithRemote',
+                            'OptInWithoutScope',
                             'PermitUnsafeEnabled',
                             'RegisterDisabled',
                             'RejectValidEnabled',
+                            'RejectValidOptIn',
                             'SkipEnabledRegistration',
                             'SkipEnabledSchema'},
  'SecretMetadataViewEpoch': {'AppendPreviousPage',
@@ -963,6 +968,290 @@ REQUIRED_SOURCE_SCOPES.update({'SNSAdmission': {'internal/aws/s3.go',
                   'internal/server/server.go',
                   'internal/server/sns_test.go'}})
 
+# Fixed obligations for the SNS service notification policy/generation model.
+BASE_MODELS.add('SNSNotificationPolicyLifetime')
+BASE_INVARIANTS['SNSNotificationPolicyLifetime'] = {
+    'TypeOK',
+    'SetAdmission',
+    'SetRefusalPreservesStore',
+    'NewGeneration',
+    'EditKeepsGeneration',
+    'PolicyBytesExact',
+    'DeleteFrame',
+    'PeerFrame',
+    'GetReadback',
+    'ReadsPreserveStore',
+    'ResolverAdmission',
+    'ResolverGeneration',
+    'ResolverDecision',
+    'CapturedCurrentGrant',
+    'CaptureExact',
+    'RestartPreservesStore',
+}
+REQUIRED_MUTANTS['SNSNotificationPolicyLifetime'] = {
+    'SetOnMissingTopic',
+    'SetOnFIFOTopic',
+    'SkipSetIAM',
+    'AcceptInvalidInput',
+    'AcceptForeignARN',
+    'AcknowledgeFailedCommit',
+    'AcknowledgeCancellation',
+    'AcknowledgeElapsedDeadline',
+    'PersistRejectedInput',
+    'ReuseAllocatorOnInsert',
+    'ReplaceIdentityOnEdit',
+    'ReidentifySameBytes',
+    'ReidentifyRevocation',
+    'ReidentifyRepair',
+    'NormalizeDistinctAllowBytes',
+    'LeavePolicyOnDelete',
+    'ResetAllocatorOnDelete',
+    'ClearPeerOnDelete',
+    'DeleteOnFailedCommit',
+    'LeakDeniedGetPolicy',
+    'LoseSecondAllowOnRead',
+    'TreatCallerAsInternal',
+    'IgnoreLookupARN',
+    'AcceptCorruptSavedRow',
+    'IgnoreReadFailure',
+    'ResolveMissingTopic',
+    'ResolveFIFOTopic',
+    'OmitDeniedRowGeneration',
+    'PreferLeadingAllow',
+    'PreferTrailingAllow',
+    'TreatDenyAsAllow',
+    'SynthesizeMissingGrant',
+    'DenyMatchingServiceGrant',
+    'ClearPolicyOnCorruptRead',
+    'CaptureWrongGeneration',
+    'AcceptPeerWithEqualGeneration',
+    'ReuseCaptureAcrossRecreation',
+    'UseRevokedCapture',
+    'LosePolicyOnRestart',
+    'LoseAllocatorOnRestart',
+}
+REQUIRED_SOURCE_SCOPES['SNSNotificationPolicyLifetime'] = {
+    'internal/aws/sns.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_topic_policy.go',
+    'internal/aws/sns_topic_policy_test.go',
+}
+
+# CodeCommit's native branch change and CodeStar Notifications delivery transaction.
+BASE_MODELS.add('CodeStarBranchNotificationDelivery')
+BASE_INVARIANTS['CodeStarBranchNotificationDelivery'] = {
+    'ListReadFrame',
+    'ListReadResult',
+    'RetryEligibility',
+    'TypeOK',
+    'GitAdmission',
+    'GitAtomicFailure',
+    'GitCommitExact',
+    'EventExact',
+    'WorkerDecision',
+    'AtMostOnce',
+    'PublicationAtomic',
+    'FailureHasNoPublication',
+    'TargetRetirement',
+    'PeerAndGitFrame',
+    'RestartExact',
+    'RuleChangeAtomic',
+}
+REQUIRED_MUTANTS['CodeStarBranchNotificationDelivery'] = {
+    'TrustSyntheticProducer',
+    'ReplaceExistingBranch',
+    'SkipGitWriterIAM',
+    'CommitStaleRef',
+    'AcknowledgeFailedGitCommit',
+    'AcknowledgeGitDeadline',
+    'RequireDeveloperQueuePermission',
+    'IgnoreBacklogCapacity',
+    'RejectExactlyFullAdmission',
+    'RequireCapacityWithoutMatchedRules',
+    'IgnoreSourceRegion',
+    'AdoptRecreatedSourceUUID',
+    'CaptureDisabledRule',
+    'IgnoreRuleEventFilter',
+    'PersistRefOnFailedGit',
+    'LeaveContentAfterRefusal',
+    'CreateBranchWritesNewContent',
+    'LoseSecondMatchedTarget',
+    'AppendAfterGitRefusal',
+    'MislabelNewRef',
+    'MislabelAdvancedRef',
+    'DropPreviousCommitFromUpdate',
+    'AdoptNewQueueThroughStaleSubscription',
+    'RefuseRepairedNewSubscription',
+    'IgnoreRuleGeneration',
+    'IgnoreSourceGenerationAtDelivery',
+    'IgnoreTopicGeneration',
+    'RebindRecreatedOwner',
+    'IgnoreReplacedSubscription',
+    'AdoptFirstRecreatedQueue',
+    'AdoptSecondRecreatedQueue',
+    'KeepDisabledRule',
+    'PublishWithoutRecipients',
+    'IgnoreInvalidCapturedTopology',
+    'BypassCurrentSNSServiceGrant',
+    'IgnoreFirstQueueDeny',
+    'IgnoreSecondQueueDeny',
+    'UseGitWriterQueueAuthority',
+    'MixOwnerPolicyRevisions',
+    'CancelInsteadOfDeferringDeniedGrant',
+    'AcceptReadFault',
+    'IgnoreReceiptFailure',
+    'AcceptFailedWorkerCommit',
+    'DeliverAfterWorkerDeadline',
+    'SkipPublicationRollback',
+    'PublishOnGrantRefusal',
+    'SkipSecondQueue',
+    'SkipSNSAudit',
+    'SkipDurableReceipt',
+    'DropPendingAfterDeniedQueue',
+    'MarkPeerDelivered',
+    'ClearOtherPendingTarget',
+    'LeaveDeliveredIntentPending',
+    'SkipRetryDelay',
+    'RetryImmediately',
+    'ReplayPreviouslyDeliveredTarget',
+    'DropPendingOnRestart',
+    'ForgetReceiptOnRestart',
+    'DuplicateCommittedPublication',
+    'PublishCompleteFrameDespiteTemporaryDeny',
+    'RetainPendingAfterRuleUpdate',
+    'RetainPendingAfterRuleDisable',
+    'RetainPendingAfterRuleDelete',
+    'LosePendingAfterFailedRuleChange',
+    'ListClaimsForeignSelector',
+    'RefuseSignedList',
+    'RefuseServiceHintList',
+    'ListWithoutActor',
+    'ListAllowsUnsupportedSession',
+    'ListDespiteWildcardDeny',
+    'AllowRuleARNInsteadOfWildcard',
+    'AcceptAnotherActorCursor',
+    'AcceptAnotherRegionCursor',
+    'AcceptAnotherFilterCursor',
+    'IgnorePageLimit',
+    'IgnoreInvalidListFilter',
+    'ReturnWrongFilter',
+    'IgnoreDistinctFilterGroup',
+    'RepeatRowAfterCursor',
+    'ListMalformedWire',
+    'ListWithoutStore',
+    'ListForeignRule',
+    'HideDisabledRule',
+    'ListDeletedRule',
+    'LimitListToRuleOwner',
+    'IntersectRepeatedFilterValues',
+    'RejectMatchingScopedCursor',
+    'ClearPendingOnDeniedList',
+    'LosePriorReceiptOnInvalidList',
+    'DeleteRuleDuringList',
+}
+REQUIRED_SOURCE_SCOPES['CodeStarBranchNotificationDelivery'] = {
+    'internal/aws/catalog/codecommit_content.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/codestarnotifications/rules.go',
+    'internal/aws/codestarnotifications/store.go',
+    'internal/aws/codestarnotifications/outbox.go',
+    'internal/aws/codestarnotifications/delivery.go',
+    'internal/aws/notification_gateway.go',
+    'internal/aws/sns_topic_policy.go',
+    'internal/aws/sns_sqs_fanout.go',
+    'internal/server/server.go',
+    'internal/aws/notification_delivery_test.go',
+    'internal/aws/codestarnotifications/list.go',
+    'internal/aws/s3.go',
+    'internal/aws/ssm.go',
+    'internal/aws/notification_gateway_test.go',
+}
+
+# Asynchronous read and write receipts in the notification rule Console.
+BASE_MODELS.add('NotificationRuleConsole')
+BASE_INVARIANTS['NotificationRuleConsole'] = {
+    'TypeOK',
+    'ReadFrame',
+    'CanceledRead',
+    'ScopeReset',
+    'LateWriteFrame',
+    'WriteLock',
+    'AckState',
+    'SavedState',
+    'RecoveryState',
+    'ExactReplay',
+}
+REQUIRED_MUTANTS['NotificationRuleConsole'] = {
+    'AcceptRetiredReadSameMount',
+    'AcceptPriorPrincipalSameTicket',
+    'ShowDeniedRead',
+    'ShowForeignDetailARN',
+    'PublishMalformedRead',
+    'PublishFailedRead',
+    'ShowDetailBForA',
+    'DiscardFirstPageWhileAppending',
+    'LeaveCanceledReadActive',
+    'CarryFormerRenderedData',
+    'CarryFormerCreateToken',
+    'CarryFormerPayload',
+    'CarryPriorUnknownCreate',
+    'PublishLateWriteOnNewScope',
+    'StartWhileWriteInFlight',
+    'StartBeforeDurableRead',
+    'StartDuringKnownUncertainty',
+    'StartDuringUnknownCreate',
+    'TreatSuccessAckAsVerified',
+    'TreatLostWriteAsAcknowledged',
+    'TrustMalformedAcknowledgement',
+    'ForgetPriorCreateOnRejectedRetry',
+    'InventARNForUnknownCreate',
+    'LoseKnownAffectedARN',
+    'LoseTypedCreateARN',
+    'VerifyDeleteWhenRuleSurvives',
+    'VerifyDeleteOnReadFailure',
+    'VerifyWrongSavedFields',
+    'VerifySiblingARN',
+    'VerifyMissingUpdate',
+    'VerifyDeniedReadback',
+    'OverrideUnknownCreateWithMatchedName',
+    'RecoverFromList',
+    'RecoverFromOtherARN',
+    'RecoverFromSibling404',
+    'RecoverFromDenied',
+    'RecoverFromFailure',
+    'RefuseExactKnown404',
+    'CallRecoveryAConfirmedWrite',
+    'ReplayAutomatically',
+    'ReplayAlteredBody',
+    'ReplayAlteredToken',
+    'ReplayInOtherScope',
+    'RepeatKnownWriteInsteadOfRefresh',
+    'DiscardExplicitRetry',
+    'GenerateFreshTokenForRetry',
+    'ReserializeNewBodyForRetry',
+    'KeepPreviouslyAllowedPageAfterDenial',
+    'ClearCurrentViewOnObsoletePageDenial',
+    'ClearAuthorizedPageOnRetryableError',
+    'RetainDeniedContinuationToken',
+    'KeepObsoleteRowsButClearDeniedCursor',
+    'LeaveKnownRecoveryLocked',
+    'LeaveVerifiedWriteLocked',
+    'LeaveDefiniteRejectionLocked',
+    'ReuseOldCreateTokenForNewCommand',
+    'ReuseOldBodyForNewCommand',
+    'RenderDeniedAsAuthoritativeEmpty',
+    'TreatDeniedContinuationAsCompleted',
+    'TreatAuthorizedEmptyAsUnavailable',
+}
+REQUIRED_SOURCE_SCOPES['NotificationRuleConsole'] = {
+    'tools/console/src/codestar-notifications.jsx',
+    'tools/console/src/codestar-notifications.mjs',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/main.jsx',
+    'internal/server/web/app.js',
+    'internal/server/server.go',
+}
+
 # STS guard lifecycle requirements. Existing service requirements stay intact.
 BASE_MODELS.add('STSSessionLifecycle')
 BASE_INVARIANTS['STSSessionLifecycle'] = {'UseRequiresAllGuards', 'IssueRequiresAllGuards', 'TypeOK'}
@@ -1067,6 +1356,25 @@ REQUIRED_MUTANTS['WAFAssociationAuthorization'] = {'AllowPrivateACL',
  'WriterIgnoresTransaction'}
 REQUIRED_SOURCE_SCOPES['WAFAssociationAuthorization'] = {'internal/aws/wafv2_http.go', 'internal/aws/wafv2_store.go'}
 
+# Preserve the WAF association-incarnation frame, including same-ACL replacement.
+BASE_MODELS.add('CFNWAFBinding')
+BASE_INVARIANTS['CFNWAFBinding'] = {
+    'TypeOK', 'CreateRequiresEmptyStage', 'AdmissionRequired', 'CreateComplete', 'RefusalAtomic',
+    'ChangedBindingLosesReceipt', 'RemovedBindingLosesReceipt', 'NativeRetryKeepsReceipt',
+    'CleanupPreservesNative', 'CleanupComplete', 'CapabilitiesMatch',
+}
+REQUIRED_MUTANTS['CFNWAFBinding'] = {
+    'AdmitUnsupported', 'AdmitBadLink', 'AdmitDenyStage', 'AdmitDenyACL', 'AdmitCancel', 'AdmitFault',
+    'AdoptOccupiedStage', 'DropCreateReceipt', 'KeepReceiptAfterMove', 'KeepReceiptAfterUnbind',
+    'LoseReceiptOnNativeRetry', 'IgnoreReplacementReceipt', 'KeepDeletedStack', 'PartialRefusal',
+    'OmitAdvertisedAssociation', 'AdvertiseUnknownKind', 'HideWAFSupport',
+}
+REQUIRED_SOURCE_SCOPES['CFNWAFBinding'] = {
+    'internal/aws/wafv2_cloudformation.go', 'internal/aws/cloudformation.go',
+    'internal/aws/cloudformation_validate.go', 'internal/aws/cloudformation_conditions_link.go',
+    'internal/aws/s3_cloudformation.go', 'internal/aws/iam_cloudformation.go', 'internal/server/server.go',
+}
+
 # Bounded local CloudFormation SSM snapshot requirements.
 BASE_MODELS.add('CFNParameterSnapshot')
 BASE_INVARIANTS['CFNParameterSnapshot'] = {'AdmissionExact',
@@ -1170,6 +1478,12 @@ BASE_MODELS.add('SSMDocumentState')
 BASE_INVARIANTS['SSMDocumentState'] = {'AddressIsolation', 'DeleteCleanup', 'CreateOnlyAbsent', 'HistoryImmutable', 'LatestPrecondition', 'TypeOK', 'DefaultPreserved', 'DeniedPreserves', 'RefusalPreserves'}
 REQUIRED_MUTANTS['SSMDocumentState'] = {'SkipLatestVersion', 'IgnoreExplicitDeny', 'SkipGlobalCount', 'KeepDeletedVersions', 'ReplaceHistory'}
 REQUIRED_SOURCE_SCOPES['SSMDocumentState'] = {'internal/server/server.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/aws/ssm_documents_validation.go', 'internal/aws/ssm_documents.go', 'internal/aws/ssm_documents_api.go'}
+
+# Normalized read-only SSM document version pages.
+BASE_MODELS.add('SSMDocumentVersionPage')
+BASE_INVARIANTS['SSMDocumentVersionPage'] = set(['TypeOK', 'DeniedHasNoHistory', 'MissingHasNoHistory', 'ContinuationScope', 'AdmittedHasPage', 'MetadataOnly', 'NumericWindow', 'ContinuationEnd'])
+REQUIRED_MUTANTS['SSMDocumentVersionPage'] = set(['IgnorePermission', 'IgnoreMissingDefinition', 'IgnoreCursorAddress', 'IgnoreCursorSubject', 'IgnoreCursorStamp', 'IgnoreCursorSize', 'IgnoreCursorPosition', 'IncludeDefinitionBody', 'WindowStartsAtOne', 'ContinuePastEnd'])
+REQUIRED_SOURCE_SCOPES['SSMDocumentVersionPage'] = set(['internal/aws/ssm_document_versions.go', 'internal/aws/ssm_documents_api.go'])
 
 BASE_MODELS.add('SecretMetadataUpdate')
 BASE_INVARIANTS['SecretMetadataUpdate'] = {'ValidPresent', 'Authorized', 'VersionPreserved', 'StagePreserved', 'ValuePreserved', 'NoPartialVisibility', 'TypeOK', 'ExactMetadata', 'IdentityPreserved', 'PeerPreserved', 'RefusalUnchanged', 'CreatedPreserved', 'DurableAcknowledgement'}
@@ -1318,8 +1632,251 @@ BASE_INVARIANTS['AutoScalingPlanTargets'] = {'TypeOK', 'BoundedWhileOwned', 'Onl
 REQUIRED_MUTANTS['AutoScalingPlanTargets'] = {'OmitAuthorization', 'OmitValidation', 'SkipCapacityBound', 'ClampLowerOnly', 'StealOwnership', 'RevertOnDelete', 'WriteOtherTeam', 'ExposePendingState', 'ReuseTableGeneration', 'RejectWritesCapacity', 'RejectClaimsOwner'}
 REQUIRED_SOURCE_SCOPES['AutoScalingPlanTargets'] = {'internal/aws/autoscalingplans_store.go', 'internal/aws/autoscalingplans_http.go', 'internal/aws/autoscalingplans_dispatch.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
 
+# Console request ownership is independent of the native transaction model.
+BASE_MODELS.add('ScalingPlanConsole')
+BASE_INVARIANTS['ScalingPlanConsole'] = {
+    'TypeOK', 'OnlyCurrentReplyPublishes', 'SuccessRequiresAck', 'RetryRequiresNamedRefresh',
+}
+REQUIRED_MUTANTS['ScalingPlanConsole'] = {
+    'PublishRetiredRead', 'UnknownAsAcknowledged', 'ResendUncertainWrite', 'ListUnlocksWrite',
+}
+REQUIRED_SOURCE_SCOPES['ScalingPlanConsole'] = {
+    'internal/server/server.go', 'internal/server/web/app.js',
+    'tools/console/src/autoscaling-plans.jsx', 'tools/console/src/autoscaling-plans.mjs',
+    'tools/console/src/console-navigation.mjs', 'tools/console/src/main.jsx',
+}
+
 # Independent EC2 read-only discovery admission contract. These fixed sets must
 # not be derived from the mutable registry, which this gate validates.
+BASE_MODELS.add('EC2SecurityGroupConsoleEpoch')
+BASE_INVARIANTS['EC2SecurityGroupConsoleEpoch'] = {'TypeOK', 'EligibleRequest', 'ReadOnlyOperation', 'OnlyCurrentScope', 'OnlySelectedVPC', 'FailuresNeverEmpty'}
+REQUIRED_MUTANTS['EC2SecurityGroupConsoleEpoch'] = {'UnsignedRequest', 'UnadvertisedRequest', 'HandoffRequest', 'NativeVPCRequest', 'WrongOperation', 'LateReply', 'OldRowsPersist', 'WrongVPC', 'RefusalAsEmpty'}
+REQUIRED_SOURCE_SCOPES['EC2SecurityGroupConsoleEpoch'] = {'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx', 'tools/console/src/ec2-response.mjs', 'tools/console/src/ec2-security-groups.mjs', 'tools/console/src/ec2-vpc-security-groups.jsx', 'tools/console/src/main.jsx'}
+# These models were already registered on main. Pin their reviewed inventory
+# explicitly so deleting a pre-existing property, scope or control cannot evade the gate.
+BASE_MODELS.add('SimpleDBConsoleEpoch')
+BASE_INVARIANTS['SimpleDBConsoleEpoch'] = {
+    'TypeOK', 'VisibleRequiresCapability', 'OnlyCurrentScopeVisible',
+    'SingleCurrentChain', 'ReadbackOnlyAfterAck', 'WriteNoticeRequiresAck',
+}
+REQUIRED_MUTANTS['SimpleDBConsoleEpoch'] = {'ReadBackAfterRejectedPut'}
+REQUIRED_SOURCE_SCOPES['SimpleDBConsoleEpoch'] = {
+    'internal/server/server.go', 'internal/server/web/app.js',
+    'tools/console/src/console-navigation.mjs', 'tools/console/src/main.jsx',
+    'tools/console/src/simpledb-client.mjs', 'tools/console/src/simpledb.jsx',
+}
+
+BASE_MODELS.add('RDSPrivatePostgresTopology')
+BASE_INVARIANTS['RDSPrivatePostgresTopology'] = {
+    'TypeOK', 'LocalStartupRequired', 'AuthorityBeforeNative', 'LegacyConfigurationPreserved',
+    'OwnedTopologyBeforeWrite', 'AtomicRefusal', 'ConfigurationOnly',
+}
+REQUIRED_MUTANTS['RDSPrivatePostgresTopology'] = {
+    'AllowUntrustedStartup', 'ReadBeforeAuthority', 'RequireTopologyByDefault',
+    'IgnoreTopology', 'PersistRefusedUpdate', 'AdvertiseEndpoint',
+}
+REQUIRED_SOURCE_SCOPES['RDSPrivatePostgresTopology'] = {
+    'cmd/simulator/main.go', 'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/rds_private_postgres_topology.go', 'internal/aws/catalog/semantics.go',
+    'internal/aws/rds_private_postgres_topology.go', 'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+}
+
+BASE_MODELS.add('RDSOwnedPostgresRuntime')
+BASE_INVARIANTS['RDSOwnedPostgresRuntime'] = {
+    'TypeOK', 'NoWorkWithoutPin', 'ReadyNeedsOwnedSCRAM', 'NoProofAfterRevocation',
+    'CleanupAfterDrain', 'UncertaintyRetainsWorkspace',
+}
+REQUIRED_MUTANTS['RDSOwnedPostgresRuntime'] = {
+    'UnpinnedWorkspace', 'ReadyBeforeProof', 'ReplyAfterRevocation',
+    'CleanBeforeDrain', 'DiscardUnknownAcquisition',
+}
+REQUIRED_SOURCE_SCOPES['RDSOwnedPostgresRuntime'] = {
+    'internal/rdsruntime/bundle_linux_amd64.go', 'internal/rdsruntime/runtime_linux_amd64.go',
+}
+
+BASE_MODELS.add('RDSOwnedOperatorComposition')
+BASE_INVARIANTS['RDSOwnedOperatorComposition'] = {
+    'TypeOK',
+    'MixedRefusesBeforeEffects',
+    'OwnedAdmissionRequiresPreflight',
+    'DefaultRemainsMetadata',
+    'IndependentClosersAttempted',
+    'ObservedJoinBeforeReturn',
+    'DebtKeepsSQLite',
+    'CleanAttemptsSQLiteClose',
+    'ReportsCloseCauses',
+}
+REQUIRED_MUTANTS['RDSOwnedOperatorComposition'] = {
+    'AllowMixedMode',
+    'IgnoreLocalScope',
+    'IgnoreBundlePin',
+    'SelectOwnerByDefault',
+    'SkipLambdaAfterDebt',
+    'SkipAppEngineAfterDebt',
+    'SkipHealthWait',
+    'CloseDespiteDebt',
+    'RetainCleanStore',
+    'SuppressOwnerError',
+    'SuppressIndependentErrorsOnDebt',
+}
+REQUIRED_SOURCE_SCOPES['RDSOwnedOperatorComposition'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/rds_owned_config.go',
+    'internal/server/battle_runtime_unix.go',
+    'internal/server/rds_owned_operator.go',
+    'internal/server/rds_owned_operator_linux_amd64.go',
+    'internal/server/rds_owned_operator_unsupported.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+}
+
+BASE_MODELS.add('RDSOwnedGenerationFence')
+BASE_INVARIANTS['RDSOwnedGenerationFence'] = {
+    'TypeOK', 'LaunchNeedsCommittedAuthority', 'AttachNeedsCurrent',
+    'FencedGenerationCannotChange', 'UncertainCleanupRemainsFenced',
+    'NoPublishedEndpoint', 'InvalidModifyKeepsOwner',
+}
+REQUIRED_MUTANTS['RDSOwnedGenerationFence'] = {
+    'ReserveWithoutAuthority', 'AttachStale', 'MutateThroughFence',
+    'ReleaseOnUncertainCleanup', 'PublishNetwork', 'RetireInvalidModify',
+}
+REQUIRED_SOURCE_SCOPES['RDSOwnedGenerationFence'] = {
+    'internal/aws/catalog/engine.go', 'internal/aws/catalog/rds_owned_runtime_linux_amd64.go',
+    'internal/aws/catalog/rds_private_postgres_topology.go', 'internal/aws/catalog/semantics.go',
+    'internal/rdsruntime/runtime_linux_amd64.go',
+}
+
+# Pin the isolated Entra fixture's admission, output and sensitivity checks
+# independently of the mutable registry; this is not a refinement proof.
+BASE_MODELS.add('EntraVerificationFixture')
+BASE_INVARIANTS['EntraVerificationFixture'] = {
+    'FixtureIsolated', 'NumericLoopback', 'ExplicitValidToken',
+    'SyntheticTokenOnly', 'ReadOnlyAdmission', 'PublicVerificationOnly',
+}
+REQUIRED_MUTANTS['EntraVerificationFixture'] = {
+    'IgnoreCommand', 'AllowRemote', 'IgnoreTokenOptIn', 'AllowArbitraryIdentity',
+    'AllowHTTPWrite', 'AllowForeignHost', 'AllowRemotePeer', 'AllowUnexpectedInput', 'PublishPrivateKey',
+}
+REQUIRED_SOURCE_SCOPES['EntraVerificationFixture'] = {
+    'cmd/simulator/main.go', 'cmd/simulator/azure_entra_fixture.go',
+    'internal/azure/entra/verification_fixture.go',
+}
+
+BASE_MODELS.add('EC2DetachedNetworkConsole')
+BASE_INVARIANTS['EC2DetachedNetworkConsole'] = {'TypeOK', 'AdmittedNativeOnly', 'OnlyCurrentScope', 'VerifiedWriteOnly', 'ScopeChangeFenced', 'SiblingLeasePreserved', 'LeaseUntilReadback'}
+REQUIRED_MUTANTS['EC2DetachedNetworkConsole'] = {'AdmitUnverifiedOwner', 'AcceptLateRead', 'ReportUnverified', 'ReportBeforeAck', 'NavigateWhileSaving', 'ReleaseSiblingLease', 'ReleaseOnReceipt', 'SkipRouteTableLease'}
+REQUIRED_SOURCE_SCOPES['EC2DetachedNetworkConsole'] = {'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx', 'tools/console/src/main.jsx', 'tools/console/src/ec2-native-security-groups.mjs', 'tools/console/src/ec2-vpc-security-groups.jsx', 'tools/console/src/ec2-network-acls.mjs', 'tools/console/src/ec2-vpc-network-acls.jsx', 'tools/console/src/ec2-native-route-tables.mjs', 'tools/console/src/ec2-vpc-native-route-tables.jsx', 'internal/server/server.go'}
+
+BASE_MODELS.add('EC2NativeRouteAssociationLifecycle')
+BASE_INVARIANTS['EC2NativeRouteAssociationLifecycle'] = {
+    'TypeOK',
+    'OneBinding',
+    'LegacyAndPeerFrame',
+    'RegionalBindings',
+    'SameVPC',
+    'ExactPairAuthority',
+    'CommitFrame',
+    'CreateOrReplay',
+    'ExactRemoval',
+    'MissingIsOpaque',
+    'ParentSafety',
+    'LiveEndpoints',
+    'ScopedExplicitRead',
+}
+REQUIRED_MUTANTS['EC2NativeRouteAssociationLifecycle'] = {
+    'MissingDecision',
+    'SkipTableAuthority',
+    'SkipSubnetAuthority',
+    'IgnoreStoredRemovalPair',
+    'AdoptCloudFormationPair',
+    'RemoveCloudFormationBinding',
+    'AllowCrossVPC',
+    'AllowCrossRegion',
+    'DenyAllEligibleCreates',
+    'DenyAllEligibleRemovals',
+    'SecondBinding',
+    'LoseRetryIdentity',
+    'RemoveSiblingOnSameTable',
+    'AllowAttachedTableDelete',
+    'CascadeAttachedSubnetDelete',
+    'TreatAbortAsCommit',
+    'RevealUnknownToOrdinaryCaller',
+    'InventMain',
+    'ProjectPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeRouteAssociationLifecycle'] = {
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_route_association_native_query.go',
+    'internal/aws/ec2_route_association_native_store.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_vpc.go',
+}
+
+BASE_MODELS.add('EC2NativeRouteTableLifecycle')
+BASE_INVARIANTS['EC2NativeRouteTableLifecycle'] = {'TypeOK', 'GrantAtomic', 'NativeParentOnly', 'ParentDependency', 'LegacyPreserved', 'RetiredNotRecreated', 'LiveReceiptMatches', 'ReplayBindsIntent', 'ReadScoped'}
+REQUIRED_MUTANTS['EC2NativeRouteTableLifecycle'] = {'IgnoreAllocatedGrant', 'AdoptCFNParent', 'RetireParentWithChild', 'DeleteCFNTable', 'ReplayResurrectsTombstone', 'LoseReceipt', 'ReplayIgnoresIntent', 'ReadOtherRegion'}
+REQUIRED_SOURCE_SCOPES['EC2NativeRouteTableLifecycle'] = {'internal/aws/cloudformation.go', 'internal/aws/ec2_read.go', 'internal/aws/ec2_route_tables_native.go', 'internal/aws/ec2_route_tables_native_query.go', 'internal/aws/ec2_route_tables_read.go', 'internal/aws/ec2_vpc.go'}
+
+BASE_MODELS.add('EC2DetachedSecurityGroupRules')
+BASE_INVARIANTS['EC2DetachedSecurityGroupRules'] = {'OwnershipFrame', 'TypeOK', 'DirectionBounds', 'ExactTransition'}
+REQUIRED_SOURCE_SCOPES['EC2DetachedSecurityGroupRules'] = {
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_security_group_rules_native.go',
+    'internal/aws/ec2_security_groups_native_query.go',
+    'internal/aws/ec2_security_groups_native_store.go',
+    'internal/aws/ec2_security_groups_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-security-groups.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-vpc-security-groups.jsx',
+    'tools/console/src/main.jsx',
+}
+REQUIRED_MUTANTS['EC2DetachedSecurityGroupRules'] = {
+    'IgnoreRegion',
+    'AdoptStack',
+    'IgnoreActionGrant',
+    'AllowOutsideParent',
+    'AcknowledgeFailedCommit',
+    'AllowDuplicate',
+    'AllowMissingRevoke',
+    'PermitOverflow',
+    'WrongDirection',
+    'RetainDeletedRules',
+    'InventDefaultEgress',
+    'HideSavedEgress',
+}
+
+BASE_MODELS.add('EC2NativeVPCChildren')
+BASE_INVARIANTS['EC2NativeVPCChildren'] = {'TypeOK', 'GrantAtomic', 'RejectOtherOwner', 'ParentDependency', 'SiblingFrame', 'ReadScoped', 'ReplayNoRecreate', 'ReceiptTracksLiveACL'}
+REQUIRED_MUTANTS['EC2NativeVPCChildren'] = {'IgnoreParentGrant', 'IgnoreAllocatedGrant', 'AdoptStackParent', 'DeleteParentWithChildren', 'DeletePeerKinds', 'ReadForeignScope', 'RecreateRetiredACL', 'LoseACLReceipt'}
+REQUIRED_SOURCE_SCOPES['EC2NativeVPCChildren'] = {'internal/aws/cloudformation.go', 'internal/aws/ec2_read.go', 'internal/aws/ec2_vpc.go', 'internal/aws/ec2_subnet_native.go', 'internal/aws/ec2_network_acl.go', 'internal/aws/ec2_network_acl_store.go', 'internal/aws/ec2_security_groups_read.go', 'internal/aws/ec2_security_groups_native_query.go', 'internal/aws/ec2_security_groups_native_store.go', 'internal/server/server.go'}
+
+BASE_MODELS.add('EC2NativeSubnetLifecycle')
+BASE_INVARIANTS['EC2NativeSubnetLifecycle'] = {'AuthorizedWrites', 'ExactRead', 'Nonoverlap', 'Bounded', 'ExactDelete', 'NativeParent', 'StackUnchanged'}
+REQUIRED_MUTANTS['EC2NativeSubnetLifecycle'] = {'AdoptStackParent', 'IgnoreLimit', 'AllowOverlap', 'UseForeignRegion', 'DeleteDependent', 'ReadAllRegions', 'AllowOutsideCIDR', 'DeleteStackOwned', 'SkipParentGrant', 'SkipChildGrant'}
+REQUIRED_SOURCE_SCOPES['EC2NativeSubnetLifecycle'] = {'tools/console/src/ec2-native-subnets.mjs', 'internal/aws/ec2_network.go', 'internal/aws/ec2_read.go', 'tools/console/src/ec2-vpc-native-subnets.jsx', 'internal/aws/ec2_subnet_native.go', 'internal/aws/ec2_vpc.go', 'tools/console/src/ec2-readonly.jsx', 'internal/server/web/app.js', 'tools/console/src/main.jsx', 'internal/server/server.go'}
+BASE_MODELS.add('EC2TemplatePreviewEpoch')
+BASE_INVARIANTS['EC2TemplatePreviewEpoch'] = {'TypeOK', 'OrdinaryPreview', 'BoundedDraft', 'FixedDeclarationRead', 'OnlyCurrentIdentity', 'OnlyCurrentRegion', 'OnlyCurrentDraft', 'NoClosedOrHandoffResult', 'EvidencePreserved', 'NoReturnedValues'}
+REQUIRED_MUTANTS['EC2TemplatePreviewEpoch'] = {'AdmitClosed', 'AdmitHandoff', 'OversizeDraft', 'AllowMutation', 'AllowTemplateURL', 'AcceptStaleIdentity', 'AcceptStaleRegion', 'AcceptStaleDraft', 'AcceptAfterClose', 'AcceptAfterHandoff', 'RetainOldDraft', 'RefusalAsAccepted', 'InvalidAsAccepted', 'MalformedAsAccepted', 'ShowReturnedValue'}
+REQUIRED_SOURCE_SCOPES['EC2TemplatePreviewEpoch'] = {'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx', 'tools/console/src/ec2-template-preview.jsx', 'tools/console/src/ec2-template-preview.mjs', 'tools/console/src/main.jsx'}
+BASE_MODELS.add('EC2RouteTableConsoleEpoch')
+BASE_INVARIANTS['EC2RouteTableConsoleEpoch'] = {'TypeOK', 'EligibleRead', 'FixedRead', 'CurrentIdentity', 'CurrentRegion', 'CurrentTarget', 'CurrentRevision', 'CurrentGate', 'StatusIsEvidence', 'DefaultIsRecorded', 'AssociationIsExplicit', 'NoImplicitMain', 'CurrentSubnet', 'ValidSubnetRequest'}
+REQUIRED_MUTANTS['EC2RouteTableConsoleEpoch'] = {'UnsignedRead', 'UnadvertisedRead', 'HandoffRead', 'NativeRead', 'UnverifiedRead', 'OfferWrongOperation', 'AcceptOldPrincipal', 'AcceptOldRegion', 'AcceptOldVPC', 'AcceptOldRevision', 'AcceptOldGate', 'KeepPreviousPrincipal', 'IncludeForeignRows', 'MaskRefusalAsEmpty', 'InventDefault', 'InventAssociation', 'InventMain', 'AcceptOldSubnet', 'QueryIncompleteSubnet', 'MaskNonmatchingSubnetResponse'}
+REQUIRED_SOURCE_SCOPES['EC2RouteTableConsoleEpoch'] = {'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/src/ec2-readonly.jsx', 'tools/console/src/ec2-response.mjs', 'tools/console/src/ec2-route-tables.mjs', 'tools/console/src/ec2-vpc-route-tables.jsx', 'tools/console/src/main.jsx'}
+BASE_MODELS.add('EC2RouteTableRead')
+BASE_INVARIANTS['EC2RouteTableRead'] = {'TypeOK', 'Admission', 'BoundSnapshot', 'SameVPC', 'TypedDefault', 'ExplicitOnly', 'CurrentDefault', 'FilterMatchesExplicit'}
+REQUIRED_MUTANTS['EC2RouteTableRead'] = {'AllowUnknownAction', 'SkipIAM', 'AllowInstanceScope', 'SkipRegion', 'DropDeclaration', 'DropOwnership', 'DropStoredRows', 'AllowLossyXML', 'CrossVPCSubnet', 'CrossVPCGateway', 'InventAssociation', 'InventMain', 'ShowRemovedRoute', 'IgnoreMalformedFlag', 'AdmitMalformedSelector', 'ReturnUnmatchedTable', 'ReturnImplicitSubnetTable'}
+REQUIRED_SOURCE_SCOPES['EC2RouteTableRead'] = {'internal/aws/ec2_read.go', 'internal/aws/ec2_route_tables_read.go', 'internal/aws/ec2_vpc.go'}
+
+BASE_MODELS.add('EC2SecurityGroupRead')
+BASE_INVARIANTS['EC2SecurityGroupRead'] = {'OperationAdmission', 'CanonicalGroup', 'TypeOK', 'AuthorizedRegionalRead', 'CurrentIngress', 'FaithfulXML', 'CanonicalParent'}
+REQUIRED_MUTANTS['EC2SecurityGroupRead'] = {'AllowInstanceHandoff', 'MissingParentDeclaration', 'AllowUnknownOperation', 'MissingAuthorization', 'MissingParentRow', 'MissingRegion', 'MissingGroupBinding', 'MissingParentClaim', 'AllowLossyXML', 'UseStaleTemplateIngress'}
+REQUIRED_SOURCE_SCOPES['EC2SecurityGroupRead'] = {'internal/aws/ec2_read.go', 'internal/aws/ec2_security_groups_read.go', 'internal/aws/ec2_vpc.go'}
 BASE_MODELS.add('EC2ReadDiscovery')
 BASE_INVARIANTS['EC2ReadDiscovery'] = {'TypeOK', 'AuthorizedRead', 'RegionBound', 'OwnedRead'}
 REQUIRED_MUTANTS['EC2ReadDiscovery'] = {'MissingAllow', 'MissingDeny', 'MissingRegion', 'MissingOwner'}
@@ -1555,6 +2112,7 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                            'SavedOperationAuthority'],
                             'source_scope': ['internal/aws/ec2_cloudformation_adapter_unix.go',
                                              'internal/aws/ec2_cloudformation_runtime_unix.go',
+                                             'internal/aws/ec2_completed_guest_unix.go',
                                              'internal/aws/ec2_vm_backend_unix.go',
                                              'internal/aws/ec2_vm_nic_guard.go',
                                              'internal/aws/ec2_vm_nic_unix.go',
@@ -2900,6 +3458,3446 @@ REQUIRED_SOURCE_SCOPES['CFNParameterRuleAdmission'] = {
 }
 
 
+BASE_MODELS.add('EC2VPCOwnership')
+BASE_INVARIANTS['EC2VPCOwnership'] = {
+    'NoAdoption',
+    'FailureRollsBack',
+    'NativeNeverDeletesStackVPC',
+    'NativeDeleteExact',
+    'NativeCreateOwned',
+    'StackDeleteSparesNative',
+    'QuotaBound',
+    'DescribeExact',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['EC2VPCOwnership'] = {
+    'SkipCreateAuthorization',
+    'SkipDeleteAuthorization',
+    'DeleteStackVPC',
+    'DeleteOtherRegion',
+    'OverwriteExistingVPC',
+    'AdoptOtherOwnerVPC',
+    'StackDeleteRemovesNative',
+    'IgnoreNativeQuota',
+    'MislabelStackVPC',
+    'DescribeOtherRegion',
+}
+REQUIRED_SOURCE_SCOPES['EC2VPCOwnership'] = {
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_network_cloudformation.go',
+    'internal/aws/ssm.go',
+    'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('CloudDNSAtomicChange')
+BASE_INVARIANTS['CloudDNSAtomicChange'] = {
+    'TypeOK',
+    'NoOrphanRecords',
+    'AtomicPair',
+    'ApexPreserved',
+    'PendingInvisible',
+    'DeniedStateUnchanged',
+    'OnlyOwnerCommits',
+    'ExactDeletionRequired',
+    'CommittedStateMatchesIntent',
+    'OtherProjectUnchanged',
+    'HistoryPrefixPreserved',
+    'ReceiptSequenceExact',
+    'NonemptyDeletionRefused',
+    'CleanupAdmissibleAtQuota',
+}
+REQUIRED_MUTANTS['CloudDNSAtomicChange'] = {
+    'AcceptPreviousPairedState',
+    'AcceptMissingNewestReceipt',
+}
+REQUIRED_SOURCE_SCOPES['CloudDNSAtomicChange'] = {
+    'internal/gcp/dns/engine.go',
+    'internal/gcp/dns/model.go',
+    'internal/gcp/dns/operations.go',
+    'internal/gcp/dns/pagination.go',
+    'internal/gcp/dns/records.go',
+    'internal/gcp/dns/store.go',
+}
+
+BASE_MODELS.add('CloudDNSChildToken')
+BASE_INVARIANTS['CloudDNSChildToken'] = {
+    'TypeOK',
+    'NoOldGenerationReuse',
+}
+REQUIRED_MUTANTS['CloudDNSChildToken'] = {
+    'AcceptOldGeneration',
+}
+REQUIRED_SOURCE_SCOPES['CloudDNSChildToken'] = {
+    'internal/gcp/dns/engine.go',
+    'internal/gcp/dns/model.go',
+    'internal/gcp/dns/operations.go',
+    'internal/gcp/dns/pagination.go',
+}
+
+
+BASE_MODELS.add('CloudDNSConsoleScope')
+BASE_INVARIANTS['CloudDNSConsoleScope'] = {
+    'TypeOK',
+    'CapabilityAuthorized',
+    'OnlyCurrentDiscovery',
+    'OnlyCurrentReadVisible',
+    'NoStaleContinuation',
+}
+REQUIRED_MUTANTS['CloudDNSConsoleScope'] = {
+    'AllowUntrusted',
+    'AllowHandoff',
+    'AllowNonOwner',
+    'ReuseSamePrincipal',
+    'ExposeStaleRead',
+    'ContinueStaleRead',
+}
+REQUIRED_SOURCE_SCOPES['CloudDNSConsoleScope'] = {
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/gcp-console-shell.jsx',
+    'tools/console/src/gcp-dns-requests.mjs',
+    'tools/console/src/gcp-dns.jsx',
+    'tools/console/src/main.jsx',
+}
+BASE_MODELS.add('AzureConditionalCRCRead')
+BASE_INVARIANTS['AzureConditionalCRCRead'] = {
+    'TypeOK',
+    'DeniedBeforeOptions',
+    'OptionsBeforeLookup',
+    'MissingBeforeDate',
+    'CacheHitHasNoPartialOutput',
+    'EligibleSelectedCRC',
+    'CRCRejectsOversize',
+    'CRCEmitsOnlyWhenRequested',
+}
+REQUIRED_MUTANTS['AzureConditionalCRCRead'] = {
+    'OptionsBeforeOwner',
+    'LookupBeforeOptions',
+    'CacheBeforeExistence',
+    'EmitCRCOnCacheHit',
+    'OmitCap',
+}
+REQUIRED_SOURCE_SCOPES['AzureConditionalCRCRead'] = {
+    'internal/azure/blob/http.go',
+    'internal/azure/blob/range.go',
+    'internal/azure/blob/store.go',
+    'internal/azure/blob/types.go',
+    'internal/azure/blob/range_crc64_test.go',
+    'internal/azure/blob/read_time_condition_test.go',
+    'internal/azure/blob/read_time_range_checksum_test.go',
+}
+
+
+BASE_MODELS.add('AzureStructuredReadAdmission')
+BASE_INVARIANTS['AzureStructuredReadAdmission'] = {'FullHasNoRangeMetadata', 'LargeReadsAreQuiet', 'RangeHasRangeMetadata', 'LegacyIsUnchanged', 'DeniedOrConditionalIsQuiet', 'TypeOK', 'ExactNegotiation'}
+REQUIRED_MUTANTS['AzureStructuredReadAdmission'] = {'IgnoreMarker', 'AllowNonGet', 'FrameOnNotModified', 'SkipSizeCap', 'WholeHasStoredMD5', 'LegacyIntoXSM', 'RangeLosesStoredMD5', 'AllowConflict', 'WidenVersion'}
+REQUIRED_SOURCE_SCOPES['AzureStructuredReadAdmission'] = {'internal/azure/blob/structured_crc64.go', 'internal/azure/blob/http.go'}
+AZURE_STRUCTURED_READ_MUTATIONS = [{'id': 'WidenVersion', 'edits': [{'old': 'VersionOK(q) == q.version="XSM"', 'new': 'VersionOK(q) == q.version#"Legacy"', 'count': 1}], 'expect_invariant': 'ExactNegotiation'}, {'id': 'IgnoreMarker', 'edits': [{'old': 'MarkerOK(q) == q.marker="CRC"', 'new': 'MarkerOK(q) == TRUE', 'count': 1}], 'expect_invariant': 'ExactNegotiation'}, {'id': 'AllowNonGet', 'edits': [{'old': 'OperationOK(q) == q.operation="GetBlob"', 'new': 'OperationOK(q) == TRUE', 'count': 1}], 'expect_invariant': 'ExactNegotiation'}, {'id': 'AllowConflict', 'edits': [{'old': 'TransportOK(q) == ~q.plainChecksum', 'new': 'TransportOK(q) == TRUE', 'count': 1}], 'expect_invariant': 'ExactNegotiation'}, {'id': 'LegacyIntoXSM', 'edits': [{'old': 'THEN IF q.marker="None" THEN Reply("Legacy","Legacy",FALSE,FALSE,FALSE) ELSE Quiet("400")', 'new': 'THEN IF q.marker="None" THEN Structured(q) ELSE Quiet("400")', 'count': 1}], 'expect_invariant': 'LegacyIsUnchanged'}, {'id': 'FrameOnNotModified', 'edits': [{'old': '[] OTHER -> Quiet(status)', 'new': '[] OTHER -> IF status="304" THEN Reply(status,"FullXSM",TRUE,FALSE,FALSE) ELSE Quiet(status)', 'count': 1}], 'expect_invariant': 'DeniedOrConditionalIsQuiet'}, {'id': 'SkipSizeCap', 'edits': [{'old': 'q.nativeRead \\in {"LargeWhole","LargeRange"} -> "400"', 'new': 'q.nativeRead \\in {"LargeWhole","LargeRange"} -> "200"', 'count': 1}], 'expect_invariant': 'LargeReadsAreQuiet'}, {'id': 'WholeHasStoredMD5', 'edits': [{'old': 'status="200" -> Reply(status,"FullXSM",TRUE,FALSE,FALSE)', 'new': 'status="200" -> Reply(status,"FullXSM",TRUE,FALSE,TRUE)', 'count': 1}], 'expect_invariant': 'FullHasNoRangeMetadata'}, {'id': 'RangeLosesStoredMD5', 'edits': [{'old': 'status="206" -> Reply(status,"RangedXSM",TRUE,TRUE,TRUE)', 'new': 'status="206" -> Reply(status,"RangedXSM",TRUE,TRUE,FALSE)', 'count': 1}], 'expect_invariant': 'RangeHasRangeMetadata'}]
+
+
+BASE_MODELS.add('AzureBlobRowDownload')
+BASE_INVARIANTS['AzureBlobRowDownload'] = set(['TypeOK', 'RowIsRequestTarget', 'CurrentDownloadOnly', 'SuccessfulBytesOnly'])
+REQUIRED_SOURCE_SCOPES['AzureBlobRowDownload'] = set(['internal/server/web/app.js', 'tools/console/src/azure-blob.jsx'])
+AZURE_BLOB_ROW_DOWNLOAD_CONTROLS = [{'id': 'UseToolbarSelection',
+  'edits': [{'old': 'RequestTarget(row) == row',
+             'new': 'RequestTarget(row) == selected',
+             'count': 1}],
+  'expect_invariant': 'RowIsRequestTarget'},
+ {'id': 'AllowRetiredCompletion',
+  'edits': [{'old': 'StillCurrent == active /\\ pending.epoch = epoch',
+             'new': 'StillCurrent == TRUE',
+             'count': 1}],
+  'expect_invariant': 'CurrentDownloadOnly'},
+ {'id': 'AllowBadPayload',
+  'edits': [{'old': 'HasBytes(result) == result = "ok"',
+             'new': 'HasBytes(result) == TRUE',
+             'count': 1}],
+  'expect_invariant': 'SuccessfulBytesOnly'}]
+REQUIRED_MUTANTS['AzureBlobRowDownload'] = {m['id'] for m in AZURE_BLOB_ROW_DOWNLOAD_CONTROLS}
+
+BASE_MODELS.add('SakuraServerMetadata')
+BASE_INVARIANTS['SakuraServerMetadata'] = {
+    'TypeOK',
+    'FrozenScope',
+    'OnlyOwnerRealmLookup',
+    'ReopenBinding',
+    'FailureFrame',
+    'PeerFrame',
+    'ReadAndReopenSnapshot',
+    'FreshCommittedID',
+    'AllocatorOnlyCreate',
+    'CommitExact',
+    'StoredIDsAndQuota',
+}
+REQUIRED_MUTANTS['SakuraServerMetadata'] = {
+    'AcceptWrongServerRealm',
+    'ReuseDeletedServerID',
+}
+REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'internal/sakura/iaas/server_http.go',
+    'internal/sakura/iaas/server_store.go',
+}
+
+BASE_MODELS.add('SakuraServerReadEpoch')
+BASE_INVARIANTS['SakuraServerReadEpoch'] = {
+    'TypeOK',
+    'NoUnadvertisedMount',
+    'OnlyCurrentResult',
+    'NoDifferentServer',
+}
+REQUIRED_MUTANTS['SakuraServerReadEpoch'] = {
+    'IgnoreDisabled',
+    'IgnoreMalformed',
+    'IgnoreHandoff',
+    'IgnoreContext',
+    'IgnoreRevision',
+    'AcceptWrongServer',
+}
+REQUIRED_SOURCE_SCOPES['SakuraServerReadEpoch'] = {
+    'internal/server/sakura_provider.go',
+    'internal/server/web/app.js',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/sakura-console.jsx',
+    'tools/console/src/sakura-server-read.mjs',
+    'tools/console/src/sakura-servers.jsx',
+}
+SAKURA_SERVER_READ_EPOCH_MUTATIONS = [{'id': 'IgnoreDisabled', 'edits': [{'old': 'config.enabled /\\ config.valid /\\ ~config.handoff', 'new': 'config.valid /\\ ~config.handoff', 'count': 1}], 'expect_invariant': 'NoUnadvertisedMount'}, {'id': 'IgnoreMalformed', 'edits': [{'old': 'config.enabled /\\ config.valid /\\ ~config.handoff', 'new': 'config.enabled /\\ ~config.handoff', 'count': 1}], 'expect_invariant': 'NoUnadvertisedMount'}, {'id': 'IgnoreHandoff', 'edits': [{'old': 'config.enabled /\\ config.valid /\\ ~config.handoff', 'new': 'config.enabled /\\ config.valid', 'count': 1}], 'expect_invariant': 'NoUnadvertisedMount'}, {'id': 'IgnoreContext', 'edits': [{'old': 'BoundContext(r) == r.context = context.sequence', 'new': 'BoundContext(r) == TRUE', 'count': 1}], 'expect_invariant': 'OnlyCurrentResult'}, {'id': 'IgnoreRevision', 'edits': [{'old': 'BoundRevision(r) == r.revision = revision', 'new': 'BoundRevision(r) == TRUE', 'count': 1}], 'expect_invariant': 'OnlyCurrentResult'}, {'id': 'AcceptWrongServer', 'edits': [{'old': 'ProjectionOK(r, actual) == r.target = actual', 'new': 'ProjectionOK(r, actual) == TRUE', 'count': 1}], 'expect_invariant': 'NoDifferentServer'}]
+
+BASE_MODELS.add('SimpleDBLifecycle')
+BASE_INVARIANTS['SimpleDBLifecycle'] = {
+    'TypeOK',
+    'NoOrphans',
+    'PendingInvisible',
+    'RefusalUnchanged',
+    'AuthorizedCommit',
+    'PeerFrame',
+    'CommittedExact',
+    'DurableAck',
+    'RestartExact',
+    'DeleteEmpty',
+    'CreateIdempotent',
+    'PutSetExact',
+}
+REQUIRED_MUTANTS['SimpleDBLifecycle'] = {
+    'PublishStagedSimpleDB',
+    'LoseExistingSimpleDBValuesOnAppend',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBLifecycle'] = {
+    'internal/aws/simpledb/store.go',
+    'internal/aws/simpledb/domain.go',
+    'internal/aws/simpledb/item.go',
+}
+
+BASE_MODELS.add('SimpleDBPageCursor')
+BASE_INVARIANTS['SimpleDBPageCursor'] = {
+    'TypeOK',
+    'CursorBinding',
+    'ExactPage',
+    'ReadOnly',
+}
+REQUIRED_MUTANTS['SimpleDBPageCursor'] = {
+    'IncludeAnchor',
+    'AcceptPreviousEpoch',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBPageCursor'] = {
+    'internal/aws/simpledb/pagination.go',
+    'internal/aws/simpledb/store.go',
+}
+
+BASE_MODELS.add('SimpleDBQueryAdmission')
+BASE_INVARIANTS['SimpleDBQueryAdmission'] = {
+    'TypeOK',
+    'OneDispatch',
+    'MalformedNeverDispatches',
+    'TrustedAdmissionBeforeDispatch',
+    'ConfiguredScopeBinding',
+    'EnvelopeMatchesOutcome',
+}
+REQUIRED_MUTANTS['SimpleDBQueryAdmission'] = {
+    'SkipTypedDomainGuard',
+    'SelectPeerScope',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'] = {
+    'internal/aws/simpledb/validation.go',
+    'internal/aws/simpledb/http.go',
+    'internal/aws/simpledb_gateway.go',
+}
+
+
+# Cognito local pool metadata only: immutable bounds and independent controls.
+COGNITO_METADATA_BOUNDS = 'Four consecutive actions including at most one restart; two signed-region labels, one runtime account and a peer-store fixture, three ordered ID suffixes, local capacity two, MaxResults 1/2/60 and invalid boundary values, one retained cursor, independent credential/exercise/region/account/integrity/page-size/restart challenges.'
+COGNITO_METADATA_CONFIG = 'INIT Init\nNEXT Next\nCONSTANTS\n  StepLimit = 4\n  Capacity = 2\n  None = noValue\nINVARIANTS TypeOK AdmissionBeforeStorage ScopedCRUD ExactOrderedPage ExactNextToken RestartPersistsRows\nCHECK_DEADLOCK FALSE\n'
+BASE_MODELS.add('CognitoParticipantConsole')
+BASE_INVARIANTS['CognitoParticipantConsole'] = {
+    'IdentityView',
+    'HeldGrant',
+    'CurrentScope',
+    'CommandCounts',
+    'ReportedOutcome',
+}
+REQUIRED_MUTANTS['CognitoParticipantConsole'] = {
+    'TreatSignUpAsVerified',
+    'PublishOnIssue',
+    'ReusePriorAccessOnRenew',
+    'ExposeDeniedCredential',
+    'PublishWrongGetUser',
+    'KeepMismatchedCredential',
+    'SendAfterRetiredDecode',
+    'ReplacePendingIntent',
+    'ResendLostCommand',
+    'AcknowledgeLostRevocation',
+    'ForgetUncommittedLiveFamily',
+    'RestoreCommittedRevocation',
+    'PermitUnknownWrite',
+    'AttributeRecoveryToLostWrite',
+    'AutomaticallyVerifyScalarGrant',
+    'OmitConsoleRevocationCheck',
+    'VerifyScalarRevocationFromAck',
+    'ReissueAfterVerificationError',
+    'RetainGrantAfterDiscard',
+    'PublishRetiredRead',
+    'RetainRetiredIssuedHandle',
+    'AcceptGrantForSignup',
+    'UnlockUnverifiedIssuance',
+    'KeepVerifiedAfterCurrentRefusal',
+    'PreserveRetiredScope',
+    'FabricateHandleAfterLostLogin',
+    'SubstituteOldScalarReadHandle',
+    'SubstituteOldConsoleReadHandle',
+    'AcceptFormerIssueDuringNewCommand',
+    'PublishFormerReadDuringNewRead',
+    'EnterMissingSurface',
+    'SubmitAfterScopeDiscoveryChanged',
+    'SendAfterDiscoveryFailure',
+    'RetainOldScopeOnRemount',
+}
+REQUIRED_SOURCE_SCOPES['CognitoParticipantConsole'] = {
+    'internal/server/cognito_user_pools_capabilities.go',
+    'internal/server/server.go',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/console-home.jsx',
+    'internal/server/apidocs/cognito-password.html',
+    'tools/console/src/cognito-password.jsx',
+    'tools/console/src/cognito-password.mjs',
+    'tools/console/src/main.jsx',
+    'internal/server/apidocs/cognito-password-init.js',
+    'internal/server/web/app.js',
+}
+
+BASE_MODELS.add('CognitoPasswordFamilies')
+BASE_INVARIANTS['CognitoPasswordFamilies'] = {
+    'Reply',
+    'Publication',
+    'Frame',
+    'Abort',
+    'Commit',
+}
+REQUIRED_MUTANTS['CognitoPasswordFamilies'] = {
+    'AcceptForeignTeamLogin',
+    'ConfirmWithoutSignedRequest',
+    'AllowConfirmationWithoutPoolRight',
+    'IssueBeforeConfirmation',
+    'IgnorePasswordVerifier',
+    'UseFederationOnlyClient',
+    'UseUnrelatedPublicClient',
+    'RenewUnderWrongClient',
+    'RevokeWithUnrelatedClient',
+    'ReadForeignTeamSignedAccess',
+    'AcceptIdTokenAtGet',
+    'IgnoreApiAccessScope',
+    'AcceptIdSigningKeyForAccess',
+    'AcceptAccessKeyForOfflineId',
+    'UseSharedPurposeKey',
+    'RefreshAfterRevocation',
+    'OnlineAfterFamilyRevoked',
+    'OnlineRefreshedDescendantAfterRevoke',
+    'RevokeAllFamilies',
+    'EraseFamilyRevocationOnRestart',
+    'InvalidateOfflineSignatureOnRevoke',
+    'ExtendAccessAtExpiryEquality',
+    'ExtendRefreshAtExpiryEquality',
+    'UseFirstLoginDeadlineForSecond',
+    'RefreshRaisesFamilyExpiry',
+    'PublishRefreshUnderDifferentOrigin',
+    'PublishTokenAfterFailedCommit',
+    'ReturnCredentialAfterLostReply',
+    'KeepIssueAfterFailure',
+    'KeepRevokeAfterFailure',
+    'KeepIssueAfterCancel',
+    'KeepRevokeAfterCancel',
+    'KeepIssueAfterDeadline',
+    'KeepRevokeAfterDeadline',
+    'DiscardFamilyOnLostIssue',
+    'DiscardCommitOnLostRevoke',
+    'ExposePhysicalRowDuringStage',
+    'ChangePeerOnOwnerRevoke',
+    'RefreshSecretSubstitutesForAccess',
+    'UseAdminSignatureAsUserLogin',
+    'CutActiveAccessAtRefreshDeadline',
+    'AcceptTokenOnReplacementPool',
+    'AcceptTokenOnReplacementClient',
+    'AcceptTokenOnReplacementSubject',
+    'ExposeStagedLogin',
+    'ExposeStagedRevoke',
+    'RebindRetiredRefreshToRecreatedOwner',
+    'HonorOtherTeamRefreshDigest',
+}
+REQUIRED_SOURCE_SCOPES['CognitoPasswordFamilies'] = {
+    'internal/aws/cognito_user_pools.go',
+    'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/pools.go',
+    'internal/aws/cognitoidp/directory_store.go',
+    'internal/aws/cognitoidp/password_clients.go',
+    'internal/aws/cognitoidp/password_public.go',
+    'internal/aws/cognitoidp/password_tokens.go',
+    'internal/server/server.go',
+}
+
+BASE_MODELS.add('CognitoDirectoryMembership')
+BASE_INVARIANTS['CognitoDirectoryMembership'] = {
+    'Reply',
+    'ReadViews',
+    'NoOrphan',
+    'Frame',
+    'ReservedSubjects',
+    'InFlight',
+}
+REQUIRED_MUTANTS['CognitoDirectoryMembership'] = {
+    'AcceptWrongPoolForCreate',
+    'AcceptWrongPoolForGet',
+    'AcceptWrongPoolForDelete',
+    'AcceptWrongPoolForAdd',
+    'AcceptWrongPoolForRemove',
+    'AcceptWrongPoolForByUser',
+    'AcceptWrongPoolForByGroup',
+    'ReuseDeletedSubjectAsLogin',
+    'ScopeReservedSubjectToNewName',
+    'RefuseUnissuedUUIDName',
+    'RefuseLegitimateIAMWildcard',
+    'IgnoreExplicitDeny',
+    'UseReadGrantForMembershipRemoval',
+    'ForgetIssuedSubject',
+    'EraseRetiredSubject',
+    'ReissueFormerSubject',
+    'AllowStalePhysicalSelector',
+    'ListMissingUserAsEmpty',
+    'ListMissingGroupAsEmpty',
+    'AdmitThirdDistinctGroup',
+    'ChargeRepeatedAddAtCapacity',
+    'CountOtherUsersMemberships',
+    'RetainRemovedEdge',
+    'AddWrongMembership',
+    'RetainDeletedUserMemberships',
+    'RetainDeletedGroupMemberships',
+    'DeleteOtherOwnersEdges',
+    'AdoptMembershipForNewSubject',
+    'AdoptMembershipForNewGroup',
+    'ProjectOtherUsersGroups',
+    'ProjectUsersFromDifferentGroups',
+    'AcceptCursorForDifferentPool',
+    'AcceptCursorForDifferentActor',
+    'AcceptCursorForDifferentOperation',
+    'AcceptCursorForDifferentSelector',
+    'AcceptCursorForChangedPageSize',
+    'AcceptCursorForPreviousProcess',
+    'AcceptCursorForRecreatedEndpoint',
+    'IgnoreContinuationKeyset',
+    'SkipFirstMembership',
+    'ReturnCursorAtEnd',
+    'LeakDataForLimitZero',
+    'DropMembershipsOnReopen',
+    'PublishDespiteCancel',
+    'PublishDespiteDeadline',
+    'PublishDespiteFailed',
+    'DiscardLostCreate',
+    'DiscardLostDelete',
+    'DiscardLostAdd',
+    'DiscardLostRemove',
+    'ExposePartiallyStagedWrite',
+}
+REQUIRED_SOURCE_SCOPES['CognitoDirectoryMembership'] = {
+    'internal/aws/cognitoidp/directory_http.go',
+    'internal/aws/cognitoidp/directory_store.go',
+    'internal/aws/cognitoidp/membership_page.go',
+    'internal/aws/cognitoidp/groups.go',
+    'internal/aws/cognitoidp/groups_pagination.go',
+    'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/pools.go',
+}
+
+BASE_MODELS.add('CognitoPoolGroupLifecycle')
+BASE_INVARIANTS['CognitoPoolGroupLifecycle'] = {
+    'ExpectedReply',
+    'ExpectedValue',
+    'ExpectedPage',
+    'Frame',
+    'InFlight',
+}
+REQUIRED_MUTANTS['CognitoPoolGroupLifecycle'] = {
+    'AuthorizeForeignPoolForCreate',
+    'AuthorizeForeignPoolForGet',
+    'AuthorizeForeignPoolForUpdate',
+    'AuthorizeForeignPoolForDelete',
+    'AuthorizeForeignPoolForList',
+    'UseGetGrantForContinuation',
+    'AcceptRetiredPhysicalParent',
+    'PermitDuplicate',
+    'AdmitThirdDistinctName',
+    'ChargePeerGroupToOwner',
+    'DropEmptyDescription',
+    'TreatZeroAsAbsent',
+    'ErasePrecedenceOnPatch',
+    'ReplaceCreationOnUpdate',
+    'FreezeModifiedOnUpdate',
+    'RetainRemovedGroup',
+    'CascadeAcrossPoolBoundary',
+    'RetainChildOfRemovedPool',
+    'CopyOldGroupsIntoNewPool',
+    'DropPeerOnRestart',
+    'ReuseCursorAfterRestart',
+    'AllowCursorFromPeerTeam',
+    'AllowCursorFromOtherPool',
+    'AcceptCursorUnderRecreatedPool',
+    'PermitDifferentCursorActor',
+    'PermitChangedCursorSize',
+    'ResumeFromFirstName',
+    'RequireAnchorRowToStayLive',
+    'ReturnCursorAtEnd',
+    'ReturnANameForLimitZero',
+    'PageFromOtherParent',
+    'CommitDespiteCancel',
+    'CommitDespiteDeadline',
+    'CommitDespiteFailed',
+    'DiscardCommittedCreateAfterLostResponse',
+    'DiscardCommittedUpdateAfterLostResponse',
+    'DiscardCommittedDeleteAfterLostResponse',
+    'LeakRowOnLostResponse',
+    'ExposeStagedWrite',
+}
+REQUIRED_SOURCE_SCOPES['CognitoPoolGroupLifecycle'] = {
+    'internal/aws/cognitoidp/groups.go',
+    'internal/aws/cognitoidp/groups_http.go',
+    'internal/aws/cognitoidp/groups_pagination.go',
+    'internal/aws/cognitoidp/pools.go',
+    'internal/aws/cognitoidp/pagination.go',
+}
+
+BASE_MODELS.add('CognitoUserPoolMetadata')
+BASE_INVARIANTS['CognitoUserPoolMetadata'] = {
+    'TypeOK', 'AdmissionBeforeStorage', 'ScopedCRUD', 'ExactOrderedPage', 'ExactNextToken',
+    'RestartPersistsRows',
+}
+REQUIRED_MUTANTS['CognitoUserPoolMetadata'] = {
+    'AcceptUnsignedLocal', 'AcceptDummySigning', 'AcceptBrowserCredential', 'AcceptOtherSigningService',
+    'IgnoreCredentialPrincipal', 'AcceptUnboundHeaders', 'AdmitUnsupportedOperation',
+    'AllowUnsupportedInput', 'ExpandPageSizeRange', 'ApproveWildcardItem', 'IgnoreRequestedAction',
+    'TrustCursorForAuthorization', 'DecodeBeforeAuthorization', 'IgnoreCursorIntegrity',
+    'IgnoreCursorMarkerShape', 'AcceptRetiredStoreCursor', 'IgnoreCursorAccount', 'IgnoreCursorRegion',
+    'IgnoreCursorCredential', 'IgnoreCursorExercise', 'IgnoreCursorPageSize', 'ExpireDeletedMarker',
+    'IgnorePoolCapacity', 'AcceptCreateCollision', 'ReadOrDeletePeerAccount', 'ReadOrDeletePeerRegion',
+    'ListPeerAccount', 'ListPeerRegion', 'ReplayCursorMarker', 'DropRemainingPage',
+    'InventTerminalCursor', 'SkipAfterCursor', 'LosePersistedRows',
+}
+REQUIRED_SOURCE_SCOPES['CognitoUserPoolMetadata'] = {
+    'internal/aws/cognito_user_pools.go', 'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/pagination.go', 'internal/aws/cognitoidp/pools.go', 'internal/aws/s3.go',
+    'internal/aws/ssm.go', 'internal/aws/sts_signature.go', 'internal/server/access_sdk.go',
+    'internal/server/cognito_user_pools_capabilities.go', 'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('CognitoFederationPoolOwnership')
+BASE_INVARIANTS['CognitoFederationPoolOwnership'] = {'TypeOK', 'PeerFrame', 'CanonicalTransition'}
+REQUIRED_SOURCE_SCOPES['CognitoFederationPoolOwnership'] = {
+    'internal/aws/cognitoidp/federation_store.go', 'internal/aws/cognitoidp/pools.go',
+}
+REQUIRED_MUTANTS['CognitoFederationPoolOwnership'] = {
+    'WritePeerAccount', 'WritePeerRegion', 'WriteSiblingPool', 'IgnoreRevision', 'WriteUnopenedPool',
+    'RetainOnDelete', 'WriteAbsentPool', 'ReuseRetiredRevision', 'IgnoreFailedCommit',
+}
+
+BASE_MODELS.add('CognitoFederationConfiguration')
+BASE_INVARIANTS['CognitoFederationConfiguration'] = {'TypeOK', 'NoDanglingClient', 'AuthorityFrame', 'ExactBinding', 'MutationFrame'}
+REQUIRED_SOURCE_SCOPES['CognitoFederationConfiguration'] = {
+    'internal/aws/cognitoidp/federation_config.go', 'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/federation_store.go',
+    'internal/aws/cognitoidp/pools.go',
+}
+REQUIRED_MUTANTS['CognitoFederationConfiguration'] = {
+    'DefaultAdmission', 'AllowOtherPoolGrant', 'AllowWrongAction', 'OneDescribeSuffices',
+    'UseExpiredSource', 'AcceptPlain', 'UseUnregisteredCallback', 'IgnoreStaleRevision',
+    'IgnoreClientProvider', 'UseExpiredBinding', 'AllowUnsupportedScope', 'DeleteReferencedProvider',
+    'ClientWithoutProvider', 'PeerWrite', 'KeepRevision', 'DropAuthorizedWrite',
+}
+
+BASE_MODELS.add('CognitoFederationNativeAdmission')
+BASE_INVARIANTS['CognitoFederationNativeAdmission'] = {
+    'TypeOK', 'ExactNativeAdmission', 'NativeProjection', 'CanonicalFrame',
+    'UpdateCommit', 'ExactClientView', 'HostedRevisionFence',
+}
+REQUIRED_SOURCE_SCOPES['CognitoFederationNativeAdmission'] = {
+    'cmd/simulator/main.go', 'internal/aws/cognitoidp/federation_http.go',
+    'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/federation_store.go',
+    'internal/aws/cognitoidp/hosted_browser.go', 'internal/aws/cognitoidp/hosted_state.go', 'internal/aws/cognitoidp/http.go',
+    'internal/aws/cognitoidp/pools.go', 'internal/server/cognito_user_pools_capabilities.go',
+    'internal/server/sakura_provider.go', 'internal/server/server.go',
+}
+REQUIRED_MUTANTS['CognitoFederationNativeAdmission'] = {
+    'ForceOn', 'UseUnverified', 'AcceptOtherPeer', 'AcceptBrowserHeaders', 'IgnoreScope',
+    'IgnoreShape', 'AllowWrongGrant', 'EnableLoginDispatch', 'ReturnRawGraph', 'SkipPoolLookup',
+    'IgnoreProviderReference', 'WritePeerRegion', 'WrongProjection',
+    'DisableNativeClientUpdate', 'AllowPartialUpdateProfile', 'AcceptUnsupportedUpdateProfile',
+    'AcceptUnknownUpdateClient', 'SkipRegisteredUpdateProvider', 'SkipCurrentUpdatePin',
+    'AcknowledgeRejectedUpdate', 'PublishUncommittedBinding', 'RewriteSiblingClient',
+    'KeepPreviousClientRevision', 'ReadPreviousClientBinding', 'IgnoreHostedRevision', 'RetagPendingUpdate',
+}
+
+BASE_MODELS.add('SimpleDBSelectPage')
+BASE_INVARIANTS['SimpleDBSelectPage'] = {
+    'TypeOK', 'AdmissionBeforeRead',
+    'CursorScopeBound', 'ExactCurrentPage',
+    'ExactConsumedCursor',
+}
+REQUIRED_MUTANTS['SimpleDBSelectPage'] = {
+    'SkipSyntax', 'SkipPageAuthorization',
+    'InspectDeniedRows', 'InspectInvalidCursorRows',
+    'AcceptForeignAccount', 'AcceptForeignRegion',
+    'IgnoreExactExpression', 'IgnoreConsistency',
+    'AcceptRetiredStore', 'AdmitSiblingOperation',
+    'AdmitTamperedCursor', 'ReplayIssuanceImage',
+    'RepeatCursorItem', 'ResumeAfterLastMatch',
+    'SkipFirstDeferred', 'DropMatches',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBSelectPage'] = {
+    'internal/aws/simpledb/http.go', 'internal/aws/simpledb/pagination.go',
+    'internal/aws/simpledb/select.go', 'internal/aws/simpledb/select_grammar.go',
+    'internal/server/server.go',
+}
+
+BASE_MODELS.add('SimpleDBSelectConsoleEpoch')
+BASE_INVARIANTS['SimpleDBSelectConsoleEpoch'] = {
+    'TypeOK', 'ReadAdmission', 'BoundedReadRequest', 'SingleCurrentRead', 'CursorOrigin',
+    'OnlyCurrentOwner', 'OnlyAcceptedPages', 'CursorMirrorsReply', 'NextOfferedExactly',
+    'FailureClearsPage', 'EffectIsolation', 'ChoiceDoesNotObserve',
+}
+REQUIRED_MUTANTS['SimpleDBSelectConsoleEpoch'] = {
+    'AcceptUnadvertised', 'AllowInvalidCriteria', 'BypassItemBusy', 'WidenPageSize',
+    'AllowConcurrentQuery', 'CarryCursorOnFreshRun', 'ContinueWithChangedQuery', 'SkipContinuationPage',
+    'OfferNextAtEnd', 'HideNextAfterEmpty', 'KeepOwnerOnPrincipal', 'KeepOwnerOnDomain',
+    'KeepOwnerOnCriteria', 'KeepOwnerOnNavigation', 'KeepOwnerOnCapability', 'KeepOwnerOnWrite',
+    'AcceptObsoleteResult', 'AcceptObsoleteFailure', 'AcceptRepeatedCursor', 'ExposeDenialAsEmpty',
+    'DropEmptyContinuation', 'KeepCursorAfterFailure', 'UseAttributeReadAsSearch', 'ReadOnSelection',
+    'KeepObservationOnSelection',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBSelectConsoleEpoch'] = {
+    'internal/server/web/app.js', 'tools/console/src/main.jsx', 'tools/console/src/simpledb-client.mjs',
+    'tools/console/src/simpledb.jsx',
+}
+
+BASE_MODELS.add('SimpleDBAttributeDelete')
+BASE_INVARIANTS['SimpleDBAttributeDelete'] = {
+    'NoPhantomItem', 'NoUnacknowledgedChange', 'OnlyEligibleMayAck', 'ExactSurvivors',
+}
+REQUIRED_MUTANTS['SimpleDBAttributeDelete'] = {'LoseUnselectedValues', 'DropCondition'}
+REQUIRED_SOURCE_SCOPES['SimpleDBAttributeDelete'] = {
+    'internal/aws/simpledb/delete.go', 'internal/aws/simpledb/http.go', 'internal/aws/simpledb/item.go',
+}
+
+
+BASE_MODELS.add('SimpleDBDomainMetadata')
+BASE_INVARIANTS['SimpleDBDomainMetadata'] = {
+    'TypeOK', 'ReadRequiresDomainAuthority', 'ExactCommittedTotals',
+}
+REQUIRED_MUTANTS['SimpleDBDomainMetadata'] = {
+    'CountMetadataKeysPerItem', 'LoseMetadataValueBytes', 'AdmitDeniedMetadataRead',
+}
+REQUIRED_SOURCE_SCOPES['SimpleDBDomainMetadata'] = {
+    'internal/aws/simpledb/metadata.go',
+    'internal/aws/simpledb/http.go',
+}
+
+
+BASE_MODELS.add('S3MultipartConsolePaging')
+BASE_INVARIANTS['S3MultipartConsolePaging'] = {
+    'TypeOK',
+    'OnlyCanonicalRows',
+    'OnlyProgressingCursor',
+    'OnlyCompleteListing',
+    'NoReadAfterStop',
+}
+S3_LISTPARTS_MUTATIONS = [{'id': 'BypassRowOrder',
+  'edits': [{'old': 'RowsOK(rows, prior) == CanonicalRows(rows, prior)',
+             'new': 'RowsOK(rows, prior) == TRUE',
+             'count': 1}],
+  'expect_invariant': 'OnlyCanonicalRows'},
+ {'id': 'BypassCursor',
+  'edits': [{'old': 'CursorOK(rows, prior, cursor) == CanonicalCursor(rows, prior, cursor)',
+             'new': 'CursorOK(rows, prior, cursor) == TRUE',
+             'count': 1}],
+  'expect_invariant': 'OnlyProgressingCursor'},
+ {'id': 'AcceptUnknownFlag',
+  'edits': [{'old': 'FinalFlag(flag) == flag = "final"',
+             'new': 'FinalFlag(flag) == flag /= "more"',
+             'count': 1}],
+  'expect_invariant': 'OnlyCompleteListing'},
+ {'id': 'ReturnPartial',
+  'edits': [{'old': 'ExposeOnContinue == FALSE', 'new': 'ExposeOnContinue == TRUE', 'count': 1}],
+  'expect_invariant': 'OnlyCompleteListing'},
+ {'id': 'ContinueAfterStop',
+  'edits': [{'old': 'ActiveOK == ~stopped', 'new': 'ActiveOK == TRUE', 'count': 1}],
+  'expect_invariant': 'NoReadAfterStop'}]
+REQUIRED_MUTANTS['S3MultipartConsolePaging'] = {control['id'] for control in S3_LISTPARTS_MUTATIONS}
+REQUIRED_SOURCE_SCOPES['S3MultipartConsolePaging'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/s3-multipart-parts.mjs',
+    'tools/console/src/s3-multipart.jsx',
+}
+
+
+BASE_MODELS.add('S3MultipartPartReceipt')
+BASE_INVARIANTS['S3MultipartPartReceipt'] = {'TypeOK', 'ConfirmedReadback', 'CurrentViewNotice', 'NoMutationReplay'}
+S3_PART_RECEIPT_MUTATIONS = [
+    {'id': 'RequireSuccessfulWrite', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '           /\\ ack.status = 200 /\\ ack.strong\n',
+                'new': '           /\\ ack.strong\n', 'count': 1}]},
+    {'id': 'RequireStrongETag', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '           /\\ ack.status = 200 /\\ ack.strong\n',
+                'new': '           /\\ ack.status = 200\n', 'count': 1}]},
+    {'id': 'RequireCurrentUpload', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '/\\ observed.bound /\\ observed.full /\\ observed.seen',
+                'new': '/\\ observed.full /\\ observed.seen', 'count': 1}]},
+    {'id': 'RequireCompleteListing', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '/\\ observed.bound /\\ observed.full /\\ observed.seen',
+                'new': '/\\ observed.bound /\\ observed.seen', 'count': 1}]},
+    {'id': 'RequirePartNumber', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '           /\\ observed.v.num = ack.part.num\n',
+                'new': '', 'count': 1}]},
+    {'id': 'RequirePartSize', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '           /\\ observed.v.size = ack.part.size\n',
+                'new': '', 'count': 1}]},
+    {'id': 'RequirePartETag', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '           /\\ observed.v.tag = ack.part.tag\n',
+                'new': '', 'count': 1}]},
+    {'id': 'FenceRetiredView', 'expect_invariant': 'CurrentViewNotice',
+     'edits': [{'old': '           /\\ observed.generation = scope\n',
+                'new': '', 'count': 1}]},
+    {'id': 'DoNotPublishFromPUT', 'expect_invariant': 'ConfirmedReadback',
+     'edits': [{'old': '  /\\ Allowed\n  /\\ phase\' = "done"',
+                'new': '  /\\ (phase = "await" \\/ Allowed)\n  /\\ phase\' = "done"', 'count': 1}]},
+    {'id': 'DoNotReplayOnRefresh', 'expect_invariant': 'NoMutationReplay',
+     'edits': [{'old': '  /\\ phase\' = "refresh" /\\ notice\' = FALSE\n  /\\ UNCHANGED <<stored, scope, writes, ack, observed>>',
+                'new': '  /\\ phase\' = "refresh" /\\ notice\' = FALSE\n  /\\ writes\' = writes+1\n  /\\ UNCHANGED <<stored, scope, ack, observed>>', 'count': 1}]},
+]
+REQUIRED_MUTANTS['S3MultipartPartReceipt'] = {control['id'] for control in S3_PART_RECEIPT_MUTATIONS}
+REQUIRED_SOURCE_SCOPES['S3MultipartPartReceipt'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/s3-multipart-parts.mjs',
+    'tools/console/src/s3-multipart.jsx',
+}
+
+
+BASE_MODELS.add('SARPolicyAuthorizationTarget')
+BASE_INVARIANTS['SARPolicyAuthorizationTarget'] = {
+    'TypeOK', 'ResolvedParentTarget', 'NoUnpermittedEffects',
+    'PermittedBehavior', 'ReadPreservesStoredPolicy',
+}
+SAR_POLICY_TARGET_MUTATIONS = [{'id': 'UseStorageTarget',
+  'edits': [{'old': 'IF hasParent THEN "ParentArn" ELSE "Unresolved"',
+             'new': 'IF hasParent THEN "StorageIdentity" ELSE "Unresolved"',
+             'count': 1}],
+  'expect_invariant': 'ResolvedParentTarget'},
+ {'id': 'IgnoreApplicationGrant',
+  'edits': [{'old': 'target = "ParentArn" /\\ target \\in grants', 'new': 'target = "ParentArn"', 'count': 1}],
+  'expect_invariant': 'NoUnpermittedEffects'},
+ {'id': 'RejectPermitted',
+  'edits': [{'old': 'target = "ParentArn" /\\ target \\in grants', 'new': 'FALSE', 'count': 1}],
+  'expect_invariant': 'PermittedBehavior'},
+ {'id': 'MutateOnRead',
+  'edits': [{'old': 'IF state = "Written" THEN before + 1 ELSE before',
+             'new': 'IF state \\in {"Written", "Read"} THEN before + 1 ELSE before',
+             'count': 1}],
+  'expect_invariant': 'ReadPreservesStoredPolicy'}]
+REQUIRED_MUTANTS['SARPolicyAuthorizationTarget'] = {
+    control['id'] for control in SAR_POLICY_TARGET_MUTATIONS
+}
+REQUIRED_SOURCE_SCOPES['SARPolicyAuthorizationTarget'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_compute3.go',
+    'internal/aws/catalog/spec.go',
+}
+
+
+BASE_MODELS.add('AzureQueueLifecycle')
+BASE_INVARIANTS['AzureQueueLifecycle'] = {'TypeOK', 'Isolation', 'ReadRollbackDurable', 'Rotation', 'ReceiptRequired', 'ExpiryGuard', 'ExpiryRemoval', 'VisibilityAdvance', 'EarlyReceiveBlocked', 'UpdateReceipt', 'InvalidUpdate'}
+REQUIRED_MUTANTS['AzureQueueLifecycle'] = {'NoReceiveVisibilityAdvance', 'EarlyReceiveAllowed', 'StaleUpdateAllowed', 'NoUpdateRotation', 'StaleDeleteAllowed', 'RestartLosesState', 'CrossOwnerWrite', 'ExpiredPeekAllowed'}
+REQUIRED_SOURCE_SCOPES['AzureQueueLifecycle'] = {'internal/azure/queue/handler.go', 'internal/azure/queue/protocol.go', 'internal/azure/queue/store.go', 'internal/azure/queue/handler_test.go', 'internal/azure/queue/store_test.go', 'internal/azure/queue/expiry_quota_test.go', 'internal/server/cloud_storage.go', 'internal/server/azure_queue_test.go'}
+
+
+BASE_MODELS.add('AzureQueueOwnerAccess')
+BASE_INVARIANTS['AzureQueueOwnerAccess'] = {
+    'TypeOK',
+    'FixedParticipant',
+    'OnlyCurrentDiscovery',
+    'NewestObservationRetained',
+    'DiscoveryAuthority',
+    'PresentationOwnerOnly',
+    'ReferenceGetAuthorized',
+    'ReferenceAccountIsConfigured',
+    'NativePermissionBoundary',
+}
+REQUIRED_MUTANTS['AzureQueueOwnerAccess'] = {
+    'SwitchFixedIdentity',
+    'IgnoreDiscoveryEpoch',
+    'PermitLateObservationOverwrite',
+    'DiscoverWithoutOwner',
+    'DiscoverForHandoff',
+    'ReferenceAllowsNonGet',
+    'ReferenceAllowsHandoff',
+    'ReferenceUsesRequestHint',
+    'ReferenceSubstitutesPrincipal',
+    'NativeAllowsOtherAccount',
+    'NativeRequiresVisibleConsole',
+    'NativeAllowsAwsHandoff',
+}
+REQUIRED_SOURCE_SCOPES['AzureQueueOwnerAccess'] = {
+    'internal/server/azure_queue_reference.go',
+    'internal/azure/queue/openapi.go',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/main.jsx',
+    'internal/server/server.go',
+    'internal/server/cloud_storage.go',
+    'internal/azure/queue/handler.go',
+    'internal/server/web/app.js',
+}
+
+
+BASE_MODELS.add('SNSSubscriptionReadback')
+BASE_INVARIANTS['SNSSubscriptionReadback'] = {
+    'TypeOK',
+    'ReadDoesNotChangeStore',
+    'AuthorizationTargetsParent',
+    'LookupRequiresAuthorization',
+    'NoAuditResurrection',
+    'RetainedJoinIsExact',
+    'TypedShortCircuit',
+    'ReplyMatchesSnapshot',
+    'OnlySuccessReturnsAttributes',
+}
+REQUIRED_MUTANTS['SNSSubscriptionReadback'] = {
+    'SkipRequestRegion',
+    'AuthorizePeerTopic',
+    'LookupBeforeAuthorization',
+    'JoinIgnoresSubscriptionArn',
+    'JoinIgnoresStoredParent',
+    'JoinIgnoresStoredRegion',
+    'RecoverFromDeliveryHistory',
+    'InvalidArnAsNotFound',
+    'DenialAsNotFound',
+    'MissingRowAsParameterError',
+    'ReadFailureAsNotFound',
+    'ReadDeletesHistory',
+    'ReplyUsesLaterStore',
+    'HardcodeReturnedDescriptor',
+    'ReturnAttributesOnError',
+    'EmitRawDeliveryTrue',
+}
+REQUIRED_SOURCE_SCOPES['SNSSubscriptionReadback'] = {
+    'internal/aws/sns.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_sqs_fanout.go',
+    'internal/aws/sns_subscription_attributes_test.go',
+    'test/e2e/sns_subscription_readback.py',
+}
+
+
+BASE_MODELS.add('SNSConsoleResponseAdmission')
+BASE_INVARIANTS['SNSConsoleResponseAdmission'] = {
+    'TypeOK',
+    'MountRequiresCapabilityAndNoHandoff',
+    'KeyedOwnerMatchesScope',
+    'OnlyOneCurrentFlight',
+    'NoLateVisibleEffect',
+    'AbortInhibitsCallback',
+    'OnlyCurrentTopicUpdates',
+    'OnlyCurrentTopicChoices',
+}
+REQUIRED_MUTANTS['SNSConsoleResponseAdmission'] = {
+    'AdmitBoundHandoff',
+    'IgnoreMissingUnsubscribe',
+    'RequireExactlyFourActions',
+    'AdmitBeforeBootstrap',
+    'IgnoreOperationsArrayShape',
+    'OmitRegionFromKey',
+    'OmitPrincipalFromKey',
+    'OmitNavigationFromKey',
+    'AllowOverlappingTopicRequests',
+    'RouteLateResponseToMatchingKey',
+    'IgnoreAbortedSignal',
+    'LateFinallyClearsCurrentFlight',
+}
+REQUIRED_SOURCE_SCOPES['SNSConsoleResponseAdmission'] = {
+    'tools/console/src/main.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/sns.jsx',
+    'tools/console/src/sns-client.mjs',
+    'internal/server/web/app.js',
+}
+
+
+# Provider-owned EC2 -> RDS observation only, never permission for later I/O.
+BASE_MODELS.add('RDSGuestPeerPreflight')
+BASE_INVARIANTS['RDSGuestPeerPreflight'] = {
+    'TypeOK',
+    'CanonicalGuest',
+    'SameProviderOwner',
+    'CurrentPrivateGeneration',
+    'DestinationIngress',
+    'SnapshotClosedBeforeHost',
+    'HostAuthenticated',
+    'LiveAtReturn',
+    'ObservationOnly',
+    'DenialDoesNotRetireOwner',
+    'HealthyObservation',
+    'DestinationAtFinalSnapshot',
+    'FinalSnapshotCommitted',
+    'OriginalGroupBeforeProbe',
+    'OriginalGroupAtFinalSnapshot',
+    'MatchingGroupSnapshotRevisions',
+}
+REQUIRED_MUTANTS['RDSGuestPeerPreflight'] = {
+    'AcceptBorrowedGuest',
+    'AcceptForeignProvider',
+    'SkipOwnedGeneration',
+    'SkipNativePrivateBindings',
+    'UseSourceSG',
+    'IgnoreProtocol',
+    'IgnorePort',
+    'IgnoreNICAddressRange',
+    'IgnoreFailedCommit',
+    'AcceptFailedHostSCRAM',
+    'ProbeWithSnapshotOpen',
+    'SkipNICRecheck',
+    'SkipCommandRecheck',
+    'IssueReusablePermit',
+    'RetireOwnerOnPeerDenial',
+    'DenyAllHealthyGuests',
+    'AcceptLostDestinationAfterInitialRead',
+    'IgnoreFailedFinalCommit',
+    'SkipCommittedPostProbeSnapshot',
+    'AcceptReplacementBeforeProbe',
+    'AcceptReplacementAfterProbe',
+    'AcceptChangedGroupRevision',
+    'RefuseInPlaceRevision',
+}
+REQUIRED_SOURCE_SCOPES['RDSGuestPeerPreflight'] = {
+    'internal/aws/catalog/rds_guest_peer_linux_amd64.go',
+    'internal/aws/catalog/rds_owned_runtime_linux_amd64.go',
+    'internal/aws/catalog/rds_private_postgres_topology.go',
+    'internal/aws/ec2_completed_guest_unix.go',
+    'internal/aws/rds_guest_peer_linux_amd64.go'
+}
+
+
+# Detached internet gateways: persistence, ownership and confirmed UI readback.
+BASE_MODELS.add('EC2InternetGatewayLifecycle')
+BASE_INVARIANTS['EC2InternetGatewayLifecycle'] = {
+    'TypeOK',
+    'Authorized',
+    'TaggedCreation',
+    'NativeOwnership',
+    'DependentRowsPreserved',
+    'DurableMutation',
+    'FaithfulRead',
+    'ExactConfirmation',
+    'ConfirmedNotice',
+}
+REQUIRED_MUTANTS['EC2InternetGatewayLifecycle'] = {
+    'IgnoreRegionalAuthorization',
+    'IgnoreScopedHandoff',
+    'IgnoreActionGrant',
+    'IgnoreTagGrant',
+    'AdoptStackGateway',
+    'DeleteReferencedGateway',
+    'AcknowledgeFailedPersistence',
+    'ProjectCorruptGraph',
+    'ReadMissingExactID',
+    'InventAttachment',
+    'NoticeBeforeReadback',
+    'AcceptStaleReadback',
+    'AcceptWrongRegionReadback',
+    'AcceptUnmatchedReadback',
+}
+REQUIRED_SOURCE_SCOPES['EC2InternetGatewayLifecycle'] = {
+    'internal/aws/ec2_internet_gateways.go',
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_internet_gateway_attachment_store.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'tools/console/src/ec2-internet-gateways.mjs',
+    'tools/console/src/ec2-vpc-internet-gateways.jsx',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/main.jsx',
+    'internal/server/web/app.js',
+}
+
+
+# Detached internet gateway pagination and complete publication.
+BASE_MODELS.add('EC2InternetGatewayInventoryPages')
+BASE_INVARIANTS['EC2InternetGatewayInventoryPages'] = {
+    'TypeOK',
+    'PageAuthorized',
+    'PageBounded',
+    'PageFenced',
+    'ContinuationBound',
+    'CompletePublication',
+}
+REQUIRED_MUTANTS['EC2InternetGatewayInventoryPages'] = {
+    'SkipNewPageAuthorization',
+    'AcceptAnonymousCursor',
+    'AcceptExactIDCombination',
+    'IgnoreRequestedLimit',
+    'OverfullPage',
+    'IgnoreWireBound',
+    'AcceptRepeatedOrSkippedRows',
+    'AcceptStaleConsolePage',
+    'SkipMAC',
+    'CrossRegionCursor',
+    'CrossCallerCursor',
+    'SwitchPageSizeCursor',
+    'ContinueOnNewSnapshot',
+    'RenderPartialInventory',
+    'AcceptEmptyContinuation',
+}
+REQUIRED_SOURCE_SCOPES['EC2InternetGatewayInventoryPages'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/ec2_internet_gateway_page.go',
+    'internal/aws/ec2_internet_gateways.go',
+    'internal/aws/ec2_read.go',
+    'internal/server/server.go',
+    'tools/console/src/ec2-internet-gateways.mjs',
+    'internal/server/web/app.js',
+}
+
+
+# Bounded native Internet Gateway-to-VPC relation and confirmed readback.
+BASE_MODELS.add('EC2InternetGatewayAttachment')
+BASE_INVARIANTS['EC2InternetGatewayAttachment'] = {
+    'TypeOK',
+    'OneGatewayPerVPC',
+    'ExactMutation',
+    'Authority',
+    'Committed',
+    'ReadbackFence',
+    'ConfirmedNotice',
+}
+REQUIRED_MUTANTS['EC2InternetGatewayAttachment'] = {
+    'AdmitUnscopedMutation',
+    'SkipGatewayGrant',
+    'SkipVPCGrant',
+    'AdoptStackResource',
+    'IgnoreStackDeclaration',
+    'IgnoreStackClaim',
+    'ApplyDryRun',
+    'AcceptUnconfirmedPersistence',
+    'MoveAttachedGateway',
+    'AttachToOccupiedVPC',
+    'DetachWrongPair',
+    'DetachReferencedGateway',
+    'AcceptStaleExact',
+    'IgnoreExactReadback',
+    'AcceptPartialOrStaleList',
+    'PublishBeforeVerifiedList',
+}
+REQUIRED_SOURCE_SCOPES['EC2InternetGatewayAttachment'] = {
+    'internal/aws/ec2_internet_gateway_attachment_store.go',
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_internet_gateways.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'tools/console/src/ec2-internet-gateways.mjs',
+    'tools/console/src/ec2-vpc-internet-gateways.jsx',
+    'internal/server/web/app.js',
+}
+
+# Native IPv4 default route write and exact current-scope readback.
+BASE_MODELS.add('EC2NativeDefaultRouteLifecycle')
+BASE_INVARIANTS['EC2NativeDefaultRouteLifecycle'] = {
+    'TypeOK',
+    'OwnedGraph',
+    'GrantAndScope',
+    'AtomicEffect',
+    'ExactReadback',
+    'VerifiedNotice',
+}
+REQUIRED_MUTANTS['EC2NativeDefaultRouteLifecycle'] = {
+    'AdmitStaleOrForeignActor',
+    'IgnoreRouteTableGrant',
+    'AdoptCFNRouteTable',
+    'AdoptCFNGateway',
+    'IgnoreOwnershipClaim',
+    'IgnoreStackDeclaration',
+    'ApplyDryRun',
+    'ApplyAtQuota',
+    'AcknowledgeFailedReadback',
+    'AllowForeignGatewayTarget',
+    'AllowDetachedGatewayTarget',
+    'OverwriteExistingRoute',
+    'DeleteAbsentRoute',
+    'OrphanSavedRoute',
+    'AcceptOldScopeRead',
+    'AcceptPartialRead',
+    'AcceptDifferentTable',
+    'AcceptWrongSavedTarget',
+    'PublishBeforeRead',
+    'KeepNoticeOnScopeChange',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeDefaultRouteLifecycle'] = {
+    'internal/aws/ec2_internet_gateway_attachment_store.go',
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_native_default_route_query.go',
+    'internal/aws/ec2_native_default_route_store.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-route-tables.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-vpc-native-route-tables.jsx',
+    'tools/console/src/main.jsx',
+}
+
+BASE_MODELS.add('EC2NativeIPv4RouteSet')
+BASE_INVARIANTS['EC2NativeIPv4RouteSet'] = {
+    'TypeOK',
+    'OwnedCanonical',
+    'PerTableLimit',
+    'AtomicClass',
+    'ExactRouteEffect',
+    'CompleteReadback',
+    'ConfirmedNotice',
+}
+REQUIRED_MUTANTS['EC2NativeIPv4RouteSet'] = {
+    'AdmitReservedDestination',
+    'SkipAliasCanonicalization',
+    'AdmitNonExactDelete',
+    'ReplaceCanonicalDuplicate',
+    'SkipTableCapacity',
+    'AdoptForeignOwner',
+    'AcceptWrongGateway',
+    'ApplyDeniedWrite',
+    'ApplyDryRun',
+    'CommitWithoutStorageReadback',
+    'EraseSiblingRoute',
+    'IgnoreSiblingReadback',
+    'ConfirmWrongTable',
+    'ConfirmIncompleteReply',
+    'ReuseEarlierScope',
+    'PublishWithoutReadback',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeIPv4RouteSet'] = {
+    'internal/aws/ec2_native_default_route_query.go',
+    'internal/aws/ec2_native_default_route_store.go',
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-ipv4-route-prefix.mjs',
+    'tools/console/src/ec2-native-route-tables.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-response.mjs',
+    'tools/console/src/ec2-route-tables.mjs',
+    'tools/console/src/ec2-vpc-native-route-tables.jsx',
+    'tools/console/src/main.jsx',
+}
+
+BASE_MODELS.add('EC2RouteTableInventoryPages')
+BASE_INVARIANTS['EC2RouteTableInventoryPages'] = {
+    'TypeOK',
+    'PageAuthorized',
+    'PageBounds',
+    'ScopedContinuation',
+    'CurrentAssembly',
+    'CompletePublication',
+    'ExactWriteReadback',
+}
+REQUIRED_MUTANTS['EC2RouteTableInventoryPages'] = {
+    'RequirePageIAM',
+    'RequireBoundActor',
+    'AdmitExactIDWithPaging',
+    'AdmitInvalidPageSize',
+    'SkipVerifiedRegionalGraph',
+    'IgnoreEncodedByteBound',
+    'OverfullTerminalPage',
+    'AdmitEmptyContinuation',
+    'AdmitShortNonterminalPage',
+    'SkipCursorSeal',
+    'ReuseAcrossRegion',
+    'ReuseOtherActor',
+    'ChangeSubnetsOnResume',
+    'ChangeLimitOnResume',
+    'ContinueAcrossSavedSnapshots',
+    'AdmitRepeatedOrDisorderedRows',
+    'UseRetiredScopeReply',
+    'PublishBeforeTerminal',
+    'ConfirmWriteWithWrongSavedState',
+}
+REQUIRED_SOURCE_SCOPES['EC2RouteTableInventoryPages'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/aws/ec2_route_table_page.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-response.mjs',
+    'tools/console/src/ec2-route-table-pages.mjs',
+    'tools/console/src/ec2-route-tables.mjs',
+    'tools/console/src/ec2-native-route-tables.mjs',
+    'tools/console/src/ec2-vpc-route-tables.jsx',
+    'tools/console/src/ec2-vpc-native-route-tables.jsx',
+}
+
+BASE_MODELS.add('EC2NativeRouteAssociationReplacement')
+BASE_INVARIANTS['EC2NativeRouteAssociationReplacement'] = {
+    'TypeOK',
+    'ExactOutcome',
+    'NoEffectOnRefusal',
+    'OneExplicit',
+    'ExactMove',
+    'OtherStateUnchanged',
+    'ConfirmedNotice',
+    'RetiredRetryNeverApplies',
+}
+REQUIRED_MUTANTS['EC2NativeRouteAssociationReplacement'] = {
+    'RequireScopedSession',
+    'RequireResolvedRegion',
+    'RetainCFNIncumbent',
+    'RequireDestinationGrant',
+    'RequireIncumbentGrant',
+    'RequireSubnetGrant',
+    'RequireDistinctDestination',
+    'RequireSameVPC',
+    'RetainCFNDestination',
+    'RequireNoCFNClaim',
+    'RequireNoCFNDeclaration',
+    'RejectStorageFault',
+    'RejectDurableDrift',
+    'DryRunNeverWrites',
+    'RemoveRetiredID',
+    'GenerateDistinctID',
+    'PreserveSibling',
+    'NoRouteChanges',
+    'RequireReadback',
+    'RequireCompleteReadback',
+    'RequireSourceReadback',
+    'RequireExactNewReadback',
+    'RequireRetiredAbsence',
+    'RequireSiblingReadback',
+    'RequireCurrentView',
+    'RejectRetiredReplay',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeRouteAssociationReplacement'] = {
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_route_association_native_query.go',
+    'internal/aws/ec2_route_association_native_store.go',
+    'internal/aws/ec2_route_association_replace.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-route-tables.mjs',
+    'tools/console/src/ec2-route-table-pages.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-vpc-native-route-tables.jsx',
+    'tools/console/src/main.jsx',
+}
+
+
+BASE_MODELS.add('EC2NativeSubnetPublicIPv4')
+BASE_INVARIANTS['EC2NativeSubnetPublicIPv4'] = {
+    'TypeOK',
+    'ExactAdmission',
+    'RefusalNoEffect',
+    'ExactPreference',
+    'SameFrame',
+    'CurrentConfirmedNotice',
+    'NoReplay',
+}
+REQUIRED_MUTANTS['EC2NativeSubnetPublicIPv4'] = {
+    'RequireSubnetGrant',
+    'RejectScopedHandoff',
+    'RequireSameRegion',
+    'RequireExistingSubnet',
+    'KeepStackOwnership',
+    'RejectRetainedClaim',
+    'RejectRetainedDeclaration',
+    'RequireBooleanInput',
+    'RejectStoreFailure',
+    'RejectStorageDrift',
+    'NeverPersistRefusal',
+    'PersistTheRequestedBoolean',
+    'DoNotAdvanceIdempotentRevision',
+    'PreserveSiblingAndTopology',
+    'RequirePostWriteRead',
+    'RequireCompleteRead',
+    'RequireSameTarget',
+    'RequireRequestedValue',
+    'RequireCurrentView',
+    'NoRetryOnRefresh',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeSubnetPublicIPv4'] = {
+    'internal/aws/ec2_internet_gateway_store.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-subnets.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-vpc-native-subnets.jsx',
+    'tools/console/src/main.jsx',
+}
+
+
+BASE_MODELS.add('EC2NativeVPCMainRoute')
+BASE_INVARIANTS['EC2NativeVPCMainRoute'] = {
+    'TypeOK',
+    'AtomicPairedSlot',
+    'OwnedLocalOnly',
+    'NoImplicitWire',
+    'CountersExcludeLocal',
+    'RetainedFencesDelete',
+    'ReadInvalidRefuses',
+    'UnrelatedOwnershipUnchanged',
+    'EffectiveNeedsFreshInventories',
+    'EffectiveOnlyUnassociated',
+}
+REQUIRED_MUTANTS['EC2NativeVPCMainRoute'] = {
+    'CreateUnpaired',
+    'OmitAutomaticLocal',
+    'DeleteMainDirect',
+    'DropReferenceFence',
+    'DropFinalFence',
+    'InventExplicitBinding',
+    'ChargeAutomaticRoute',
+    'IgnoreIndependentDeclaration',
+    'RewriteLegacy',
+    'AdmitEffectiveDeniedSubnets',
+    'AdmitEffectivePartialTables',
+    'AdmitEffectiveStaleScope',
+    'IgnoreUnconfirmedEffectiveOwnership',
+    'DoubleCountExplicitSubnet',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeVPCMainRoute'] = {
+    'internal/aws/ec2_native_default_route_store.go',
+    'internal/aws/ec2_native_vpc_main_route.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_native_query.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-route-tables.mjs',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-response.mjs',
+    'tools/console/src/ec2-route-table-pages.mjs',
+    'tools/console/src/ec2-route-tables.mjs',
+    'tools/console/src/ec2-vpc-native-route-tables.jsx',
+}
+
+
+BASE_MODELS.add('EC2InstanceStackConsole')
+BASE_INVARIANTS['EC2InstanceStackConsole'] = {'NoGuestLivenessClaim',
+ 'QualifiedMutation',
+ 'ReceiptBelongsToView',
+ 'SingleMutation',
+ 'TypeOK',
+ 'VerifiedMeansMatch'}
+REQUIRED_MUTANTS['EC2InstanceStackConsole'] = {'AcceptRetiredReceipt',
+ 'ApproveMismatchedRead',
+ 'InventGuestLiveness',
+ 'MutateOnCheckAgain',
+ 'OfferParticipant',
+ 'OmitCurrentCapability',
+ 'ReceiptAsCompletion'}
+REQUIRED_SOURCE_SCOPES['EC2InstanceStackConsole'] = {'internal/aws/ec2_cloudformation_runtime_unix.go',
+ 'internal/server/battle_runtime_unix.go',
+ 'internal/server/ec2_instance_stack_launch.go',
+ 'internal/server/sakura_provider.go',
+ 'internal/server/server.go',
+ 'internal/server/web/app.js',
+ 'tools/console/src/ec2-instance-stack-launch.jsx',
+ 'tools/console/src/ec2-instance-stack-launch.mjs',
+ 'tools/console/src/ec2-readonly.jsx',
+ 'tools/console/src/main.jsx'}
+EC2INSTANCESTACKCONSOLE_MUTATIONS = [{'id': 'OmitCurrentCapability',
+  'edits': [{'old': '    /\\ view.allow\n    /\\ view.writes = 0',
+             'new': '    /\\ TRUE\n    /\\ view.writes = 0',
+             'count': 1}],
+  'expect_invariant': 'QualifiedMutation'},
+ {'id': 'OfferParticipant',
+  'edits': [{'old': '!.allow = Eligible, !.qualified = Eligible',
+             'new': '!.allow = (actor = "participant" /\\ liveConfig) \\/ Eligible, !.qualified = Eligible',
+             'count': 1}],
+  'expect_invariant': 'QualifiedMutation'},
+ {'id': 'AcceptRetiredReceipt',
+  'edits': [{'old': 'AcceptReceipt ==\n    /\\ flight.kind = "write"\n    /\\ flight.epoch = epoch',
+             'new': 'AcceptReceipt ==\n    /\\ flight.kind = "write"\n    /\\ TRUE',
+             'count': 1}],
+  'expect_invariant': 'ReceiptBelongsToView'},
+ {'id': 'ReceiptAsCompletion',
+  'edits': [{'old': '!.phase = "accepted", !.receiptFrom = flight.epoch',
+             'new': '!.phase = "verified", !.receiptFrom = flight.epoch',
+             'count': 1}],
+  'expect_invariant': 'VerifiedMeansMatch'},
+ {'id': 'ApproveMismatchedRead',
+  'edits': [{'old': 'IF completeMatch THEN "verified" ELSE "unconfirmed"', 'new': '"verified"', 'count': 1}],
+  'expect_invariant': 'VerifiedMeansMatch'},
+ {'id': 'MutateOnCheckAgain',
+  'edits': [{'old': 'view\' = [view EXCEPT !.phase = "checking"]',
+             'new': 'view\' = [view EXCEPT !.phase = "checking", !.writes = @ + 1]',
+             'count': 1}],
+  'expect_invariant': 'SingleMutation'},
+ {'id': 'InventGuestLiveness',
+  'edits': [{'old': '!.evidence = completeMatch, !.guestClaim = FALSE',
+             'new': '!.evidence = completeMatch, !.guestClaim = TRUE',
+             'count': 1}],
+  'expect_invariant': 'NoGuestLivenessClaim'}]
+
+
+# Selected-VPC DNS and Resource Map are separate formal obligations.
+BASE_MODELS.add('EC2VPCDNSAttributes')
+BASE_INVARIANTS['EC2VPCDNSAttributes'] = {
+    'TypeOK',
+    'ExactReceipt',
+    'Frame',
+    'RefusalOrReadUnchanged',
+    'ExactSetting',
+    'NoSpuriousRevision',
+}
+REQUIRED_MUTANTS['EC2VPCDNSAttributes'] = {
+    'IgnoreExactVpcGrant',
+    'WriteStackVpc',
+    'IgnoreDNSDependency',
+    'AlwaysAdvanceGeneration',
+}
+REQUIRED_SOURCE_SCOPES['EC2VPCDNSAttributes'] = {
+    'internal/aws/ec2_native_vpc_main_repair.go',
+    'internal/aws/ec2_native_vpc_main_route.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_vpc_dns.go',
+}
+
+
+BASE_MODELS.add('EC2VpcResourceMap')
+BASE_INVARIANTS['EC2VpcResourceMap'] = {
+    'TypeOK',
+    'AssociationQualityExact',
+    'ExplicitNeedsEvidence',
+    'MainNeedsWitness',
+    'ExactAttachedGatewayEdges',
+    'GatewayFailureNotEmpty',
+    'GatewayHoleReported',
+}
+REQUIRED_MUTANTS['EC2VpcResourceMap'] = {
+    'IgnoreAssociationConflict',
+    'InventExplicitForAbsent',
+    'InventUnseenMain',
+    'AcceptStackNativeMarkers',
+    'AllowDetachedOrPeerRoute',
+    'IgnoreAttachmentWitness',
+    'TreatDeniedAsEmpty',
+    'HidePartialMissingTarget',
+    'DropOtherConfirmedRoute',
+}
+REQUIRED_SOURCE_SCOPES['EC2VpcResourceMap'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-vpc-resource-map.jsx',
+    'tools/console/src/ec2-vpc-topology-read.mjs',
+}
+
+
+BASE_MODELS.add('EC2LegacyNativeMainRepair')
+BASE_INVARIANTS['EC2LegacyNativeMainRepair'] = {
+    'TypeOK',
+    'AtomicRepair',
+    'OneStoredRow',
+    'ExactAdmission',
+    'NoPartialRefusal',
+    'PlanAndRepeatAreReadOnly',
+    'RetainedFrame',
+}
+REQUIRED_MUTANTS['EC2LegacyNativeMainRepair'] = {
+    'PartialNativeMain',
+    'CountSyntheticAssociation',
+    'SkipOperatorOwnership',
+    'AllowAmbiguousOwner',
+    'UseOriginalDirectly',
+    'IgnoreStalePlan',
+    'IgnoreFullQuota',
+    'AllowDependentCascade',
+    'AcknowledgeLateRefusal',
+    'CommitRefusedPartial',
+    'PlanWrites',
+    'ReapplyWrites',
+    'AlterRetainedAssociation',
+}
+REQUIRED_SOURCE_SCOPES['EC2LegacyNativeMainRepair'] = {
+    'cmd/simulator/ec2_native_main_route_repair.go',
+    'cmd/simulator/ec2_native_main_route_repair_other.go',
+    'cmd/simulator/ec2_native_main_route_repair_posix.go',
+    'cmd/simulator/main.go',
+    'internal/aws/ec2_native_vpc_main_repair.go',
+    'internal/aws/ec2_native_vpc_main_route.go',
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_route_tables_native.go',
+    'internal/aws/ec2_route_tables_read.go',
+    'internal/aws/ec2_vpc.go',
+}
+
+
+# These signed-base models were already registered but omitted from the required guards.
+# Pin the existing rows exactly; this does not change an invariant, mutant, or implementation.
+BASE_MODELS.update({
+    'BattleDisruptionRoleCleanup',
+    'EC2RegionalSubnetConsole',
+    'EC2VPCCreateForm',
+    'EC2VpcConsoleNavigation',
+})
+BASE_INVARIANTS.update({
+    'BattleDisruptionRoleCleanup': {
+        'ForeignStatePreserved',
+        'KnownRoleCleanedAfterFailedWork',
+        'NoDeleteWithInlinePolicy',
+        'NoFailedGradeReport',
+        'NoUnconfirmedCleanupReport',
+        'TypeOK',
+    },
+    'EC2RegionalSubnetConsole': {
+        'ConfirmedInventoryBeforeWrite',
+        'CurrentScopeOnly',
+        'NoUnreconciledRetry',
+        'OnlyNativeParentWrites',
+        'ReadbackBeforeDetail',
+        'TypeOK',
+    },
+    'EC2VPCCreateForm': {
+        'ConfirmedBeforeSuccess',
+        'DiscardRetiredRead',
+        'InvalidDraftNeverWrites',
+        'NativeAndStackRemainDistinct',
+        'PairedNeedsOperator',
+        'TypeOK',
+    },
+    'EC2VpcConsoleNavigation': {
+        'AdvertisedOnly',
+        'CurrentRegionAndView',
+        'CurrentWriteOwnsLease',
+        'NoLocalDepartureDuringWrite',
+        'TypeOK',
+        'VerifiedDisplay',
+    },
+})
+REQUIRED_MUTANTS.update({
+    'BattleDisruptionRoleCleanup': {
+        'DeleteDifferentIdentity',
+        'IgnoreMissingRoleReadback',
+        'ReportEvenAfterFailedGrading',
+        'SkipCleanupOnGradeException',
+        'SkipInlinePolicyRemoval',
+    },
+    'EC2RegionalSubnetConsole': {
+        'AcceptRetiredView',
+        'AllowStackParent',
+        'RetryUnknownWrite',
+        'ShowUnverifiedDetail',
+        'WriteWithoutRegionalInventory',
+    },
+    'EC2VPCCreateForm': {
+        'OfferPairedToNativeOnly',
+        'ShowSuccessWithoutConfirmation',
+        'SubmitInvalidDraft',
+        'TreatStackAsNative',
+        'UseRetiredRead',
+    },
+    'EC2VpcConsoleNavigation': {
+        'AcceptRetiredView',
+        'AllowLocalDeparture',
+        'DispatchUnadvertised',
+        'DisplayUnverified',
+        'ReleaseNewerLease',
+    },
+})
+REQUIRED_SOURCE_SCOPES.update({
+    'BattleDisruptionRoleCleanup': {
+        'test/battle/image/test_rehearsal_operator_role.py',
+        'test/battle/rehearsal.py',
+    },
+    'EC2RegionalSubnetConsole': {
+        'internal/server/web/app.js',
+        'test/console/ec2_subnets_console_browser.cjs',
+        'tools/console/src/ec2-native-subnets.mjs',
+        'tools/console/src/ec2-subnet-console-route.mjs',
+        'tools/console/src/ec2-subnets-console.jsx',
+        'tools/console/src/main.jsx',
+        'tools/console/test/ec2-subnet-console.test.mjs',
+    },
+    'EC2VPCCreateForm': {
+        'internal/server/web/app.js',
+        'test/console/ec2_vpc_create_browser.cjs',
+        'tools/console/src/ec2-readonly.jsx',
+        'tools/console/src/ec2-vpc-create.jsx',
+        'tools/console/src/ec2-vpc-subnet-fields.jsx',
+        'tools/console/src/ec2-vpc-subnet.mjs',
+        'tools/console/src/main.jsx',
+        'tools/console/test/ec2-vpc-subnet.test.mjs',
+    },
+    'EC2VpcConsoleNavigation': {
+        'internal/server/web/app.js',
+        'test/console/ec2_vpc_network_navigation_browser.cjs',
+        'tools/console/src/ec2-internet-gateway-console.mjs',
+        'tools/console/src/ec2-internet-gateway-page.jsx',
+        'tools/console/src/ec2-network-acl-inventory.jsx',
+        'tools/console/src/ec2-network-acls.mjs',
+        'tools/console/src/ec2-readonly.jsx',
+        'tools/console/src/ec2-route-table-console.jsx',
+        'tools/console/src/ec2-route-table-console.mjs',
+        'tools/console/src/ec2-security-group-inventory.mjs',
+        'tools/console/src/ec2-security-groups-console.jsx',
+        'tools/console/src/ec2-subnets-console.jsx',
+        'tools/console/src/ec2-vpc-native-route-tables.jsx',
+        'tools/console/src/ec2-vpc-navigation.mjs',
+        'tools/console/src/ec2-vpc-resource-view.jsx',
+        'tools/console/src/ec2-vpc-security-groups.jsx',
+        'tools/console/src/main.jsx',
+        'tools/console/test/ec2-vpc-navigation.test.mjs',
+    },
+})
+
+
+# Exact detached ACL entry metadata rules, not the ACL lifecycle or packet path.
+BASE_MODELS.add('EC2DetachedNetworkACLRules')
+BASE_INVARIANTS['EC2DetachedNetworkACLRules'] = {
+    'TypeOK',
+    'ScopeFrame',
+    'OnlyEditablePersisted',
+    'AtomicGeneration',
+    'ExactNativeOperation',
+    'ExactReadProjection',
+    'VerifiedSelectedConsole',
+}
+REQUIRED_MUTANTS['EC2DetachedNetworkACLRules'] = {
+    'AllowForeignRegion',
+    'AllowForeignOwnedRow',
+    'AllowWrongParent',
+    'AllowPersistentCFNClaim',
+    'AllowAttachedRow',
+    'AllowCorruptGeneration',
+    'AllowDifferentIAMAction',
+    'AllowDifferentIAMResource',
+    'IgnoreIndependentCFNDeclaration',
+    'AllowExtraneousQueryShape',
+    'ModifyPeerFrame',
+    'TreatTerminalAsEditable',
+    'LosePerDirectionLimit',
+    'KeepUnknownIPv4HostBits',
+    'AllProtocolKeepsPorts',
+    'AllowTCPWithoutPortPair',
+    'AllowReversedUDPPorts',
+    'AllowNonIPv4Prefix',
+    'AllowUnsupportedProtocol',
+    'CountsEqualReplaceAsUpdate',
+    'OnlyIncrementSQLGeneration',
+    'ForgetUpdatedEmptyRecord',
+    'KeyDropsDirection',
+    'CreateOverwritesExistingNumber',
+    'ReplaceCreatesMissingSlot',
+    'IgnoreFailedSQLWrite',
+    'IgnoreExactRowReread',
+    'IgnorePostWriteClaim',
+    'IgnoreGenerationOverflow',
+    'AcknowledgeCommitRefusal',
+    'ReadStaleSlots',
+    'ReturnWrongTerminalVerdict',
+    'ProjectUnorderedEditableRows',
+    'InventSubnetAssociation',
+    'ClaimPacketEnforcement',
+    'AllowUnadvertisedConsole',
+    'SkipExactPreWriteRule',
+    'IgnoreConsoleDirectionCapacity',
+    'AcceptFalseWriteReturn',
+    'AcceptOtherACLReadback',
+    'AcceptDifferentRuleReadback',
+    'PublishRetiredConsoleResult',
+}
+REQUIRED_SOURCE_SCOPES['EC2DetachedNetworkACLRules'] = {
+    'internal/aws/ec2_network.go',
+    'internal/aws/ec2_network_acl.go',
+    'internal/aws/ec2_network_acl_entry.go',
+    'internal/aws/ec2_network_acl_store.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-network-acl-inventory.jsx',
+    'tools/console/src/ec2-network-acls.mjs',
+}
+
+# Exact one-tag native VPC metadata and the selected Console receipt.
+BASE_MODELS.add('EC2NativeVPCTags')
+BASE_INVARIANTS['EC2NativeVPCTags'] = {
+    'TypeOK',
+    'ExactNativeAdmission',
+    'ExactTagEffect',
+    'AtomicTagCommit',
+    'NonTagFrame',
+    'ExactConsoleRequest',
+    'VerifiedConsoleOutcome',
+    'NoConfirmationRollback',
+}
+REQUIRED_MUTANTS['EC2NativeVPCTags'] = {
+    'IgnoreRegionalTarget',
+    'IgnoreVPCIdentity',
+    'IgnoreGrantedAction',
+    'IgnoreGrantedRegion',
+    'IgnoreGrantedVPC',
+    'AdmitSecondResource',
+    'AdmitSecondTag',
+    'AdmitMissingTagKey',
+    'AdmitInvalidTagText',
+    'AdmitCFNOwner',
+    'IgnorePersistentCFNClaim',
+    'IgnoreIndependentCFNDeclaration',
+    'IgnoreMainSlotFence',
+    'RewriteNoncanonicalDocument',
+    'IgnoreGenerationWitness',
+    'AllowReservedPrefix',
+    'AllowOmittedCreate',
+    'AllowFiftyFirstTag',
+    'RejectReplacementAtQuota',
+    'TreatEmptyDeleteAsOmitted',
+    'RefuseKeyOnlyDeletion',
+    'DeleteDifferentValue',
+    'PhysicallyRewriteIdenticalTag',
+    'PhysicallyRewriteMissingDeletion',
+    'IgnoreExactCASDocument',
+    'IgnoreExactlyOneAffectedRow',
+    'IgnoreDocumentReread',
+    'IgnoreOwnershipReread',
+    'AcknowledgeWithoutCommit',
+    'KeepUncommittedDocument',
+    'AssumeConsolePreReadIsCAS',
+    'AdvanceTopologyRevisionForTag',
+    'AdvanceDNSGenerationForTag',
+    'DropNeighborTagFromDocument',
+    'RetagPeerVPC',
+    'OperateUnadvertisedConsole',
+    'OperateScopedParticipantConsole',
+    'IgnoreOtherActorCapture',
+    'IgnoreOtherPaneLease',
+    'SkipFreshObservedValue',
+    'IgnoreScopeOfPreRead',
+    'UseKeyOnlyConsoleRemoval',
+    'PublishOnRefusedMutation',
+    'AcceptFalseReturn',
+    'PublishRetiredResult',
+    'ReadbackFromWrongRegion',
+    'ReadbackFromOtherVPC',
+    'ReadbackFromOtherKey',
+    'ReadbackFromWrongOwner',
+    'SkipExpectedTagReadback',
+    'DisplayDraftAsVerifiedName',
+    'UndoCommittedTagOnUnconfirmedUI',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeVPCTags'] = {
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_vpc_tag.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-readonly.jsx',
+    'tools/console/src/ec2-vpc-tags-panel.jsx',
+    'tools/console/src/ec2-vpc-tags.mjs',
+}
+
+# Native subnet tags: selected parent/row, changed-row fence and exact Console receipt.
+BASE_MODELS.add('EC2NativeSubnetTags')
+BASE_INVARIANTS['EC2NativeSubnetTags'] = {
+    'TypeOK',
+    'SubnetAndParentFences',
+    'SingleDocumentCommit',
+    'UnchangedNetworkFrame',
+    'ExactNativeTagProjection',
+    'ExactSelectedSubnetRequest',
+    'ExactSelectedSubnetConfirmation',
+    'NoUnconfirmedUndo',
+}
+REQUIRED_MUTANTS['EC2NativeSubnetTags'] = {
+    'IgnoreRegionalSubnetTarget',
+    'IgnoreExactSubnetTarget',
+    'AllowMismatchedTagAction',
+    'AllowVPCGrantForSubnetTag',
+    'AllowOtherRegionSubnetGrant',
+    'AllowCloudFormationSubnet',
+    'IgnoreSubnetOwnershipClaim',
+    'IgnoreChildCanonicalCIDR',
+    'IgnoreChildCIDRContainment',
+    'IgnoreRegionalAZ',
+    'AllowMissingNativeParent',
+    'AllowForeignOwnedParent',
+    'IgnoreParentOwnershipClaim',
+    'IgnoreParentCanonicalCIDR',
+    'IgnoreDeclaredSubnet',
+    'IgnoreDeclaredParent',
+    'IgnoreVPCMainSlot',
+    'IgnoreParentDNSGeneration',
+    'RewriteNoncanonicalSubnetDocument',
+    'IgnoreExactPriorSubnetRow',
+    'IgnoreCollateralWriteCount',
+    'IgnoreExactSubnetReload',
+    'AcknowledgeFailedSubnetCommit',
+    'RewriteNoOpSubnetTag',
+    'AdvanceSubnetRevisionForTag',
+    'ChangePublicIPv4Preference',
+    'AlterExistingRouteAssociation',
+    'InventoryDropsStoredTag',
+    'InventWriteOnlyRequirementOnInventory',
+    'ShowUnprovedSubnetInventory',
+    'PreReadIgnoresParent',
+    'PreReadIgnoresCIDR',
+    'PreReadIgnoresAZ',
+    'ReuseStaleCaptureTag',
+    'RunScopedHandoffTagPane',
+    'IgnoreSubnetTagCapability',
+    'AllowBusyTagPane',
+    'SendKeyOnlySubnetConsoleDelete',
+    'ReadbackIgnoresRegion',
+    'ReadbackIgnoresSubnet',
+    'ReadbackIgnoresParent',
+    'ReadbackIgnoresCIDR',
+    'ReadbackIgnoresAZ',
+    'ReadbackIgnoresDuplicateSubnet',
+    'ReadbackIgnoresSavedTagValue',
+    'AcceptFalseSubnetTagAck',
+    'ShowWithoutCommittedSubnetTag',
+    'PublishRetiredSubnetSelection',
+    'UndoTagAfterFailedConsoleReadback',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeSubnetTags'] = {
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_subnet_tag.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/aws/ec2_vpc_tag.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-native-subnets.mjs',
+    'tools/console/src/ec2-subnets-console.jsx',
+    'tools/console/src/ec2-vpc-resource-view.jsx',
+    'tools/console/src/ec2-vpc-tags-panel.jsx',
+}
+
+
+# Local SSO is deliberately separate from management-only Cognito and verifier-only Entra.
+BASE_MODELS.add('LocalSSOSyntheticLifecycle')
+BASE_INVARIANTS['LocalSSOSyntheticLifecycle'] = {
+    'TypeOK',
+    'ExplicitOnly',
+    'ReadyAfterPrivateBootstrap',
+    'NoPublicCredentialValues',
+    'PinnedPromptOnly',
+    'OneShotPerFixture',
+    'IssuanceBoundToBrowserAndCode',
+    'ExactACSWitness',
+    'ACSConsumesPendingAndMarksReplay',
+    'BoundSingleExchange',
+    'AppRequiresVerifiedCallback',
+    'RetiredHasNoLiveState',
+}
+REQUIRED_MUTANTS['LocalSSOSyntheticLifecycle'] = {
+    'PublishByDefault',
+    'PublishDuringBootstrap',
+    'PublishUnverifiedBootstrap',
+    'PublishOperatorListener',
+    'HideReadyEndpoints',
+    'PublishCodeValue',
+    'PromptForUnexpectedRequest',
+    'ReuseOneShotCode',
+    'AcceptDifferentCode',
+    'AcceptDifferentBrowser',
+    'OmitReplayReceipt',
+    'RetainCognitoPending',
+    'KeepAuthorizationCode',
+    'SkipTokenExchange',
+    'RetainPrivateRunFiles',
+    'LeaveListenerOnRetirement',
+    'AcceptDifferentSAMLOrigin',
+    'AcceptDifferentSigningPin',
+    'AcceptOtherRequest',
+    'AcceptOtherACSBrowser',
+    'GrantWithStaleRegistration',
+    'GrantWithUnusablePrincipal',
+    'IgnorePKCE',
+    'ExchangeForOtherClient',
+    'ExchangeForOtherCallback',
+    'ExchangeWithoutAppBrowserState',
+    'ExchangeExpiredCode',
+    'AcceptWrongOIDCNonce',
+    'AcceptWrongOIDCIssuerOrAudience',
+    'AcceptInvalidAppTokenSignature',
+}
+REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
+    'cmd/simulator/local_sso.go',
+    'cmd/simulator/local_sso_relying_party.go',
+    'cmd/simulator/main.go',
+    'go.mod',
+    'go.sum',
+    'internal/aws/cognitoidp/federation_config.go',
+    'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/federation_publisher.go',
+    'internal/aws/cognitoidp/hosted_browser.go',
+    'internal/aws/cognitoidp/hosted_completion.go',
+    'internal/aws/cognitoidp/hosted_profile.go',
+    'internal/aws/cognitoidp/hosted_saml.go',
+    'internal/aws/cognitoidp/hosted_state.go',
+    'internal/azure/entraidp/directory.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/saml.go',
+    'internal/server/cognito_hosted.go',
+    'internal/server/server.go',
+}
+
+BASE_MODELS.add('StoreConnectionLifetime')
+BASE_INVARIANTS['StoreConnectionLifetime'] = {
+    'TypeOK', 'PeerBackingUnchanged', 'ConnectionTurnoverPreserves',
+    'CancelDiscardsStaged', 'DisposedBackingReleased', 'ClosedStoresUnavailable',
+    'ConnectionPragmasApplied', 'LiveCommittedData',
+}
+REQUIRED_MUTANTS['StoreConnectionLifetime'] = {
+    'ConnectionOwnsBacking', 'CanceledWriteCommitted', 'CanceledStageRetained',
+    'SharedStoreBacking', 'DisposedBackingRetained', 'ReconnectClosedStore',
+    'MissingReconnectPragmas',
+}
+REQUIRED_SOURCE_SCOPES['StoreConnectionLifetime'] = {
+    'internal/core/store.go', 'internal/core/store_connection_test.go',
+}
+
+BASE_MODELS.add('CloudControlParameterRequest')
+BASE_INVARIANTS['CloudControlParameterRequest'] = {
+    'TypeOK',
+    'Admission',
+    'DurableToken',
+    'PendingInvisible',
+    'RecoveryFrame',
+    'PeerIsolation',
+    'NativeEffect',
+    'TerminalResult',
+    'IdempotentReply',
+    'ReadBoundary',
+    'ProgressBoundary',
+    'WriteOnlyDescription',
+}
+REQUIRED_MUTANTS['CloudControlParameterRequest'] = {
+    'SkipControlAdmission',
+    'SkipNativeAdmission',
+    'PublishFailedSubmission',
+    'ForgetPendingToken',
+    'LosePendingAfterRestart',
+    'PublishRowDuringCommitFailure',
+    'CloseEventDuringCommitFailure',
+    'SkipWorkerRetry',
+    'RunWithoutCurrentControl',
+    'RunWithoutCurrentNative',
+    'AdoptStackOwnedResource',
+    'IgnoreResourceExistence',
+    'RunCanceledIntent',
+    'AcceptForeignCancellation',
+    'PublishFirstPatchBeforeFailedTest',
+    'PublishPeerResource',
+    'LoseSuccessfulRow',
+    'LoseTerminalReceipt',
+    'IncrementVersionTwice',
+    'ReturnConflictingClientToken',
+    'IssueAnotherRequestToken',
+    'ReadValueWithoutNativeGrant',
+    'ShowOtherPrincipalsRequest',
+    'ShowOtherRegionsRequest',
+    'ShowOtherTeamsRequest',
+    'DiscloseWriteOnlyDescription',
+}
+REQUIRED_SOURCE_SCOPES['CloudControlParameterRequest'] = {
+    'internal/aws/catalog/cloudcontrol.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/cloudcontrol_api.go',
+    'internal/aws/cloudcontrol_parameter.go',
+    'internal/aws/cloudcontrol_requests.go',
+    'internal/aws/parameters.go',
+    'internal/aws/ssm.go',
+    'internal/server/server.go',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloud-control.jsx',
+    'internal/aws/catalog/models/cloudcontrol.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/server/web/app.js',
+}
+
+BASE_MODELS.add('CrossSiteNetworkMutation')
+BASE_INVARIANTS['CrossSiteNetworkMutation'] = {
+    'TypeOK', 'StageAdmission', 'StagedInvisible',
+    'PeerIsolated', 'DiscardUnchanged', 'CommittedTogether',
+    'ReplyMatchesReceipt',
+}
+REQUIRED_MUTANTS['CrossSiteNetworkMutation'] = {
+    'IgnoreOwner', 'IgnoreProject', 'ExposeStagedDomain',
+    'TouchPeer', 'PublishValidation', 'PublishInterrupted',
+    'LoseReceipt', 'LoseOperation', 'DeleteRetryNeedsLiveTarget',
+    'ReturnConflictingReceipt',
+}
+REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'] = {
+    'internal/gcp/catalog/apis_compute.go', 'internal/gcp/catalog/engine.go', 'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/spec.go',
+}
+
+BASE_MODELS.add('CloudTraceObservations')
+BASE_INVARIANTS['CloudTraceObservations'] = {
+    'TypeOK', 'FirstPageOrdered', 'PendingInvisible', 'AdmitEligible', 'CallerBound',
+    'ValidBatchOnly', 'ProjectBound', 'PeerUnchanged', 'AllObservationsCommitted',
+    'RollbackUnchanged', 'GetCurrent', 'NextBound', 'NextStableKey', 'NextStableBody',
+}
+REQUIRED_MUTANTS['CloudTraceObservations'] = {
+    'ArrivalOrderedPage', 'ExposePendingPrefix', 'RejectValidRepeat', 'AdmitWrongOwner',
+    'AdmitWrongProject', 'SkipFinalValidation', 'CountOnlyFirstObservation',
+    'ShareCommitWithPeer', 'CommitPrefix', 'CoalesceIdenticalObservations',
+    'CancelPublishesPrefix', 'RefusalPublishesPrefix', 'GetUsesCursorHighWater',
+    'GetDropsRepeatedSpans', 'AllowPeerContinuation', 'AcceptForeignCursor',
+    'ReuseCursorForOtherView', 'IncludeNewTraceOnNextPage', 'RepeatLastTraceOnNextPage',
+    'ProjectCurrentSpanBodies', 'ExposeMinimalSpanBodies',
+}
+REQUIRED_SOURCE_SCOPES['CloudTraceObservations'] = {
+    'internal/gcp/trace/store.go', 'internal/gcp/trace/model.go', 'internal/gcp/trace/http.go',
+    'internal/server/cloud_storage.go', 'internal/gcp/internal/jsonwire/unicode.go',
+}
+
+
+# Fixed checks for locally stored customer cases and staged attachments.
+BASE_MODELS.add('SupportCaseLifecycle')
+BASE_INVARIANTS['SupportCaseLifecycle'] = {
+    'TypeOK',
+    'PeerFrame',
+    'StageContract',
+    'SubmissionContract',
+    'ResolutionContract',
+    'ReadProjection',
+    'RestartAndClock',
+}
+REQUIRED_SOURCE_SCOPES['SupportCaseLifecycle'] = {
+    'internal/aws/s3.go',
+    'internal/aws/ssm.go',
+    'internal/aws/support_gateway.go',
+    'internal/aws/supportcases/mutate.go',
+    'internal/aws/supportcases/read.go',
+    'internal/aws/supportcases/store.go',
+    'internal/server/server.go',
+}
+SUPPORT_CASE_CONTROLS = [
+    ('ExtendExpiryOnAppend', '!.expires = IF new THEN minute + 60 ELSE @', '!.expires = minute + 60', 'StageContract'),
+    ('ShortenOriginalHour', '!.expires = IF new THEN minute + 60 ELSE @', '!.expires = IF new THEN minute + 59 ELSE @', 'StageContract'),
+    ('AppendAtExpiry', 'eligible == IF new THEN db.expires = 0 ELSE Live', 'eligible == IF new THEN db.expires = 0 ELSE db.expires > 0 /\\ minute <= db.expires', 'StageContract'),
+    ('AllowFourthFile', 'valid == eligible /\\ db.staged + batch <= 3', 'valid == eligible /\\ db.staged + batch <= 4', 'StageContract'),
+    ('AppendLostFiles', '!.staged = @ + batch, !.expires', '!.staged = batch, !.expires', 'StageContract'),
+    ('StageAfterCancellation', 'success == Authorized(g) /\\ valid /\\ Commit(g)', 'success == Authorized(g) /\\ valid /\\ (Commit(g) \\/ g = "cancel")', 'StageContract'),
+    ('PersistFirstFileOfInvalidBatch', 'IF success THEN written ELSE db', 'IF success THEN written ELSE IF valid /\\ batch = 2 /\\ g = "late invalid" THEN [db EXCEPT !.staged = @ + 1] ELSE db', 'StageContract'),
+    ('CreateWithoutInitialBody', '!.messages = Append(@,Body(text,count))', '!.messages = IF creating THEN @ ELSE Append(@,Body(text,count))', 'SubmissionContract'),
+    ('DuplicateInitialMessage', '!.messages = Append(@,Body(text,count))', '!.messages = IF creating THEN <<Body(text,count),Body(text,count)>> ELSE Append(@,Body(text,count))', 'SubmissionContract'),
+    ('ReplaceInitialWithReply', '!.messages = Append(@,Body(text,count))', '!.messages = IF creating THEN Append(@,Body(text,count)) ELSE <<Body(text,count)>>', 'SubmissionContract'),
+    ('DropCommittedFile', 'count == IF setID = "none" THEN 0 ELSE db.staged', 'count == 0', 'SubmissionContract'),
+    ('AcceptExpiredAttachment', 'validSet == setID = "none" \\/ (setID = "local" /\\ Live)', 'validSet == setID = "none" \\/ (setID = "local" /\\ db.expires > 0 /\\ minute <= db.expires)', 'SubmissionContract'),
+    ('AcceptMissingAttachmentSet', 'validSet == setID = "none" \\/', 'validSet == setID \\in {"none","missing"} \\/', 'SubmissionContract'),
+    ('AcceptPeerAttachmentSet', 'validSet == setID = "none" \\/', 'validSet == setID \\in {"none","foreign"} \\/', 'SubmissionContract'),
+    ('CreateCaseAfterDenial', 'success == Authorized(g) /\\ validCase /\\ validSet /\\ Commit(g)', 'success == (Authorized(g) \\/ (creating /\\ g = "denied")) /\\ validCase /\\ validSet /\\ Commit(g)', 'SubmissionContract'),
+    ('ReplyAfterResolve', 'validCase == IF creating THEN db.status = "absent" ELSE db.status = "opened"', 'validCase == IF creating THEN db.status = "absent" ELSE db.status # "absent"', 'SubmissionContract'),
+    ('ReplyThroughForeignScope', 'success == Authorized(g) /\\ validCase /\\ validSet /\\ Commit(g)', 'success == (Authorized(g) \\/ (~creating /\\ g = "foreign")) /\\ validCase /\\ validSet /\\ Commit(g)', 'SubmissionContract'),
+    ('CreateSurvivesLateAttachmentFailure', 'IF success THEN changed ELSE db', 'IF success THEN changed ELSE IF creating /\\ validCase /\\ setID = "local" /\\ Live /\\ g = "late invalid" THEN [db EXCEPT !.status = "opened"] ELSE db', 'SubmissionContract'),
+    ('ReplySurvivesLateAttachmentFailure', 'IF success THEN changed ELSE db', 'IF success THEN changed ELSE IF ~creating /\\ validCase /\\ setID = "local" /\\ Live /\\ g = "late invalid" THEN [db EXCEPT !.messages = Append(@,Body("reply",0))] ELSE db', 'SubmissionContract'),
+    ('CommitCancelledSubmission', 'IF success THEN changed ELSE db', 'IF success \\/ (validCase /\\ validSet /\\ g = "cancel") THEN changed ELSE db', 'SubmissionContract'),
+    ('CommitFailedSubmission', 'IF success THEN changed ELSE db', 'IF success \\/ (validCase /\\ validSet /\\ g = "fault") THEN changed ELSE db', 'SubmissionContract'),
+    ('ResolveMissingCase', 'success == Authorized(g) /\\ db.status # "absent" /\\ Commit(g)', 'success == Authorized(g) /\\ Commit(g)', 'ResolutionContract'),
+    ('ResolveAfterDenial', 'success == Authorized(g) /\\ db.status # "absent" /\\ Commit(g)', 'success == (Authorized(g) \\/ g = "denied") /\\ db.status # "absent" /\\ Commit(g)', 'ResolutionContract'),
+    ('ResolveDropsCommunications', 'updated == [Clean EXCEPT !.status = "resolved"]', 'updated == [Clean EXCEPT !.status = "resolved", !.messages = <<>>]', 'ResolutionContract'),
+    ('ResolveForgesAgentReply', 'updated == [Clean EXCEPT !.status = "resolved"]', 'updated == [Clean EXCEPT !.status = "resolved", !.messages = Append(@,Body("agent",0))]', 'ResolutionContract'),
+    ('ResolveMutatesPeer', 'updated == [Clean EXCEPT !.status = "resolved"]', 'updated == [Clean EXCEPT !.status = "resolved", !.peer.status = "resolved"]', 'PeerFrame'),
+    ('FailedUploadMutatesPeer', 'IF success THEN written ELSE db', 'IF success THEN written ELSE IF g = "fault" /\\ valid THEN [db EXCEPT !.peer.staging = 0] ELSE db', 'PeerFrame'),
+    ('ExposeResolvedByDefault', '(flag /\\ db.status = "resolved")', 'db.status = "resolved"', 'ReadProjection'),
+    ('HideExplicitResolved', '(flag /\\ db.status = "resolved")', 'FALSE', 'ReadProjection'),
+    ('IncludeSuppressedCommunications', 'IF shown /\\ op \\in {"cases","messages"} THEN history', 'IF shown /\\ op \\in {"cases","summary","messages"} THEN history', 'ReadProjection'),
+    ('SuppressDefaultCommunications', 'IF shown /\\ op \\in {"cases","messages"} THEN history', 'IF shown /\\ op = "messages" THEN history', 'ReadProjection'),
+    ('DiscloseAttachmentWithoutPermission', 'canRead == Authorized(g)', 'canRead == Authorized(g) \\/ (op = "file" /\\ g = "denied")', 'ReadProjection'),
+    ('DisclosePeerCase', 'canRead == Authorized(g)', 'canRead == Authorized(g) \\/ (op \\in {"cases","summary"} /\\ present /\\ g = "foreign")', 'ReadProjection'),
+    ('LoadFileFromExpiredSet', 'file |-> IF op = "file" THEN db.messages[slot].files[ownFile] ELSE 0', 'file |-> IF op = "file" /\\ Live THEN db.messages[slot].files[ownFile] ELSE 0', 'ReadProjection'),
+    ('ReadMutatesStoredMessages', "/\\ db' = db\n    /\\ last' = Mark(op,g,db", '/\\ db\' = IF op = "messages" /\\ present THEN [db EXCEPT !.messages = <<>>] ELSE db\n    /\\ last\' = Mark(op,g,db', 'ReadProjection'),
+    ('RestartDropsAttachedMessage', "Restart ==\n /\\ db' = db", "Restart ==\n /\\ db' = (IF \\E i \\in 1..Len(db.messages): Len(db.messages[i].files) > 0 THEN [db EXCEPT !.messages = <<>>] ELSE db)", 'RestartAndClock'),
+    ('RestartExtendsDeadline', "Restart ==\n /\\ db' = db", "Restart ==\n /\\ db' = (IF Live THEN [db EXCEPT !.expires = minute + 60] ELSE db)", 'RestartAndClock'),
+]
+REQUIRED_MUTANTS['SupportCaseLifecycle'] = {entry[0] for entry in SUPPORT_CASE_CONTROLS}
+
+
+
+BASE_MODELS.add('CodeCommitGitReferences')
+BASE_INVARIANTS['CodeCommitGitReferences'] = {
+    'AtomicVisibility',
+    'CASExpectedParent',
+    'DefaultBranchCorrect',
+    'ForkIsolation',
+    'HistoryRetained',
+    'LegacyMetadataPreserved',
+    'LifetimeIsolation',
+    'PeerFrame',
+    'ReadExact',
+    'ReferenceIntegrity',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['CodeCommitGitReferences'] = {
+    'AcceptOldLifetimeAdvance',
+    'AcceptOldLifetimeFirst',
+    'AdoptForeignCommit',
+    'CancelPublishes',
+    'DeniedPublishes',
+    'DropHistoricalCommits',
+    'ExposeStagedObjects',
+    'FailurePublishes',
+    'ForkChangesDefault',
+    'ForkMovesExistingTip',
+    'MutatePeerReference',
+    'PartialObjectPublication',
+    'ReadLatestInsteadOfHistory',
+    'ReadStagedObject',
+    'ReplaceLegacyMetadata',
+    'SameARNHistoryAdoption',
+    'StaleParentOverwrite',
+    'WrongFirstDefault',
+}
+REQUIRED_SOURCE_SCOPES['CodeCommitGitReferences'] = {
+    'internal/aws/catalog/codecommit_content.go',
+    'internal/aws/catalog/codecommit_objects.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_compute.go',
+}
+
+
+BASE_MODELS.add('CodeCommitConsoleIntent')
+BASE_INVARIANTS['CodeCommitConsoleIntent'] = {
+    'Acknowledged',
+    'ChoiceAndParent',
+    'ConflictKeepsEdit',
+    'CurrentIsObservation',
+    'NoReplay',
+    'PhysicalAdmission',
+    'RecoveryCompletes',
+    'RecoveryEvidence',
+    'SavedWhenVerified',
+    'TypeOK',
+    'UnknownLock',
+}
+REQUIRED_MUTANTS['CodeCommitConsoleIntent'] = {
+    'AcceptMalformedAck',
+    'AcceptRetiredRecovery',
+    'AttributeAppliedLossToThisCommand',
+    'AutomaticallyReplayLostWrite',
+    'ClaimMissingResponseIsSuccess',
+    'ClearOnUnavailableRead',
+    'CreditCurrentReadToPreviousWrite',
+    'DiscardDraftOnConflict',
+    'DropObservedParentOnUpdate',
+    'EditDetachedHistory',
+    'FailToRecognizeExhaustedBranchAbsence',
+    'ForkCurrentTipInsteadOfInspectedCommit',
+    'IgnoreChangedScopeAtRecoveryEnd',
+    'IgnoreChangedScopeAtRecoveryStart',
+    'IgnoreObservedBranchMovement',
+    'InferAbsenceFromPartialList',
+    'InferEmptyFromIncompletePage',
+    'LeaveVerifiedMissingFileLocked',
+    'LockAfterVerifiedReadback',
+    'ObserveUnrelatedBranch',
+    'ObserveUnrelatedFilePath',
+    'PublishAfterFinalScopeChanged',
+    'RecoverPutFromBranchOnly',
+    'ResendDuringSuccessfulRecovery',
+    'RetainObsoleteDraftAfterRecovery',
+    'SendAfterPreflightAbort',
+    'SendAfterRepositoryReplacement',
+    'SendParentOnFirstCommit',
+    'TreatLostResponseAsDefinitiveFailure',
+    'TrustMismatchedTreeOrParent',
+    'TrustWrongStoredFile',
+    'WriteAnotherBranch',
+}
+REQUIRED_SOURCE_SCOPES['CodeCommitConsoleIntent'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/codecommit-content.jsx',
+    'tools/console/src/codecommit-content.mjs',
+}
+
+
+# Independent local CloudFront delivery and invalidation controls. Keep these
+# literal sets separate from the mutable model registry they protect.
+BASE_MODELS.add('CloudFrontLocalCache')
+BASE_INVARIANTS['CloudFrontLocalCache'] = {
+    'TypeOK', 'FreshJointAuthority', 'ExactHitIdentity', 'MissReadsOrigin',
+    'FailureRollsBack', 'RefusalUnchanged', 'StaleETagUnchanged',
+    'UpdateClearsCache', 'InvalidationClearsCache', 'RestartPreserves', 'PeerUnchanged',
+}
+REQUIRED_MUTANTS['CloudFrontLocalCache'] = {
+    'MissingObjectGrant', 'MissingDistributionGrant', 'WrongOriginLifetime',
+    'CrossActorHit', 'ExpiredHit', 'IgnoreETag', 'UpdateRetainsCache',
+    'InvalidationRetainsCache', 'FailedInvalidationEvicts',
+}
+REQUIRED_SOURCE_SCOPES['CloudFrontLocalCache'] = {
+    'internal/aws/cloudfront_distribution.go', 'internal/aws/cloudfront_distribution_store.go',
+    'internal/aws/cloudfront_distribution_http.go', 'internal/aws/cloudfront_distribution_list.go',
+    'internal/aws/cloudfront_vpc_origin.go', 'internal/aws/ssm.go', 'internal/server/server.go',
+    'internal/aws/cloudfront_distribution_interrupt_test.go',
+}
+
+BASE_MODELS.add('CloudFrontConsoleEpoch')
+BASE_INVARIANTS['CloudFrontConsoleEpoch'] = {'StableUnknownCaller', 'ProtectedDownload', 'CurrentReceipt', 'TypeOK', 'OneCurrentWrite', 'ExplicitWriteConfirmation', 'CurrentContent', 'AcknowledgedReceipt'}
+REQUIRED_MUTANTS['CloudFrontConsoleEpoch'] = {'UnconfirmedWrite', 'PublishOldRead', 'RetainOldContent', 'ReplayDifferentCaller', 'OldReadUnlocksWrite', 'FreshCallerWhileUnknown', 'UnknownAcknowledged', 'UnsafeContent', 'PublishOldReceipt'}
+REQUIRED_SOURCE_SCOPES['CloudFrontConsoleEpoch'] = {'internal/aws/cloudfront_distribution_http.go', 'tools/console/src/cloudfront-local.jsx', 'tools/console/src/cloudfront-local.mjs', 'internal/server/web/app.js', 'tools/console/src/console-navigation.mjs', 'tools/console/src/main.jsx'}
+REQUIRED_SOURCE_SCOPES['CloudFrontConsoleEpoch'].add('tools/console/src/console-home.jsx')
+
+
+# Native B2BI quota discovery uses a computed read projection, not stored CRUD.
+BASE_MODELS.add('ServiceQuotaDiscovery')
+BASE_INVARIANTS['ServiceQuotaDiscovery'] = {'TypeOK', 'RestartPreservesFrame', 'ReadPreservesFrame', 'PeerPreserved', 'ReadProjectionCorrect'}
+REQUIRED_MUTANTS['ServiceQuotaDiscovery'] = {'AppliedUsesPublishedDefault', 'AppliedGetRequiresWildcard', 'ResourceLevelIgnored', 'PeerCapacityReturned', 'UnavailableRegionAdvertised', 'UnknownServiceProjected', 'UnknownQuotaProjected', 'SingleRowInventsCursor', 'ReadChangesSelectedUsage', 'ReadChangesPeerUsage', 'AppliedReportsRemaining', 'ForeignTokenAccepted', 'DefaultUsesApplied', 'WildcardReadsUseQuotaARN', 'DefaultInventsQuotaARN', 'UnrelatedActionAllowed', 'ExplicitDenyIgnored', 'AbsentBindingFallsBackToDefault'}
+REQUIRED_SOURCE_SCOPES['ServiceQuotaDiscovery'] = {'internal/aws/catalog/engine.go', 'internal/aws/catalog/services_business.go', 'internal/aws/catalog/semantics.go', 'internal/aws/catalog/service_quotas.go'}
+
+
+BASE_MODELS.add('ServiceQuotaRequests')
+BASE_INVARIANTS['ServiceQuotaRequests'] = {
+    'TypeOK',
+    'Admissions',
+    'CommitFrame',
+    'StoredFields',
+    'Capacity',
+    'Visibility',
+    'Lookup',
+    'PageScope',
+    'PrivateStage',
+    'ContenderFrame',
+    'RestartFrame',
+}
+REQUIRED_MUTANTS['ServiceQuotaRequests'] = {
+    'AdmitDenied',
+    'AdmitNonIncrease',
+    'AdmitOversize',
+    'AdmitWrongLevel',
+    'AdmitUnsupportedScope',
+    'AllowAnotherPending',
+    'RefuseIndependentRegion',
+    'RefuseOtherTeamDueToPeer',
+    'CountOnlyThisRegion',
+    'CountBothTeamDatabases',
+    'MissAQueuedPendingWinner',
+    'RejectContenderAfterRollback',
+    'RivalErasesPrivateStage',
+    'PublishSpeculativeData',
+    'KeepCanceledRequest',
+    'KeepTimedOutRequest',
+    'KeepFaultedRequest',
+    'KeepMismatchedReadback',
+    'KeepFailedCommit',
+    'LoseCommittedButUnacknowledged',
+    'AcknowledgeWithoutRow',
+    'ReportIdAfterLostReply',
+    'KeepPrivateRowAfterCancellation',
+    'DeletePeerHistoryWhenCommitting',
+    'RaiseAppliedQuotaOnRequest',
+    'RequestConsumesProfileSlot',
+    'TurnFalseIntoPending',
+    'ApproveOmitted',
+    'CreateSyntheticSupportCase',
+    'StoreWrongApplicant',
+    'StoreAppliedInsteadOfDesired',
+    'ReturnAnotherTeamId',
+    'ReturnOnlyAvailableSlots',
+    'BlockLastProfileSlot',
+    'CannotReuseReleasedProfile',
+    'OtherScopeGet',
+    'AgeOutDirectRequest',
+    'DiscloseDeniedLookup',
+    'ListOlderThanNinetyDays',
+    'DropAtCurrentInstant',
+    'ReturnOldestFirst',
+    'DropExactNinetiethDay',
+    'AgeOutByQuota',
+    'LeakFutureGeneralAfterClockRollback',
+    'DropFutureByQuotaAfterClockRollback',
+    'HideFutureExactLookupAfterClockRollback',
+    'ListPeerRegion',
+    'ListOtherDatabase',
+    'IgnoreTerminalFilter',
+    'IgnorePendingFilter',
+    'ReportUnobservedApproval',
+    'ReportResourceScopedQuota',
+    'ReportOtherServiceQuota',
+    'IgnoreListAuthority',
+    'ContinueWithoutFreshAuthority',
+    'AcceptOtherScopeCursor',
+    'AcceptOtherActorCursor',
+    'AcceptOtherOperationCursor',
+    'AcceptChangedFilterCursor',
+    'AcceptPriorProcessCursor',
+    'AcceptBadToken',
+    'RepeatBoundaryRow',
+    'UseTimestampInCursor',
+    'EmitLastPageCursor',
+    'LoseRealContinuation',
+    'DiscardHistoryOnReopen',
+    'RetainCursorAuthorityOnRestart',
+    'PruneByGeneralAgeOnRead',
+    'RequireWildcardForRequest',
+    'RequireWildcardForByquota',
+    'UseNamedQuotaForGeneral',
+    'UseNamedQuotaForGet',
+    'AdmitOtherQuotaARN',
+    'OverrideExplicitRequestDeny',
+    'AcceptNamedGrantOnGenericContinuation',
+}
+REQUIRED_SOURCE_SCOPES['ServiceQuotaRequests'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/service-quotas.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/service_quota_requests.go',
+    'internal/aws/catalog/service_quotas.go',
+}
+
+
+BASE_MODELS.add('ServiceQuotaRequestConsole')
+BASE_INVARIANTS['ServiceQuotaRequestConsole'] = {
+    'SingleIntent',
+    'NoAutomaticWrite',
+    'NativeFrame',
+    'SavedExactlyOnce',
+    'Acknowledgement',
+    'FreshRecovery',
+    'ObservedOnly',
+    'SeparateIntent',
+    'RetiredRead',
+    'ScopeCleared',
+    'BlockedRetry',
+    'FreshCapacity',
+    'VisibleLookup',
+    'VisibleMount',
+}
+REQUIRED_MUTANTS['ServiceQuotaRequestConsole'] = {
+    'SubmitUnknownAgain',
+    'SendWithoutAppliedCapacity',
+    'SubmitWithWrongPrincipal',
+    'SendFromWrongMountedGeneration',
+    'CommitToAnotherRegion',
+    'CollapseTwoTerminalIDs',
+    'RepeatPendingAfterSeparateIntent',
+    'LoseEarlierSameAmountHolder',
+    'AcknowledgeAnUnstoredRow',
+    'TreatSavedTransportLossAsConfirmed',
+    'TreatUnknownLossAsRefusal',
+    'TreatDefinitiveRefusalAsUnknown',
+    'ConfirmBadBody',
+    'ConfirmWrongAmount',
+    'ConfirmWrongStatus',
+    'ConfirmWrongArn',
+    'BindOldIdenticalRowToLostSubmit',
+    'PublishRetiredAckAcrossScope',
+    'PublishOldUnknownAcrossRemount',
+    'KeepArmedWhileNewRecoveryBegins',
+    'KeepArmedAcrossCapacityClear',
+    'ArmFromOrdinaryByQuota',
+    'ArmFromGeneral',
+    'ArmFromFiltered',
+    'ArmFromResource',
+    'ArmFromNext',
+    'ArmFromAuto',
+    'ArmFromInspect',
+    'ArmFromCapacity',
+    'ArmAfterDenied',
+    'ArmAfterFailed',
+    'ArmAfterWrongOwner',
+    'ArmAfterMalformed',
+    'RetainArmAfterPermissionLoss',
+    'InferFromCurrentMatchingAmount',
+    'GroupReadShowsPeerRow',
+    'PermitEvenWhenExplicitReadFailed',
+    'SeparateClickSendsAgain',
+    'RecoverySilentlyResends',
+    'BackfillCaseDuringRecovery',
+    'TreatSavedHistoryAsConfirmedOutcome',
+    'BlindRetryAfterLostAck',
+    'ReleaseOnBlockedClick',
+    'CarryUnknownAcrossNewMount',
+    'SameTileRetiredSuccessArmsNewMount',
+    'StaleDenialErasesNewlyArmedView',
+    'RetainAppliedCapacityAfter403',
+    'ReopenEditorWithoutFreshCapacity',
+    'DisplayFirstPageAsRealContinuation',
+    'KeepPriorLookupAfterNativeDenial',
+    'GuessLostLookupFromHistory',
+    'ShowQuotaInHiddenView',
+    'ReturningToViewInheritsOldPermit',
+}
+REQUIRED_SOURCE_SCOPES['ServiceQuotaRequestConsole'] = {
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/main.jsx',
+    'tools/console/src/service-quotas.jsx',
+    'tools/console/src/service-quotas.mjs',
+    'internal/server/web/app.js',
+}
+
+
+# Pin the KMS effective-grant controls independently of the editable registry.
+BASE_MODELS.add('KMSRoleGrantLifecycle')
+BASE_INVARIANTS['KMSRoleGrantLifecycle'] = {
+    'TypeOK',
+    'ManagementAuthorized',
+    'CreateRequiresEnabled',
+    'GrantToLiveRole',
+    'PermittedManagementWorks',
+    'GrantWriteFrame',
+    'VerifiedDescribe',
+    'ExplicitDenyWins',
+    'DirectOrBoundGrant',
+    'PermittedDescribeWorks',
+    'RestartFrame',
+}
+REQUIRED_SOURCE_SCOPES['KMSRoleGrantLifecycle'] = {
+    'internal/aws/kms_dispatch.go',
+    'internal/aws/kms_grants.go',
+    'internal/aws/kms_http.go',
+    'internal/aws/kms_store.go',
+    'internal/aws/sts_credentials.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access_sdk.go',
+}
+KMS_ROLE_GRANT_CONTROLS = [
+    ('SkipManagementIAM', 'authorized == manager = "allowed"', 'authorized == TRUE', 'ManagementAuthorized'),
+    ('CreateOnDisabledKey', 'canCreate == rolePresent /\\ k \\in enabled /\\ grants[k] = 0', 'canCreate == rolePresent /\\ grants[k] = 0', 'CreateRequiresEnabled'),
+    ('CreateForMissingRole', 'canCreate == rolePresent /\\ k \\in enabled /\\ grants[k] = 0', 'canCreate == k \\in enabled /\\ grants[k] = 0', 'GrantToLiveRole'),
+    ('UseDeletedRole', 'sessionOK == rolePresent /\\ session # 0 /\\ session = generation', 'sessionOK == session # 0 /\\ session = generation', 'VerifiedDescribe'),
+    ('RejectDisabledRevocation', 'canRevoke == grants[k] # 0', 'canRevoke == grants[k] # 0 /\\ k \\in enabled', 'PermittedManagementWorks'),
+    ('RejectDisabledList', '[] op = "revoke" -> canRevoke\n                                   [] OTHER -> TRUE', '[] op = "revoke" -> canRevoke\n                                   [] OTHER -> k \\in enabled', 'PermittedManagementWorks'),
+    ('CreateWithWrongGeneration', 'op = "create" -> [grants EXCEPT ![k] = generation]', 'op = "create" -> [grants EXCEPT ![k] = 1]', 'GrantWriteFrame'),
+    ('RevokeLeavesGrant', 'op = "revoke" -> [grants EXCEPT ![k] = 0]', 'op = "revoke" -> grants', 'GrantWriteFrame'),
+    ('RevokeClearsPeer', 'op = "revoke" -> [grants EXCEPT ![k] = 0]', 'op = "revoke" -> Empty', 'GrantWriteFrame'),
+    ('RefusalMutatesGrants', 'IF ~success THEN grants', 'IF ~success THEN Empty', 'GrantWriteFrame'),
+    ('AcceptUnsignedDescribe', 'signedOK == request = "canonical"', 'signedOK == request \\in {"canonical","unsigned"}', 'VerifiedDescribe'),
+    ('AcceptWrongKMSOperation', 'signedOK == request = "canonical"', 'signedOK == request \\in {"canonical","other target"}', 'VerifiedDescribe'),
+    ('AcceptPeerScope', 'signedOK == request = "canonical"', 'signedOK == request \\in {"canonical","foreign scope"}', 'VerifiedDescribe'),
+    ('AcceptExpiredSession', 'signedOK == request = "canonical"', 'signedOK == request \\in {"canonical","expired"}', 'VerifiedDescribe'),
+    ('AcceptStaleSession', 'sessionOK == rolePresent /\\ session # 0 /\\ session = generation', 'sessionOK == rolePresent /\\ session # 0', 'VerifiedDescribe'),
+    ('OverrideExplicitDeny', 'success == sessionOK /\\ signedOK /\\ ~denied /\\ (direct \\/ bound)', 'success == sessionOK /\\ signedOK /\\ (direct \\/ bound)', 'ExplicitDenyWins'),
+    ('RebindSameRoleName', 'bound == sameRole /\\ grants[k] = generation', 'bound == sameRole /\\ grants[k] # 0', 'DirectOrBoundGrant'),
+    ('AllowOtherGrantee', 'bound == sameRole /\\ grants[k] = generation', 'bound == grants[k] = generation', 'DirectOrBoundGrant'),
+    ('GrantAuthorizesPeerKey', 'bound == sameRole /\\ grants[k] = generation', 'bound == sameRole /\\ (grants[k] = generation \\/ grants[3-k] = generation)', 'DirectOrBoundGrant'),
+    ('IgnoreGrantedPermission', '~denied /\\ (direct \\/ bound)', '~denied /\\ direct', 'PermittedDescribeWorks'),
+    ('RequireGrantForDirectPermission', '~denied /\\ (direct \\/ bound)', '~denied /\\ bound', 'PermittedDescribeWorks'),
+    ('RestartDeletesGrants', 'LET persisted == grants', 'LET persisted == Empty', 'RestartFrame'),
+    ('RestartRetainsSession', 'retainedSession == 0', 'retainedSession == session', 'RestartFrame'),
+]
+REQUIRED_MUTANTS['KMSRoleGrantLifecycle'] = {entry[0] for entry in KMS_ROLE_GRANT_CONTROLS}
+
+
+# Fixed scenarios for the single-region scheduled deletion model.
+BASE_MODELS.add('KMSScheduledDeletion')
+BASE_INVARIANTS['KMSScheduledDeletion'] = {
+    'TypeOK',
+    'ScheduleContract',
+    'CancelContract',
+    'ExpiryBoundary',
+    'AtomicExpiry',
+    'OperationMatrix',
+    'RestartPreservesDeadline',
+    'TimePreservesStorage',
+}
+REQUIRED_SOURCE_SCOPES['KMSScheduledDeletion'] = {
+    'internal/aws/kms_aliases.go',
+    'internal/aws/kms_crypto.go',
+    'internal/aws/kms_deletion.go',
+    'internal/aws/kms_grants.go',
+    'internal/aws/kms_http.go',
+    'internal/aws/kms_store.go',
+    'internal/aws/kms_types.go',
+}
+KMS_DELETION_CONTROLS = [
+    ('DefaultToMinimum', 'days == IF window = Omitted THEN 30', 'days == IF window = Omitted THEN 7', 'ScheduleContract'),
+    ('AcceptSixDays', 'inputOK == days \\in 7..30', 'inputOK == days \\in 6..30', 'ScheduleContract'),
+    ('AcceptThirtyOneDays', 'inputOK == days \\in 7..30', 'inputOK == days \\in 7..31', 'ScheduleContract'),
+    ('ScheduleWithoutPermission', 'allowed == permitted /\\ inputOK', 'allowed == inputOK', 'ScheduleContract'),
+    ('ReschedulePending', 'inputOK /\\ db.state \\in {"Enabled","Disabled"}', 'inputOK /\\ db.state # "Gone"', 'ScheduleContract'),
+    ('RefuseDisabledSchedule', 'inputOK /\\ db.state \\in {"Enabled","Disabled"}', 'inputOK /\\ db.state = "Enabled"', 'ScheduleContract'),
+    ('UseRelativeDeadline', '!.deadline = day + days', '!.deadline = days', 'ScheduleContract'),
+    ('ScheduleAfterFailedWrite', 'IF success THEN written ELSE db', 'IF allowed THEN written ELSE db', 'ScheduleContract'),
+    ('CancelWithoutPermission', 'success == permitted /\\ Waiting /\\ ~fault', 'success == Waiting /\\ ~fault', 'CancelContract'),
+    ('CancelWithoutPending', 'success == permitted /\\ Waiting /\\ ~fault', 'success == permitted /\\ db.state # "Gone" /\\ ~fault', 'CancelContract'),
+    ('AllowCancelAtExpiry', "IN /\\ ~Due\n    /\\ db' = IF success THEN changed ELSE db", "IN /\\ TRUE\n    /\\ db' = IF success THEN changed ELSE db", 'CancelContract'),
+    ('CancelEnablesCrypto', 'changed == [db EXCEPT !.state = "Disabled", !.deadline = 0]', 'changed == [db EXCEPT !.state = "Enabled", !.deadline = 0]', 'CancelContract'),
+    ('CancelRetainsDeadline', 'changed == [db EXCEPT !.state = "Disabled", !.deadline = 0]', 'changed == [db EXCEPT !.state = "Disabled"]', 'CancelContract'),
+    ('CancelDropsExistingGrant', 'changed == [db EXCEPT !.state = "Disabled", !.deadline = 0]', 'changed == [db EXCEPT !.state = "Disabled", !.deadline = 0, !.grant = FALSE]', 'CancelContract'),
+    ('CancelAfterFailedWrite', 'IF success THEN changed ELSE db', 'IF permitted /\\ Waiting THEN changed ELSE db', 'CancelContract'),
+    ('PurgeBeforeDeadline', 'crossed == Waiting /\\ day >= db.deadline', 'crossed == Waiting /\\ day + 1 >= db.deadline', 'ExpiryBoundary'),
+    ('MissDeadlineEquality', 'crossed == Waiting /\\ day >= db.deadline', 'crossed == Waiting /\\ day > db.deadline', 'ExpiryBoundary'),
+    ('PurgeCancelledKey', 'crossed == Waiting /\\ day >= db.deadline', 'crossed == (Waiting /\\ day >= db.deadline) \\/ (last.kind = "cancel" /\\ last.ok /\\ db.state = "Disabled")', 'ExpiryBoundary'),
+    ('KeepExpiredKey', 'purged == [db EXCEPT !.state = "Gone"', 'purged == [db EXCEPT !.state = "Disabled"', 'AtomicExpiry'),
+    ('LeaveKeyMaterial', '!.deadline = 0, !.material = FALSE', '!.deadline = 0, !.material = TRUE', 'AtomicExpiry'),
+    ('LeaveGrant', '!.grant = FALSE, !.alias = IF @', '!.grant = TRUE, !.alias = IF @', 'AtomicExpiry'),
+    ('LeaveTargetAlias', 'IF @ = "target" THEN "none" ELSE @', '@', 'AtomicExpiry'),
+    ('DeleteMovedAlias', 'IF @ = "target" THEN "none" ELSE @', '"none"', 'AtomicExpiry'),
+    ('PurgePeerAlias', '!.grant = FALSE, !.alias = IF @', '!.grant = FALSE, !.peerAlias = FALSE, !.alias = IF @', 'AtomicExpiry'),
+    ('PurgePeerGrant', '!.grant = FALSE, !.alias = IF @', '!.grant = FALSE, !.peerGrant = FALSE, !.alias = IF @', 'AtomicExpiry'),
+    ('PurgePeerKeyMaterial', '!.deadline = 0, !.material = FALSE', '!.deadline = 0, !.material = FALSE, !.peerMaterial = FALSE', 'AtomicExpiry'),
+    ('PartialFaultCommit', 'IF commit THEN purged ELSE db', 'IF commit THEN purged ELSE IF crossed THEN [db EXCEPT !.grant = FALSE] ELSE db', 'AtomicExpiry'),
+    ('ObserveExpiredMetadata', "IN /\\ ~Due\n    /\\ db' = IF allowed THEN change ELSE db", 'IN /\\ (~Due \\/ op = "read")\n    /\\ db\' = IF allowed THEN change ELSE db', 'OperationMatrix'),
+    ('PendingCrypto', 'op = "crypto" -> db.state = "Enabled"', 'op = "crypto" -> db.state \\in {"Enabled","Pending"}', 'OperationMatrix'),
+    ('EnablePending', 'op \\in {"enable","disable"} -> stable', 'op \\in {"enable","disable"} -> present', 'OperationMatrix'),
+    ('CreateGrantWhilePending', 'op = "createGrant" -> db.state = "Enabled" /\\ ~db.grant', 'op = "createGrant" -> db.state \\in {"Enabled","Pending"} /\\ ~db.grant', 'OperationMatrix'),
+    ('DenyPendingSignedDescribe', 'op = "signedDescribe" -> present /\\ db.grant', 'op = "signedDescribe" -> stable /\\ db.grant', 'OperationMatrix'),
+    ('DenyPendingRevocation', 'op = "revoke" -> present /\\ db.grant', 'op = "revoke" -> stable /\\ db.grant', 'OperationMatrix'),
+    ('DenyMovingAway', 'op = "moveAway" -> db.alias = "target"\n', 'op = "moveAway" -> db.alias = "target" /\\ stable\n', 'OperationMatrix'),
+    ('MoveOntoPending', 'OTHER -> db.alias = "peer" /\\ stable', 'OTHER -> db.alias = "peer" /\\ present', 'OperationMatrix'),
+    ('CreateAliasWhilePending', 'op = "createAlias" -> db.alias = "none" /\\ stable', 'op = "createAlias" -> db.alias = "none" /\\ present', 'OperationMatrix'),
+    ('RestartReplacesDeadline', "Restart ==\n /\\ db' = db", "Restart ==\n /\\ db' = IF Waiting THEN [db EXCEPT !.deadline = day + 7] ELSE db", 'RestartPreservesDeadline'),
+    ('RollbackRevivesMissingKey', "/\\ day' = t\n /\\ UNCHANGED db", '/\\ day\' = t\n /\\ db\' = IF t < day /\\ db.state = "Gone" THEN Initial("Disabled") ELSE db', 'TimePreservesStorage'),
+]
+REQUIRED_MUTANTS['KMSScheduledDeletion'] = {entry[0] for entry in KMS_DELETION_CONTROLS}
+
+
+BASE_MODELS.add('ALBNativePlacement')
+BASE_INVARIANTS['ALBNativePlacement'] = {
+    'TypeOK',
+    'AdmittedPlacement',
+    'CanceledUnchanged',
+    'ReopenUnchanged',
+    'StageInvisible',
+    'LegacyUnbound',
+    'ProjectionExact',
+    'CompleteReferences',
+    'ReferencesExist',
+}
+REQUIRED_MUTANTS['ALBNativePlacement'] = {
+    'IgnoreAvailabilityZone',
+    'AcceptForeignSubnetVpc',
+    'AcceptForeignGroupVpc',
+    'AcceptForeignRegion',
+    'AcceptForeignTeam',
+    'AcceptStackResource',
+    'InventDefaultGroup',
+    'AdmitDeletedTarget',
+    'PublishDuringStaging',
+    'ReverseZoneProjection',
+    'WrongVpcProjection',
+    'PartialReferences',
+    'CanceledPartialReferences',
+    'CanceledRowCommitted',
+    'DeleteBoundResource',
+    'ReleaseBothOwners',
+    'AdoptLegacyReferences',
+    'ReopenLosesOwnership',
+}
+REQUIRED_SOURCE_SCOPES['ALBNativePlacement'] = {
+    'internal/aws/elb_placement.go',
+    'internal/aws/elb_store.go',
+    'internal/aws/elb_query.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_security_groups_native_store.go',
+    'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('ALBConsoleWorkflow')
+BASE_INVARIANTS['ALBConsoleWorkflow'] = {
+    'TypeOK',
+    'ReadAdmission',
+    'TruthfulHealth',
+    'DeniedProjection',
+    'ScopeFrame',
+    'RetiredWriteFrame',
+    'SingleSend',
+    'NativeFrame',
+    'Acknowledgement',
+    'CompleteDetail',
+    'BoundReadback',
+    'CheckedHealth',
+    'ObservedOnly',
+    'LinkFrame',
+    'PreflightAdmission',
+}
+REQUIRED_MUTANTS['ALBConsoleWorkflow'] = {
+    'ReuseTicketAcrossSource',
+    'ReuseTicketAcrossRegion',
+    'ReuseTicketAcrossPrincipal',
+    'ReuseTicketAcrossSection',
+    'ReuseTicketAcrossBalancerSelection',
+    'ReuseTicketAcrossGroupSelection',
+    'ReuseTicketAcrossMount',
+    'PublishRetiredSuccess',
+    'EraseFreshResultWithRetiredDenial',
+    'PublishDetailWithoutListeners',
+    'PublishDetailWithoutGroups',
+    'PublishGroupWithoutHealth',
+    'PublishWrongARN',
+    'DescribeEmptyHealthAsHealthy',
+    'DescribeUnhealthyAsHealthy',
+    'DescribeDeniedHealthAsHealthy',
+    'RestorePageAndMarkerAfterDenial',
+    'CarryPreviousRowsAndCursor',
+    'CarryUncertainWriteToNewScope',
+    'PublishFormerWriteAfterSwitch',
+    'SubmitSiblingArn',
+    'ChangePathOnRefusal',
+    'OverwriteSiblingPath',
+    'AcknowledgeWithoutReread',
+    'AcceptWrongAckARN',
+    'AcceptWrongAckPath',
+    'AcceptLostAcknowledgement',
+    'TreatDeniedWriteAsUncertain',
+    'IgnoreSavedPathMismatch',
+    'ReadSiblingGroupAsSaved',
+    'SkipDeniedSavedGroup',
+    'SkipUnavailableSavedGroup',
+    'CertifySavedPathBeforeHealth',
+    'AcceptOtherGroupHealth',
+    'AcceptDeniedHealth',
+    'AcceptUnavailableHealth',
+    'PublishEmptyReadbackAsHealthy',
+    'ReleaseFromOtherArn',
+    'ReleaseFromInventory',
+    'ReleaseFromDeniedRefresh',
+    'ReleaseFromFailedRefresh',
+    'ReleaseFromImplicitRefresh',
+    'ClaimLostWriteFromCurrentValue',
+    'ReportRequestedPathAfterRefusedLostAck',
+    'IgnoreConfirmedGroupAbsence',
+    'ResendAfterLostAck',
+    'RetryAutomaticallyAfterLostAck',
+    'SendAfterDetachment',
+    'SendAfterMoveToDifferentBalancer',
+    'PreflightWrongGroup',
+    'PreflightPermissionLoss',
+    'PreflightUnavailable',
+    'ConfirmResponseFromChangedParent',
+    'ReadReassociatedGroupAsLinked',
+    'ExposeMismatchedLinkedRows',
+    'ExposeMismatchedGroupDetail',
+    'ExposeMovedGroupPathAfterLostAck',
+    'KeepDetachedGroupLockedAfterExactRefresh',
+    'CallReassociationAConfirmedSave',
+    'ChangeRequestedPathWhenMovingListener',
+    'IgnoreReassociationToSecondBalancer',
+}
+REQUIRED_SOURCE_SCOPES['ALBConsoleWorkflow'] = {
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/elb.jsx',
+    'tools/console/src/elb.mjs',
+    'tools/console/src/main.jsx',
+}
+
+
+BASE_MODELS.add('CloudWatchMetricTransaction')
+BASE_INVARIANTS['CloudWatchMetricTransaction'] = {
+    'TypeOK', 'StagedInvisible', 'PeerPreserved', 'RepeatedObservationsCount',
+    'AtomicAccepted', 'RejectedUnchanged', 'ReadAndRestartPreserve', 'BoundedRows', 'ReadAggregates',
+}
+REQUIRED_MUTANTS['CloudWatchMetricTransaction'] = {
+    'PublishBeforeCommit', 'RetentionDeletesPeer', 'PartialBatchValue', 'CollapseRepeatedObservations',
+    'CanceledRetentionCommitted', 'DeniedWriteAdmitted', 'ReadSeesStaged', 'InclusiveEnd',
+    'IgnoreIdentity', 'IgnoreUnitFilter', 'UnweightedWindowAverage', 'QuotaIgnored', 'RestartLosesRows',
+}
+REQUIRED_SOURCE_SCOPES['CloudWatchMetricTransaction'] = {
+    'internal/aws/cloudwatchmetrics/store.go', 'internal/aws/cloudwatchmetrics/http.go',
+    'internal/aws/cloudwatchmetrics/form.go', 'internal/aws/cloudwatch_metrics_gateway.go',
+    'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('SESLocalDomainProof')
+BASE_INVARIANTS['SESLocalDomainProof'] = {
+    'AbortVisible',
+    'DNSWriteFrame',
+    'DeleteFrame',
+    'FreshGeneration',
+    'PeerIdentityFrame',
+    'PhysicalZoneCapture',
+    'ReadCurrentProof',
+    'ReadRestartFrame',
+    'RefusalFrame',
+    'Rights',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['SESLocalDomainProof'] = {
+    'AcceptDuplicateZone',
+    'AcceptTwoRecords',
+    'AdoptReplacementZone',
+    'AlwaysCaptureFirstZone',
+    'BorrowOtherRegionSelectors',
+    'BorrowPeerDNS',
+    'CacheAfterRecordRemoval',
+    'CancelCreatesIdentity',
+    'CanceledDeleteAcknowledged',
+    'CreateAdoptsPeerIdentity',
+    'DeleteRemovesDNS',
+    'DeniedDeleteChangesState',
+    'IgnoreWrongOwner',
+    'IgnoreWrongTarget',
+    'NamedGrantLists',
+    'RecreateReusesTokens',
+    'ReissueTokensOnRestart',
+}
+REQUIRED_SOURCE_SCOPES['SESLocalDomainProof'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/sesv2.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/ses_domain_identity.go',
+    'internal/aws/route53_http.go',
+    'internal/aws/route53_ses_identity.go',
+    'internal/aws/route53_store.go',
+    'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('SESLocalMailbox')
+BASE_INVARIANTS['SESLocalMailbox'] = {
+    'Admission',
+    'Capacity',
+    'ContentBinding',
+    'Deletion',
+    'NoFalseAck',
+    'Publication',
+    'ReadProjection',
+    'TypeOK',
+    'UnpublishedFrame',
+}
+REQUIRED_MUTANTS['SESLocalMailbox'] = {
+    'AdmitThirdReceipt',
+    'AdmitUnprivilegedPurge',
+    'AttachPriorIdentifier',
+    'DiscardLostSubmission',
+    'EchoLostIdentifier',
+    'ExposeForeignReceipts',
+    'IgnoreAddress',
+    'IgnoreDNS',
+    'IgnoreSender',
+    'IgnoreTemplate',
+    'InspectAsSender',
+    'InventMissingBytes',
+    'InventRejectedDownload',
+    'ListWithPendingRow',
+    'PublishAtStage',
+    'PublishOnCancel',
+    'PublishOnVeto',
+    'PurgePeerBytes',
+    'PurgeSameTeamSibling',
+    'ReadPeerContent',
+    'ReissueOlderID',
+    'RestartDropsEntries',
+    'ReturnDifferentBytes',
+    'ReturnStagedIdentifier',
+    'StoreWrongTemplate',
+}
+REQUIRED_SOURCE_SCOPES['SESLocalMailbox'] = {
+    'internal/aws/catalog/ses_message_wire.go',
+    'internal/aws/jsonwire/unicode.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/ses_domain_identity.go',
+    'internal/aws/catalog/ses_sink.go',
+    'internal/aws/catalog/ses_sink_receipts.go',
+    'internal/aws/catalog/ses_template_preview.go',
+    'internal/core/policy.go',
+    'internal/server/server.go',
+    'internal/server/ses_sink.go',
+}
+
+
+BASE_MODELS.add('KinesisVideoRetention')
+BASE_INVARIANTS['KinesisVideoRetention'] = {
+    'FragmentNumber',
+    'FragmentTimecode',
+    'PeerRows',
+    'RefusedFrame',
+    'ReplyKind',
+    'RetainedRows',
+    'RetentionVersion',
+    'ReturnedMedia',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['KinesisVideoRetention'] = {
+    'KeepExpiredPeerOnPut',
+    'ReapPeerOnRead',
+    'AcceptCustomerKeyMedia',
+    'AcceptExpiredOrRetiredCursor',
+    'AcceptMalformedMedia',
+    'AcceptStaleRetention',
+    'AcknowledgeFailedCommit',
+    'ConsumeNumberOnRefusal',
+    'DeletePeerOnRecreate',
+    'DiscloseDeniedRead',
+    'DropLostCommit',
+    'DropRetentionVersion',
+    'ExtendExpiredRow',
+    'ForgetFragmentTime',
+    'HonorForeignCursor',
+    'IgnoreDatabaseBudget',
+    'IgnoreStreamBudget',
+    'IgnoreWriterDeny',
+    'InventDurableReceipt',
+    'KeepCanceledWrite',
+    'KeepFragmentAtExpiry',
+    'LeakPeerThroughRead',
+    'NumberZeroRetention',
+    'ProducerTimeControlsExpiry',
+    'PurgeOnInterruptedRetention',
+    'ReplayOnReopen',
+    'RestartRetentionOnChange',
+    'ResumeInclusively',
+    'ReuseStreamGeneration',
+    'SubstitutePayload',
+}
+REQUIRED_SOURCE_SCOPES['KinesisVideoRetention'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/kinesisvideo_fragments.go',
+    'internal/aws/catalog/kinesisvideo_http.go',
+    'internal/aws/catalog/kinesisvideo_media_store_test.go',
+    'internal/aws/catalog/kinesisvideo_media_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/kinesisvideo/ebml.go',
+    'internal/aws/kinesisvideo/fragment.go',
+}
+
+
+BASE_MODELS.add('KinesisVideoConsole')
+BASE_INVARIANTS['KinesisVideoConsole'] = {
+    'CancelBoundary',
+    'ClearRead',
+    'ConfirmedOutcome',
+    'ExplicitRecovery',
+    'FreshMount',
+    'OneCommand',
+    'PhysicalSend',
+    'ReadProjection',
+    'RetiredReply',
+    'StoreFrame',
+    'TypeOK',
+    'UnknownResult',
+}
+REQUIRED_MUTANTS['KinesisVideoConsole'] = {
+    'AcceptDeniedRetentionAfterShort',
+    'AcceptForeignEndpoint',
+    'AcceptForeignZeroAfterShort',
+    'AcceptLateReadIgnoringGeneration',
+    'AcceptLateReadIgnoringRegion',
+    'AcceptLateReadIgnoringRequestTicket',
+    'AcceptLateReadIgnoringStream',
+    'AcceptLateReadIgnoringTeam',
+    'AcceptPositiveRetentionAfterShort',
+    'AdoptPeerRows',
+    'AutomaticallyResendOnLostReply',
+    'ExposeRowsOnReadDenial',
+    'IgnoreContinuation',
+    'IssuePutForRetiredDiscovery',
+    'KeepCursorDuringRead',
+    'KeepPickedFileOnMount',
+    'KeepVisibleChunksOnMount',
+    'LostReplyInventsReceipt',
+    'PartialNumberedAckAsPersistence',
+    'PersistThroughPeer',
+    'PickWhileUnknown',
+    'PostsendCancelDefinitive',
+    'PresendCancelCreatesUncertainty',
+    'PublishCanceledWriteReceipt',
+    'ReadCreditsPriorWrite',
+    'RecoverAfterDeniedEarliest',
+    'ShortAcknowledgedImmediately',
+    'StartSecondCommand',
+    'UnlockOnRetiredZeroCheck',
+    'WrongPersistedNumber',
+    'ZeroReportsDurableReceipt',
+}
+REQUIRED_SOURCE_SCOPES['KinesisVideoConsole'] = {
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/kinesis-video-media.jsx',
+    'tools/console/src/kinesis-video-media.mjs',
+    'tools/console/src/main.jsx',
+}
+
+
+BASE_MODELS.add('SSMInventorySnapshots')
+BASE_INVARIANTS['SSMInventorySnapshots'] = {
+    'CFNSealFrame',
+    'CFNReadEligibility',
+    'CFNAdmission',
+    'CFNPrivateCheck',
+    'CFNRefusalFrame',
+    'CFNCommittedFrame',
+    'AbortFrame',
+    'CommitSnapshot',
+    'Delivery',
+    'DurableSchema',
+    'Lifetime',
+    'NoLeak',
+    'OwnedNode',
+    'PostWriteFence',
+    'PrivateStage',
+    'ReadFrame',
+    'ReadProjection',
+    'SchemaGate',
+    'ScopedRead',
+    'StageOutcome',
+    'StagedExact',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['SSMInventorySnapshots'] = {
+    'PublishPruneDuringCFNFinalReadback',
+    'PublishCFNJournalDriftBeforeCommit',
+    'CleanInventoryAtPhysicalSeal',
+    'DropLeaseAtPhysicalSeal',
+    'ServeHeldButSealedCFNNode',
+    'UseReplacementStackForStaleDelete',
+    'AcceptForeignLeaseDeployment',
+    'AcceptOneStaleInventoryFence',
+    'StageOnlyOneInventoryType',
+    'AcceptReturnedInventoryBeforeDeleteCommit',
+    'IgnoreChangedJournalBeforeDeleteCommit',
+    'CommitVetoLeavesPrunedInventory',
+    'CommitVetoWritesDeletionHistory',
+    'CommitVetoRestartsSealedRuntime',
+    'AcknowledgeStackWithOldInventory',
+    'CFNDeleteRemovesSiblingInventory',
+    'CFNDeleteRemovesOtherTeamInventory',
+    'CFNDeleteRemovesOtherRegionInventory',
+    'CFNCommitDropsHeldJournal',
+    'OmitCFNOwnershipRemoval',
+    'PublishCFNDeleteWithoutHistory',
+    'PublishCFNDeleteWithLiveStack',
+    'AcceptChangedSpelling',
+    'AcceptCurrentDifferentLeaseAfterPutPreflight',
+    'AcceptCursorFromRetiredIncarnation',
+    'AcceptTwoItemBatch',
+    'AcknowledgeLostDelivery',
+    'AcknowledgePartialRetirementFault',
+    'AdmitThirdLiveType',
+    'AllowBeyondEndCursor',
+    'AllowInstanceArnForWrite',
+    'AllowPutGrantForList',
+    'AllowStaleRevision',
+    'ClearPeerDuringRead',
+    'CompleteReadAfterPolicyLoss',
+    'CopyChangedContentIntoSibling',
+    'DestroySiblingOnRetirement',
+    'DropRepeatedValueOnLastPage',
+    'FabricateCaptureForMissingType',
+    'ForgetOtherNodeSchema',
+    'IgnoreCapturedTimeWhenReading',
+    'IgnoreOwnershipLostAfterStaging',
+    'IgnorePostPreflightRevocation',
+    'IgnoreRuntimeWithdrawnAfterStaging',
+    'IgnoreTokenActor',
+    'IgnoreTokenPageSize',
+    'KeepEmptySnapshotAfterClear',
+    'KeepEpochWhenOnlyCaptureChanges',
+    'KeepProvisionalSnapshotAfterLateUndo',
+    'LoseInventoryOnStorageReopen',
+    'OmitFollowingPage',
+    'PermitUnsignedIdentity',
+    'PersistTransactionLocalOwnershipLoss',
+    'PersistTransactionLocalRuntimeDrop',
+    'PublishDuringPreparation',
+    'PublishStagedCancel',
+    'PublishStagedDeadline',
+    'PublishStagedFault',
+    'ReplaceEpochForIdenticalContent',
+    'RetainNewSchemaOnlyAfterAbort',
+    'ReturnCachedDataAfterReadFault',
+    'ReturnCursorAtEnd',
+    'RevealMissingNodeBeforeDenial',
+    'SkipFirstEntryOnResume',
+    'StageDifferentCaptureTime',
+    'TreatOtherRegionSchemaAsLocal',
+    'TreatOtherTeamSchemaAsRegional',
+    'TreatUnheldNodeAsEligible',
+    'UndoCommittedWriteOnLostDelivery',
+    'UseIssuedCursorAcrossNode',
+    'UseIssuedCursorAcrossRegion',
+    'UseIssuedCursorAcrossTeam',
+    'UseIssuedCursorAcrossType',
+    'UseReplacementLeaseForPendingRead',
+    'WriteDifferentTargetOnCommit',
+}
+REQUIRED_SOURCE_SCOPES['SSMInventorySnapshots'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/ssm_inventory_cloudformation.go',
+    'internal/aws/ssm.go',
+    'internal/aws/ssm_commands_native_state.go',
+    'internal/aws/ssm_inventory.go',
+    'internal/aws/ssm_inventory_binding.go',
+    'internal/aws/ssm_inventory_store.go',
+}
+
+
+BASE_MODELS.add('CFNCallbackLifecycle')
+BASE_INVARIANTS['CFNCallbackLifecycle'] = {
+    'TypeOK', 'SingleWinner', 'BoundInvocation', 'BeforeDeadline',
+    'ReplyMatchesDisposition', 'RestartPreservesRecord', 'TerminalRetirement',
+}
+REQUIRED_MUTANTS['CFNCallbackLifecycle'] = {
+    'AcceptTerminal', 'IgnoreTeam', 'IgnoreNonce',
+    'IgnoreInvocationLifetime', 'IgnoreResponseShape', 'AcceptLate',
+    'LoseFailure', 'DropRecordOnRestart', 'DiscardPending',
+}
+REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
+    'internal/aws/bridge/cfnresponse.py',
+    'internal/aws/cfncallback/exchange.go',
+    'internal/aws/cfncallback/store.go',
+}
+
+
+BASE_MODELS.add('CloudMapHTTPRegistry')
+BASE_INVARIANTS['CloudMapHTTPRegistry'] = {
+    'AtomicReceipt',
+    'DelayedHealth',
+    'DiscoveryRevision',
+    'InvisibleStage',
+    'ParentDeletion',
+    'PeerIdentity',
+    'RegisteredState',
+    'ScopedDiscovery',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['CloudMapHTTPRegistry'] = {
+    'CountHealthInRevision',
+    'DeleteOccupiedService',
+    'DiscoverPeer',
+    'DropReceipt',
+    'EarlyPublication',
+    'FreezeRevision',
+    'HealthImmediate',
+    'IgnoreCanceledWrite',
+    'IgnoreServiceGrant',
+    'LosePendingHealth',
+    'RepeatReceiptAfterRestart',
+    'SkipDiscoveryNamespace',
+    'WriteOtherTeam',
+}
+REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
+    'internal/aws/catalog/cloudmap.go',
+    'internal/aws/catalog/cloudmap_instances.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/servicediscovery.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloud-map-instances.jsx',
+}
+
+
+BASE_MODELS.add('Cloud9Memberships')
+BASE_INVARIANTS['Cloud9Memberships'] = {
+    'LiveOperations',
+    'TypeOK',
+    'Admission',
+    'RefusalFrame',
+    'OwnerIdentity',
+    'DurableIdentity',
+    'Cleanup',
+}
+REQUIRED_MUTANTS['Cloud9Memberships'] = {
+    'DiscardValidInvitation',
+    'SkipSharedPermissionUpdate',
+    'AcceptRetiredRole',
+    'AdmitForeignAuthority',
+    'ReplaceHistoricalMember',
+    'AcceptDeniedWrite',
+    'CommitCanceledWrite',
+    'MutateOwnerRequest',
+    'InventLegacyOwner',
+    'PublishUnknownOwner',
+    'AdvanceStoredGeneration',
+    'ReuseExpiredSession',
+    'OrphanMembership',
+}
+REQUIRED_SOURCE_SCOPES['Cloud9Memberships'] = {
+    'internal/aws/catalog/cloud9_memberships.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/cloud9.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/cloud9_session.go',
+    'internal/server/access.go',
+    'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('GCPInterconnectLocationDirectory')
+BASE_INVARIANTS['GCPInterconnectLocationDirectory'] = {
+    'TypeOK',
+    'ReadAgreement',
+    'PublishedOnly',
+    'ScopedLinks',
+    'KnownPair',
+    'RestartDropsCursor',
+}
+REQUIRED_MUTANTS['GCPInterconnectLocationDirectory'] = {
+    'IgnoreOwner',
+    'IgnoreProject',
+    'AcceptInvalidQuery',
+    'InventOrder',
+    'InventMissing',
+    'AcceptForeignCursor',
+    'AcceptStaleCursor',
+    'LosePublicResult',
+    'InventAvailability',
+    'ReturnPeerScope',
+    'FollowWrongFamily',
+    'ShowUnrelatedPair',
+    'KeepRestartCursor',
+}
+REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'] = {
+    'internal/gcp/catalog/interconnect_locations.go',
+    'internal/gcp/catalog/apis_compute.go',
+    'internal/gcp/catalog/engine.go',
+    'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/spec.go',
+    'internal/gcp/catalog/openapi.go',
+    'internal/gcp/catalog/selection.json',
+    'internal/gcp/catalog/models/compute.v1.json',
+    'tools/console/src/gcp-catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+}
+
+
+BASE_MODELS.add('BedrockFoundationCatalog')
+BASE_INVARIANTS['BedrockFoundationCatalog'] = {
+    'AuthorityFirst',
+    'ActionResource',
+    'LocalInventory',
+    'IdentityFields',
+    'ReadOutcome',
+    'NoGeneration',
+}
+REQUIRED_MUTANTS['BedrockFoundationCatalog'] = {
+    'ReadBeforeAuthorization',
+    'WildcardGet',
+    'ReadPeer',
+    'LeakBackendIdentity',
+    'FabricateMissingSuccess',
+    'RunBackend',
+}
+REQUIRED_SOURCE_SCOPES['BedrockFoundationCatalog'] = {
+    'internal/aws/catalog/bedrock_foundation_models.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/bedrock.json',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/server/apidocs/catalog/bedrock.json',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+}
+
+
+BASE_MODELS.add('CURReportDelivery')
+BASE_INVARIANTS['CURReportDelivery'] = {
+    'TypeOK',
+    'AuthorizedDelivery',
+    'RefusalPreservesFrame',
+    'NoForeignAdoption',
+    'PublishedFilesAgree',
+    'Reproducible',
+    'DeleteRetainsFiles',
+    'PeerAndWorkloadPreserved',
+    'RestartKeepsDelivery',
+    'ReadLatestDefinition',
+}
+REQUIRED_MUTANTS['CURReportDelivery'] = {
+    'SkipCURGrant',
+    'SkipSourceGrant',
+    'SkipOutputGrant',
+    'SkipDestination',
+    'SkipRegion',
+    'SkipInput',
+    'SkipCancellation',
+    'SkipStorageFailure',
+    'PersistPartialOnFailure',
+    'OverwriteForeign',
+    'UseUnmeasuredBytes',
+    'PublishUnmatchedManifest',
+    'VersionIdenticalSnapshot',
+    'RemovePublishedFiles',
+    'ChangeUnrelatedTeam',
+    'ForgetOutputOnRestart',
+    'DisplayStaleSelection',
+}
+REQUIRED_SOURCE_SCOPES['CURReportDelivery'] = {
+    'internal/aws/catalog/cur_delivery.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/cost_usage_reports.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/cur.json',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+}
+
+
+BASE_MODELS.add('CostExplorerMeasuredQueries')
+BASE_INVARIANTS['CostExplorerMeasuredQueries'] = {
+    'TypeOK', 'CaptureAtomic', 'PeerIsolation',
+    'ReadFrame', 'Admission', 'MissingDay',
+    'DailyValue', 'TagValue', 'ForecastValue',
+}
+REQUIRED_MUTANTS['CostExplorerMeasuredQueries'] = {
+    'PublishDenied', 'PublishRollback', 'PublishCancel', 'PublishInvalidStoredTags',
+    'LoseCaptureOnRestart', 'PublishToPeer', 'ChangeLedgerOnRead',
+    'IgnoreCEPermission', 'IgnoreSourceList', 'IgnoreForeignView',
+    'IgnoreTagsPermission', 'IgnoreCursorPrincipal', 'IgnoreCursorQuery',
+    'IgnoreCursorSamples', 'FabricatePastDay', 'SumDailySamples',
+    'ReadPeerDaily', 'InventTag', 'ForecastWithoutHistory',
+    'ForecastLatestOnly', 'RepricePriorSample', 'UseUnmatchedTags',
+}
+REQUIRED_SOURCE_SCOPES['CostExplorerMeasuredQueries'] = {
+    'internal/aws/s3tags/tags.go', 'internal/aws/s3_tags.go',
+    'cmd/simulator/main.go', 'internal/aws/billingusage/s3.go', 'internal/aws/catalog/ce_observations.go',
+    'internal/aws/catalog/ce_query.go', 'internal/aws/catalog/ce_reports.go', 'internal/aws/catalog/cur_delivery.go',
+    'internal/aws/catalog/describe.go', 'internal/aws/catalog/engine.go', 'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/spec.go', 'internal/server/sakura_provider.go', 'internal/server/server.go',
+    'tools/console/src/cost-explorer.jsx',
+}
+
+
+BASE_MODELS.add('BudgetUsageThreshold')
+BASE_INVARIANTS['BudgetUsageThreshold'] = {
+    'Admitted',
+    'ActualSpend',
+    'StrictBoundary',
+    'DeliveryOnce',
+    'SentUntilRollover',
+    'PendingOnly',
+    'NoIAMChange',
+    'MonthReset',
+    'OnlyObservedRead',
+    'AtomicRefusal',
+    'DeleteCleanup',
+    'NewGeneration',
+    'PeerIsolated',
+    'RestartPreserves',
+    'TypeOK',
+}
+REQUIRED_MUTANTS['BudgetUsageThreshold'] = {
+    'SkipBudgetGrant',
+    'SkipSourceGrant',
+    'WrongTeam',
+    'WrongUsageFilter',
+    'ReuseBudget',
+    'ReusePolicy',
+    'IgnoreSQLFailure',
+    'CancelledWriter',
+    'IgnorePassRole',
+    'InventBytes',
+    'TriggerAtEquality',
+    'DuplicateNotice',
+    'ForgetReceipt',
+    'NoPendingAction',
+    'ApplyPermission',
+    'RetainLastPeriod',
+    'ReadResamples',
+    'LeavePartialWrite',
+    'RetainDeletedNotices',
+    'RecreateSameBudget',
+    'ChangePeer',
+    'ForgetOnRestart',
+}
+REQUIRED_SOURCE_SCOPES['BudgetUsageThreshold'] = {
+    'internal/aws/billingusage/s3.go',
+    'internal/aws/budget_targets.go',
+    'internal/aws/catalog/budget_actions.go',
+    'internal/aws/catalog/budget_evaluation.go',
+    'internal/aws/catalog/budget_notifications.go',
+    'internal/aws/catalog/describe.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/budgets.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/server/apidocs/catalog/budgets.json',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/budget_notices.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/budget-usage.jsx',
+    'tools/console/src/catalog.jsx',
+}
+
+
+BASE_MODELS.add('MigrationHubTracking')
+BASE_INVARIANTS['MigrationHubTracking'] = {
+    'TypeOK',
+    'RefusalFrame',
+    'PeerFrame',
+    'NoForeignRead',
+    'ActualInventory',
+    'LinksRequireInventory',
+    'History',
+    'ReportedApplication',
+    'ImportCleanup',
+    'PositiveOperations',
+    'Cleanup',
+}
+REQUIRED_MUTANTS['MigrationHubTracking'] = {
+    'AcceptDenied',
+    'SkipSourceRead',
+    'AcceptMalformed',
+    'CommitOnFault',
+    'SaveDryRun',
+    'MutatePeer',
+    'LeakLookup',
+    'DropServerMembership',
+    'LinkPhantom',
+    'OverwriteHistory',
+    'DuplicateOrStaleReport',
+    'InventApplicationReport',
+    'LoseSecondAppReport',
+    'DeleteSourceWithImport',
+    'KeepLinkOnUnlink',
+    'SkipFinalCleanup',
+}
+REQUIRED_SOURCE_SCOPES['MigrationHubTracking'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/migration_inventory.go',
+    'internal/aws/catalog/migration_workflow.go',
+    'internal/aws/catalog/discovery_import.go',
+    'internal/aws/catalog/discovery_configurations.go',
+    'internal/aws/catalog/migration_inventory_test.go',
+    'internal/aws/catalog/migration_boundaries_test.go',
+    'internal/aws/catalog/models/mgh.json',
+    'internal/aws/catalog/models/discovery.json',
+    'internal/aws/catalog/selection.json',
+    'internal/core/object_snapshot.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/mgh.json',
+    'internal/server/apidocs/catalog/discovery.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/mgh.json',
+    'test/e2e/catalog_fixtures/discovery.json',
+    'test/e2e/migration_hub.py',
+}
+
+
+BASE_MODELS.add('MigrationHubInventoryView')
+BASE_INVARIANTS['MigrationHubInventoryView'] = {
+    'TypeOK',
+    'CurrentScope',
+    'MatchingResponse',
+    'SuccessfulRead',
+    'ActiveOwner',
+    'Readback',
+    'BoundWrite',
+}
+REQUIRED_MUTANTS['MigrationHubInventoryView'] = {
+    'ShowOldScope',
+    'AcceptForeignReply',
+    'ShowErrorAsSuccess',
+    'AcceptObsoleteOwner',
+    'HideAuthoritativeRead',
+    'WriteBeforeRead',
+    'DropValidWrite',
+}
+REQUIRED_SOURCE_SCOPES['MigrationHubInventoryView'] = {
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/migration-hub.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+    'test/e2e/migration_hub.py',
+}
+
+
+BASE_MODELS.add('TimestreamRecordLifecycle')
+BASE_INVARIANTS['TimestreamRecordLifecycle'] = {
+    'TypeOK',
+    'VersionAgreement',
+    'CommittedCount',
+    'PeerFrame',
+    'ScopedSnapshot',
+    'RetiredSnapshot',
+}
+REQUIRED_MUTANTS['TimestreamRecordLifecycle'] = {
+    'WriteDenied',
+    'PublishRollback',
+    'RegressVersion',
+    'AcknowledgeDenied',
+    'CancelValidSibling',
+    'CountRejectedSibling',
+    'ChangePeer',
+    'ReadDenied',
+    'ShareCursor',
+    'RecomputePage',
+    'KeepRetiredSnapshot',
+    'KeepExpiredRecord',
+}
+REQUIRED_SOURCE_SCOPES['TimestreamRecordLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/timestream_records.go',
+    'internal/aws/catalog/timestream_query.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/timestream-write.json',
+    'internal/aws/catalog/models/timestream-query.json',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -2925,6 +6923,9 @@ def load_registry(root, relative='formal/models.json'):
         source, config = asset(root, model['model']).read_text(), asset(root, model['config']).read_text()
         files.update((model['model'], model['config']))
         require(len(re.findall(r'\bMODULE\s+' + re.escape(name) + r'\b', source)) == 1, 'model module declaration mismatch')
+        if name == 'CognitoUserPoolMetadata':
+            require(model['bounds'] == COGNITO_METADATA_BOUNDS, 'Cognito metadata model bounds changed')
+            require(config == COGNITO_METADATA_CONFIG, 'Cognito metadata model configuration changed')
         if name in BATTLE_INTEGRATION_EXPECTED:
             require(model['bounds'] == BATTLE_INTEGRATION_EXPECTED[name]['bounds'], 'Battle integration bounds changed')
             require(config == BATTLE_INTEGRATION_CONFIGS[name], 'Battle integration configuration changed')
@@ -2955,8 +6956,35 @@ def load_registry(root, relative='formal/models.json'):
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
         require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+        if name == 'SupportCaseLifecycle':
+            expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
+                        for mid, old, new, inv in SUPPORT_CASE_CONTROLS]
+            require(model['mutants'] == expected, 'Support case controls changed')
+        if name == 'KMSScheduledDeletion':
+            expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
+                        for mid, old, new, inv in KMS_DELETION_CONTROLS]
+            require(model['mutants'] == expected, 'KMS deletion controls changed')
+        if name == 'KMSRoleGrantLifecycle':
+            expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
+                        for mid, old, new, inv in KMS_ROLE_GRANT_CONTROLS]
+            require(model['mutants'] == expected, 'KMS role grant controls changed')
+        if name == 'SARPolicyAuthorizationTarget':
+            require(model['mutants'] == SAR_POLICY_TARGET_MUTATIONS, 'SAR policy target controls changed')
+        if name == 'SakuraServerReadEpoch':
+            require(model['mutants'] == SAKURA_SERVER_READ_EPOCH_MUTATIONS, 'Sakura Server read-epoch mutation controls changed')
+        if name == 'AzureStructuredReadAdmission':
+            require(model['mutants'] == AZURE_STRUCTURED_READ_MUTATIONS, 'Azure structured read mutation controls changed')
         if name in BATTLE_INTEGRATION_MUTATIONS:
             require(model['mutants'] == BATTLE_INTEGRATION_MUTATIONS[name], 'Battle integration mutation controls changed')
+        if name == 'AzureBlobRowDownload':
+            require(model['mutants'] == AZURE_BLOB_ROW_DOWNLOAD_CONTROLS,
+                    'Azure Blob row download mutation controls changed')
+        if name == 'S3MultipartConsolePaging':
+            require(model['mutants'] == S3_LISTPARTS_MUTATIONS, 'ListParts paging mutation controls changed')
+        if name == 'EC2InstanceStackConsole':
+            require(model['mutants'] == EC2INSTANCESTACKCONSOLE_MUTATIONS, 'EC2 instance stack console controls changed')
+        if name == 'S3MultipartPartReceipt':
+            require(model['mutants'] == S3_PART_RECEIPT_MUTATIONS, 'S3 part receipt mutation controls changed')
     require(BASE_MODELS <= ids, 'a required existing model was removed')
     actual = {p.relative_to(root).as_posix() for suffix in ('*.tla', '*.cfg') for p in (root / 'formal').glob(suffix)}
     require(actual == files, 'unregistered or missing model/config artifact')
@@ -3218,3 +7246,10 @@ def main():
         run_suite(Path.cwd(), os.environ['TLA_JAR'], options.reports, options.registry, merge_gate=options.merge_gate, shard=shard)
     except GateError as error:
         parser.exit(1, 'Formal validation failed: ' + str(error) + '\n')
+
+
+# Independently fixed controls for the bounded local alarm transaction/evaluation scenarios.
+BASE_MODELS.add('CloudWatchAlarmEvaluation')
+BASE_INVARIANTS['CloudWatchAlarmEvaluation'] = {'AcknowledgedAtomic', 'FreshIdentity', 'PeerFrame', 'NoStagedPublish', 'TypeOK', 'MeasuredValueExact', 'RefusedFrame', 'ActualSampleState', 'UpdatePreservesState', 'DeleteKeepsSamples', 'InitialState'}
+REQUIRED_MUTANTS['CloudWatchAlarmEvaluation'] = {'AdmitCanceledWrite', 'AdmitDeniedWrite', 'AdoptOldAlarmState', 'DeduplicateObservations', 'DeleteMetricSamples', 'EvaluateDeniedRead', 'FabricateAlarm', 'IgnoreMetricScope', 'IgnoreUnit', 'IncludeEndBoundary', 'IncludeOldWindow', 'InventMeasuredZero', 'MaximumUsesMinimum', 'MinimumUsesMaximum', 'MutatePeer', 'PublishBeforeCommit', 'PublishFailedSamples', 'ResetStateOnUpdate', 'ReuseRetiredIdentity', 'SeparateSampleFromState', 'SumUsesAverage', 'ThresholdEqualityWrong', 'UnweightedAverage'}
+REQUIRED_SOURCE_SCOPES['CloudWatchAlarmEvaluation'] = {'internal/server/server.go', 'internal/aws/cloudwatchmetrics/store.go', 'internal/aws/cloudwatch_metrics_gateway.go', 'internal/aws/cloudwatchmetrics/alarm_store.go', 'internal/aws/cloudwatchmetrics/http.go', 'internal/aws/cloudwatchmetrics/alarm_form.go', 'internal/aws/cloudwatchmetrics/alarm_http.go'}

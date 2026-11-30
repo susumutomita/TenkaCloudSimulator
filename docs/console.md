@@ -189,22 +189,64 @@ previously pinned S3. An EC2-instance handoff shows only Console Home, EC2 (its
 instance) and Systems Manager → Session Manager. This is a session-scope restriction, not dynamic IAM-policy
 discovery; stars never grant API permission or change the session.
 
-### Read-only EC2 and VPC inspection
+### EC2 and VPC views
 
-The EC2 and VPC views list the local CloudFormation-managed resources returned
-by `DescribeInstances` and `DescribeVpcs` in the selected region. Discovery must
-advertise both read operations and `console: true` before these views appear.
-They do not implement instance launch/start/stop, VPC creation, or network edits.
-The recorded simulator runtime state is not an AWS instance-state claim or a
-probe of guest health; absent/unknown state is shown as unconfirmed. UserData,
-runtime plans, credentials and internal connection details are never displayed.
+The EC2 and VPC views list the local resources returned by `DescribeInstances` and
+`DescribeVpcs` in the selected region. Discovery must advertise both read
+operations and `console: true` before these views appear. The default EC2 instance view
+is read-only. Authenticated local administrators with an explicitly configured
+VM runtime can use the separate [CloudFormation instance-stack form](ec2-read-discovery.md#instance-launch-preview-is-not-a-launch).
+There is no native `RunInstances`, direct start/stop or instance network edit. The recorded
+simulator runtime state is not an AWS instance-state claim or a probe of guest
+health; absent/unknown state is shown as unconfirmed. UserData, runtime plans,
+credentials and internal connection details are never displayed.
+
+When discovery advertises `CreateVpc` and `DeleteVpc`, the VPC view adds
+**Create VPC** and **Delete VPC**. **Create VPC** is a dedicated page with a
+**VPC → Your VPCs → Create VPC** trail, editable manual IPv4 CIDR
+(default `10.0.0.0/16`, supported masks `/16`–`/28`) and a separate preview of
+the optional **Name** tag. **VPC only** is the default. One native VPC and its
+main route table are saved together; it does not create a subnet. The
+authenticated operator also sees **VPC and more**: exactly one VPC and one
+private subnet created together in a new CloudFormation stack, not the full AWS
+wizard. The extra stack name and subnet CIDR fields appear only for that choice.
+An incomplete or out-of-range draft cannot submit. IPAM and IPv6 are disabled;
+only default tenancy is available. Encryption and automatic Internet/NAT
+gateways are not offered. Only the Name tag is editable in this form.
+The server remains authoritative, and a refusal stays on the form as an error.
+A created VPC is selected in the refreshed list. **Delete VPC** is enabled
+only for a VPC whose **Managed by** column says EC2, and requires typing `delete`.
+CloudFormation-managed VPCs show why deletion is disabled: delete their stack.
+Use the [standalone **VPC → Subnets** view](ec2-native-subnet.md) to search
+or filter by VPC and create a native IPv4 subnet in a selected EC2-managed
+VPC. The existing **Add subnet** control in VPC details remains available. CloudFormation subnets remain
+read-only in VPC details. Existing CFN route/SG panes display saved state
+only. In an EC2-managed VPC, **Security groups** can create and delete detached
+groups and add or remove saved TCP/IPv4 ingress and egress rules within the
+owning VPC CIDR. **Network ACLs** can create and delete detached metadata but
+do not edit rules. These views never attach a group to an instance or an ACL to
+a subnet, nor do they enforce traffic. An ACL
+pane for a CloudFormation VPC does not read or change ACLs. **Route tables** can
+create and delete detached tables with optional Name tags in a native VPC,
+manage or [move explicit subnet associations](ec2-read-discovery.md#native-subnet-route-table-associations) between tables in the same VPC, and manage the documented [saved IPv4 routes](ec2-native-default-route.md).
+For a new or [explicitly repaired](ec2-legacy-native-main-repair.md) EC2-owned VPC, the pane identifies the main table and displays each
+table's read-only IPv4 `local` route separately from saved gateway routes.
+The main table cannot be deleted directly. The **Subnets using the main table
+implicitly** column is confirmed only after an authorized, complete subnet
+read. This display does not add an explicit association. The Console does not
+repair legacy VPCs or write during discovery.
+Both route table panes retrieve bounded regional pages and display the selected
+VPC only after validating the complete list. If a continuation is rejected as stale, refresh;
+the Console does not repeat a write or report an unconfirmed change as successful.
+These workflows do not forward packets or check connectivity.
 
 Lists are bounded by the API and must fail rather than silently truncate. A read
 failure clears previous data and is shown as an error, not an empty-success
-result. Switching identity, region or service discards old in-flight responses.
-The initial read API is for the local operator/exercise-identity context, not a
-new STS participant authorization surface. Each team's isolated process/database
-remains the tenancy boundary.
+result. Switching identity, region or service discards old in-flight responses,
+and is blocked while a create or delete is in progress. The EC2 API uses the
+local operator/exercise-identity context, not a new STS participant
+authorization surface; a console session bound to one instance never shows VPC.
+Each team's isolated process/database remains the tenancy boundary.
 
 ### Session Manager for the handed-off instance
 

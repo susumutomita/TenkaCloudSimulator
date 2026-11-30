@@ -66,7 +66,7 @@ func cfnS3Settings(properties map[string]any) (string, *publicAccessBlock, []S3T
 			if !k || !v {
 				return invalid("S3 tag Key and Value must be strings.")
 			}
-			tags = append(tags, S3Tag{key, value})
+			tags = append(tags, S3Tag{Key: key, Value: value})
 		}
 		if err := validateS3Tags(tags); err != nil {
 			return invalid(err.Error())
@@ -128,6 +128,9 @@ func createStackBucket(tx *sql.Tx, region string, r StackResource) error {
 	return s3WriteTags(tx, r.PhysicalID, tags)
 }
 func stackResourceNamespace(region, kind string) string {
+	if kind == stackWebACL || kind == stackWebACLAssociation {
+		return "wafv2:" + region
+	}
 	if kind == stackVpcOrigin {
 		return "cloudfront-vpc-origin"
 	}
@@ -189,6 +192,11 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			} else {
 				actions = []string{"lambda:AddPermission"}
 			}
+		case stackWebACL, stackWebACLAssociation:
+			if err := stackWAFPermissions(r, deleting, authorize); err != nil {
+				return err
+			}
+			continue
 		case stackVpcOrigin:
 			resource = cloudFrontARNPrefix + r.PhysicalID
 			if deleting {

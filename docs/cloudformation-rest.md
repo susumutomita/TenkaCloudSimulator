@@ -95,7 +95,9 @@ remain metadata-only. No general AWS-managed policy catalog is provided.
 API Gateway, Lambda and SSM resources continue to
 share their actual native SQLite state and existing console views.
 
-No UpdateStack/change sets, authorizers, API Gateway v2, WAF, custom resources,
+[Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST stage.
+
+No UpdateStack/change sets, authorizers, API Gateway v2, custom resources,
 guest HTTP networking, active browser application hosting or full problem grading
 is enabled by this change. Native stage edits/method deletion remain unsupported.
 The existing bounded local saved-role SSM/S3 SDK is the only guest SDK transport.

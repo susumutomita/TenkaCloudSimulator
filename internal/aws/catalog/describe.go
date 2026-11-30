@@ -133,6 +133,9 @@ type OpDescriptor struct {
 	// resource, fixed and account members, and resource members the bounded
 	// operation refuses (outside its reviewed fields).
 	Editable []string `json:"editable,omitempty"`
+	// Token is the input member that must carry the resource's current
+	// concurrency token (ResourceDescriptor.TokenWire).
+	Token string `json:"token,omitempty"`
 }
 
 // ResourceDescriptor describes one reviewed resource kind. The *Member
@@ -156,6 +159,10 @@ type ResourceDescriptor struct {
 	// TagsWire is the resource shape's tag member when the service binds no
 	// list-tags operation, so clients read tags from the description.
 	TagsWire string `json:"tagsWire,omitempty"`
+	// TokenWire is the serialized key of the resource's concurrency token:
+	// a resource member, or a top-level member of read outputs when the
+	// token is kept beside the resource shape.
+	TokenWire string `json:"tokenWire,omitempty"`
 }
 
 // Descriptor is the capability entry of one catalog service.
@@ -179,6 +186,7 @@ type Descriptor struct {
 	Official       int                     `json:"officialOperations"`
 	Resources      []ResourceDescriptor    `json:"resources"`
 	Tagging        map[string]OpDescriptor `json:"tagging,omitempty"`
+	Queries        map[string]OpDescriptor `json:"queries,omitempty"`
 	Bounds         []string                `json:"bounds"`
 	Source         Source                  `json:"source"`
 	// Query protocol only: the request Version and every output shape the
@@ -219,20 +227,39 @@ func (b *binding) describe() Descriptor {
 	}
 	sort.Strings(d.Operations)
 	inputs := map[string]InputShape{}
-	tagging := map[Kind]bool{}
-	for _, op := range b.spec.Ops {
-		tagging[op.Kind] = true
+	for i := range b.spec.Ops {
+		op := &b.spec.Ops[i]
+		if op.Kind == Query {
+			if d.Queries == nil {
+				d.Queries = map[string]OpDescriptor{}
+			}
+			d.Queries[op.Name] = b.describeOp(op, &Resource{}, inputs)
+			continue
+		}
+		if op.Kind != Tag && op.Kind != Untag && op.Kind != ListTags {
+			continue
+		}
+		od := b.describeOp(op, &Resource{}, inputs)
+		// The generic Query console reads only flat tag lists. Retain
+		// description tags for wrapped responses such as Redshift DescribeTags.
+		if op.Kind == ListTags && m.Metadata.Protocol == "query" && od.TagsKey == "" {
+			continue
+		}
+		if d.Tagging == nil {
+			d.Tagging = map[string]OpDescriptor{}
+		}
+		d.Tagging[string(op.Kind)] = od
 	}
 	for _, res := range b.spec.Resources {
-		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, Limit: res.Limit, Ops: map[string]OpDescriptor{},
+		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, Limit: res.liveLimit(), Ops: map[string]OpDescriptor{},
 			ARNWire: b.resourceWire(res, res.ARNMember), NameWire: b.resourceWire(res, res.NameMember), IDWire: b.resourceWire(res, res.IDMember)}
-		if rd.Limit == 0 {
-			rd.Limit = defaultKindLimit
+		if res.Token != "" {
+			rd.TokenWire = b.resourceWire(res, res.Token)
 		}
-		if res.ARNMember == "" && (tagging[Tag] || tagging[Untag] || tagging[ListTags]) {
+		if res.ARNMember == "" && len(d.Tagging) != 0 {
 			rd.ARNTemplate = res.ARN
 		}
-		if !tagging[ListTags] {
+		if d.Tagging[string(ListTags)].Name == "" {
 			shape := m.shape(res.Shape)
 			for _, name := range shape.sortedMembers() {
 				if m.isTagShape(shape.Members[name].Shape) && strings.Contains(strings.ToLower(name), "tag") {
@@ -242,7 +269,10 @@ func (b *binding) describe() Descriptor {
 		}
 		for i := range b.spec.Ops {
 			op := &b.spec.Ops[i]
-			if op.Resource == res.Kind {
+			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
+				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
+			}
+			if op.Resource == res.Kind && op.Handle == nil {
 				od := b.describeOp(op, res, inputs)
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
@@ -258,15 +288,6 @@ func (b *binding) describe() Descriptor {
 		}
 		d.Resources = append(d.Resources, rd)
 	}
-	for i := range b.spec.Ops {
-		op := &b.spec.Ops[i]
-		if op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags {
-			if d.Tagging == nil {
-				d.Tagging = map[string]OpDescriptor{}
-			}
-			d.Tagging[string(op.Kind)] = b.describeOp(op, &Resource{}, inputs)
-		}
-	}
 	if len(inputs) > 0 {
 		d.InputShapes = inputs
 	}
@@ -279,7 +300,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]

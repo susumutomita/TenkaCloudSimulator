@@ -19,6 +19,7 @@ See README.md in this directory for the bundle this needs and what a pass means.
 """
 import argparse
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -26,6 +27,7 @@ import os
 import pathlib
 import re
 import secrets
+import shutil
 import signal
 import socket
 import struct
@@ -35,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from xml.etree import ElementTree
 
 os.environ.update(AWS_CONFIG_FILE='/dev/null', AWS_SHARED_CREDENTIALS_FILE='/dev/null', AWS_EC2_METADATA_DISABLED='true')
 for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy'):
@@ -44,7 +47,11 @@ from botocore.auth import SigV4Auth  # noqa: E402
 from botocore.awsrequest import AWSRequest  # noqa: E402
 from botocore.config import Config  # noqa: E402
 from botocore.credentials import Credentials  # noqa: E402
-from botocore.exceptions import ClientError  # noqa: E402
+from botocore.exceptions import (  # noqa: E402
+    ClientError, ConnectionClosedError, ConnectTimeoutError,
+    EndpointConnectionError, HTTPClientError, ReadTimeoutError,
+)
+from botocore.parsers import ResponseParserError  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--binary', required=True, help='simulator executable built from the commit under test')
@@ -59,7 +66,17 @@ parser.add_argument('--probe-interval', type=float, default=60.0)
 parser.add_argument('--create-timeout', type=float, default=900.0)
 parser.add_argument('--userdata-timeout', type=float, default=1500.0)
 parser.add_argument('--stop-after', default='')
+parser.add_argument('--console-form-smoke', action='store_true',
+                    help='run only the separate guarded EC2 console wire launch and physical cleanup witness')
+parser.add_argument('--ssm-inventory-coordination', help='private opt-in two-team inventory coordination directory')
+parser.add_argument('--ssm-inventory-team', choices=('a', 'b'))
+parser.add_argument('--ssm-inventory-browser', action='store_true')
+parser.add_argument('--ssm-command-session-probe', action='store_true')
 args = parser.parse_args()
+if args.ssm_inventory_coordination or args.ssm_inventory_team or args.ssm_inventory_browser or args.ssm_command_session_probe:
+    if not (args.ssm_inventory_coordination and args.ssm_inventory_team and args.stop_after == 'initialize'
+            and not args.console_form_smoke):
+        parser.error('inventory acceptance requires a paired team, coordination and --stop-after initialize')
 
 REGION = args.region
 WORK = pathlib.Path(args.work).resolve()
@@ -98,16 +115,25 @@ report = {
     'phases': [],
     'score': {'total': 0, 'rounds': []},
 }
+if args.console_form_smoke:
+    report.pop('templateSha256')
+    report.pop('metadataSha256')
+    report['runKind'] = 'ec2-console-form'
 
 
 def stamp():
     return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
 
-PUBLIC_PHASES = ('startup', 'initialize', 'operate', 'grade', 'cleanup', 'shutdown')
+PUBLIC_PHASES = ('startup', 'console-form', 'initialize', 'operate', 'grade', 'cleanup', 'shutdown')
 PUBLIC_CHECKS = (
     'battle-capability-receipt', 'battle-runtime-configured', 'capability-sealed-and-joined',
-    'create-stack-response', 'disruption-stops-frontend-and-penalizes',
+    'create-stack-response', 'disruption-stops-frontend-and-penalizes', 'disruption-operator-role-removed',
+    'console-form-browser-session', 'console-form-real-qemu-process',
+    'console-form-sdk-state-matches', 'console-form-stack-process-and-state-cleanup',
+    'console-form-wire-succeeded',
+    'ec2-inventory-empty-before-stack', 'ec2-inventory-restored-after-stack-delete',
+    'ec2-readback-matches-completed-stack-instance', 'ec2-readback-requires-local-token',
     'guest-api-answers-before-terminal', 'guest-process-exited', 'healthy-round-awards-points',
     'imds-public-hostname-in-login-banner', 'native-operator-identity',
     'no-points-before-registration', 'no-vm-before-deployment', 'one-real-qemu-guest-process',
@@ -130,6 +156,86 @@ PUBLIC_STATUSES = ('CREATE_IN_PROGRESS', 'CREATE_COMPLETE', 'CREATE_FAILED',
                    'ROLLBACK_IN_PROGRESS', 'ROLLBACK_COMPLETE', 'ROLLBACK_FAILED',
                    'DELETE_IN_PROGRESS', 'DELETE_COMPLETE', 'DELETE_FAILED',
                    'GONE', 'UNKNOWN', 'Success', 'Failed', 'TimedOut', 'Cancelled')
+STACK_SERVICE_OUTCOMES = (
+    ('ValidationError', 400, 'service-validation-error'),
+    ('AccessDenied', 403, 'service-access-denied'),
+    ('InternalFailure', 500, 'service-internal-failure'),
+    ('NotImplemented', 501, 'service-not-implemented'),
+)
+STACK_TRANSPORT_OUTCOMES = ('connection-closed', 'connect-timeout', 'read-timeout',
+                            'endpoint-unreachable', 'http-client-error', 'response-decode-error')
+PUBLIC_STACK_ERROR_OUTCOMES = ('other-service-error', 'other-error')
+PUBLIC_STACK_CREATE_OUTCOMES = {
+    'createStack': ('response-confirmed', 'malformed-service-error'),
+    'describeStacks': ('stack-observed', 'no-stack-observed', 'malformed-service-error'),
+    'describeStackEvents': ('instance-create-failed', 'stack-create-failed',
+                            'other-resource-create-failed', 'no-failed-event-observed', 'not-attempted',
+                            'malformed-event-page'),
+    'simulatorAtCreateReply': ('running', 'exited'),
+    'simulatorAtReadback': ('running', 'exited'),
+}
+
+
+def stack_request_error(error, *required_fields):
+    if isinstance(error, ClientError):
+        response = error.response
+        # Maintain the driver's original fail-closed SDK shape checks, without
+        # retaining or formatting any of the required error fields.
+        for field in required_fields:
+            _ = response['Error'][field]
+        if type(response) is dict:
+            detail, metadata = response.get('Error'), response.get('ResponseMetadata')
+            code = detail.get('Code') if type(detail) is dict else None
+            status = metadata.get('HTTPStatusCode') if type(metadata) is dict else None
+            for exact_code, exact_status, outcome in STACK_SERVICE_OUTCOMES:
+                if type(code) is str and code == exact_code and type(status) is int and status == exact_status:
+                    return outcome
+        return 'other-service-error'
+    classes = (ConnectionClosedError, ConnectTimeoutError, ReadTimeoutError,
+               EndpointConnectionError, HTTPClientError, ResponseParserError)
+    for error_class, outcome in zip(classes, STACK_TRANSPORT_OUTCOMES):
+        if isinstance(error, error_class):
+            return outcome
+    return 'other-error'
+
+
+def stack_event_observation(event_page, stack_id):
+    if not stack_id:
+        return 'not-attempted'
+    # Evidence for one stack generation only. Absence on this page is not
+    # a claim that no resource failed. Never expose IDs, reasons or payloads.
+    kinds = set()
+    for event in event_page.get('StackEvents', []):
+        # Preserve the old .get() requirement on every returned event.
+        kind = event.get('ResourceType')
+        if (type(kind) is str and event.get('StackId') == stack_id
+                and event.get('ResourceStatus') == 'CREATE_FAILED'):
+            kinds.add(kind)
+    if 'AWS::EC2::Instance' in kinds:
+        return 'instance-create-failed'
+    if kinds - {'AWS::CloudFormation::Stack'}:
+        return 'other-resource-create-failed'
+    if 'AWS::CloudFormation::Stack' in kinds:
+        return 'stack-create-failed'
+    return 'no-failed-event-observed'
+
+
+def public_stack_create_outcomes(value):
+    if type(value) is not dict:
+        return {}
+    errors = (tuple(item[2] for item in STACK_SERVICE_OUTCOMES)
+              + STACK_TRANSPORT_OUTCOMES + PUBLIC_STACK_ERROR_OUTCOMES)
+    out = {}
+    for source, allowed in PUBLIC_STACK_CREATE_OUTCOMES.items():
+        observed = value.get(source)
+        if type(observed) is str and (observed in allowed or
+                source in ('createStack', 'describeStacks', 'describeStackEvents') and observed in errors):
+            out[source] = observed
+    return out
+
+
+def simulator_process_state():
+    return 'running' if process.poll() is None else 'exited'
 
 
 def public_number(value, lower, upper, integer=False):
@@ -170,6 +276,8 @@ def public_report(value):
     # This is a public evidence schema, not a recursive secret-pattern filter.
     # All free-form guest/API/exception text and unknown fields stay private.
     out = {'schemaVersion': 1, 'phases': [], 'score': {'rounds': []}}
+    if type(value.get('runKind')) is str and value['runKind'] == 'ec2-console-form':
+        out['runKind'] = 'ec2-console-form'
     for key in ('templateSha256', 'metadataSha256'):
         digest = value.get(key)
         if type(digest) is str and re.fullmatch('[a-f0-9]{64}', digest):
@@ -190,6 +298,10 @@ def public_report(value):
         if type(entry) is not dict or type(entry.get('name')) is not str or entry['name'] not in PUBLIC_PHASES:
             continue
         phase_entry = {'name': entry['name'], 'checks': []}
+        if entry['name'] == 'initialize':
+            diagnostics = public_stack_create_outcomes(entry.get('stackCreateDiagnostics'))
+            if diagnostics:
+                phase_entry['stackCreateDiagnostics'] = diagnostics
         checks = entry.get('checks')
         for item in checks if type(checks) is list else ():
             if (type(item) is dict and type(item.get('name')) is str
@@ -292,6 +404,165 @@ def client(service, credentials=None, read_timeout=60):
     creds = credentials or {'aws_access_key_id': 'TCSIMOPERATOR', 'aws_secret_access_key': TOKEN}
     return boto3.client(service, endpoint_url=ENDPOINT, region_name=REGION,
                         config=Config(retries={'max_attempts': 0}, connect_timeout=5, read_timeout=read_timeout, proxies={}), **creds)
+
+
+def instance_read_client(operator_token):
+    # EC2 Query uses dummy signing credentials and separately authenticated
+    # simulator access. Native TCSIMOPERATOR signing covers other services.
+    ec2 = client('ec2', {'aws_access_key_id': 'TCSIM_BATTLE_EC2',
+                         'aws_secret_access_key': 'dummy-local-only'}, read_timeout=10)
+    if operator_token is not None:
+        ec2.meta.events.register('before-sign.ec2.DescribeInstances',
+                                 lambda request, **_: request.headers.add_header('X-Simulator-Token', operator_token))
+    ec2.meta.events.register('after-call.ec2.DescribeInstances', require_instance_response)
+    return ec2
+
+
+def missing_instance_token_is_denied():
+    ec2 = instance_read_client(None)
+    statuses = []
+    ec2.meta.events.register('before-parse.ec2.DescribeInstances',
+                             lambda response_dict, **_: statuses.append(response_dict['status_code']))
+    try:
+        ec2.describe_instances()
+    except (ClientError, ResponseParserError):
+        return statuses == [401]
+    finally:
+        ec2.close()
+    return False
+
+
+def require_instance_response(http_response, parsed, **_):
+    if http_response.status_code >= 300:
+        return  # Keep the SDK's original ClientError.
+    ns = '{http://ec2.amazonaws.com/doc/2016-11-15/}'
+    root = ElementTree.fromstring(http_response.content)
+    request_id = root.findtext(ns + 'requestId')
+    if (http_response.status_code != 200 or root.tag != ns + 'DescribeInstancesResponse'
+            or not request_id or request_id != parsed.get('ResponseMetadata', {}).get('RequestId')):
+        raise RuntimeError('unqualified DescribeInstances response')
+
+
+def instance_inventory(ec2):
+    # The bounded native Query subset takes no ID selector and omits the
+    # reservation set when the committed inventory is empty.
+    response = ec2.describe_instances()
+    reservations = response.get('Reservations', [])
+    if type(reservations) is not list or response.get('NextToken'):
+        raise RuntimeError('unqualified DescribeInstances inventory')
+    instances = []
+    for reservation in reservations:
+        items = reservation.get('Instances')
+        if type(items) is not list or not items:
+            raise RuntimeError('unqualified DescribeInstances reservation')
+        instances.extend(items)
+    return instances
+
+
+def matches_completed_stack_instance(events, stack_id, output_instance, instances):
+    # Exact logical names from the workflow-pinned unchanged Battle template.
+    # A ResourceStatus/physical ID from another stack, or a duplicate success
+    # event, cannot stand in for any of these owning commitments.
+    expected = {
+        'Ec2': ('AWS::EC2::Instance', r'i-[0-9a-f]+'),
+        'Vpc': ('AWS::EC2::VPC', r'vpc-[0-9a-f]+'),
+        'PublicSubnet': ('AWS::EC2::Subnet', r'subnet-[0-9a-f]+'),
+        'Sg': ('AWS::EC2::SecurityGroup', r'sg-[0-9a-f]+'),
+    }
+    owned = {}
+    for event in events:
+        logical = event.get('LogicalResourceId')
+        if logical not in expected or event.get('ResourceStatus') != 'CREATE_COMPLETE':
+            continue
+        resource_type, pattern = expected[logical]
+        physical = event.get('PhysicalResourceId', '')
+        if (event.get('StackId') != stack_id or event.get('ResourceType') != resource_type
+                or logical in owned or not re.fullmatch(pattern, physical)):
+            return False
+        owned[logical] = physical
+    if owned.keys() != expected.keys() or len(instances) != 1:
+        return False
+    instance = instances[0]
+    return (instance.get('InstanceId') == owned['Ec2'] == output_instance
+            and instance.get('VpcId') == owned['Vpc']
+            and instance.get('SubnetId') == owned['PublicSubnet']
+            and [g.get('GroupId') for g in instance.get('SecurityGroups', [])] == [owned['Sg']]
+            and instance.get('ImageId') == RUNTIME['imageIds'][0]
+            and instance.get('InstanceType') == 't3.micro')
+
+
+def console_form_smoke(ec2, before_instances):
+    """Separate browser-wire witness on the same approved runtime."""
+    p = phase('console-form')
+    name = 'tc-console-instance-' + secrets.token_hex(6)
+    describe = client('cloudformation', read_timeout=20)
+    before_roles = sorted(role['RoleName'] for role in client('iam').list_roles()['Roles'])
+
+    def exact_stack():
+        try:
+            stacks = describe.describe_stacks(StackName=name)['Stacks']
+        except ClientError as error:
+            detail = error.response.get('Error', {})
+            status = error.response.get('ResponseMetadata', {}).get('HTTPStatusCode')
+            if status == 400 and detail.get('Code') == 'ValidationError' and detail.get('Message') == 'Stack does not exist.':
+                return None
+            raise
+        if len(stacks) != 1 or stacks[0].get('StackName') != name:
+            raise RuntimeError('Console form stack lookup was unconfirmed')
+        return stacks[0]
+
+    if exact_stack() is not None:
+        raise RuntimeError('Console smoke stack name was already occupied')
+    status, headers, _ = raw_http('POST', '/_simulator/login', urllib.parse.urlencode({'token': TOKEN}).encode(),
+                                  {'Origin': ORIGIN, 'Content-Type': 'application/x-www-form-urlencoded'}, timeout=10)
+    cookie = headers.get('Set-Cookie', '').split(';', 1)[0]
+    check(p, 'console-form-browser-session', status == 303 and
+          re.fullmatch(r'tcsim_[0-9a-f]{12}=[0-9a-f]{64}', cookie) is not None)
+
+    # The simulator already owns the configured QEMU runtime; this Node helper
+    # executes the production request/response code and no guest commands.
+    helper = pathlib.Path(__file__).with_name('ec2_console_form_smoke.mjs').resolve(strict=True)
+    node = shutil.which('node')
+    if not node:
+        raise RuntimeError('Node.js with built-in fetch is required for the optional console form smoke')
+    budget = int(min(args.create_timeout, 315) * 1000)
+    started = time.time()
+    try:
+        result = subprocess.run([node, str(helper)], input=json.dumps({
+            'endpoint': ENDPOINT, 'cookie': cookie, 'region': REGION, 'stackName': name,
+            'imageId': RUNTIME['imageIds'][0], 'python': sys.executable, 'timeout': budget,
+        }).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={},
+            check=False, timeout=budget / 1000 + 10)
+        check(p, 'console-form-wire-succeeded', result.returncode == 0 and len(result.stdout) < 4096,
+              exitCode=result.returncode, seconds=round(time.time() - started, 1))
+        expected = json.loads(result.stdout)
+        stack = exact_stack()
+        rows = instance_inventory(ec2)
+        outputs = {o['OutputKey']: o['OutputValue'] for o in (stack or {}).get('Outputs', [])}
+        check(p, 'console-form-sdk-state-matches', stack is not None and stack['StackStatus'] == 'CREATE_COMPLETE'
+              and stack['StackId'] == expected['stackId'] and len(rows) == 1
+              and all(outputs.get(k) == expected[v] for k, v in (
+                  ('InstanceId', 'id'), ('VpcId', 'vpc'), ('SubnetId', 'subnet')))
+              and [outputs.get('GroupId')] == expected['groups']
+              and rows[0]['InstanceId'] == expected['id'] and rows[0]['ImageId'] == expected['image']
+              and rows[0]['InstanceType'] == expected['type'] and rows[0]['VpcId'] == expected['vpc']
+              and rows[0]['SubnetId'] == expected['subnet']
+              and [g['GroupId'] for g in rows[0]['SecurityGroups']] == expected['groups'])
+        check(p, 'console-form-real-qemu-process', len(qemu_processes()) == 1
+              and len(supervisor_processes()) == (1 if sys.platform == 'darwin' else 0))
+    finally:
+        # A lost mutation response is not a retry cue. Find only the freshly
+        # reserved name in this own isolated rehearsal and clean that stack.
+        cleanup = exact_stack()
+        if cleanup is not None:
+            client('cloudformation', read_timeout=120).delete_stack(StackName=cleanup['StackId'])
+        deadline = time.monotonic() + 30
+        while (qemu_processes() or supervisor_processes()) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        roles = sorted(role['RoleName'] for role in client('iam').list_roles()['Roles'])
+        check(p, 'console-form-stack-process-and-state-cleanup', exact_stack() is None
+              and instance_inventory(ec2) == before_instances and roles == before_roles
+              and qemu_processes() == [] and supervisor_processes() == [])
 
 
 def sdk_credentials(c):
@@ -600,6 +871,42 @@ def send_command(ssm, instance, commands, label, entry, timeout=180):
     return invocation
 
 
+@contextmanager
+def disruption_role(iam, trust, policy):
+    """Scope the driver's own IAM role to grading; it is not part of the stack."""
+    name = 'RehearsalDisruptionOperator-' + secrets.token_hex(8)
+    created = iam.create_role(RoleName=name, AssumeRolePolicyDocument=json.dumps(trust))['Role']
+    role_id, arn = created['RoleId'], created['Arn']
+    if not isinstance(role_id, str) or not role_id or not isinstance(arn, str) or not arn:
+        raise RuntimeError('disruption role creation did not confirm its identity')
+
+    def missing(error):
+        return (error.response.get('Error', {}).get('Code') == 'NoSuchEntity'
+                and error.response.get('ResponseMetadata', {}).get('HTTPStatusCode') == 404)
+
+    try:
+        iam.put_role_policy(RoleName=name, PolicyName='Disruption', PolicyDocument=json.dumps(policy))
+        yield arn
+    finally:
+        # Only our positively identified role in this driver's private simulator.
+        # Do not delete another role if our name or ownership is ambiguous.
+        if iam.get_role(RoleName=name)['Role']['RoleId'] != role_id:
+            raise RuntimeError('disruption role identity changed')
+        try:
+            iam.delete_role_policy(RoleName=name, PolicyName='Disruption')
+        except ClientError as error:
+            if not missing(error):  # a failed Put may not have installed the policy
+                raise
+        iam.delete_role(RoleName=name)
+        try:
+            iam.get_role(RoleName=name)
+        except ClientError as error:
+            if not missing(error):
+                raise
+        else:
+            raise RuntimeError('disruption role still present after deletion')
+
+
 def stop_here(name):
     return args.stop_after == name
 
@@ -633,6 +940,13 @@ try:
     caller = client('sts').get_caller_identity()
     check(p, 'native-operator-identity', caller['Account'] == '999999999999', account=caller['Account'])
     check(p, 'no-vm-before-deployment', qemu_processes() == [] and supervisor_processes() == [], qemuPids=qemu_processes(), supervisorPids=supervisor_processes())
+    check(p, 'ec2-readback-requires-local-token', missing_instance_token_is_denied())
+    ec2 = instance_read_client(TOKEN)
+    before_instances = instance_inventory(ec2)
+    check(p, 'ec2-inventory-empty-before-stack', before_instances == [])
+    if args.console_form_smoke:
+        console_form_smoke(ec2, before_instances)
+        raise SystemExit(0)  # Separate witness: execute normal shutdown, not the Challenge.
 
     # ------------------------------------------------------------ initialize
     p = phase('initialize')
@@ -641,16 +955,21 @@ try:
     cfn = client('cloudformation', read_timeout=args.create_timeout)
     parameters = {'NamePrefix': prefix, 'TenkaCloudAccountId': '999999999999', 'ExternalId': external_id}
     started = time.time()
-    create_error = None
+    diagnostics = p['stackCreateDiagnostics'] = {}
     try:
         created = cfn.create_stack(StackName=prefix, TemplateBody=TEMPLATE.decode(), Capabilities=['CAPABILITY_NAMED_IAM'],
                                    Parameters=[{'ParameterKey': k, 'ParameterValue': v} for k, v in parameters.items()])
         stack_id = created['StackId']
-    except ClientError as error:
-        create_error = f"{error.response['Error']['Code']}: {error.response['Error']['Message']}"
-    except Exception as error:  # transport loss is recorded; the outcome is then observed, never assumed
-        create_error = f'{type(error).__name__}: {str(error)[:300]}'
-    check(p, 'create-stack-response', True, seconds=round(time.time() - started, 1), error=create_error, responded=create_error is None)
+    except Exception as error:  # read back committed state even without a successful SDK result
+        diagnostics['createStack'] = 'malformed-service-error'
+        diagnostics['createStack'] = stack_request_error(error, 'Code', 'Message')
+    else:
+        diagnostics['createStack'] = 'response-confirmed'
+    finally:
+        diagnostics['simulatorAtCreateReply'] = simulator_process_state()
+    check(p, 'create-stack-response', True, seconds=round(time.time() - started, 1),
+          responded=diagnostics['createStack'] == 'response-confirmed')
+    submitted_stack_id = stack_id
     describe = client('cloudformation')
     stack = None
     deadline = time.time() + args.create_timeout
@@ -659,21 +978,40 @@ try:
             stacks = describe.describe_stacks(StackName=stack_id or prefix)['Stacks']
         except ClientError as error:
             stacks = []
-            last = error.response['Error']['Code']
+            diagnostics['describeStacks'] = 'malformed-service-error'
+            try:
+                diagnostics['describeStacks'] = stack_request_error(error, 'Code')
+            except (AttributeError, KeyError, TypeError):
+                diagnostics['simulatorAtReadback'] = simulator_process_state()
+                raise
+        except Exception as error:
+            diagnostics['describeStacks'] = stack_request_error(error)
+            diagnostics['simulatorAtReadback'] = simulator_process_state()
+            raise
+        else:
+            diagnostics['describeStacks'] = 'stack-observed' if stacks else 'no-stack-observed'
         if stacks:
             stack = stacks[0]
             stack_id = stack['StackId']
             if stack['StackStatus'] != 'CREATE_IN_PROGRESS':
                 break
         time.sleep(2)
-    events = []
+    event_page = {}
     try:
-        events = describe.describe_stack_events(StackName=stack_id)['StackEvents'] if stack_id else []
-    except ClientError:
-        pass
-    report['stackEvents'] = [{'logicalId': e.get('LogicalResourceId'), 'type': e.get('ResourceType'), 'status': e.get('ResourceStatus'), 'reason': e.get('ResourceStatusReason')} for e in events]
+        event_page = describe.describe_stack_events(StackName=stack_id) if stack_id else {}
+    except ClientError as error:
+        diagnostics['describeStackEvents'] = stack_request_error(error)
+    except Exception as error:
+        diagnostics['describeStackEvents'] = stack_request_error(error)
+        raise
+    else:
+        diagnostics['describeStackEvents'] = 'malformed-event-page'
+        diagnostics['describeStackEvents'] = stack_event_observation(event_page, stack_id)
+    finally:
+        diagnostics['simulatorAtReadback'] = simulator_process_state()
+    events = event_page.get('StackEvents', [])
     check(p, 'stack-create-complete', bool(stack) and stack['StackStatus'] == 'CREATE_COMPLETE', status=stack and stack['StackStatus'],
-          reason=stack and stack.get('StackStatusReason'), seconds=round(time.time() - started, 1), createError=create_error)
+          seconds=round(time.time() - started, 1))
     outputs = {o['OutputKey']: o['OutputValue'] for o in stack.get('Outputs', [])}
     instance = outputs['InstanceId']
     host_hint = outputs['Ec2HostHint']
@@ -694,6 +1032,33 @@ try:
     check(p, 'battle-capability-receipt', status == 200 and set(receipt.get('slots', {})) == {'frontend', 'api'}, httpStatus=status,
           clockDomain=receipt.get('clockDomain'), slots={k: v['service'] for k, v in receipt.get('slots', {}).items()},
           target={k: v['binding']['target'] for k, v in receipt.get('slots', {}).items()})
+    check(p, 'ec2-readback-matches-completed-stack-instance',
+          stack.get('StackName') == prefix and (not submitted_stack_id or submitted_stack_id == stack_id)
+          and not event_page.get('NextToken')
+          and matches_completed_stack_instance(events, stack_id, instance, instance_inventory(ec2)))
+    if args.ssm_inventory_coordination:
+        # Isolated opt-in service acceptance. The normal rehearsal, its public
+        # checks, SDK configuration and game flow are unchanged.
+        import importlib.util
+        def inventory_module(name):
+            spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).with_name(name + '.py'))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            return module
+        browser = inventory_module('ssm_inventory_browser').run if args.ssm_inventory_browser else None
+        command_session = inventory_module('ssm_command_session_probe') if args.ssm_command_session_probe else None
+        inventory_module('ssm_inventory_probe').run(
+            client=client, endpoint=ENDPOINT, region=REGION, instance_id=instance,
+            stack_id=stack_id, external_id=external_id, viewer_role_arn=outputs['ParticipantViewerRoleArn'],
+            coordination_dir=args.ssm_inventory_coordination, team=args.ssm_inventory_team, work_dir=WORK,
+            instance_inventory=lambda: instance_inventory(instance_read_client(TOKEN)),
+            baseline_instances=before_instances, stack_name_prefix=prefix,
+            owned_guest_processes=lambda: qemu_processes() + supervisor_processes(), browser_hook=browser,
+            command_session_hook=command_session.run if command_session else None,
+            timeout_hook=command_session.timeout_before_teardown if command_session else None,
+            command_role=disruption_role,
+            peer_after_exit_hook=command_session.verify_peer_after_exit if command_session else None)
     if stop_here('initialize'):
         raise SystemExit(0)
 
@@ -762,44 +1127,43 @@ try:
     # Operator disruption exactly as metadata.disruptions[0].action describes.
     disruption = METADATA['disruptions'][0]['action']
     iam = client('iam')
-    role = 'RehearsalDisruptionOperator'
     ops_external = 'ops-' + secrets.token_hex(12)
     trust = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Principal': {'AWS': 'arn:aws:iam::999999999999:root'}, 'Action': 'sts:AssumeRole',
                                                      'Condition': {'StringEquals': {'sts:ExternalId': ops_external}}}]}
-    iam.create_role(RoleName=role, AssumeRolePolicyDocument=json.dumps(trust))
     policy = {'Version': '2012-10-17', 'Statement': [
         {'Effect': 'Allow', 'Action': 'ssm:SendCommand', 'Resource': [f'arn:aws:ssm:{REGION}::document/{disruption["documentName"]}', f'arn:aws:ec2:{REGION}:000000000000:instance/{instance}']},
         {'Effect': 'Allow', 'Action': ['ssm:GetCommandInvocation', 'ssm:ListCommands'], 'Resource': '*'}]}
-    iam.put_role_policy(RoleName=role, PolicyName='Disruption', PolicyDocument=json.dumps(policy))
-    ops = sdk_credentials(client('sts').assume_role(RoleArn=f'arn:aws:iam::000000000000:role/{role}', RoleSessionName='disruption', ExternalId=ops_external, DurationSeconds=3600)['Credentials'])
-    ssm = client('ssm', ops)
-    send_command(ssm, instance, disruption['paramTemplate']['commands'], 'operator-disruption-run-shell-script', p)
-    time.sleep(2)
-    down = score_round('after-disruption', registered, receipt)
-    frontend = [o for o in down['observations'] if o['slot'] == 'frontend'][0]
-    api = [o for o in down['observations'] if o['slot'] == 'api'][0]
-    check(p, 'disruption-stops-frontend-and-penalizes', down['points'] == SCORING['failurePenalty'] and frontend['httpStatus'] != 200 and api['httpStatus'] == 200,
-          points=down['points'], frontend=frontend, api=api)
+    with disruption_role(iam, trust, policy) as role_arn:
+        ops = sdk_credentials(client('sts').assume_role(RoleArn=role_arn, RoleSessionName='disruption', ExternalId=ops_external, DurationSeconds=3600)['Credentials'])
+        ssm = client('ssm', ops)
+        send_command(ssm, instance, disruption['paramTemplate']['commands'], 'operator-disruption-run-shell-script', p)
+        time.sleep(2)
+        down = score_round('after-disruption', registered, receipt)
+        frontend = [o for o in down['observations'] if o['slot'] == 'frontend'][0]
+        api = [o for o in down['observations'] if o['slot'] == 'api'][0]
+        check(p, 'disruption-stops-frontend-and-penalizes', down['points'] == SCORING['failurePenalty'] and frontend['httpStatus'] != 200 and api['httpStatus'] == 200,
+              points=down['points'], frontend=frontend, api=api)
 
-    # Participant recovers early through Session Manager.
-    terminal = Terminal(participant, instance)
-    terminal.start()
-    terminal.expect('$', 30)
-    code, text = terminal.run('systemctl is-active nginx; sudo systemctl start nginx && systemctl is-active nginx', 120)
-    check(p, 'participant-recovers-with-systemctl-start-nginx', code == 0 and 'inactive' in text and '\nactive' in text.replace('\r', ''), exitCode=code, transcript=text[-400:])
-    terminal.terminate()
-    recovered = score_round('after-participant-recovery', registered, receipt)
-    check(p, 'recovery-restores-points', recovered['points'] == SCORING['pointsPerSuccess'], points=recovered['points'])
+        # Participant recovers early through Session Manager.
+        terminal = Terminal(participant, instance)
+        terminal.start()
+        terminal.expect('$', 30)
+        code, text = terminal.run('systemctl is-active nginx; sudo systemctl start nginx && systemctl is-active nginx', 120)
+        check(p, 'participant-recovers-with-systemctl-start-nginx', code == 0 and 'inactive' in text and '\nactive' in text.replace('\r', ''), exitCode=code, transcript=text[-400:])
+        terminal.terminate()
+        recovered = score_round('after-participant-recovery', registered, receipt)
+        check(p, 'recovery-restores-points', recovered['points'] == SCORING['pointsPerSuccess'], points=recovered['points'])
 
-    # Second disruption, then the catalog's revert command (the 600 s timer itself is a host duty and is not waited here).
-    send_command(ssm, instance, disruption['paramTemplate']['commands'], 'operator-second-disruption', p)
-    time.sleep(2)
-    down2 = score_round('after-second-disruption', registered, receipt)
-    check(p, 'second-disruption-penalizes', down2['points'] == SCORING['failurePenalty'], points=down2['points'])
-    send_command(ssm, instance, disruption['revert']['paramTemplate']['commands'], 'operator-revert-run-shell-script', p)
-    time.sleep(2)
-    reverted = score_round('after-operator-revert', registered, receipt)
-    check(p, 'revert-restores-points', reverted['points'] == SCORING['pointsPerSuccess'], points=reverted['points'])
+        # Second disruption, then the catalog's revert command (the 600 s timer itself is a host duty and is not waited here).
+        send_command(ssm, instance, disruption['paramTemplate']['commands'], 'operator-second-disruption', p)
+        time.sleep(2)
+        down2 = score_round('after-second-disruption', registered, receipt)
+        check(p, 'second-disruption-penalizes', down2['points'] == SCORING['failurePenalty'], points=down2['points'])
+        send_command(ssm, instance, disruption['revert']['paramTemplate']['commands'], 'operator-revert-run-shell-script', p)
+        time.sleep(2)
+        reverted = score_round('after-operator-revert', registered, receipt)
+        check(p, 'revert-restores-points', reverted['points'] == SCORING['pointsPerSuccess'], points=reverted['points'])
+    check(p, 'disruption-operator-role-removed', True)
     expected = sum(r['points'] for r in report['score']['rounds'])
     check(p, 'score-ledger-consistent', report['score']['total'] == expected, total=report['score']['total'],
           ledger=[(r['label'], r['points']) for r in report['score']['rounds']])
@@ -848,6 +1212,7 @@ try:
           supervisorsAfter=supervisor_processes())
     roles = [r['RoleName'] for r in client('iam').list_roles()['Roles']]
     check(p, 'stack-iam-roles-removed', not any(r.startswith(prefix) for r in roles), remainingRoles=roles)
+    check(p, 'ec2-inventory-restored-after-stack-delete', instance_inventory(ec2) == before_instances)
     exit_code = 0
 except SystemExit as stop:
     exit_code = stop.code if type(stop.code) is int and -255 <= stop.code <= 255 else (0 if stop.code is None else 1)

@@ -5,14 +5,25 @@ them against two real binaries (separate databases and token authorities),
 requires every bound operation of that service to succeed at least once, checks
 that a participant without permissions is refused before any change, restarts
 the owning process, re-reads state and cleans up. No AWS account or network.
+
+A fixture may name the catalog model it runs against with "model" when another
+SDK client speaks the same wire API (the neptune and docdb clients send RDS
+Actions signed as rds). Such a fixture must call only operations that model
+binds, but is not required to call all of them: only a model's own fixture
+(no "model" key) carries the every-operation rule. Borrowing fixtures run in a
+separate pair of binaries so they cannot disturb the model's own fixture.
 """
+from email import policy
+from email.parser import Parser
 import json
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
@@ -34,35 +45,81 @@ def substitute(value, saved):
 
 
 def lookup(value, path):
-    for part in re.findall(r'[^.\[\]]+|\[\d+\]', path):
-        value = value[int(part[1:-1])] if part.startswith('[') else value[part]
+    # Official configuration maps may contain literal dots in their keys.
+    for part in re.findall(r'\["[^"\n]+"\]|\[\d+\]|[^.\[\]]+', path):
+        if part.startswith('["'):
+            value = value[json.loads(part[1:-1])]
+        elif part.startswith('['):
+            value = value[int(part[1:-1])]
+        else:
+            value = value[part]
     return value
 
 
+def check_rendered_email(rendered, expected):
+    message = Parser(policy=policy.default).parsestr(rendered)
+    assert message.get_all('Subject') == [expected['subject']]
+    assert message['MIME-Version'] == '1.0'
+    assert all(not part.defects for part in message.walk())
+    parts = list(message.iter_parts()) if message.is_multipart() else [message]
+    if len(expected['parts']) > 1:
+        assert message.get_content_type() == 'multipart/alternative'
+    received = [(part.get_content_type(), part.get_content()) for part in parts]
+    assert received == [tuple(part) for part in expected['parts']]
+
+
 def run_steps(team, fixture, steps, saved, called, token=None):
-    client = team.client(fixture['client'], token)
+    primary = team.client(fixture['client'], token)
+    clients = {fixture['client']: primary}
     if fixture.get('inject_host_prefix') is False:
         # Official host prefixes (for example MWAA "api.") cannot address loopback.
-        client.meta.config.inject_host_prefix = False
+        primary.meta.config.inject_host_prefix = False
     for step in steps:
+        name = step.get('client', fixture['client'])
+        if name not in clients:
+            config = None
+            if name == 's3':
+                config = Config(request_checksum_calculation='when_required',
+                                response_checksum_validation='when_required')
+            clients[name] = team.client(name, token, config=config)
+        client = clients[name]
         args = substitute(step.get('args', {}), saved)
         operation = client.meta.method_to_api_mapping[step['op']]
         try:
             response = getattr(client, step['op'])(**args)
         except ClientError as error:
             if 'error' not in step:
-                raise AssertionError(f"{fixture['client']}.{step['op']} failed: {error.response['Error']}") from error
+                raise AssertionError(f"{name}.{step['op']} failed: {error.response['Error']}") from error
             assert error.response['Error']['Code'] == step['error'], (step, error.response['Error'])
             if 'status' in step:
                 assert error.response['ResponseMetadata']['HTTPStatusCode'] == step['status'], (step, error.response['ResponseMetadata'])
             continue
         assert 'error' not in step, f"{fixture['client']}.{step['op']} unexpectedly succeeded"
-        called.add(operation)
+        if client is primary:
+            called.add(operation)
+        if 'cur_delivery' in step:
+            from cost_explorer import check_cur_delivery
+            check_cur_delivery(client, args['Bucket'], response['Body'], substitute(step['cur_delivery'], saved))
+        if "expect_mime" in step:
+            check_rendered_email(response["RenderedTemplate"], step["expect_mime"])
         for name, path in step.get('save', {}).items():
             saved[name] = lookup(response, path)
         for path, expected in step.get('expect', {}).items():
             actual = len(lookup(response, path[:-6])) if path.endswith('#count') else lookup(response, path)
-            assert actual == substitute(expected, saved), (step['op'], path, actual, expected)
+            expected = team.endpoint if expected == '${team_endpoint}' else substitute(expected, saved)
+            assert actual == expected, (step['op'], path, actual, expected)
+        for path, expected in step.get('expect_contains', {}).items():
+            assert substitute(expected, saved) in lookup(response, path), (step['op'], path, expected)
+        for path, expected in step.get('expect_json', {}).items():
+            actual = json.loads(lookup(response, path))
+            values = substitute(expected, saved)
+            assert actual == values, (step['op'], path, actual, values)
+        if 'waiter' in step:
+            wait = step['waiter']
+            client.get_waiter(wait['name']).wait(
+                **substitute(wait['args'], saved), WaiterConfig={'Delay': 1, 'MaxAttempts': 12})
+        for path, text in step.get('expect_utf8_bytes', {}).items():
+            assert lookup(response, path) == text.encode('utf-8'), (step['op'], path)
 
 
 def main(selected=None):
@@ -70,9 +127,26 @@ def main(selected=None):
     if selected:
         fixtures = [f for f in fixtures if f.stem in selected]
     assert fixtures, 'no catalog fixtures'
+    borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
+    own = [f for f in fixtures if f not in borrowed and f.stem != 'ce']
+    cost_explorer = [f for f in fixtures if f.stem == 'ce']
+    if cost_explorer:
+        from cost_explorer import FLAGS
+        run_group(cost_explorer, FLAGS)
+    bedrock = [p for p in own if p.stem == 'bedrock']
+    for group in ([p for p in own if p not in bedrock], borrowed):
+        if group:
+            run_group(group)
+    if bedrock:
+        run_group(bedrock, ('--bedrock-runtime-backend', 'ollama', '--bedrock-ollama-url',
+                            'http://127.0.0.1:1', '--bedrock-model', 'local.fixture=offline:latest'))
+    print('Catalog fixture lifecycles passed for', ', '.join(f.stem for f in fixtures))
+
+
+def run_group(fixtures, owner_flags=()):
     with tempfile.TemporaryDirectory(prefix='tcsim-fixture-a-') as a_dir, tempfile.TemporaryDirectory(prefix='tcsim-fixture-b-') as b_dir:
         a, b = Team(a_dir), Team(b_dir)
-        a.start()
+        a.start(owner_flags)
         b.start()
         try:
             descriptors = a.control('GET', '/_simulator/v1/capabilities')['services']['catalog']['descriptors']
@@ -83,31 +157,53 @@ def main(selected=None):
             states = {}
             for path in fixtures:
                 fixture = json.loads(path.read_text())
-                model = path.stem
-                assert model in services, f'{model} fixture has no catalog service'
+                model = fixture.get('model', path.stem)
+                assert model in services, f'{path.stem} fixture has no catalog service {model}'
                 saved, called = {}, set()
+                if model in ("timestream-write", "timestream-query"):
+                    saved["sample_millis"] = str(time.time_ns() // 1_000_000)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".
-                denied = {**first, 'error': fixture.get('denied', 'AccessDeniedException'), 'status': 403}
+                denied = {**first, 'error': fixture.get('denied', 'AccessDeniedException'), 'status': fixture.get('denied_status', 403)}
                 denied.pop('save', None)
                 denied.pop('expect', None)
                 run_steps(a, fixture, [denied], {}, set(), token=nobody)
+                if model == 'cloud9':
+                    from cloud9_session_fixture import issue_cloud9_identities
+                    saved.update(issue_cloud9_identities(a))
+                if model == 'ce':
+                    from cost_explorer import capture_twice
+                    saved.update(capture_twice(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
-                states[model] = (fixture, saved, called)
+                states[path.stem] = (fixture, saved, called)
             a.stop()
-            a.start()
-            for model, (fixture, saved, called) in states.items():
+            a.start(owner_flags)
+            for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)
-                missing = set(services[model]['operations']) - called
-                assert not missing, f'{model} bound operations were not exercised: {sorted(missing)}'
+                if name == 'cloud9':
+                    from cloud9_session_fixture import cleanup_cloud9_role
+                    cleanup_cloud9_role(a)
+                if name == 'ce':
+                    from cost_explorer import cleanup
+                    cleanup(a)
+                if name == 'sesv2':
+                    from ses_local_mail import SINK, direct
+                    ident = saved['sink_message']
+                    receipt = json.loads(direct(a, 'GET', SINK+'/'+ident))
+                    assert receipt['messageId'] == ident and receipt['outcome'] == 'delivered'
+                    direct(a, 'DELETE', SINK+'/'+ident, expected=204)
+                    direct(a, 'GET', SINK+'/'+ident, expected=404)
+                bound = set(services[fixture.get('model', name)]['operations'])
+                assert called <= bound, f'{name} called operations the model does not bind: {sorted(called - bound)}'
+                missing = bound - called
+                assert 'model' in fixture or not missing, f'{name} bound operations were not exercised: {sorted(missing)}'
         finally:
             for team in (a, b):
                 if team.process is not None:
                     team.stop()
-    print('Catalog fixture lifecycles passed for', ', '.join(f.stem for f in fixtures))
 
 
 if __name__ == '__main__':

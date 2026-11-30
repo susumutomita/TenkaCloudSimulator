@@ -30,9 +30,11 @@ import (
 var stackCreateName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,127}$`)
 
 type StackStore struct {
-	db               *sql.DB
-	instanceRuntime  StackInstanceRuntime
-	instanceAttempts sync.Map
+	db                   *sql.DB
+	instanceRuntime      StackInstanceRuntime
+	instanceAttempts     sync.Map
+	internetGatewayPages ec2InternetGatewayPager
+	routeTablePages      ec2RouteTablePager
 }
 type StackResource struct {
 	LogicalID, Type, PhysicalID string
@@ -64,6 +66,15 @@ func NewStackStore(db *sql.DB) (*StackStore, error) {
 	if _, err := NewEC2NetworkStore(db); err != nil {
 		return nil, err
 	}
+	if err := initEC2NativeSecurityGroups(db); err != nil {
+		return nil, err
+	}
+	if err := initEC2NetworkACLReplay(db); err != nil {
+		return nil, err
+	}
+	if err := initEC2NativeRouteTableReplay(db); err != nil {
+		return nil, err
+	}
 	if _, err := NewAPIGatewayStore(db); err != nil {
 		return nil, err
 	}
@@ -77,6 +88,9 @@ func NewStackStore(db *sql.DB) (*StackStore, error) {
 		return nil, err
 	}
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cfn_stacks(region TEXT NOT NULL,name TEXT NOT NULL,id TEXT NOT NULL UNIQUE,document TEXT NOT NULL,PRIMARY KEY(region,name)); CREATE TABLE IF NOT EXISTS aws_cfn_ownership(namespace TEXT NOT NULL,kind TEXT NOT NULL,physical_id TEXT NOT NULL,stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id) ON DELETE RESTRICT,PRIMARY KEY(namespace,kind,physical_id));`)
+	if err == nil {
+		err = initStackWAF(db)
+	}
 	if err == nil {
 		err = initStackEvents(db)
 	}
@@ -567,6 +581,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			return fail("Resource Properties must be an object.")
 		}
 		physical := ""
+		var wafRef string
 		var nativeIAM *stackNativeIAM
 		if kind == "AWS::EC2::Instance" {
 			physical, e = compileStackInstance(id, key, properties, attrs)
@@ -575,6 +590,11 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			}
 		} else if stackNetworkKind(kind) {
 			physical, e = compileStackNetwork(region, id, key, kind, properties, attrs)
+			if e != nil {
+				return fail(e.Error())
+			}
+		} else if kind == stackWebACL || kind == stackWebACLAssociation {
+			physical, wafRef, e = compileStackWAF(region, id, key, kind, properties, attrs)
 			if e != nil {
 				return fail(e.Error())
 			}
@@ -665,6 +685,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		}
 
 		refs[key] = physical
+		if wafRef != "" {
+			refs[key] = wafRef
+		}
 		if kind == "AWS::ApiGateway::Stage" {
 			refs[key] = stringValue(properties["StageName"])
 		}
@@ -753,7 +776,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			record.Resources[i].NativeIAM = &copy
 		}
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -840,8 +863,13 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			}
 			continue
 		}
-		if r.Type == stackVpcOrigin {
-			if err = createStackVpcOrigin(ctx, tx, record, &r); err != nil {
+		if r.Type == stackWebACL || r.Type == stackWebACLAssociation || r.Type == stackVpcOrigin {
+			if r.Type == stackVpcOrigin {
+				err = createStackVpcOrigin(ctx, tx, record, &r)
+			} else {
+				err = createStackWAF(ctx, tx, record, &r)
+			}
+			if err != nil {
 				return err
 			}
 			record.Resources[index] = r
@@ -912,11 +940,19 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	if err = checkStackIAM(tx, record, "created"); err != nil {
 		return err
 	}
-	if err = checkStackIAMDocument(tx, record); err != nil {
+	if err = checkStackWAF(ctx, tx, record, false); err != nil {
+		return err
+	}
+	if err = checkStackOwnershipDocument(tx, record); err != nil {
 		return err
 	}
 	if entry == nil {
 		return tx.Commit()
+	}
+	// All declarations and claims now exist in this transaction. Refuse bad
+	// placement before publishing pending state; Launch only runs after commit.
+	if err = validateStackInstancePlacement(ctx, tx, record, entry.resource); err != nil {
+		return err
 	}
 	if _, loaded := s.instanceAttempts.LoadOrStore(record.ID, entry); loaded {
 		return fmt.Errorf("instance attempt already retained")
@@ -965,6 +1001,9 @@ func (s *StackStore) Delete(region, name string) error {
 	return s.deleteChecked(region, name, nil)
 }
 func (s *StackStore) deleteChecked(region, name string, authorize func(StackRecord) error) error {
+	return s.deleteCheckedContext(context.Background(), region, name, authorize)
+}
+func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name string, authorize func(StackRecord) error) error {
 	// Capture and authorize an incarnation before invalidating live network NICs.
 	// No SQL transaction is held while seal/join waits for packet callbacks.
 	captured, err := stackRecords(s.db, region, name)
@@ -998,7 +1037,7 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 
 	// Acquire the immediate write transaction before reading the stack. A stale
 	// delete must never remove a replacement stack that reclaimed physical names.
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -1033,6 +1072,7 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 	if err = appendStackEvent(tx, records[0], nil, "DELETE_IN_PROGRESS"); err != nil {
 		return err
 	}
+	var inventoryRetirements []stackInventoryRetirement
 	for i := len(records[0].Resources) - 1; i >= 0; i-- {
 		r := records[0].Resources[i]
 		if err = appendStackEvent(tx, records[0], &r, "DELETE_IN_PROGRESS"); err != nil {
@@ -1058,11 +1098,18 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 			err = deleteStackIAM(tx, r)
 		} else if r.Type == "AWS::EC2::Instance" {
 			// Actual retained owner cleanup completed outside this transaction.
-			err = nil
+			// Failed final ownership/SQL checks must preserve its inventory.
+			var proof stackInventoryRetirement
+			proof, err = retireStackInventory(context.Background(), tx, records[0], r)
+			if err == nil {
+				inventoryRetirements = append(inventoryRetirements, proof)
+			}
 		} else if stackNetworkKind(r.Type) {
 			err = deleteStackNetwork(context.Background(), tx, records[0], r)
 		} else if stackAPIKind(r.Type) {
 			err = deleteStackAPI(context.Background(), tx, region, r)
+		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
+			err = deleteStackWAF(ctx, tx, records[0], r)
 		} else if r.Type == stackVpcOrigin {
 			err = deleteStackVpcOrigin(context.Background(), tx, r)
 		} else if r.Type == "AWS::SSM::Parameter" {
@@ -1121,6 +1168,9 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 	if remainingStack != 0 || remainingClaims != 0 {
 		return errors.New("stack cleanup postcondition failed")
 	}
+	if err = checkStackWAF(ctx, tx, records[0], true); err != nil {
+		return err
+	}
 	if err = checkStackIAM(tx, records[0], "deleted"); err != nil {
 		return err
 	}
@@ -1152,6 +1202,11 @@ func (s *StackStore) deleteChecked(region, name string, authorize func(StackReco
 		}
 		if remaining != 0 {
 			return errors.New("stack physical resource cleanup postcondition failed")
+		}
+	}
+	for _, proof := range inventoryRetirements {
+		if err = checkStackInventoryRetired(context.Background(), tx, proof); err != nil {
+			return err
 		}
 	}
 	if err = tx.Commit(); err != nil {
@@ -1471,7 +1526,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			fail("Specify a stack name or ID.")
 			return
 		}
-		if err = g.Stacks.deleteChecked(region, name, func(record StackRecord) error {
+		if err = g.Stacks.deleteCheckedContext(r.Context(), region, name, func(record StackRecord) error {
 			if e := authorize(record.ID); e != nil {
 				return e
 			}

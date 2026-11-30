@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "1d13f77db1ec44abcf72ee0c02609ad7cb19bf53",
+  "base_sha": "ff8110884c7d32a81f9b5d81ca21cc97549d3c56",
   "changes": [
     {
       "path": ".github/workflows/actions.lock",
@@ -11,14 +11,14 @@
     },
     {
       "path": ".github/workflows/battle-hosts.yml",
-      "sha256": "259612bdcfc5683920b1c836e9d27acba15f19d7eb12af6fb7470e74b95ece9f",
+      "sha256": "8084329ad19564054fe9ee7a3ec0aa06e6e453ca275c7cfcc13cda9beb417963",
       "disposition": "formal-infrastructure",
       "reason": "Updates only the setup-go action version; the Go toolchain, Battle test commands and runner targets remain unchanged.",
       "models": []
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "4ce5ff0593a76985dbdf2a1bcbd70671efa773da0ac20c1e4b0c91f8f9c1d11c",
+      "sha256": "3b27f73a9d4ab130fbeb24002786612143c9cd4fa2850ca134dd6b7d4fa2e58b",
       "disposition": "formal-infrastructure",
       "reason": "Updates only the setup-go action version in existing jobs; Go version pins and validation commands do not change.",
       "models": []

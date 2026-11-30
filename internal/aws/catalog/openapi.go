@@ -9,7 +9,7 @@ import (
 )
 
 // OpenAPI renders one service's implemented operations as an OpenAPI 3.1
-// document derived only from the embedded official shapes. JSON protocol
+// document derived from the embedded official shapes and reviewed local bounds. JSON protocol
 // operations share POST / and are distinguished by the X-Amz-Target header;
 // Query protocol operations share a form-encoded POST / distinguished by
 // Action and answer in XML.
@@ -39,7 +39,11 @@ func (b *binding) openAPI() map[string]any {
 			official := m.Operations[op.Name]
 			target := m.Metadata.TargetPrefix + "." + op.Name
 			targets = append(targets, target)
-			examples[op.Name] = map[string]any{"summary": "X-Amz-Target: " + target, "value": map[string]any{}}
+			body := op.Fixed
+			if body == nil {
+				body = map[string]any{}
+			}
+			examples[op.Name] = map[string]any{"summary": "X-Amz-Target: " + target, "value": body}
 			if official.Input != "" {
 				b.schema(official.Input, schemas, 0)
 			}
@@ -48,19 +52,68 @@ func (b *binding) openAPI() map[string]any {
 			}
 		}
 		media := "application/x-amz-json-" + m.Metadata.JSONVersion
+		responses := map[string]any{
+			"200": map[string]any{"description": "Projected official output shape.", "content": map[string]any{media: map[string]any{"schema": map[string]any{"type": "object"}}}},
+			"400": map[string]any{"description": "Modeled exception in __type."},
+			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
+			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
+		}
+		if b.spec.Model == "cloud9" {
+			responses["400"] = map[string]any{"description": "Cloud9 exception in __type. Membership IAM denials return ForbiddenException."}
+			for _, name := range []string{"CreateEnvironmentMembership", "DescribeEnvironmentMemberships", "UpdateEnvironmentMembership", "DeleteEnvironmentMembership"} {
+				body := map[string]any{"environmentId": "REPLACE_WITH_ENVIRONMENT_ID"}
+				if name != "DescribeEnvironmentMemberships" {
+					body["userArn"] = "arn:aws:sts::000000000000:assumed-role/ROLE/SESSION"
+				}
+				if name == "CreateEnvironmentMembership" || name == "UpdateEnvironmentMembership" {
+					body["permissions"] = "read-only"
+				}
+				examples[name].(map[string]any)["value"] = body
+			}
+		}
+		if b.spec.Model == "service-quotas" {
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
+			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
+		}
+		targetHeader := map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "schema": map[string]any{"type": "string", "enum": targets}}
+		if b.spec.Model == "servicediscovery" {
+			initial := m.Metadata.TargetPrefix + ".ListNamespaces"
+			targetHeader["schema"].(map[string]any)["default"] = initial
+			targetHeader["example"] = initial
+			defaults := map[string]map[string]any{
+				"GetOperation":       {"OperationId": "REPLACE_WITH_OPERATION_ID"},
+				"GetService":         {"Id": "REPLACE_WITH_SERVICE_ID"},
+				"CreateService":      {"Name": "web", "NamespaceId": "REPLACE_WITH_NAMESPACE_ID", "Type": "HTTP"},
+				"RegisterInstance":   {"ServiceId": "REPLACE_WITH_SERVICE_ID", "InstanceId": "web-1", "Attributes": map[string]any{"color": "blue"}},
+				"DiscoverInstances":  {"NamespaceName": "apps", "ServiceName": "web", "HealthStatus": "ALL"},
+				"DeregisterInstance": {"ServiceId": "REPLACE_WITH_SERVICE_ID", "InstanceId": "web-1"},
+			}
+			for name, body := range defaults {
+				examples[name].(map[string]any)["value"] = body
+			}
+		}
 		paths["/"] = map[string]any{"post": map[string]any{
 			"operationId": b.spec.Model + "JSONOperation", "tags": []any{tag}, "summary": tag + " JSON " + m.Metadata.JSONVersion + " operations",
 			"description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
-			"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "schema": map[string]any{"type": "string", "enum": targets}}},
+			"parameters":  []any{targetHeader},
 			"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": map[string]any{"type": "object"}, "examples": examples}}},
-			"responses": map[string]any{
-				"200": map[string]any{"description": "Projected official output shape.", "content": map[string]any{media: map[string]any{"schema": map[string]any{"type": "object"}}}},
-				"400": map[string]any{"description": "Modeled exception in __type."},
-				"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
-				"501": map[string]any{"description": "Official operation not implemented by the simulator."},
-			},
+			"responses":   responses,
 		}}
+		if b.spec.Model == "timestream-write" || b.spec.Model == "timestream-query" {
+			b.timestreamReference(paths, schemas, media, tag)
+		}
 	} else {
+		service := b.signingName()
+		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
+		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
+			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "bedrock" {
+			// Unsigned requests need the signing service on these shared REST paths.
+			routeHeader["required"] = true
+			routeHeader["example"] = service
+			routeSchema["default"] = service
+		}
 		for _, op := range ops {
 			official := m.Operations[op.Name]
 			pathPart, _, _ := strings.Cut(official.HTTP.RequestURI, "?")
@@ -71,8 +124,14 @@ func (b *binding) openAPI() map[string]any {
 				paths[pathPart] = entry
 			}
 			operation := map[string]any{"operationId": b.spec.Model + op.Name, "tags": []any{tag}, "summary": op.Name,
-				"parameters": []any{map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false, "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": map[string]any{"type": "string", "enum": []any{b.signingName()}}}},
+				"parameters": []any{routeHeader},
 				"responses":  map[string]any{"200": map[string]any{"description": "Projected official output shape."}, "400": map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}, "403": map[string]any{"description": "AccessDeniedException."}, "404": map[string]any{"description": "Not found or no matching official route."}}}
+			if b.spec.Model == "bedrock" && op.Resource == "foundationModel" {
+				operation["description"] = "Reads local model aliases explicitly mapped by the operator. Only modelId and the request Region’s modelArn are returned. No vendor, lifecycle, model availability or execution is inferred. Filters are unsupported."
+			}
+			if b.usesModeledForbidden(op.Name) {
+				operation["responses"].(map[string]any)["403"] = map[string]any{"description": "ForbiddenException."}
+			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
 				params := operation["parameters"].([]any)
@@ -89,6 +148,9 @@ func (b *binding) openAPI() map[string]any {
 					case "uri":
 						params = append(params, map[string]any{"name": strings.TrimSuffix(wire, "+"), "in": "path", "required": true, "schema": b.schema(member.Shape, schemas, 0)})
 					case "querystring":
+						if b.spec.Model == "bedrock" && op.Name == "ListFoundationModels" {
+							continue
+						}
 						params = append(params, map[string]any{"name": wire, "in": "query", "schema": b.schema(member.Shape, schemas, 0)})
 					case "header":
 						params = append(params, map[string]any{"name": wire, "in": "header", "schema": b.schema(member.Shape, schemas, 0)})
@@ -113,7 +175,19 @@ func (b *binding) openAPI() map[string]any {
 					if required != nil {
 						body["required"] = required
 					}
-					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": body}}}
+					media := map[string]any{"schema": body}
+					if b.spec.Model == "sesv2" && op.Name == "SendEmail" {
+						operation["description"] = "Verify the local owned.test domain in this region first. Accepted messages addressed to inbox@inbox.ses.test can be downloaded from the team operator's local inbox."
+						media["example"] = map[string]any{
+							"FromEmailAddress": "sender@owned.test",
+							"Destination":      map[string]any{"ToAddresses": []string{"inbox@inbox.ses.test"}},
+							"Content": map[string]any{"Simple": map[string]any{
+								"Subject": map[string]string{"Data": "Local greeting"},
+								"Body":    map[string]any{"Text": map[string]string{"Data": "Hello from the local inbox."}},
+							}},
+						}
+					}
+					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": media}}
 				}
 			}
 			if official.Output != "" {
@@ -121,6 +195,9 @@ func (b *binding) openAPI() map[string]any {
 			}
 			entry[strings.ToLower(official.HTTP.Method)] = operation
 		}
+	}
+	if b.spec.Model == "kinesisvideo" {
+		addKinesisVideoMediaReference(paths, tag)
 	}
 	pathsAny := map[string]any{}
 	for k, v := range paths {
@@ -291,7 +368,12 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 	paths := map[string]map[string]any{}
 	for _, op := range ops {
 		official := m.Operations[op.Name]
-		schemas[op.Name+"Request"] = b.formSchema(op.Name, official)
+		form, example := b.formSchema(op.Name, official), b.formExample(op.Name, official)
+		var localHelp string
+		if b.spec.Model == "redshift" && op.Name == "DescribeTags" {
+			localHelp = redshiftDescribeTagsReference(form, example)
+		}
+		schemas[op.Name+"Request"] = form
 		properties := map[string]any{"ResponseMetadata": map[string]any{"$ref": "#/components/schemas/ResponseMetadata"}}
 		response := map[string]any{"type": "object", "title": op.Name + "Response", "properties": properties,
 			"xml": map[string]any{"name": op.Name + "Response", "namespace": namespace}}
@@ -313,12 +395,12 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 		paths["/#Action="+op.Name] = map[string]any{"post": map[string]any{
 			"operationId": b.spec.Model + op.Name, "tags": []any{tag}, "summary": op.Name,
 			"description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. " +
-				"The response is an XML " + op.Name + "Response holding " + holds + "; errors are ErrorResponse/Error/Code with the official error code.",
+				"The response is an XML " + op.Name + "Response holding " + holds + "; errors are ErrorResponse/Error/Code with the official error code." + localHelp,
 			"parameters": []any{map[string]any{"name": "X-Simulator-Service", "in": "header", "required": true,
 				"description": "Routes this unsigned first-party request to " + b.spec.Title + "; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
 				"schema":      map[string]any{"type": "string", "enum": []any{service}, "default": service}, "example": service}},
 			"requestBody": map[string]any{"required": true, "content": map[string]any{"application/x-www-form-urlencoded": map[string]any{
-				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": b.formExample(op.Name, official)}}},
+				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": example}}},
 			"responses": map[string]any{
 				"200": map[string]any{"description": "XML " + op.Name + "Response with the projected official output shape.", "content": map[string]any{"text/xml": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Response"}}}},
 				"400": failure("Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
@@ -460,4 +542,25 @@ func (b *binding) formFields(shapeName string, flat bool, literal, pattern strin
 	default:
 		field(b.schema(shapeName, map[string]any{}, 0))
 	}
+}
+
+// A fragment labels each operation in Scalar. HTTP clients send the canonical
+// JSON request to the regional root with the model's actual signed target.
+func (b *binding) timestreamReference(paths map[string]map[string]any, schemas map[string]any, media, tag string) {
+	name := "Query"
+	description := "Replace measurements.metrics with an existing table or edit the bounded SELECT."
+	example := map[string]any{"QueryString": "SELECT time, measure_name, measure_value::double FROM measurements.metrics ORDER BY time DESC"}
+	if b.spec.Model == "timestream-write" {
+		name = "WriteRecords"
+		description = "Choose a local table and replace Time with current Unix milliseconds in its memory-store retention window."
+		example = map[string]any{"DatabaseName": "measurements", "TableName": "metrics", "Records": []any{map[string]any{"MeasureName": "temperature", "MeasureValue": "21.5", "MeasureValueType": "DOUBLE", "Time": "replace-with-current-unix-milliseconds", "TimeUnit": "MILLISECONDS"}}}
+	}
+	op := b.model.Operations[name]
+	target := b.model.Metadata.TargetPrefix + "." + name
+	paths["/#"+name] = map[string]any{"post": map[string]any{
+		"operationId": b.spec.Model + name, "summary": name, "tags": []any{tag}, "description": description,
+		"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "example": target, "schema": map[string]any{"type": "string", "enum": []any{target}, "default": target}}},
+		"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
+		"responses":   map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}},
+	}}
 }

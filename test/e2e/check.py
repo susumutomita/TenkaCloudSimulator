@@ -73,6 +73,12 @@ def submit(page):
  if dialog.is_visible():dialog.get_by_role('button').last.click()
  else:page.get_by_role('button',name=re.compile('^(Create bucket|Upload|Create parameter|Save changes)$')).last.click()
 class Conformance(unittest.TestCase):
+ def test_s3_multipart_paging_authenticated_browser(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name('test_s3_multipart_paging_launcher.py'))],check=True,timeout=60)
+  with (REPORTS/'s3-multipart-paging.json').open('w') as report:
+   subprocess.run([sys.executable,str(Path(__file__).with_name('run_s3_multipart_paging.py')),
+                   '--binary',str(BINARY)],check=True,timeout=300,stdout=report)
+
  def test_single_service_navigation_and_history_commit(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name("navigation_single_commit.py"))],check=True,timeout=90)
 
@@ -81,6 +87,9 @@ class Conformance(unittest.TestCase):
 
  def test_autoscaling_plans_native_sdk_capacity_isolation_and_restart(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name("autoscaling_plans.py"))],check=True,timeout=180)
+
+ def test_autoscaling_plans_console_capacity_workflow(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name("autoscaling_plans_console.py")),"--sdk"],check=True,timeout=180)
 
  def test_route53_reference_contract_detectors(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name("test_route53_openapi.py"))],check=True,timeout=60)
@@ -98,6 +107,15 @@ class Conformance(unittest.TestCase):
   subprocess.run([sys.executable,str(Path(__file__).with_name('ssm_batch_delete.py'))],check=True,timeout=120)
  def test_sns_sqs_native_fanout_restart_and_isolation(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('sns_sqs_fanout.py'))],check=True,timeout=180)
+
+ def test_sns_notification_topic_policy(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name('sns_notification_policy.py'))],check=True,timeout=180)
+
+ def test_codestar_notification_rules_and_git_delivery(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('test_codestar_notifications_environment.py'))], check=True, timeout=30)
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codestar_notifications.py')), '--conformance'],
+                 env={**os.environ, 'SIMULATOR_BINARY':str(BINARY)}, check=True, timeout=180)
+
  def test_scalar_aws_json_live_response_display(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('scalar_aws_json.py'))],check=True,timeout=180)
 
@@ -118,6 +136,9 @@ class Conformance(unittest.TestCase):
   subprocess.run([sys.executable,str(Path(__file__).with_name('s3_multipart.py'))],check=True)
  def test_bedrock_runtime_local_backend_boto3(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('bedrock_runtime.py'))],check=True,timeout=180)
+
+ def test_bedrock_local_foundation_catalog(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name('bedrock_catalog.py'))],check=True,timeout=180)
  def test_sts_native_sdk_original_hello_world(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('sts_sdk.py'))],check=True,timeout=180)
  def test_sns_native_admission_persistence_and_isolation(self):
@@ -155,6 +176,7 @@ class Conformance(unittest.TestCase):
  def test_crossprovider_console_two_cli_state_and_authority(self):
   # Run the actual standalone acceptance as a required case, never a source-only
   # or optional/skip check. It must import the real browser/audit dependencies.
+  subprocess.run([sys.executable, str(Path(__file__).with_name('test_crossprovider_browser_sandbox.py'))], check=True, timeout=60)
   subprocess.run([sys.executable, str(Path(__file__).with_name('crossprovider_console.py'))], check=True, timeout=300)
  def test_lambda_execution_role_sdk_bridge_two_teams(self):
   with running(authenticated=True) as (endpoint,operator),running(authenticated=True) as (other,other_operator):
@@ -664,6 +686,9 @@ def handler(event,context):
   from sqs_console import run
   run()
 
+ def test_cloudwatch_custom_metric_statistics(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name('cloudwatch_metrics.py'))],check=True,timeout=90)
+
  def test_cloudwatch_logs_native_sdk_restart_and_two_teams(self):
   from cloudwatch_logs import run
   run()
@@ -674,6 +699,14 @@ def handler(event,context):
 
  def test_ssm_document_definition_native_sdk_and_restart(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('ssm_documents.py'))],check=True,timeout=180)
+
+ def test_ssm_document_versions_console_and_sdk(self):
+  from ssm_documents_console import run
+  run()
+
+ def test_ssm_document_versions_scalar_and_sdk(self):
+  from ssm_document_versions_scalar import run
+  run()
 
  def test_secrets_manager_native_two_teams_restart_and_redaction(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('secrets_manager.py'))],check=True)
@@ -711,14 +744,71 @@ def handler(event,context):
  def test_cloudformation_original_crypto_template_native_sdk_lifecycle(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('cloudformation_crypto.py'))], check=True, timeout=180)
 
+ def test_cognito_native_directory_and_password_sessions(self):
+  with BINARY.open('rb') as src:
+   digest=hashlib.file_digest(src,'sha256').hexdigest()
+  environment={**os.environ,'SIMULATOR_BINARY':str(BINARY),'SIMULATOR_BINARY_SHA256':digest}
+  for fixture in ('cognito_groups.py','cognito_directory.py','cognito_password.py'):
+   with self.subTest(fixture=fixture):
+    subprocess.run([sys.executable,str(Path(__file__).with_name(fixture))],env=environment,check=True,timeout=180)
+
  def test_aws_catalog_native_sdk_two_teams_policy_restart_and_cleanup(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog.py'))], check=True, timeout=240)
 
+ def test_ses_mail_delivery_sdk_console_and_reference(self):
+  import hashlib
+  with BINARY.open('rb') as source:
+   digest=hashlib.file_digest(source,'sha256').hexdigest()
+  subprocess.run([sys.executable,str(Path(__file__).with_name('ses_local_mail_console.py')),
+                  '--binary',str(BINARY),'--binary-sha256',digest,'--axe',os.environ['AXE_SCRIPT']],check=True,timeout=300)
+
  def test_aws_catalog_console_reference_and_shared_native_state(self):
-  subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog_console.py'))], check=True, timeout=300)
+  subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog_console.py'))], check=True, timeout=900)
+
+ def test_codecommit_console_sdk_scalar_shared_history(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codecommit_console.py')), '--sdk'], check=True, timeout=240)
+
+ def test_codecommit_native_git_history_and_repository_isolation(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('codecommit_git.py'))], check=True, timeout=120)
+
+ def test_cost_explorer_reports_match_measured_sdk_and_scalar(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('cost_explorer_console.py'))], check=True, timeout=240)
 
  def test_aws_catalog_fixture_lifecycles_cover_every_bound_operation(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('aws_catalog_fixtures.py'))], check=True, timeout=900)
+
+ def test_resource_groups_console_saved_query_and_ecr_members(self):
+  with BINARY.open('rb') as source:
+   binary_hash = hashlib.file_digest(source, 'sha256').hexdigest()
+  subprocess.run([sys.executable, str(Path(__file__).with_name('resource_group_query_console.py')), '--with-sdk'],
+                 env={**os.environ, 'SIMULATOR_BINARY': str(BINARY), 'SIMULATOR_BINARY_SHA256': binary_hash}, check=True, timeout=180)
+
+ def test_resource_groups_scalar_reads_reopened_query_and_real_tag_membership(self):
+  with sync_playwright() as playwright:
+   chromium = os.environ.get('CHROMIUM_EXECUTABLE') or playwright.chromium.executable_path
+  with BINARY.open('rb') as source:
+   digest = hashlib.file_digest(source, 'sha256').hexdigest()
+  subprocess.run([sys.executable, str(Path(__file__).with_name('resource_groups_scalar.py'))],
+                 env={**os.environ, 'SIMULATOR_BINARY': str(BINARY), 'SIMULATOR_BINARY_SHA256': digest,
+                      'CHROMIUM_EXECUTABLE': chromium}, check=True, timeout=180)
+
+ def test_service_quotas_reads_applied_b2bi_profile_limit(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('service_quotas_profiles.py'))], check=True, timeout=120)
+
+ def test_service_quotas_discovery_defaults_applied_and_wildcard_iam(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('service_quotas_discovery.py'))], check=True, timeout=120)
+
+ def test_service_quotas_scalar_uses_the_same_native_request_history(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('service_quotas_scalar.py'))], check=True, timeout=300)
+
+ def test_service_quotas_console_request_history_and_recovery(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('service_quotas_console.py'))], check=True, timeout=300)
+
+ def test_named_resource_group_membership_tracks_live_ecr_tags(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('resource_group_ecr_members.py'))], check=True, timeout=120)
+
+ def test_gcp_trace_v1_official_client_two_teams_append_views_restart(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('gcp_trace_sdk.py'))], check=True, timeout=180)
 
  def test_gcp_catalog_discovery_client_two_teams_owner_restart_and_cleanup(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('gcp_catalog_fixtures.py'))], check=True, timeout=600)
