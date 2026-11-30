@@ -67,6 +67,22 @@ explicit mapping and `email` scope; the sample still uses `openid` only.
 There is no verification claim, and a restart creates a different address.
 See [local SAML mapping](docs/azure-entra-local-saml.md#using-the-synthetic-email-in-a-local-cognito-client).
 
+The separate [signed configuration API](docs/design/cognito-federation-configuration.md)
+can save a public app client before its SAML provider exists. Pass an explicit
+empty provider list; the client cannot sign in until an authorized update
+attaches a registered provider in the same pool.
+Retrying an exact signed SAML provider save returns its existing settings
+without changing trust. Certificate rotation is not supported by this API.
+
+### Optional: set up local SAML for your own test app
+
+Use [`local-saml-setup`](docs/local-saml-setup.md) to start with a new Cognito
+pool and an app client that cannot sign in yet. Register the built-in local
+Entra fixture through the signed management API, then attach it to that same
+client ID. This separate command uses a disposable HTTPS loopback environment
+and requires your own local application callback. It does not preconfigure
+the provider for you or change ordinary Simulator startup.
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).

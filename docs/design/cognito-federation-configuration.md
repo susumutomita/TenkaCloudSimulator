@@ -16,16 +16,17 @@ the intended input is a compact self-contained local test document.
 
 | Opt-in operation | Supported wire input and output |
 | --- | --- |
-| `CreateIdentityProvider` | `UserPoolId`, `ProviderName` (`Keycloak` or `Entra`), `ProviderType: "SAML"`, `ProviderDetails: {"MetadataFile":"<xml>"}`, optional `AttributeMapping`. |
-| `DescribeIdentityProvider` | `UserPoolId` and `ProviderName`. Both provider operations return `IdentityProvider` with provider name/type, pool ID, supported optional mappings, and the one selected `SSORedirectBindingURI`. The source XML, certificate and private revision do not appear in a response. |
-| `CreateUserPoolClient` | `UserPoolId`, `ClientName`, `CallbackURLs`, `SupportedIdentityProviders`, `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. `GenerateSecret` may be omitted or exactly `false`. |
+| `CreateIdentityProvider` | `UserPoolId`, `ProviderName` (`Keycloak` or `Entra`), `ProviderType: "SAML"`, `ProviderDetails: {"MetadataFile":"<xml>"}`, optional `AttributeMapping`. `ProviderDetails.IDPInit` may be omitted or the string `"false"`. |
+| `DescribeIdentityProvider` | `UserPoolId` and `ProviderName`. Each provider operation returns the stored `IdentityProvider` projection: provider name/type, pool ID, any supported mapping, the selected `SSORedirectBindingURI`, and fixed `ProviderDetails.IDPInit: "false"`. No inline XML, certificate, or private revision is returned. |
+| [`UpdateIdentityProvider`](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateIdentityProvider.html) | A same-profile resave only. Supply the existing `UserPoolId` and `ProviderName`, the inline `ProviderDetails.MetadataFile`, and an explicit matching `AttributeMapping` (use `{}` for no mapping). `ProviderDetails.IDPInit` may be omitted or `"false"`. Do not send `ProviderType`, which is Create-only. |
+| `CreateUserPoolClient` | `UserPoolId`, `ClientName`, `CallbackURLs`, `SupportedIdentityProviders` (either existing providers or an explicit empty array), `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. `GenerateSecret` may be omitted or exactly `false`. |
 | `DescribeUserPoolClient` | `UserPoolId` and the `ClientId` from creation. Each supported client operation returns just the supported `UserPoolClient` metadata, not a secret or token. |
-| [`UpdateUserPoolClient`](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateUserPoolClient.html) | The existing client’s `UserPoolId` and `ClientId`, plus the **complete** supported profile: `ClientName`, `CallbackURLs`, `SupportedIdentityProviders`, `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. Only existing federation clients and current named providers in the same pool qualify. |
+| [`UpdateUserPoolClient`](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateUserPoolClient.html) | The existing client’s `UserPoolId` and `ClientId`, plus the **complete** supported profile: `ClientName`, `CallbackURLs`, nonempty `SupportedIdentityProviders`, `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. Only existing federation clients and current named providers in the same pool qualify. |
 
-These five federation-profile operations are available only when the option is enabled.
-Provider update, client/provider list and individual deletes remain
+These six federation-profile operations are available only when the option is enabled.
+Provider trust changes, client/provider list and individual deletes remain
 unsupported; existing `DeleteUserPool` removes the owned configuration.
-AWS Update can reset omitted settings to defaults. The local hosted profile
+AWS app-client Update can reset omitted settings to defaults. The local hosted profile
 cannot represent an omitted or disabled OAuth configuration, so incomplete
 requests are rejected rather than treated as partial updates. Use the
 supported settings from `DescribeUserPoolClient` with the desired changes.
@@ -34,6 +35,29 @@ default or an empty list (including `GenerateSecret`, `DefaultRedirectURI`,
 `LogoutURLs`, explicit non-hosted auth and token policy settings).
 The allowlisted protocol shape
 does not imply compatibility with broader Cognito tooling or provider configs.
+
+Provider resave differs deliberately from AWS's general trust update. It
+compares the saved issuer, exact redirect binding, certificate bytes, effective
+metadata expiry, and allowed attribute mapping. Only an existing same-pool
+signed registration with a current pin can be acknowledged. No write, new
+revision, key discovery or validity extension occurs. For retries, retain
+the original approved inline metadata; Describe's read-only projection is not
+an Update request. Omitting metadata or the mapping, changing any saved
+setting, rotating a certificate, or passing additional provider fields such
+as identifiers, ACR mapping, or metadata URLs is unsupported.
+[IdP-initiated SAML](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-SAML-session-initiation.html)
+is not enabled. Omitting `IDPInit` and specifying `"false"` select the same
+fixed SP-initiated behavior; this is not a stored per-provider flag.
+
+An explicit `SupportedIdentityProviders: []` at creation saves a dormant
+client. Create and Describe return the same ID and `[]`, never `null`.
+Omission and `null` are rejected instead of selecting a default or password
+provider. A signed `CreateIdentityProvider` request does not attach it automatically.
+The first signed Update must keep the saved name, exact callback list and scope
+list and attach at least one same-pool signed registration with a current
+pin. It cannot activate a legacy metadata-only provider or set a client back
+to zero providers. No authorize redirect, assertion completion or token
+issuance is available to a dormant client.
 
 The publisher is constructed explicitly for the provider layer's trusted scope
 and local caller. Before opening storage it requires the caller's current
@@ -51,7 +75,8 @@ commit one cross-layer transaction.
 | Internal operation | Bounded effect |
 | --- | --- |
 | Add provider | [CreateIdentityProvider](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateIdentityProvider.html) policy. Exact `Keycloak` or `Entra` label; one operator-supplied inline SAML metadata entity and IdP role with one current explicitly pinned public X.509 signing certificate. |
-| Add public client | [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) policy. Server-generated ID, 1–5 exact loopback callbacks, 1–2 existing providers from the same live pool, `openid` and optional `email` or `profile` only. The only representable profile is public authorization code with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)). |
+| Acknowledge existing provider | Its own `UpdateIdentityProvider` policy on the exact pool ARN. Verifies the current registration and matching admitted profile in the scoped read transaction. Returns the existing projection without changing the revision or acquiring Describe permission. |
+| Add public client | [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) policy. Server-generated ID, 1–5 exact loopback callbacks, 0–2 providers from the same live pool, `openid` and optional `email` or `profile` only. The only representable profile is public authorization code with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)). |
 | Replace public client profile | Its own `UpdateUserPoolClient` policy on the exact existing pool ARN. The scoped transaction verifies the old client and named providers and replaces just that client’s allowed settings without changing its ID. It commits a fresh canonical revision. Optional hosted authorization consumes the new profile on its next request, with all of its existing HTTPS, state and signature checks. |
 | Inspect binding | Both `DescribeUserPoolClient` and `DescribeIdentityProvider` policies. Match client ID, its registered provider, exact callback string, declared `S256`, requested scopes and current pin in the same pool/revision. A supplied prior revision must still be current. This is a configuration read, not authentication. |
 | Remove client/provider | The corresponding `DeleteUserPoolClient` or `DeleteIdentityProvider` policy. Provider removal fails while a client references it; it never deletes clients under the provider's policy. Pool deletion removes all configuration without a separate cleanup call. |
@@ -86,3 +111,7 @@ providers cannot sign in), validated SAML, PKCE, expiry, and the same original
 configuration revision. An update is not a login and does not make a pending
 browser operation valid under the new revision. No live Entra/Keycloak, SDK
 compatibility beyond this metadata profile, or ProtoShip sign-in is implied.
+Restart preserves saved configuration, not the hosted process's SAML
+signing certificate, token signing keys or pending browser transactions.
+Older binaries that require a nonempty provider list cannot read a dormant
+client's pool federation configuration.

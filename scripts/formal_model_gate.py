@@ -4037,11 +4037,14 @@ REQUIRED_MUTANTS['CognitoFederationConfiguration'] = {
 
 BASE_MODELS.add('CognitoFederationNativeAdmission')
 BASE_INVARIANTS['CognitoFederationNativeAdmission'] = {
-    'TypeOK', 'ExactNativeAdmission', 'NativeProjection', 'CanonicalFrame',
-    'UpdateCommit', 'ExactClientView', 'HostedRevisionFence',
+    'TypeOK', 'ExactNativeAdmission', 'ProviderListRefusal', 'NativeProjection', 'CanonicalFrame',
+    'DormantCommit', 'UpdateCommit', 'ExactClientView', 'ExactResaveOutcome', 'ExactResaveView',
+    'HostedCaptureGate', 'HostedRevisionFence',
 }
 REQUIRED_SOURCE_SCOPES['CognitoFederationNativeAdmission'] = {
     'cmd/simulator/main.go', 'internal/aws/cognitoidp/federation_http.go',
+    'internal/aws/cognitoidp/federation_config.go',
+    'internal/aws/cognitoidp/federation_provider_resave.go',
     'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/federation_store.go',
     'internal/aws/cognitoidp/hosted_browser.go', 'internal/aws/cognitoidp/hosted_state.go', 'internal/aws/cognitoidp/http.go',
     'internal/aws/cognitoidp/pools.go', 'internal/server/cognito_user_pools_capabilities.go',
@@ -4055,6 +4058,20 @@ REQUIRED_MUTANTS['CognitoFederationNativeAdmission'] = {
     'AcceptUnknownUpdateClient', 'SkipRegisteredUpdateProvider', 'SkipCurrentUpdatePin',
     'AcknowledgeRejectedUpdate', 'PublishUncommittedBinding', 'RewriteSiblingClient',
     'KeepPreviousClientRevision', 'ReadPreviousClientBinding', 'IgnoreHostedRevision', 'RetagPendingUpdate',
+    'AcceptOmittedCreateProviderList', 'AcceptNullCreateProviderList', 'MislabelCreateProviderListRefusal',
+    'AcceptEmptyUpdateProviderList', 'AcceptOmittedUpdateProviderList', 'AcceptNullUpdateProviderList',
+    'RejectDormantWithoutProvider', 'AcknowledgeRejectedDormantCreate', 'PublishUncommittedDormantClient',
+    'SkipFirstAttachmentRegistration', 'IgnoreSavedAttachName', 'IgnoreSavedAttachCallbacks',
+    'IgnoreSavedAttachScopes', 'RejectExactFirstAttachment', 'FirstAttachRekeysClient',
+    'RegisterProviderAutoAttaches', 'DormantProjectsNullProviderList', 'CaptureDormantClient',
+    'FirstAttachRewritesSavedSettings',
+    'DisableExactProviderResave', 'AllowDescribeOnlyProviderResave', 'RequireDescribeGrantForProviderResave',
+    'AcceptResaveMissingMetadata', 'AcceptResaveMissingMapping', 'AcceptResaveMetadataURL',
+    'AcceptResaveProviderType', 'AllowInitiatedResave', 'RefuseResaveExplicitFalse', 'MislabelResaveInputRefusal',
+    'ResaveMissingProviderAsSuccess', 'ResaveUnregisteredProvider', 'ResaveExpiredProviderPin',
+    'IgnoreResaveIssuer', 'IgnoreResaveRedirect', 'IgnoreResaveCertificate', 'IgnoreResaveExpiry',
+    'IgnoreResaveMapping', 'ResaveProjectsWrongProvider', 'ResaveProjectsRawProfile',
+    'ResaveProjectsInitiatedLogin', 'ResaveAdvancesRevision', 'ResaveRewritesProviderProfile', 'ResaveRetiresPending',
 }
 
 BASE_MODELS.add('SimpleDBSelectPage')
@@ -5314,6 +5331,43 @@ REQUIRED_SOURCE_SCOPES['EC2NativeSubnetTags'] = {
 
 
 # Local SSO is deliberately separate from management-only Cognito and verifier-only Entra.
+BASE_MODELS.add('LocalSAMLManagedSetup')
+BASE_INVARIANTS['LocalSAMLManagedSetup'] = {
+    'TypeOK',
+    'ExplicitManagedOnly',
+    'ReadyFromVerifiedSetup',
+    'PrivateDescriptor',
+    'SeparateManagementAuthority',
+    'NativeActionFrame',
+    'OriginalClientRequiresAttachment',
+    'HostedRequiresAttached',
+    'CleanupOnlyOwnedRun',
+}
+REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
+    'OrdinaryCreatesManagedState',
+    'PublishUnverifiedManagedSetup',
+    'ExposeManagedPrivatePath',
+    'ManagedStartupContactsCallback',
+    'ManagedStartupPrewiresProvider',
+    'AcceptBrowserCodeAsOperator',
+    'AcceptForwardedManagement',
+    'AcceptUntrustedManagementTLS',
+    'AcceptSiblingPoolManagement',
+    'AcceptMissingManagedActionGrant',
+    'ManageFromHostedListener',
+    'AttachOtherManagedClient',
+    'AttachWithChangedManagedSettings',
+    'ResaveImplicitlyBindsManagedClient',
+    'AttachReplacesNativeManagedID',
+    'HostedCapturesDormantManagedClient',
+    'ManagedCleanupKeepsListener',
+    'ManagedCleanupRemovesOperatorToken',
+}
+REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
+    'cmd/simulator/local_saml_setup.go',
+    'cmd/simulator/main.go',
+}
+
 BASE_MODELS.add('LocalSSOSyntheticLifecycle')
 BASE_INVARIANTS['LocalSSOSyntheticLifecycle'] = {
     'TypeOK',

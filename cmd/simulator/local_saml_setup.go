@@ -1,0 +1,451 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
+)
+
+const (
+	localSAMLSetupCommand    = "local-saml-setup"
+	localSAMLSetupClientName = "Local managed SAML application"
+)
+
+var (
+	localSAMLSetupCallback = regexp.MustCompile(`^https://127\.0\.0\.1:[1-9][0-9]{0,4}/[A-Za-z0-9._~/-]+$`)
+	localSAMLSetupLoopback = netip.MustParseAddr("127.0.0.1")
+)
+
+type localSAMLSetupOptions struct {
+	tokenFile  string
+	fixtureDir string
+	callback   string
+}
+
+func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions, error) {
+	var cfg localSAMLSetupOptions
+	flags := flag.NewFlagSet(localSAMLSetupCommand, flag.ContinueOnError)
+	// Operator/config paths and unexpected argument values are never echoed.
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&cfg.tokenFile, "token-file", "", "existing private management token file")
+	flags.StringVar(&cfg.fixtureDir, "fixture-dir", "", "new private directory under an existing private parent")
+	flags.StringVar(&cfg.callback, "callback-url", "", "exact existing local HTTPS application callback")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH")
+			fmt.Fprintln(output, "Use local-ca.pem and login-code inside your selected fixture directory. The run's files are removed when it stops.")
+			return cfg, err
+		}
+		return cfg, errors.New("invalid local SAML setup arguments")
+	}
+	for _, path := range []string{cfg.tokenFile, cfg.fixtureDir} {
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Dir(path) == path {
+			return cfg, errors.New("local SAML setup requires explicit absolute token and fixture paths")
+		}
+	}
+	if flags.NArg() != 0 || cfg.tokenFile == cfg.fixtureDir {
+		return cfg, errors.New("invalid local SAML setup arguments")
+	}
+	if len(cfg.callback) > 384 || !localSAMLSetupCallback.MatchString(cfg.callback) {
+		return cfg, errors.New("local SAML setup requires an exact numeric-loopback HTTPS callback")
+	}
+	callback, err := url.Parse(cfg.callback)
+	if err != nil || callback.String() != cfg.callback || !validLocalSSOPort(callback.Port()) {
+		return cfg, errors.New("local SAML setup requires an exact numeric-loopback HTTPS callback")
+	}
+	for _, segment := range strings.Split(callback.Path[1:], "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return cfg, errors.New("local SAML setup callback path is not canonical")
+		}
+	}
+	return cfg, nil
+}
+
+// Use an open, checked private parent and only single-component relative
+// operations for caller-selected files. Never create or replace a token file.
+func openLocalSAMLSetupPrivateDir(path string) (*os.Root, error) {
+	const refusal = "local SAML setup requires an existing private directory"
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New(refusal)
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, errors.New(refusal)
+	}
+	actual, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, actual) || actual.Mode().Perm()&0077 != 0 {
+		_ = root.Close()
+		return nil, errors.New(refusal)
+	}
+	return root, nil
+}
+
+func readLocalSAMLSetupToken(path string) (string, error) {
+	const refusal = "local SAML setup requires an existing private management token file"
+	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
+	if err != nil {
+		return "", errors.New(refusal)
+	}
+	defer parent.Close()
+	name := filepath.Base(path)
+	info, err := parent.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 512 {
+		return "", errors.New(refusal)
+	}
+	file, err := parent.Open(name)
+	if err != nil {
+		return "", errors.New(refusal)
+	}
+	defer file.Close()
+	actual, err := file.Stat()
+	if err != nil || !os.SameFile(info, actual) || actual.Mode().Perm()&0077 != 0 {
+		return "", errors.New(refusal)
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 513))
+	if err != nil || len(data) > 512 {
+		return "", errors.New(refusal)
+	}
+	// NewAccess performs the same authoritative token validation as main.
+	return strings.TrimSpace(string(data)), nil
+}
+
+func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
+	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
+	if err != nil {
+		return nil, nil, err
+	}
+	name := filepath.Base(path)
+	if err := parent.Mkdir(name, 0700); err != nil {
+		_ = parent.Close()
+		return nil, nil, errors.New("local SAML setup fixture directory must be new and private")
+	}
+	info, err := parent.Lstat(name)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		_ = parent.Close()
+		return nil, nil, errors.New("could not confirm ownership of local SAML setup fixture directory")
+	}
+	remove := func() error {
+		defer parent.Close()
+		current, err := parent.Lstat(name)
+		if err != nil || !os.SameFile(info, current) {
+			return errLocalSSORemoveState
+		}
+		// Remove the directory only if it still owns the same path and is
+		// empty; never discard files supplied by somebody else.
+		return localSSOJoinCleanup(nil, parent.Remove(name), errLocalSSORemoveState)
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, nil, errors.Join(errors.New("could not open local SAML setup fixture directory"), remove())
+	}
+	actual, err := root.Stat(".")
+	if err != nil || !os.SameFile(info, actual) || actual.Mode().Perm()&0077 != 0 {
+		_ = root.Close()
+		return nil, nil, errors.Join(errors.New("could not confirm ownership of local SAML setup fixture directory"), remove())
+	}
+	return root, func() error {
+		var result error
+		for _, file := range []string{"login-code", "local-ca.pem"} {
+			if err := root.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result = errors.Join(result, errLocalSSORemoveState)
+			}
+		}
+		return errors.Join(result, localSSOJoinCleanup(nil, root.Close(), errLocalSSOCloseState), remove())
+	}, nil
+}
+
+func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return errors.New("could not create local SAML setup fixture file")
+	}
+	_, writeErr := f.Write(contents)
+	if errors.Join(writeErr, f.Close()) != nil {
+		return errors.New("could not save local SAML setup fixture file")
+	}
+	return nil
+}
+
+func localSAMLSetupHost(l net.Listener) (string, error) {
+	address, ok := l.Addr().(*net.TCPAddr)
+	if !ok || address.IP == nil || address.Zone != "" || address.IP.String() != localSAMLSetupLoopback.String() ||
+		address.Port <= 0 || address.Port > 65535 {
+		return "", errors.New("local SAML setup requires distinct exact IPv4 loopback listeners")
+	}
+	return address.String(), nil
+}
+
+// This is the existing native Cognito management path, not a browser or
+// bearer-token login. NewAccess and the provider, not this presentation
+// guard, verify the actual signature and authorize the selected action.
+func localSAMLSetupManagement(host string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || peer.Addr() != localSAMLSetupLoopback || peer.Port() == 0 || r.Host != host ||
+			r.TLS == nil || r.Method != http.MethodPost || r.URL.Path != "/" || r.URL.IsAbs() ||
+			r.URL.RawPath != "" || r.URL.RawQuery != "" || r.URL.ForceQuery {
+			http.NotFound(w, r)
+			return
+		}
+		for field := range r.Header {
+			name := strings.ToLower(field)
+			if name == "origin" || name == "cookie" || name == "forwarded" || name == "x-simulator-token" ||
+				strings.HasPrefix(name, "x-forwarded-") || strings.HasPrefix(name, "sec-fetch-") {
+				http.Error(w, "Direct signed management required", http.StatusForbidden)
+				return
+			}
+		}
+		authorization := r.Header.Values("Authorization")
+		target := r.Header.Values("X-Amz-Target")
+		if len(authorization) != 1 || !strings.HasPrefix(authorization[0], "AWS4-HMAC-SHA256 ") || len(target) != 1 {
+			http.Error(w, "Direct signed management required", http.StatusForbidden)
+			return
+		}
+		op, native := strings.CutPrefix(target[0], cognitoidp.TargetPrefix)
+		if !native {
+			http.NotFound(w, r)
+			return
+		}
+		switch op {
+		case "CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool",
+			"CreateUserPoolClient", "DescribeUserPoolClient", "UpdateUserPoolClient",
+			"CreateIdentityProvider", "DescribeIdentityProvider", "UpdateIdentityProvider":
+			next.ServeHTTP(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	})
+}
+
+type localSAMLSetupNative func(context.Context, string, any, any) error
+
+type localSAMLSetupClient struct {
+	ID        string   `json:"ClientId"`
+	Pool      string   `json:"UserPoolId"`
+	Name      string   `json:"ClientName"`
+	Providers []string `json:"SupportedIdentityProviders"`
+	Callbacks []string `json:"CallbackURLs"`
+	Flows     []string `json:"AllowedOAuthFlows"`
+	Scopes    []string `json:"AllowedOAuthScopes"`
+	OAuth     bool     `json:"AllowedOAuthFlowsUserPoolClient"`
+}
+
+// Seed canonical native objects only. The first IdP is saved by the
+// operator later, over the same management listener, not by this bootstrap.
+func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, callback string) (string, string, error) {
+	var pool struct{ UserPool struct{ ID string } }
+	if err := native(ctx, "CreateUserPool", map[string]any{"PoolName": "Local SAML setup"}, &pool); err != nil {
+		return "", "", errors.New("could not create the local SAML setup pool")
+	}
+	id := pool.UserPool.ID
+	if !localSSOPoolID.MatchString(id) || len(id) > 96 {
+		return "", "", errors.New("invalid local SAML setup pool")
+	}
+	scopes := []string{"openid", "email"}
+	var created, stored struct{ UserPoolClient localSAMLSetupClient }
+	if err := native(ctx, "CreateUserPoolClient", map[string]any{
+		"UserPoolId": id, "ClientName": localSAMLSetupClientName, "GenerateSecret": false, "CallbackURLs": []string{callback},
+		"AllowedOAuthFlowsUserPoolClient": true, "AllowedOAuthFlows": []string{"code"}, "AllowedOAuthScopes": scopes,
+		"SupportedIdentityProviders": []string{},
+	}, &created); err != nil {
+		return "", "", errors.New("dormant native app client could not be created; this build may not support managed SAML setup")
+	}
+	valid := func(c localSAMLSetupClient) bool {
+		return localSSOClientID.MatchString(c.ID) && c.Pool == id && c.Name == localSAMLSetupClientName && c.OAuth &&
+			c.Providers != nil && len(c.Providers) == 0 && slices.Equal(c.Callbacks, []string{callback}) &&
+			slices.Equal(c.Flows, []string{"code"}) && slices.Equal(c.Scopes, scopes)
+	}
+	client := created.UserPoolClient.ID
+	if !valid(created.UserPoolClient) {
+		return "", "", errors.New("native app client creation did not confirm dormant configuration")
+	}
+	if err := native(ctx, "DescribeUserPoolClient", map[string]any{"UserPoolId": id, "ClientId": client}, &stored); err != nil ||
+		!valid(stored.UserPoolClient) || stored.UserPoolClient.ID != client {
+		return "", "", errors.New("stored dormant app client could not be confirmed")
+	}
+	return id, client, nil
+}
+
+type localSAMLSetupReady struct {
+	ManagementURL    string            `json:"managementUrl"`
+	Issuer           string            `json:"issuer"`
+	UserPoolID       string            `json:"userPoolId"`
+	ClientID         string            `json:"clientId"`
+	ClientName       string            `json:"clientName"`
+	CallbackURL      string            `json:"callbackUrl"`
+	Provider         string            `json:"identityProvider"`
+	Scope            string            `json:"scope"`
+	SPMetadataURL    string            `json:"spMetadataUrl"`
+	EntraMetadataURL string            `json:"entraMetadataUrl"`
+	AttributeMapping map[string]string `json:"attributeMapping"`
+}
+
+func runLocalSAMLSetup(parent context.Context, args []string, output io.Writer) error {
+	return runLocalSAMLSetupWithListener(parent, args, output, net.Listen)
+}
+
+func runLocalSAMLSetupWithListener(parent context.Context, args []string, output io.Writer, listen func(string, string) (net.Listener, error)) (result error) {
+	cfg, err := parseLocalSAMLSetup(args, output)
+	if err != nil {
+		return err
+	}
+	if err := parent.Err(); err != nil {
+		return err
+	}
+	token, err := readLocalSAMLSetupToken(cfg.tokenFile)
+	if err != nil {
+		return err
+	}
+	var management http.Handler
+	access, err := server.NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		management.ServeHTTP(w, r)
+	}), token, false)
+	if err != nil {
+		return errors.New("invalid local SAML setup management token")
+	}
+	workspace, cleanup, err := localSAMLSetupWorkspace(cfg.fixtureDir)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, cleanup()) }()
+	ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
+	defer cancel()
+	var sockets []*localSSOListener
+	var idp *entraidp.Fixture
+	var closeState func() error
+	defer func() {
+		if idp != nil {
+			idp.Close()
+		}
+		for i := len(sockets) - 1; i >= 0; i-- {
+			result = localSSOJoinCleanup(result, sockets[i].close(), errLocalSSOCloseListener)
+		}
+		if closeState != nil {
+			result = localSSOJoinCleanup(result, closeState(), errLocalSSOCloseState)
+		}
+	}()
+	callback, _ := url.Parse(cfg.callback) // canonical at argument admission
+	used := map[string]bool{callback.Host: true}
+	const listenerCount = 3
+	for range listenerCount {
+		l, err := listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return errors.New("could not bind local SAML setup listeners")
+		}
+		sockets = append(sockets, &localSSOListener{Listener: l})
+		host, err := localSAMLSetupHost(l)
+		if err != nil || used[host] {
+			return errors.New("local SAML setup listener origins must be distinct IPv4 loopback origins")
+		}
+		used[host] = true
+	}
+	aws, hosted, entra := sockets[0], sockets[1], sockets[2]
+	ca, roots, leaves, err := localSSOTLS(listenerCount, time.Now())
+	if err != nil {
+		return errors.New("could not create isolated local SAML setup trust")
+	}
+	httpClient, closeClient := localSSOHTTP(roots, sockets)
+	defer closeClient()
+	options := server.DefaultProviderConfig()
+	options.CognitoLocalFederationConfig = true
+	// The two Cognito handlers share one unique, process-owned SQLite backing.
+	// No filesystem path to a database enters this disposable launch.
+	pair, closePair, err := server.NewWithLocalCognitoHosted(":memory:", options, hosted.origin())
+	if err != nil {
+		return errors.New("could not open shared local SAML setup state")
+	}
+	closeState = closePair
+	management = pair.AWS // assigned once before starting the serving goroutine
+	aws.serve(localSAMLSetupManagement(aws.Addr().String(), access), leaves[0])
+	call := func(ctx context.Context, op string, input, output any) error {
+		return localSSOAWS(ctx, httpClient, aws.origin(), token, op, input, output)
+	}
+	pool, client, err := localSAMLSetupBootstrap(ctx, call, cfg.callback)
+	if err != nil {
+		return err
+	}
+	sp, err := pair.Browser.ServiceProvider(ctx, pool)
+	if err != nil {
+		return errors.New("local SAML setup service-provider metadata unavailable")
+	}
+	var code string
+	idp, code, err = entraidp.New(entraidp.Config{Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
+		EntityID: sp.EntityID, ACS: sp.ACS, SigningCertificateDER: sp.SigningCertificateDER}})
+	if err != nil {
+		return errors.New("could not enroll the local Entra fixture with that service provider")
+	}
+	hosted.serve(pair.Browser, leaves[1])
+	entra.serve(idp, leaves[2])
+	if _, err := localSSOGet(ctx, httpClient, sp.MetadataURL); err != nil {
+		return errors.New("local SAML setup hosted metadata listener unavailable")
+	}
+	metadataURL := idp.Public().MetadataURL
+	metadata, err := localSSOGet(ctx, httpClient, metadataURL)
+	if err != nil || len(metadata) == 0 {
+		return errors.New("local SAML setup Entra metadata listener unavailable")
+	}
+	mapping := map[string]string{"email": entraidp.EmailClaimURI}
+	// Check that the actual metadata exported to the operator can round-trip
+	// within the existing native request bound. This is not a management write.
+	provider, err := json.Marshal(map[string]any{
+		"UserPoolId": pool, "ProviderName": "Entra", "ProviderType": "SAML", "AttributeMapping": mapping,
+		"ProviderDetails": map[string]string{"MetadataFile": string(metadata)},
+	})
+	if err != nil || len(provider) > cognitoidp.RequestLimit {
+		return errors.New("local Entra metadata exceeds the signed setup request limit")
+	}
+	if err := localSAMLSetupWrite(workspace, "local-ca.pem", ca); err != nil {
+		return err
+	}
+	if err := localSAMLSetupWrite(workspace, "login-code", []byte(code+"\n")); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, socket := range sockets {
+		select {
+		case <-socket.done:
+			socket.serveFinished = true
+			return errors.New("a local SAML setup listener stopped before readiness")
+		default:
+		}
+	}
+	if err := json.NewEncoder(output).Encode(localSAMLSetupReady{
+		ManagementURL: aws.origin(), Issuer: hosted.origin() + "/_simulator/cognito/" + pool,
+		UserPoolID: pool, ClientID: client, ClientName: localSAMLSetupClientName, CallbackURL: cfg.callback, Provider: "Entra", Scope: "openid email",
+		SPMetadataURL: sp.MetadataURL, EntraMetadataURL: metadataURL, AttributeMapping: mapping,
+	}); err != nil {
+		return errors.New("could not publish local SAML setup readiness")
+	}
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-aws.done:
+		aws.serveFinished = true
+	case <-hosted.done:
+		hosted.serveFinished = true
+	case <-entra.done:
+		entra.serveFinished = true
+	}
+	return errors.New("a local SAML setup listener stopped")
+}

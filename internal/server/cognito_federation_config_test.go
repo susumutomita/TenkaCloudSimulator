@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -170,14 +171,16 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 		got := manifest.Services[federationService]
 		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups", "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminAddUserToGroup", "AdminRemoveUserFromGroup", "AdminListGroupsForUser", "ListUsersInGroup", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "SignUp", "InitiateAuth", "GetUser", "RevokeToken"}
 		if enable {
-			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider", "UpdateUserPoolClient")
+			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider", "UpdateIdentityProvider", "UpdateUserPoolClient")
 		}
 		if got.Console || got.Scalar || !got.SignIn || got.MetadataOnly || !slices.Equal(got.Operations, want) ||
 			(got.LocalFederationConfiguration != nil) != enable {
 			t.Fatal("capabilities claimed absent functionality or lied about opt-in")
 		}
-		if enable && got.LocalFederationConfiguration["requestBytes"] != float64(cognitoidp.RequestLimit) {
-			t.Fatal("capabilities drifted from the verified request bound")
+		if enable && (got.LocalFederationConfiguration["requestBytes"] != float64(cognitoidp.RequestLimit) ||
+			got.LocalFederationConfiguration["identityProviderUpdate"] != "same-profile-no-op" ||
+			got.LocalFederationConfiguration["idpInitiated"] != false) {
+			t.Fatal("capabilities drifted from the verified request bound or provider resave profile")
 		}
 	}
 	capability(native, true)
@@ -188,6 +191,25 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 	federationFixtureIAM(t, native, "idp-owner", []string{"cognito-idp:CreateIdentityProvider", "cognito-idp:DescribeIdentityProvider"}, arn)
 	federationFixtureIAM(t, native, "app-owner", []string{"cognito-idp:CreateUserPoolClient", "cognito-idp:DescribeUserPoolClient"}, arn)
 	federationFixtureIAM(t, native, "wrong-owner", []string{"cognito-idp:DescribeIdentityProvider"}, strings.Replace(arn, ":000000000000:", ":012345678901:", 1))
+	bootstrapFields := maps.Clone(clientFields)
+	bootstrapFields["SupportedIdentityProviders"] = []string{}
+	bootstrapBody := federationWireBody(t, bootstrapFields)
+	call(native, "CreateUserPoolClient", bootstrapBody, "idp-owner", 403, "AccessDeniedException")
+	bootstrapped := call(native, "CreateUserPoolClient", bootstrapBody, "app-owner", 200, "")
+	var dormant struct {
+		UserPoolClient struct {
+			ClientId                   string
+			SupportedIdentityProviders json.RawMessage
+		}
+	}
+	if json.Unmarshal(bootstrapped.Body.Bytes(), &dormant) != nil || len(dormant.UserPoolClient.ClientId) != 24 ||
+		string(dormant.UserPoolClient.SupportedIdentityProviders) != "[]" {
+		t.Fatal("signed native Create did not persist a real providerless client")
+	}
+	dormantSelector := federationWireBody(t, map[string]any{"UserPoolId": id, "ClientId": dormant.UserPoolClient.ClientId})
+	if got := call(native, "DescribeUserPoolClient", dormantSelector, "app-owner", 200, ""); got.Body.String() != bootstrapped.Body.String() {
+		t.Fatal("signed Describe did not preserve the explicit empty array")
+	}
 	for _, unauthenticated := range []*http.Request{
 		federationSignedRequest("CreateIdentityProvider", registered, "", federationRegion, "", peer, nil),
 		federationSignedRequest("CreateIdentityProvider", registered, "", federationRegion, federationService, "192.0.2.15:34117", nil),
@@ -215,6 +237,23 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 		t.Fatal("provider did not round trip")
 	}
 	call(native, "CreateIdentityProvider", registered, "idp-owner", 400, "DuplicateProviderException")
+	if got := call(native, "DescribeUserPoolClient", dormantSelector, "app-owner", 200, ""); got.Body.String() != bootstrapped.Body.String() {
+		t.Fatal("registering the provider silently attached the dormant client")
+	}
+
+	resaveFields := maps.Clone(providerFields)
+	delete(resaveFields, "ProviderType") // Create-only in the AWS wire model.
+	resaveFields["ProviderDetails"] = map[string]string{"MetadataFile": metadata, "IDPInit": "false"}
+	resaveBody := federationWireBody(t, resaveFields)
+	federationFixtureIAM(t, native, "idp-resaver", []string{"cognito-idp:UpdateIdentityProvider"}, arn)
+	call(native, "UpdateIdentityProvider", resaveBody, "idp-owner", 403, "AccessDeniedException")
+	call(native, "DescribeIdentityProvider", providerSelector, "idp-resaver", 403, "AccessDeniedException")
+	call(native, "UpdateIdentityProvider", strings.Replace(resaveBody, id, other, 1), "idp-resaver", 403, "AccessDeniedException")
+	call(native, "UpdateIdentityProvider", strings.Replace(resaveBody, id, other, 1), "", 400, "ResourceNotFoundException")
+	call(native, "UpdateIdentityProvider", strings.Replace(resaveBody, fixtureSSO, "http://127.0.0.1:18081/other", 1), "idp-resaver", 400, "InvalidParameterException")
+	if got := call(native, "UpdateIdentityProvider", resaveBody, "idp-resaver", 200, ""); got.Body.String() != created.Body.String() {
+		t.Fatal("signed Update resave did not return the original committed identity provider")
+	}
 
 	c := call(native, "CreateUserPoolClient", clientBody, "app-owner", 200, "")
 	var result struct {
@@ -262,20 +301,40 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 	call(native, "UpdateUserPoolClient", strings.Replace(updateBody, id, other, 1), "client-updater", 403, "AccessDeniedException")
 	call(native, "UpdateUserPoolClient", strings.Replace(updateBody, id, other, 1), "", 400, "ResourceNotFoundException")
 
+	attachFields := maps.Clone(clientFields)
+	delete(attachFields, "GenerateSecret")
+	attachFields["ClientId"] = dormant.UserPoolClient.ClientId
+	attachBody := federationWireBody(t, attachFields)
+	call(native, "UpdateUserPoolClient", attachBody, "app-owner", 403, "AccessDeniedException")
+	if got := call(native, "UpdateIdentityProvider", resaveBody, "idp-resaver", 200, ""); got.Body.String() != created.Body.String() {
+		t.Fatal("retry after refused app-client attachment altered the provider")
+	}
+	attached := call(native, "UpdateUserPoolClient", attachBody, "client-updater", 200, "")
+	if attached.Body.String() != strings.Replace(bootstrapped.Body.String(), `"SupportedIdentityProviders":[]`, `"SupportedIdentityProviders":["Keycloak"]`, 1) {
+		t.Fatal("signed first attachment changed more than the provider list")
+	}
+
 	// Reopening the same file never implicitly enables the feature.
 	disabled := localFederationFixture(t, database, false)
 	capability(disabled, false)
-	for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient", "UpdateUserPoolClient"} {
+	for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "UpdateIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient", "UpdateUserPoolClient"} {
 		call(disabled, op, `{}`, "", 400, "UnknownOperationException")
 	}
+	call(disabled, "CreateUserPoolClient", bootstrapBody, "", 400, "UnknownOperationException")
+	call(disabled, "DescribeUserPoolClient", dormantSelector, "", 400, "UnknownOperationException")
+	call(disabled, "UpdateIdentityProvider", resaveBody, "", 400, "UnknownOperationException")
 	fresh := localFederationFixture(t, database, true)
 	call(fresh, "DescribeIdentityProvider", providerSelector, "", 200, "")
 	if described := call(fresh, "DescribeUserPoolClient", selector, "", 200, ""); described.Body.String() != updated.Body.String() {
 		t.Fatal("Update lost its new revision after reopening the same SQLite file")
 	}
+	if described := call(fresh, "DescribeUserPoolClient", dormantSelector, "", 200, ""); described.Body.String() != attached.Body.String() {
+		t.Fatal("first attachment was not persisted after reopening the same SQLite file")
+	}
 	body := federationWireBody(t, map[string]any{"UserPoolId": id})
 	call(fresh, "DeleteUserPool", body, "", 200, "")
 	call(fresh, "DescribeIdentityProvider", providerSelector, "", 400, "ResourceNotFoundException")
+	call(fresh, "UpdateIdentityProvider", resaveBody, "", 400, "ResourceNotFoundException")
 	call(fresh, "DescribeUserPoolClient", selector, "", 400, "ResourceNotFoundException")
 	call(fresh, "UpdateUserPoolClient", updateBody, "", 400, "ResourceNotFoundException")
 	for _, op := range []string{"DeleteIdentityProvider", "ListUserPoolClients", "InitiateAuth", "CreateUserPoolDomain"} {

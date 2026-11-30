@@ -6,29 +6,31 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
 const (
 	nativeCreateIdentityProvider   = "CreateIdentityProvider"
 	nativeDescribeIdentityProvider = "DescribeIdentityProvider"
+	nativeUpdateIdentityProvider   = "UpdateIdentityProvider"
 	nativeCreateUserPoolClient     = "CreateUserPoolClient"
 	nativeDescribeUserPoolClient   = "DescribeUserPoolClient"
 	nativeUpdateUserPoolClient     = "UpdateUserPoolClient"
 )
 
+var localFederationConfigOperations = [...]string{
+	nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeUpdateIdentityProvider,
+	nativeCreateUserPoolClient, nativeDescribeUserPoolClient, nativeUpdateUserPoolClient,
+}
+
 // LocalFederationConfigOperations is the opt-in wire capability, not sign-in.
 func LocalFederationConfigOperations() []string {
-	return []string{nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient, nativeUpdateUserPoolClient}
+	return slices.Clone(localFederationConfigOperations[:])
 }
 
 func localFederationOperation(op string) bool {
-	switch op {
-	case nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient, nativeUpdateUserPoolClient:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(localFederationConfigOperations[:], op)
 }
 
 // Use the actual socket peer and the signed Host. Never recover either
@@ -81,17 +83,19 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 	}
 	var body any
 	switch op {
-	case nativeCreateIdentityProvider:
-		details := boundedObjectFields(fields["ProviderDetails"], 1)
-		metadata := clientString(details["MetadataFile"])
-		mapping, valid := wireFederationMappings(fields)
-		if !only(fields, "UserPoolId", "ProviderName", "ProviderType", "ProviderDetails", "AttributeMapping") ||
-			clientString(fields["ProviderType"]) != "SAML" || !only(details, "MetadataFile") || metadata == "" || !valid {
+	case nativeCreateIdentityProvider, nativeUpdateIdentityProvider:
+		creating := op == nativeCreateIdentityProvider
+		input, ok := wireFederationProvider(fields, creating)
+		if !ok {
 			operationError(w, errInvalid)
 			return
 		}
 		var provider federationProvider
-		provider, err = p.addProvider(ctx, id, federationProviderInput{clientString(fields["ProviderName"]), metadata, mapping})
+		if creating {
+			provider, err = p.addProvider(ctx, id, input)
+		} else {
+			provider, err = p.acknowledgeProvider(ctx, id, input)
+		}
 		if err == nil {
 			body = nativeProviderView(id, provider)
 		}
@@ -136,10 +140,10 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 			return
 		}
 		// AWS Update is not a PATCH. Missing OAuth settings can reset them to
-		// defaults that this local hosted profile cannot represent. Require an
-		// explicit complete profile instead of merging omitted fields.
+		// defaults that this local hosted profile cannot represent. Require a
+		// complete profile with providers; an explicit empty list is Create-only.
 		input, ok := wireFederationClientProfile(fields)
-		if !ok {
+		if !ok || len(input.Providers) == 0 {
 			operationError(w, errInvalid)
 			return
 		}
@@ -168,6 +172,30 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 		return
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+func wireFederationProvider(fields map[string]json.RawMessage, creating bool) (federationProviderInput, bool) {
+	allowed := []string{"UserPoolId", "ProviderName", "ProviderDetails", "AttributeMapping"}
+	if creating {
+		allowed = append(allowed, "ProviderType")
+		if clientString(fields["ProviderType"]) != "SAML" {
+			return federationProviderInput{}, false
+		}
+	} else if fields["AttributeMapping"] == nil {
+		// The local Update is a complete exact-profile acknowledgment, not
+		// AWS's partial trust update. Even an empty mapping must be explicit.
+		return federationProviderInput{}, false
+	}
+	details := boundedObjectFields(fields["ProviderDetails"], 2)
+	metadata := clientString(details["MetadataFile"])
+	if !only(fields, allowed...) || !only(details, "MetadataFile", "IDPInit") || metadata == "" {
+		return federationProviderInput{}, false
+	}
+	if initiation, present := details["IDPInit"]; present && clientString(initiation) != "false" {
+		return federationProviderInput{}, false
+	}
+	mapping, valid := wireFederationMappings(fields)
+	return federationProviderInput{clientString(fields["ProviderName"]), metadata, mapping}, valid
 }
 
 func wireFederationMappings(fields map[string]json.RawMessage) (map[string]string, bool) {
@@ -223,7 +251,7 @@ func wireFederationClientProfile(fields map[string]json.RawMessage) (federationC
 // not echo the raw XML, stored certificate bytes or internal revision values.
 func nativeProviderView(id string, provider federationProvider) any {
 	view := map[string]any{"UserPoolId": id, "ProviderName": provider.Name, "ProviderType": "SAML",
-		"ProviderDetails": map[string]string{"SSORedirectBindingURI": provider.RedirectURL}}
+		"ProviderDetails": map[string]string{"SSORedirectBindingURI": provider.RedirectURL, "IDPInit": "false"}}
 	if len(provider.Mapping) != 0 {
 		view["AttributeMapping"] = provider.Mapping
 	}
