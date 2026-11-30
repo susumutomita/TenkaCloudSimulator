@@ -93,7 +93,7 @@ func (b *hostedBrowser) logoutBinding(cfg federationConfig, s hostedSAMLSession,
 	}
 	returnTo, err := hostedLocalURL(redirect, true, b.origin.Hostname())
 	if err != nil || hostedOrigin(returnTo) != s.AppOrigin {
-		return federationProvider{}, nil, err
+		return federationProvider{}, nil, errInvalid
 	}
 	return v, endpoint, nil
 }

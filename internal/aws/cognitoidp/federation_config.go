@@ -47,7 +47,7 @@ type federationProvider struct {
 	// A new signed CreateIdentityProvider establishes a new trust registration.
 	// Older metadata-only rows omit this and remain readable for management.
 	RegistrationID string `json:",omitempty"`
-	// Nonempty only for a checked first-party Entra single-sign-out profile.
+	// Nonempty only for the checked local Entra single-sign-out profile.
 	// An omitted flag and an explicit "false" keep the legacy stored shape.
 	SignoutURL string `json:",omitempty"`
 }

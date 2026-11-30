@@ -113,7 +113,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federation_config.go",
-      "sha256": "a38bd2d471180b04beb274095fe47305f2ad03cbb2ea690eebd9dec538a93cb4",
+      "sha256": "2a96cf36121149d000677deb7375482151412b60a0e154e4d29ad9da24e6775d",
       "disposition": "modeled",
       "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
       "models": [
@@ -254,7 +254,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/hosted_logout.go",
-      "sha256": "0a7a9aab398e9be2d0ee86443cafaf8de38889f4c4a24e4871f9e1061bfc5d1b",
+      "sha256": "ca1c75286af435749e404cd51e607696abd4d820c28d17eb1d5fcd0bc26a7e1e",
       "disposition": "modeled",
       "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
       "models": [
@@ -274,7 +274,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/hosted_logout_test.go",
-      "sha256": "17064e931e93df53e7d2d2a922f00ea66c6115734fd4ba5d90f05c80cfdf4554",
+      "sha256": "b456059960cc5d72665d6dd434a80a4ac26d1c22f85683116f845a261a4ce767",
       "disposition": "test-support",
       "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
