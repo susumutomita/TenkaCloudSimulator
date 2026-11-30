@@ -524,7 +524,16 @@ func TestPrivateFDCloseUncertaintyKillsChildRetainsDebt(t *testing.T) {
 		<-supervisorSlots
 	})
 	_ = w.Close()
-	if p, err := a.Wait(attemptContext(t)); p == nil || !errors.Is(err, ErrOwnershipUncertain) {
+	ctx := attemptContext(t)
+	// The synthetic closer cancels the attempt before publishing readiness.
+	// An observer is allowed to see cancellation in that gap. Wait for the
+	// creator's publication before checking the definitive ownership result.
+	select {
+	case <-a.ready:
+	case <-ctx.Done():
+		t.Fatal("close uncertainty was not published", ctx.Err())
+	}
+	if p, err := a.Wait(ctx); p == nil || !errors.Is(err, ErrOwnershipUncertain) {
 		t.Fatalf("close uncertainty readiness = %v %v", p, err)
 	}
 	exit, err := a.WaitCleanup(attemptContext(t))
