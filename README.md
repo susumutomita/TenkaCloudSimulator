@@ -187,6 +187,12 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md).
+  [PCS queue associations](docs/pcs-queue-associations.md) validate local group IDs
+  within their stored cluster and protect referenced group deletion. New child
+  ARNs follow the official hierarchy; old saved rows retain their identities
+  while IAM uses canonical targets. Native child admission refuses the unavailable
+  scheduler with `ConflictException`; saved queues remain readable, detachable
+  and deletable. No PCS provisioning or Slurm execution is supplied.
   Google Compute stores empty Cross-Site networks with a name and description.
   [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision

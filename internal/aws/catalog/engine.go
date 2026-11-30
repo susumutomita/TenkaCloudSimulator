@@ -591,6 +591,12 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		rejected.write(w, b.model)
 		return
 	}
+	var unavailable *pcsAvailabilityError
+	if b.spec.Model == "pcs" && errors.As(err, &unavailable) {
+		writePCSAvailabilityError(w, b.model, unavailable)
+		return
+	}
+
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
@@ -628,6 +634,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		if code != "InternalServerException" || b.spec.Model == "timestream-query" && name == "Query" {
 			status = http.StatusBadRequest
 		}
+	}
+	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
 	}
 	writeError(w, b.model, code, status, f.message)
 }

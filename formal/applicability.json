@@ -1,1041 +1,289 @@
 {
   "version": 1,
-  "base_sha": "c927a4f7d7b2da4f25f08162028b9fd36f87d386",
+  "base_sha": "ff8110884c7d32a81f9b5d81ca21cc97549d3c56",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "04d8293b539649b0cd322f2fd9fa67517249f0dbd1b1299da7aa02412f2c4d60",
+      "sha256": "61d0656b0870c232cf7cb51492c36aab50c8e2ce0b5469722d200d20c71d874d",
       "disposition": "documentation",
-      "reason": "Describe local AMS Advanced incident classification on an AWS Support case.",
+      "reason": "Explain the bounded PCS queue ownership, availability refusal and historical cleanup without a provisioning claim; keep the existing main service entries.",
       "models": []
     },
     {
-      "path": "docs/aws-support.md",
-      "sha256": "71308558bb83deefbb5bd11702faaf98368dab9db23918ef05c32b04ef452516",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "cbb4f8597d394638e2bb1c8f3c322d828ef8f48b3cb675f577dc2029a4a0bfc2",
       "disposition": "documentation",
-      "reason": "Specify the accepted service code, its optional projection, compatibility, and the limits of local incident handling.",
-      "models": []
-    },
-    {
-      "path": "docs/coverage-assessment.md",
-      "sha256": "076bf40d1e4435d4d3e92340608061a1e9b9c8090000c6a7e657df7f60c794b6",
-      "disposition": "documentation",
-      "reason": "Distinguish Support-based incident classification and the currently unsupported AMS Change Management API.",
+      "reason": "Match the PCS source service bounds and generated wire reference. Explicitly exclude a usable scheduler, launch-template/profile admission and changed queue settings during cleanup.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "12590faf9882904db0b5dfdcbae3528e6afd775e763a1bcbb98390d0068a15e2",
+      "sha256": "30a5dc4c36ec1d7733878456cc3890c7076084e10dad25a5bffdcd1b25ad7689",
       "disposition": "documentation",
-      "reason": "Document atomic optional case metadata and historical row compatibility.",
+      "reason": "Document canonical PCS IAM, pending status and the available historical detachment/storage path, distinct from all current main workflows.",
       "models": []
     },
     {
-      "path": "internal/aws/support_gateway.go",
-      "sha256": "47e7512fd05e7add5dc36386b376c8afac24ba7125a8adbf90642320332a5fab",
+      "path": "docs/pcs-queue-associations.md",
+      "sha256": "692a4b8f487df533f6847dd0b5f3a4774654b3c27e829e0213db5cce3510b1c6",
+      "disposition": "documentation",
+      "reason": "State the checked queue reference, stored identity and request outcome contract, including unavailable admission, preserved stored settings during detachment, and separate persistence-component tests.",
+      "models": []
+    },
+    {
+      "path": "formal/PCSQueueAssociations.cfg",
+      "sha256": "8f5fc9264c5145f23d20dadb69fdeb1572218e55d74967e586eaf7cbc75b5402",
       "disposition": "modeled",
-      "reason": "Accept the optional code only as a CreateCase field after native per-operation authorization.",
+      "reason": "Configure the finite PCS association model controls without any claim of mounted wire execution, IAM implementation or real lifecycle.",
       "models": [
         {
-          "id": "SupportCaseLifecycle",
+          "id": "PCSQueueAssociations",
           "properties": [
-            "PeerFrame",
-            "StageContract",
-            "SubmissionContract",
-            "ResolutionContract",
-            "ReadProjection",
-            "RestartAndClock"
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
           ],
-          "limits": "The bounded model covers abstract case submission, visibility, peer framing and retention. Native store, SDK and browser tests check the concrete service code, atomic SQLite writes, migration and wire projection."
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
         }
       ]
     },
     {
-      "path": "internal/aws/support_gateway_test.go",
-      "sha256": "fe2f1e8d8fadb89133c2383d501d80eae9736983dd7ad1f56f9c2ed397422fd7",
+      "path": "formal/PCSQueueAssociations.tla",
+      "sha256": "b523e3aede244565e4d16a71a6ceb96d427f39188a737e9468c54eae4ea20edc",
+      "disposition": "modeled",
+      "reason": "Model finite same-scope metadata reference and atomic acceptance/refusal/cancellation with committed resource state.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
+          ],
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "06f602be2acbdc25374fe7df3db0c6011f31dcc8b53a30a1ed7499c98f26f5b0",
+      "disposition": "formal-infrastructure",
+      "reason": "Append only the reviewed PCSQueueAssociations model and its exact source scopes. Preserve every current-main model, invariant and mutation entry; omit separate prerequisite models.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "bce01addf37d11ebc0447e88d1af49a029885de94225a218a07fb526f1899b80",
+      "disposition": "modeled",
+      "reason": "Add PCS-specific wire error projection for admitted identity and modeled failures; keep existing CodeCommit, LiveAnalytics and other error handlers. Bind only the abstract rejection preservation property.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "RejectedUnchanged"
+          ],
+          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_authorization.go",
+      "sha256": "a90984de515840ed52dfb444f35680680348ba52d82d2a0cc09d5b7e57958d9e",
+      "disposition": "modeled",
+      "reason": "Classify official PCS action targets and canonical stored identity with one compound snapshot. Wildcard ListTags policy gates candidate access, actual persisted tag lookup is constrained to the selected Region/account, and mutations on hits authorize canonical targets.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
+          ],
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_authorization_test.go",
+      "sha256": "b9087b44617e98797e714742091aa7b71213b1f87eaa4a2da59f0afcefcd18e3",
       "disposition": "test-support",
-      "reason": "Verify invalid, ambiguous, and misplaced service code fields are rejected before dispatch.",
+      "reason": "Verify the PCS action table and canonical legacy mappings. Exercise same-scope, missing and out-of-scope tag contracts with exact policy targets; a closed local store verifies wildcard policy refusal before any candidate storage read.",
       "models": []
     },
     {
-      "path": "internal/aws/supportcases/incident_test.go",
-      "sha256": "a73eb3275e87cc5c4b18a4e6f45569b291929fc350075b25990d936d878b260c",
+      "path": "internal/aws/catalog/pcs_availability.go",
+      "sha256": "2e94870e486d0e1f7cfb5d5afbccf66aba7baa949be1e84a37be3e20440e9bc7",
+      "disposition": "modeled",
+      "reason": "Fail closed for native PCS child admission on unavailable parents and distinguish only the authorized historical association-only cleanup. Refused normal writes do not modify historical queue settings.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "RejectedUnchanged"
+          ],
+          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_availability_test.go",
+      "sha256": "27646086fc2bcb9da7a0ba646e78d5eb9d4d44d57b699b8eb05f8f17aa935429",
       "disposition": "test-support",
-      "reason": "Verify case-bound metadata, ignored-write rollback, genuine retention and reopen against the real SQLite store.",
+      "reason": "Exercise native catalog dispatch refusals, modeled typed faults, owner/peer committed frame preservation, denial before detach, and authorized association-only cleanup that preserves stored settings.",
       "models": []
     },
     {
-      "path": "internal/aws/supportcases/mutate.go",
-      "sha256": "cedfbb065fe7784764b45c27fc98c7d32ee474f073e45775a69602daf8f61eb3",
-      "disposition": "modeled",
-      "reason": "Persist an explicitly supplied incident code in the same transaction as the case and its first communication.",
-      "models": [
-        {
-          "id": "SupportCaseLifecycle",
-          "properties": [
-            "StageContract",
-            "SubmissionContract",
-            "ResolutionContract",
-            "PeerFrame"
-          ],
-          "limits": "The bounded model covers abstract case submission, visibility, peer framing and retention. Native store, SDK and browser tests check the concrete service code, atomic SQLite writes, migration and wire projection."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/supportcases/read.go",
-      "sha256": "fda911a4596c80e56ab470524c4b2916c58cdbc6d8d97a83078fe38b89b46bcf",
-      "disposition": "modeled",
-      "reason": "Project a classification only for the stored case ID on permitted case reads.",
-      "models": [
-        {
-          "id": "SupportCaseLifecycle",
-          "properties": [
-            "ReadProjection",
-            "PeerFrame",
-            "RestartAndClock"
-          ],
-          "limits": "The bounded model covers abstract case submission, visibility, peer framing and retention. Native store, SDK and browser tests check the concrete service code, atomic SQLite writes, migration and wire projection."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/supportcases/store.go",
-      "sha256": "aa2300e879ae21e7c742f1663174e8f3c9a9d96d5133e1191102fcc512eb9668",
-      "disposition": "modeled",
-      "reason": "Initialize optional team-scoped case metadata without rewriting existing Support cases and cascade expiry from the owning case.",
-      "models": [
-        {
-          "id": "SupportCaseLifecycle",
-          "properties": [
-            "StageContract",
-            "SubmissionContract",
-            "RestartAndClock",
-            "PeerFrame"
-          ],
-          "limits": "The bounded model covers abstract case submission, visibility, peer framing and retention. Native store, SDK and browser tests check the concrete service code, atomic SQLite writes, migration and wire projection."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/supportcases/transaction_interrupt_test.go",
-      "sha256": "7d6d0472a9f087ab727fd38f993ce65e414693eab4c1b8afead1b611e9347d90",
+      "path": "internal/aws/catalog/pcs_legacy_fixture_test.go",
+      "sha256": "fd9c79c8ed565ba97cb75535c6469b814c3a47cd0fd191e4517aa4ac0c600a56",
       "disposition": "test-support",
-      "reason": "Compare the ordered persisted classification rows and preserve an existing classified sibling during cancellation and deadline rollback.",
+      "reason": "Verify genuine archived legacy PCS identities are readable during the bounded migration-free metadata lifecycle.",
       "models": []
     },
     {
-      "path": "internal/server/apidocs/support.json",
-      "sha256": "df253f8775e08b63518b8cbea8cfe95da53929da178f3b869e19ca8edd5ac5c5",
+      "path": "internal/aws/catalog/pcs_queue_contract_test.go",
+      "sha256": "ce005df11ea2244224d3e06bf0c0beecf48df99203d9e3cbea186a71caf219d8",
+      "disposition": "test-support",
+      "reason": "Keep changed native response property and historical storage behavior assertions distinct from unimplemented provisioning.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_queue_references.go",
+      "sha256": "bb8de54e2b177fd6ea5ae636bfcedc2736a56f7922828749f2e613bbec07a084",
+      "disposition": "modeled",
+      "reason": "Validate actual same-region, same-parent group references before storage and under the write transaction; context-aware association writes preserve committed metadata on interruption.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
+          ],
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_queue_references_test.go",
+      "sha256": "1d399f204e648aee9db50c05d94ce7f2d2586a23daa1b10d48935e8660b97631",
+      "disposition": "test-support",
+      "reason": "Verify existing same-parent association controls, reference recheck, transactions and unchanged frames for ordinary denial, cancel, and competing scoped storage actions.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_saved_identity_refusal_test.go",
+      "sha256": "af72f7cbfa652c774ac817f843544f7b7052dde7ed92ec1be35adac0c5fa6c37",
+      "disposition": "test-support",
+      "reason": "Verify typed native refusal/repair with actual saved identities, proper legacy alias behavior, committed resources/tokens/sequence and independent peer isolation.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_snapshot_test.go",
+      "sha256": "c5ce1c0b7fbbad67425da3622388706c33695f8ccf2cd7c29201412ff4816602",
+      "disposition": "test-support",
+      "reason": "Verify the existing compound PCS policy capture is a single snapshot, with ordinary grants/refusals and fail-closed missing authority.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_transaction_context_test.go",
+      "sha256": "a11c62ff1e97da831e8d80751d71719193f828d48f21c8ca8be203581bf2cf15",
+      "disposition": "test-support",
+      "reason": "Verify request-context admission at held SQLite pool and precommit rollback of staged PCS association operations for durable owner and independent peer frames; these are lower-level storage tests.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "770944319653fd2024e1bea8b3616e1db587f8c988de6a757b8fe4f0ab63f5d6",
+      "disposition": "modeled",
+      "reason": "Integrate PCS validation, canonical request-policy dispatch, legacy identity and context fences. PCS tagging delegates to a dedicated checked scope; the other provider tag path matches current main. Preserve existing Cloud Map and other catalog cancellation/read behavior.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
+          ],
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_compute3.go",
+      "sha256": "3d98fbb5617086391e9c1e1446849db161f710ca03e58cf6f0495df45bf8a66a",
+      "disposition": "modeled",
+      "reason": "Preserve the selected PCS operation inventory and describe actual pending metadata; canonical generation, same-scope relationships and cleanup are bounded separately from scheduler availability.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "DeletionGuard"
+          ],
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_compute3_test.go",
+      "sha256": "2bac848a4278c3f330d2551b993525cc3537f8440d40bf07d17e7e3e067ff993",
+      "disposition": "test-support",
+      "reason": "Keep provider definitions and stored control-plane assertions aligned with refused native child admission and retained cleanup.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/pcs.json",
+      "sha256": "c9d1e9ee7aff7624457d6fd73138b69b3da8e221b8eb710029a35e3572c17ef8",
       "disposition": "presentation",
-      "reason": "Describe the single supported optional serviceCode in CreateCase and CaseDetails.",
+      "reason": "Preserve pinned endpoints and operation schemas; project the revised metadata-only PCS availability and detach-only constraints from the source service bounds.",
       "models": []
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "9034e8cafa83b34c11af23c6507d8c4262e89ad8ec57c613afdc65e8b62bd33c",
-      "disposition": "modeled",
-      "reason": "Regenerate the embedded console from current main plus the prior bounded Support classification component and client, preserving the current shell and other product entry points.",
-      "models": [
-        {
-          "id": "CloudControlParameterRequest",
-          "properties": [
-            "Admission",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
-          ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
-        },
-        {
-          "id": "ALBConsoleWorkflow",
-          "properties": [
-            "TypeOK",
-            "ReadAdmission",
-            "TruthfulHealth",
-            "DeniedProjection",
-            "ScopeFrame",
-            "RetiredWriteFrame",
-            "SingleSend",
-            "NativeFrame",
-            "Acknowledgement",
-            "CompleteDetail",
-            "BoundReadback",
-            "CheckedHealth",
-            "ObservedOnly",
-            "LinkFrame",
-            "PreflightAdmission"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite scoped read, selected identity, write and acknowledgement states. XML bytes, IAM evaluation, browser rendering, actual isolated team processes, SDK interoperability and local listener or Lambda execution require separate native evidence. Scope and task identity abstract the request source, section, principal, region, selected ARN and mount. A detail is published only after its required native results are available. Path and health checks express logical requirements of one joined read; the model does not impose a transport completion order. A preflight on the group verifies the selected balancer before sending. Reassociation after that check can still affect the native request: ModifyTargetGroup has no atomic balancer precondition. Recovery may observe the current linked group, its loss of association, or its absence without verifying the previous write. The interlock belongs to that mounted scope. Placement, listener and target fields are represented by typed symbolic outcomes. Explicit reads seeded at a selected resource do not model navigation reachability, React, XML decoding, IAM, HTTP delivery, physical deployment, native concurrency or actual listener traffic. Routing and bundle bindings concern component selection and retirement only."
-        },
-        {
-          "id": "AzureBlobRowDownload",
-          "properties": [
-            "TypeOK",
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Models explicit row identity versus toolbar selection, one in-flight operation, a bounded two-request epoch and view retirement, and only bounded successful abstract HTTP bytes may emit a download. Does not execute DNS, React/focus, the browser/anchor, URL/path mapping, authentication, HTTP or Blob bytes and does not establish implementation refinement. Generated app.js binding covers only Azure row download behavior introduced by this change."
-        },
-        {
-          "id": "AzureQueueOwnerAccess",
-          "properties": [
-            "TypeOK",
-            "FixedParticipant",
-            "OnlyCurrentDiscovery",
-            "NewestObservationRetained",
-            "DiscoveryAuthority",
-            "PresentationOwnerOnly",
-            "ReferenceGetAuthorized",
-            "ReferenceAccountIsConfigured",
-            "NativePermissionBoundary"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Only the Queue capability and matching identity epoch are modeled; no all-service or JavaScript timing claim. Models only normalized owner/actor decisions, selected discovery epoch and matching principal, configured account projection in the dynamic spec enum/default, and native admission independent of UI visibility. Does not prove token handling, actual Go/React/SQLite refinement, URL parsing, whole schema, SDK, browser, route transport, runtime or liveness. Embedded bundle binding is the generated projection of the exact source guards, not a model of the build system or JavaScript event delivery."
-        },
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "OnlyCurrentReplies",
-            "FailureVisible",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "NoUnmountedAcceptance",
-            "TypeOK"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. The model supplies mounted request and navigation constraints. Actual inventory routes, IAM, translations and UI interactions are outside its bounds. The catalog mount and reply lifetime are abstract; actual Kinesis controls, Scalar and download decoding are covered by an end-to-end browser run. The shared Catalog mount retires and checks scoped work. The new SES live-view unknown acknowledgement and readback are tested directly in the browser. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Preserved finite generic catalog epoch/write oracle only. It does not prove the dedicated Service Quotas workflow, React scheduling, DOM, request serialization, native authorization or actual browser behavior; the separate quota UI model and genuine fixtures cover distinct obligations. The model covers bounded reply ownership, single-writer admission, success and failure handling. Actual browser cancellation, native query syntax, pagination, authorization, persisted state and rendering require separate runtime checks. Existing bounded view epoch and acknowledged write sequencing abstraction only, not an implementation refinement or proof of the rest of the bundle. It does not model the exact ARN, input validation, HTTP/IAM, persistence or restart, DOM rendering or accessibility, asynchronous tag reads, React scheduling, or real browser behavior. Concrete changed paths are exercised against the local built simulator, real SDK/reference requests and jsdom, not live AWS or Chromium. Finite Console lifecycle analogue only; selected Route 53 zone authority, field validation, XML, receipts/readback contents, actual DOM and implementation refinement are not proved. Existing finite catalog-view reply acceptance and VPC form subgraph analogues only: current/mounted responses, one submission, and reloading after acknowledged outputs. No registered EC2 selection model; not a proof of this EC2 parsing/display, DOM focus, administrator admission, native CloudFormation/VM/network behavior, or JavaScript refinement. The catalog model is a finite analogue for single submission, suppression after unmount, and refreshing only after confirmed output. It does not model administrator capability admission, VPC template, CloudFormation credentials/state, actual DOM focus or Go refinement. Finite UI model covers epochs, single writes and error visibility, not concrete response projection, optimistic token shape, or browser behavior (covered separately by runtime tests). The model does not cover AppStream packaging form validation, S3 URI decomposition or actual browser/API interaction. The Kinesis UI composition reuses these abstract epoch/write guards; the model does not prove integer conversion, directional retention deltas, pinned AWS API parity, actual browser interaction or other SDK/Terraform behavior. The catalog view model is the closest finite abstraction of the shared shell rules this change relies on: views remount on region or principal changes and the saving flag blocks navigation while one write is in flight. The VPC view itself, React scheduling, DOM rendering and accessibility are not modeled; console unit tests and the browser end-to-end flow cover them. Finite model of one catalog view with bounded requests and epochs. React rendering, Cloudscape components, page layout, native request serialization, response decoding and form input validation are outside the model and are checked by console unit tests and the Chromium end-to-end test. Finite model of one catalog view with bounded requests and epochs. React rendering, Cloudscape components, native request serialization, XML decoding and form input validation are outside the model and are checked by console unit tests and the Chromium end-to-end test. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Abstract view epochs only; the App Engine view reuses the catalog view pattern (request epochs, reload after an acknowledged write, visible failures, one write at a time). Rendering, layout, CSS, accessibility and the bundler are covered by the browser e2e, not the model. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. View sequencing only: no DOM rendering, accessibility, React scheduling, form conversion or native response correctness is modeled. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Abstracts view epochs, write intent and acknowledgement. Real browser checks verify the actual Cloud9 component, DOM, SDK agreement and wire request."
-        },
-        {
-          "id": "CloudDNSConsoleScope",
-          "properties": [
-            "TypeOK",
-            "CapabilityAuthorized",
-            "OnlyCurrentDiscovery",
-            "OnlyCurrentReadVisible",
-            "NoStaleContinuation"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. This existing bounded model describes the shared Google Console identity epoch, discovery and read tickets. It does not model Trace wire semantics, stored rows, rendering, localization or browser event timing. The existing finite owner/scope and stale-read model does not prove React rendering, SRV syntax, mutation success, native HTTP or SQLite; those behaviors have separately scoped tests. Finite presentation and admission projection: backend oracle abstracts authenticated identity and existing AWS handoff, and frontend models capability epochs, read replacement and continuation. Assumes same-origin transport and effective local actor; does not execute middleware, React, DOM, HTTP, RRset data/state updates, SDK, Terraform or establish implementation refinement. Generated app.js binding is limited to this changed Cloud DNS projection."
-        },
-        {
-          "id": "CloudFrontConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "CurrentContent",
-            "CurrentReceipt",
-            "ProtectedDownload",
-            "AcknowledgedReceipt",
-            "StableUnknownCaller",
-            "ExplicitWriteConfirmation",
-            "OneCurrentWrite"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Models bounded asynchronous content reads and invalidation ownership, abstract protected content, confirmation, unknown acknowledgement and stable explicit replay of fixed /* paths. One abstract scope combines identity, region, route and distribution. Does not model XML/UTF-8/DOM/React, download or OS execution, actual HTTP abort effects, IAM policy evaluation, SQLite, native cache or JavaScript/Go refinement. CloudFrontLocalCache and real SDK/browser/native tests cover separate backend behavior. Known-receipt GET retry/lookup retention is checked by the real browser/storage-outage fixture, not represented in this model."
-        },
-        {
-          "id": "CodeCommitConsoleIntent",
-          "properties": [
-            "TypeOK",
-            "ChoiceAndParent",
-            "PhysicalAdmission",
-            "NoReplay",
-            "Acknowledged",
-            "SavedWhenVerified",
-            "ConflictKeepsEdit",
-            "UnknownLock",
-            "RecoveryEvidence",
-            "RecoveryCompletes",
-            "CurrentIsObservation"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. One deliberate write from one mounted physical repository and at most two explicit recovery reads. Tree serialization, SQLite, HTTP payloads, actual request timing and replacement between separate API calls are tested separately. Abstract command selection and user-visible outcomes; generic mount epochs are covered separately by CatalogConsoleEpoch, and native Git object/ref CAS and repository lifetimes by CodeCommitGitReferences. A current recovery read can never attribute an earlier lost write. GetRepository before and after a native call cannot guarantee an atomic cross-request repositoryId condition. No Git hash, wire, timing, quota, browser, IAM or SQLite implementation proof; one command per run excludes subsequent independent user edits."
-        },
-        {
-          "id": "CognitoParticipantConsole",
-          "properties": [
-            "IdentityView",
-            "HeldGrant",
-            "CurrentScope",
-            "CommandCounts",
-            "ReportedOutcome"
-          ],
-          "limits": "Finite selected scope, submitted command and normalized response states. Actual DOM, cookie/loopback admission, browser memory, native JWT/SQL and SDK behavior are checked separately."
-        },
-        {
-          "id": "DynamoDBConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "NoStalePublication",
-            "ReadGenerationVerified",
-            "DisplayedKeyBound",
-            "CancelNoOrphanLoading",
-            "AckClosesDraft",
-            "AckBelongsToCurrentView",
-            "ReadRetryNeverWrites",
-            "SingleSendBeforeACK",
-            "LocalePreservesDraft"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. UI finite safety abstraction only, not JS/React/AbortController scheduling refinement, native protocol/JSON/IAM/auth/SQLite state/number/binary/size/capacity proof. TableId checks establish agreement at item-read acceptance only, not freshness after later native changes or atomic TableId-CAS on mutation; official TableName writes remain subject to recreation between preflight and send. Combined context labels abstract principal/region/remount, not credentials/tenant isolation. Stutter observation admits no liveness/hung-read progress claim. One write intent only; symbolic ACK/no automatic replay, not server rollback when an aborted request already committed. No concrete item values, missing-item/delete-confirmation semantics or arbitrary pagination. Main caller scope is limited to the DynamoDB route and its region|principal|navigation mount key/reset; embedded app.js is the canonical derived component/caller artifact. Neither binding proves other shell/components, compiler/bundler correctness or JavaScript refinement. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. UI finite safety abstraction only, not JS/React/AbortController scheduling refinement, native protocol/JSON/IAM/auth/SQLite state/number/binary/size/capacity proof. TableId checks establish agreement at item-read acceptance only, not freshness after later native changes or atomic TableId-CAS on mutation; official TableName writes remain subject to recreation between preflight and send. Combined context labels abstract principal/region/remount, not credentials/tenant isolation. Stutter observation admits no liveness/hung-read progress claim. One write intent only; symbolic ACK/no automatic replay, not server rollback when an aborted request already committed. No concrete item values, missing-item/delete-confirmation semantics or arbitrary pagination. Main caller scope is limited to the DynamoDB route and its region|principal|navigation mount key/reset; embedded app.js is the canonical derived component/caller artifact. Neither binding proves other shell/components, compiler/bundler correctness or JavaScript refinement. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. UI finite safety abstraction only, not JS/React/AbortController scheduling refinement, native protocol/JSON/IAM/auth/SQLite state/number/binary/size/capacity proof. TableId checks establish agreement at item-read acceptance only, not freshness after later native changes or atomic TableId-CAS on mutation; official TableName writes remain subject to recreation between preflight and send. Combined context labels abstract principal/region/remount, not credentials/tenant isolation. Stutter observation admits no liveness/hung-read progress claim. One write intent only; symbolic ACK/no automatic replay, not server rollback when an aborted request already committed. No concrete item values, missing-item/delete-confirmation semantics or arbitrary pagination. Main caller scope is limited to the DynamoDB route and its region|principal|navigation mount key/reset; embedded app.js is the canonical derived component/caller artifact. Neither binding proves other shell/components, compiler/bundler correctness or JavaScript refinement. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
-        },
-        {
-          "id": "EC2DetachedNetworkACLRules",
-          "properties": [
-            "TypeOK",
-            "ScopeFrame",
-            "OnlyEditablePersisted",
-            "AtomicGeneration",
-            "ExactNativeOperation",
-            "ExactReadProjection",
-            "VerifiedSelectedConsole"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof."
-        },
-        {
-          "id": "EC2DetachedNetworkConsole",
-          "properties": [
-            "TypeOK",
-            "AdmittedNativeOnly",
-            "OnlyCurrentScope",
-            "VerifiedWriteOnly",
-            "ScopeChangeFenced",
-            "SiblingLeasePreserved",
-            "LeaseUntilReadback"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
-        },
-        {
-          "id": "EC2DetachedSecurityGroupRules",
-          "properties": [
-            "TypeOK",
-            "OwnershipFrame",
-            "DirectionBounds",
-            "ExactTransition"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite symbolic SQLite and UI readback contract; not implementation refinement, real concurrency, network enforcement, or CloudFormation edit authority. Abstracts XML/Query/SQLite/React mechanics, physical IP networks, timing and API edge parsing. Describes only the native group projection, not the distinct CloudFormation read protocol, no actual NIC/traffic, and no implementation refinement."
-        },
-        {
-          "id": "EC2InstanceStackConsole",
-          "properties": [
-            "TypeOK",
-            "QualifiedMutation",
-            "SingleMutation",
-            "ReceiptBelongsToView",
-            "VerifiedMeansMatch",
-            "NoGuestLivenessClaim"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite three UX generations with one reply in flight, actor roles and a configuration observation. An admission sample does not exclude expiry between discovery and CreateStack. This models only the workflow and no replay/retarget acknowledgment, not actual token/HTTP bounds, runtime health, SQLite rollback, live guest launch or cleanup, React or browser refinement."
-        },
-        {
-          "id": "EC2InternetGatewayAttachment",
-          "properties": [
-            "TypeOK",
-            "OneGatewayPerVPC",
-            "ExactMutation",
-            "Authority",
-            "Committed",
-            "ReadbackFence",
-            "ConfirmedNotice"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Native attachment configuration only. Prior link availability and same-region eligibility are modeled, not local IAM policy evaluation. Durability and view scopes are finite witnesses: no SQLite/JSON/Query, real concurrency, React, IP assignment, routes, RDS runtime or packet paths. No implementation refinement."
-        },
-        {
-          "id": "EC2InternetGatewayInventoryPages",
-          "properties": [
-            "TypeOK",
-            "PageAuthorized",
-            "PageBounded",
-            "PageFenced",
-            "ContinuationBound",
-            "CompletePublication"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Symbolic paging and selection consistency, not cryptography, overflow/serializer math, real SQL/concurrency, transport or React refinement."
-        },
-        {
-          "id": "EC2InternetGatewayLifecycle",
-          "properties": [
-            "TypeOK",
-            "Authorized",
-            "TaggedCreation",
-            "NativeOwnership",
-            "DependentRowsPreserved",
-            "DurableMutation",
-            "FaithfulRead",
-            "ExactConfirmation",
-            "ConfirmedNotice"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Detached allocation and cleanup; excludes actual SQL, wire serialization, cryptography, React, attachment mutation, routing and guest behavior. No implementation refinement proof."
-        },
-        {
-          "id": "EC2NativeDefaultRouteLifecycle",
-          "properties": [
-            "TypeOK",
-            "OwnedGraph",
-            "GrantAndScope",
-            "AtomicEffect",
-            "ExactReadback",
-            "VerifiedNotice"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite graph and state-transition model, not an implementation proof of Go, SQL, XML, IAM evaluation, React or any packet behavior. Finite native default-route configuration, dependency and console readback abstraction. No implementation refinement, real IAM evaluation, XML, SQLite, React, concurrency proof, subnet routing, or packets. The native VPC/IGW pairing is abstracted in DefaultGateway and attachments; actor/region are summarized in one scoped admission and a browser epoch."
-        },
-        {
-          "id": "EC2NativeIPv4RouteSet",
-          "properties": [
-            "TypeOK",
-            "OwnedCanonical",
-            "PerTableLimit",
-            "AtomicClass",
-            "ExactRouteEffect",
-            "CompleteReadback",
-            "ConfirmedNotice"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite metadata relation, not Go/SQLite/React/Query/IAM or packet-path refinement; pinned actual API/UI tests cover runtime. Finite shared-destination map, same-native-witness abstraction and exact current-readback state only. Real limit is 16. No IP arithmetic proof, actual SQLite/JSON/Query/IAM/React refinement, actor concurrency or network forwarding."
-        },
-        {
-          "id": "EC2NativeRouteAssociationReplacement",
-          "properties": [
-            "TypeOK",
-            "ExactOutcome",
-            "NoEffectOnRefusal",
-            "OneExplicit",
-            "ExactMove",
-            "OtherStateUnchanged",
-            "ConfirmedNotice",
-            "RetiredRetryNeverApplies"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite normalized authority, atomic graph changes and current-view acknowledgement only. It is not an implementation, wire/parser/SQLite, React, ID entropy, full IAM, guest, forwarding or liveness proof. Finite association graph, normalized permission/transaction outcomes and UI acknowledgment ordering only. No cryptographic ID or lasting tombstone guarantee; actual Go, SQLite concurrency/storage quota, XML, native pagination, React, guest isolation and packet routing require separate evidence."
-        },
-        {
-          "id": "EC2NativeSubnetLifecycle",
-          "properties": [
-            "StackUnchanged",
-            "AuthorizedWrites",
-            "NativeParent",
-            "Nonoverlap",
-            "Bounded",
-            "ExactDelete",
-            "ExactRead"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing finite lifecycle remains intact; does not model the new setting/ack or actual HTTP/JS/SQL. Finite atomic store choices and regional read evidence only; no YAML/XML/parser/HTTP implementation, CIDR arithmetic, Windows/browser, exact timing, AWS runtime, or code-refinement proof."
-        },
-        {
-          "id": "EC2NativeSubnetPublicIPv4",
-          "properties": [
-            "TypeOK",
-            "ExactAdmission",
-            "RefusalNoEffect",
-            "ExactPreference",
-            "SameFrame",
-            "CurrentConfirmedNotice",
-            "NoReplay"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Bounded normalized authorization, atomic configuration and acknowledgement only. Does not prove Go, request parser, SQL, IAM parity, Cloudscape/browser, durability or liveness; no public IP allocation, guest, reachability or forwarding behavior."
-        },
-        {
-          "id": "EC2NativeSubnetTags",
-          "properties": [
-            "TypeOK",
-            "SubnetAndParentFences",
-            "SingleDocumentCommit",
-            "UnchangedNetworkFrame",
-            "ExactNativeTagProjection",
-            "ExactSelectedSubnetRequest",
-            "ExactSelectedSubnetConfirmation",
-            "NoUnconfirmedUndo"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Additive local subnet tag metadata, independent native inventory and exact selected-row receipts only. Shared API parsing and quotas remain in EC2NativeVPCTags. Input normalization, finite ownership/main/DNS/CIDR/AZ witnesses, exact document re-read and total changed row count are abstractions, not raw SQL/parser/IAM proofs. No full regional inventory validation, filter/pagination, schedule exhaustiveness, rollback from UI, browser routing/refetch timing/capacity diagnostics, cloud parity, packet behavior or Go/JavaScript refinement."
-        },
-        {
-          "id": "EC2NativeVPCMainRoute",
-          "properties": [
-            "TypeOK",
-            "AtomicPairedSlot",
-            "OwnedLocalOnly",
-            "NoImplicitWire",
-            "CountersExcludeLocal",
-            "RetainedFencesDelete",
-            "ReadInvalidRefuses",
-            "UnrelatedOwnershipUnchanged",
-            "EffectiveNeedsFreshInventories",
-            "EffectiveOnlyUnassociated"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite symbolic parent/child and recorded-route lifecycle, explicit filter and current effective-pane evidence only. The implementation storage bound is 1,000 and the explicit table limit is 16. No Go/SQLite, mixed-case JSON, XML or pagination/cryptography refinement; no IAM, React or browser scheduling proof, legacy migration, guest, reachability or packet routing."
-        },
-        {
-          "id": "EC2NativeVPCTags",
-          "properties": [
-            "TypeOK",
-            "ExactNativeAdmission",
-            "ExactTagEffect",
-            "AtomicTagCommit",
-            "NonTagFrame",
-            "ExactConsoleRequest",
-            "VerifiedConsoleOutcome",
-            "NoConfirmationRollback"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Local one-VPC, one-tag metadata and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback."
-        },
-        {
-          "id": "EC2RegionalSubnetConsole",
-          "properties": [
-            "TypeOK",
-            "OnlyNativeParentWrites",
-            "ConfirmedInventoryBeforeWrite",
-            "ReadbackBeforeDetail",
-            "CurrentScopeOnly",
-            "NoUnreconciledRetry"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Bounded UI caller and navigation only; no React/DOM refinement, wire parser, AWS packet, VM, STS, transactional join, or provider ownership proof. Direct real browser and native API evidence is independent. Standalone subnet UI caller only. Does not refine XML, CIDR, IAM, partial two-read snapshots, SQLite, React focus, actual launch or route/ACL dataplanes. A view retirement does not reverse an already committed write. Route association readback and actual browser/API behavior are checked separately."
-        },
-        {
-          "id": "EC2RouteTableConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "EligibleRead",
-            "FixedRead",
-            "CurrentIdentity",
-            "CurrentRegion",
-            "CurrentTarget",
-            "CurrentRevision",
-            "CurrentGate",
-            "StatusIsEvidence",
-            "DefaultIsRecorded",
-            "AssociationIsExplicit",
-            "NoImplicitMain",
-            "CurrentSubnet",
-            "ValidSubnetRequest"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Symbolic selector and async boundary; no React, transport or wire refinement proof. Readout projection only. A change may keep identity, region, VPC, revision or availability constant, independently exercising stale responses. Bounded labels are not arbitrary refresh/ABA interleavings. Does not prove React scheduling, authentication, IAM/SQL/HTTP/XML, packet reachability, route edits, completeness or runtime refinement. Readout projection only. A change may keep identity, region, VPC, revision or availability constant, independently exercising stale responses. Bounded labels are not arbitrary refresh/ABA interleavings. Does not prove React scheduling, authentication, IAM/SQL/HTTP/XML, packet reachability, route edits, completeness or runtime refinement. Subnets and exact-match flags are symbolic. It does not prove the input parser or correlation of real transport callbacks."
-        },
-        {
-          "id": "EC2RouteTableInventoryPages",
-          "properties": [
-            "TypeOK",
-            "PageAuthorized",
-            "PageBounds",
-            "ScopedContinuation",
-            "CurrentAssembly",
-            "CompletePublication",
-            "ExactWriteReadback"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite symbolic paging, exact query/binding and post-write UI completion; no cryptographic, actual SQLite, wire/byte math, React or packet refinement. A small or empty complete first page is admitted; a continued response cannot end empty. Bounded symbolic page, scope and acknowledgement relation only; not a proof of HMAC, XML arithmetic, SQL, IAM, browser transport, or traffic. Verified by local actual SDK and scoped Console/API fixtures."
-        },
-        {
-          "id": "EC2SecurityGroupConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "EligibleRequest",
-            "ReadOnlyOperation",
-            "OnlyCurrentScope",
-            "OnlySelectedVPC",
-            "FailuresNeverEmpty"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite presentation projection only. Region and identity transitions share the epoch label with VPC selection. Does not prove Access or EC2 IAM, request/abort signal implementation, XML validation, DOM, packet filtering, network liveness, SQL or Go/React refinement. Legacy CloudFormation-only VPC security-group readback, not the separate detached native writer. Abstracts the CFN-selected read and epoch, not encoded XML selectors, exact Cloudscape rendering or native SG CRUD. Model only covers the declared finite presentation projection, not real Access/IAM, XML/DOM, abort transport, request delivery, concurrency, packet paths, SQL, or Go/React refinement."
-        },
-        {
-          "id": "EC2TemplatePreviewEpoch",
-          "properties": [
-            "TypeOK",
-            "OrdinaryPreview",
-            "BoundedDraft",
-            "FixedDeclarationRead",
-            "OnlyCurrentIdentity",
-            "OnlyCurrentRegion",
-            "OnlyCurrentDraft",
-            "NoClosedOrHandoffResult",
-            "EvidencePreserved",
-            "NoReturnedValues"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite UI declaration-preview projection only. Context changes are bounded, not arbitrary browser interleavings. Does not model actual authentication or IAM, raw HTTP, YAML/XML validation, secrets in the editable textarea, backend guest availability or code refinement."
-        },
-        {
-          "id": "EC2VPCCreateForm",
-          "properties": [
-            "TypeOK",
-            "PairedNeedsOperator",
-            "InvalidDraftNeverWrites",
-            "NativeAndStackRemainDistinct",
-            "DiscardRetiredRead",
-            "ConfirmedBeforeSuccess"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite VPC UI mode/draft/current-view abstraction only. No DOM, IPv4/UTF-8 implementation, AWS/network, VM or SQLite/runtime ownership proof; independent real browser/API checks remain separate. VPC creation form only. Capability availability, draft validity and qualified native/stack readback are abstract; not a proof of CIDR/Name parsing, React or keyboard layout, cryptography, CloudFormation/SQLite or persistence semantics. Retired view checks do not cancel an accepted server-side write. No VM, packet, existing-network attachment, or AWS parity claim."
-        },
-        {
-          "id": "EC2VpcConsoleNavigation",
-          "properties": [
-            "TypeOK",
-            "AdvertisedOnly",
-            "CurrentRegionAndView",
-            "VerifiedDisplay",
-            "NoLocalDepartureDuringWrite",
-            "CurrentWriteOwnsLease"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing route abstraction covers current view, region and capability gates. It does not model the new tab surface, actual hash parsing or lifecycle, React scheduling, or the Map join. Model of frontend route, local write lease and async result presentation only; no IAM, Go or persistence refinement, DOM/events, or path/XML parser proof."
-        },
-        {
-          "id": "EC2VpcResourceMap",
-          "properties": [
-            "TypeOK",
-            "AssociationQualityExact",
-            "ExplicitNeedsEvidence",
-            "MainNeedsWitness",
-            "ExactAttachedGatewayEdges",
-            "GatewayFailureNotEmpty",
-            "GatewayHoleReported"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. One bounded join of independent normalized observations for a witnessed VPC and symbolic gateway targets; does not prove the HTTP/XML/route prefix parser, IAM, storage, React scheduling, HTML layout, API atomicity, reachability or packets. One bounded join over already normalized read outcomes and symbolic target identities; no input parsing, cross-page protocol, atomic snapshots, real routing, DNS, IAM, Go/SQLite, React, or implementation proof. Existing separate models retain their lease/route claims."
-        },
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
-        },
-        {
-          "id": "KMSAliasesViewEpoch",
-          "properties": [
-            "TypeOK",
-            "CurrentListOutcome",
-            "NoCachedRowsOnFailure",
-            "CurrentTargetMetadata",
-            "ClosedFormHasNoTarget",
-            "AckClosesForm",
-            "AckClearsDraft",
-            "ReadRetryNeverWrites",
-            "OnlyVerifiedTargetSubmitted",
-            "DeleteRequiresExactConfirmation",
-            "LocalePreservesIntent"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
-        },
-        {
-          "id": "LambdaLogTailDisclosure",
-          "properties": [
-            "TypeOK",
-            "ResponseOptIn",
-            "ResponseSync",
-            "ResponseAuthorized",
-            "TailBound",
-            "DisplayCurrent",
-            "DisplayHasResponse"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Finite one-request response admission, three size classes and current mounted epoch abstraction only. Does not establish exact bytes/frame filtering/base64/UTF-8, parser/HTTP/IAM implementation, WASI containment, React scheduling, repeated requests, cancellation completion, SQL, liveness or Go/JS refinement. Server capability metadata and generated Lambda bundle portions only; unrelated service contracts remain unchanged."
-        },
-        {
-          "id": "LoginInputIntent",
-          "properties": [
-            "TypeOK",
-            "NoEmptyPOST",
-            "NoPOSTWhileBlocked",
-            "StaleFileCompletionFrame",
-            "SubmissionSelectionExact",
-            "AdoptedValueExact",
-            "IntentInvalidatesAsync",
-            "LocaleIntentFrame"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. The existing model describes login submission. It does not model IAM role rendering, trust evaluation or STS. The signed SDK and browser fixture exercise those operations. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
-        },
-        {
-          "id": "NotificationRuleConsole",
-          "properties": [
-            "TypeOK",
-            "ReadFrame",
-            "CanceledRead",
-            "ScopeReset",
-            "LateWriteFrame",
-            "WriteLock",
-            "AckState",
-            "SavedState",
-            "RecoveryState",
-            "ExactReplay"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite normalized scope, response and request identities, pages and payloads. Native HTTP, concrete timing, durable service state, event delivery and accessibility are verified separately. Read and mutation trials separately check the shared component control rules; they do not enumerate concurrent browser tasks. Unknown Create can use only explicit replay with the original inputs in the same mount. An exact refresh of a known ARN resolves current state without proving the original write committed. Current denial on a list continuation clears both the previously visible page and its continuation. A retryable failure may retain the acknowledged page; a retired request cannot clear current state. A known-ARN read or definitive response unlocks a new user command; a new Create uses a fresh symbolic token. Accepted response shapes and matching fields represent the native client decoder and Describe readback; a native Update acknowledgement is empty and retains the submitted ARN. Tokens and ARNs are symbolic: no proof of token generation, idempotent server storage, exact HTTP/React execution, CSS/keyboard accessibility, SDK interoperability, native queue delivery or wall-clock behavior. Navigation/capability and embedded bundle bindings cover only entry into and retirement of a scoped view."
-        },
-        {
-          "id": "S3MultipartConsolePaging",
-          "properties": [
-            "TypeOK",
-            "OnlyCanonicalRows",
-            "OnlyProgressingCursor",
-            "OnlyCompleteListing",
-            "NoReadAfterStop"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing read-only finite pager; XML parsing, actual 1000-row pages, HTTP and browser runtime are tested separately. Finite read-only console listing abstraction; models ascending unique part numbers, cursor progress, result visibility and stop semantics. Does not execute XML parsing, DOM, React scheduling, HTTP, storage, IAM, writes or AWS; does not establish implementation refinement or cover unrelated portions of the embedded bundle."
-        },
-        {
-          "id": "S3MultipartPartReceipt",
-          "properties": [
-            "TypeOK",
-            "ConfirmedReadback",
-            "CurrentViewNotice",
-            "NoMutationReplay"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite Console receipt/state abstraction only. A scoped terminal read summarizes live page admission; a subsequent SDK write does not invalidate an already supported observation. No proof of HTTP/XML/JavaScript/browser/SQL/MD5 refinement, consistent cross-page snapshots, real AWS behavior, or liveness."
-        },
-        {
-          "id": "SNSConsoleResponseAdmission",
-          "properties": [
-            "TypeOK",
-            "MountRequiresCapabilityAndNoHandoff",
-            "KeyedOwnerMatchesScope",
-            "OnlyOneCurrentFlight",
-            "NoLateVisibleEffect",
-            "AbortInhibitsCallback",
-            "OnlyCurrentTopicUpdates",
-            "OnlyCurrentTopicChoices"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Only modeled SNS boundary and source projection; component/browser scheduling, parser/requests, Scalar and shared auth redirect are separate. Bound only visible SNS console hook state, projected typed capability and valid per-topic selection labels. Instance and topic revision are ghost labels, not invented callback-generation checks. No theorem about React or JS scheduling/code refinement, backend AWS IAM, parser/wire, final remote write outcome, shared 401 redirect/onSaving side effects, capability refresh, actual browser/keyboard, or build correctness. Scalar is signed-in session and fixed us-east-1, not Console principal/region parity; it is not modeled."
-        },
-        {
-          "id": "SakuraDisksViewEpoch",
-          "properties": [
-            "TypeOK",
-            "AcceptedReadScope",
-            "SuccessfulReadOnly",
-            "RenderedScopeBound",
-            "RenderedResourceBound",
-            "StaleReadFrame",
-            "StaleWriteFrame",
-            "NavigationACKFrame",
-            "AckClosesForm",
-            "AckClearsDraft",
-            "ReadRetryOnly",
-            "SingleWriteSend",
-            "LocaleFrame",
-            "CancelDraftClear"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Original bounded UI safety projection only, not React/JS/AbortController scheduling or server/SQL/IAM/token authority proof. Opaque scope combines trusted principal/session/globalnavigation/endpoint; actualcredential/contextKey production remainstrustedcaller. Read responses may complete afterabort/headers, no zero-network/body-cancel guarantee. No orphan-loading/liveness/hungread promise. ACK is actual2xxresponse beforeCreatebody/metadata, not serverrollback/idempotency underunknownnetworkoutcome. Two opens/onewriteintent excludearbitrarynew-sessionwrite concurrency. Independent request/frame snapshots monitoractualpublishedview changes, not ghost-only mutations. Nativepayloadbytes/schema/confirmation/keyentropy/quota/APIwire/SDK andauthenticatedcloudvisualparity areoutside. Shared main scope is ONLY Sakura fixedcapabilityconfiguration/contextKey+request mount, notAWS/GCP/Azure behavior; shell/CSS/neutralcatalogstate not proved. The generated app.js scope binds only the canonical compiled artifact of this separately declared Sakura child/mount projection; it does not prove bundler/compiler correctness or unrelated AWS/GCP/Azure behavior. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Original bounded UI safety projection only, not React/JS/AbortController scheduling or server/SQL/IAM/token authority proof. Opaque scope combines trusted principal/session/globalnavigation/endpoint; actualcredential/contextKey production remainstrustedcaller. Read responses may complete afterabort/headers, no zero-network/body-cancel guarantee. No orphan-loading/liveness/hungread promise. ACK is actual2xxresponse beforeCreatebody/metadata, not serverrollback/idempotency underunknownnetworkoutcome. Two opens/onewriteintent excludearbitrarynew-sessionwrite concurrency. Independent request/frame snapshots monitoractualpublishedview changes, not ghost-only mutations. Nativepayloadbytes/schema/confirmation/keyentropy/quota/APIwire/SDK andauthenticatedcloudvisualparity areoutside. Shared main scope is ONLY Sakura fixedcapabilityconfiguration/contextKey+request mount, notAWS/GCP/Azure behavior; shell/CSS/neutralcatalogstate not proved. The generated app.js scope binds only the canonical compiled artifact of this separately declared Sakura child/mount projection; it does not prove bundler/compiler correctness or unrelated AWS/GCP/Azure behavior. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Original bounded UI safety projection only, not React/JS/AbortController scheduling or server/SQL/IAM/token authority proof. Opaque scope combines trusted principal/session/globalnavigation/endpoint; actualcredential/contextKey production remainstrustedcaller. Read responses may complete afterabort/headers, no zero-network/body-cancel guarantee. No orphan-loading/liveness/hungread promise. ACK is actual2xxresponse beforeCreatebody/metadata, not serverrollback/idempotency underunknownnetworkoutcome. Two opens/onewriteintent excludearbitrarynew-sessionwrite concurrency. Independent request/frame snapshots monitoractualpublishedview changes, not ghost-only mutations. Nativepayloadbytes/schema/confirmation/keyentropy/quota/APIwire/SDK andauthenticatedcloudvisualparity areoutside. Shared main scope is ONLY Sakura fixedcapabilityconfiguration/contextKey+request mount, notAWS/GCP/Azure behavior; shell/CSS/neutralcatalogstate not proved. The generated app.js scope binds only the canonical compiled artifact of this separately declared Sakura child/mount projection; it does not prove bundler/compiler correctness or unrelated AWS/GCP/Azure behavior. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
-        },
-        {
-          "id": "SakuraServerReadEpoch",
-          "properties": [
-            "TypeOK",
-            "NoUnadvertisedMount",
-            "OnlyCurrentResult",
-            "NoDifferentServer"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite read-only presentation projection. Production Server capability is default-off; enabled states represent the explicitly guarded local operator opt-in after capability projection. Models descriptor/disabled/handoff admission, abstract context and list/detail request revision, and matching detail identity. Does not prove CLI validation or binding, proxy exposure, real authentication or browser authority, React/DOM/HTTP behavior, response schemas, pagination, mutations, runtime availability, SDK or Terraform. Generated bundle binding applies only to changed Server-view code."
-        },
-        {
-          "id": "ScalingPlanConsole",
-          "properties": [
-            "TypeOK",
-            "OnlyCurrentReplyPublishes",
-            "SuccessRequiresAck",
-            "RetryRequiresNamedRefresh"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite UI request ownership and publication within one mounted scope. A refresh is an explicit exact-name read. Does not model concurrent plan replacement, React/DOM, JavaScript or Go refinement, IAM, HTTP or storage. AutoScalingPlanTargets independently models native capacity effects."
-        },
-        {
-          "id": "SecretMetadataViewEpoch",
-          "properties": [
-            "TypeOK",
-            "MetadataRequestsOnly",
-            "CursorRequestBound",
-            "NoStaleCallbackAcceptance",
-            "NoStaleRenderedMetadata",
-            "NoStaleRenderedError",
-            "LoadingTracksLatest",
-            "PendingClearsMetadata",
-            "NoRowsOnError",
-            "ValidatedMetadataOnly",
-            "CurrentPageOnly",
-            "LocalePreservesQuery",
-            "ParentRevealClearedForMetadata"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Scoped metadata-child contract and the parent tab-change invalidate call only. A prior-parent-reveal Boolean models clearing visible state on entry, not pending GetSecretValue replies, byte erasure, old asyncRetrieve, disclosure channels or SQL. Opaque cursor provenance is an annotation, not decoding or HMAC validation. A valid-response Boolean abstracts the concrete metadata parser. Host callback identity/remount and active scope are assumptions, not main navigation/authentication proofs. Abort leaves callbacks schedulable to check guards; actual browser Abort may prevent JavaScript delivery. Locale transitions preserve query state, not arbitrary React scheduling. Finite safety projection only: no stable history snapshot, page completeness, backend/JSON/IAM refinement, whole React proof or liveness. Source scope on the parent and bundle is limited to this tab and child projection; unrelated retrieval/mutation code is excluded. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Scoped metadata-child contract and the parent tab-change invalidate call only. A prior-parent-reveal Boolean models clearing visible state on entry, not pending GetSecretValue replies, byte erasure, old asyncRetrieve, disclosure channels or SQL. Opaque cursor provenance is an annotation, not decoding or HMAC validation. A valid-response Boolean abstracts the concrete metadata parser. Host callback identity/remount and active scope are assumptions, not main navigation/authentication proofs. Abort leaves callbacks schedulable to check guards; actual browser Abort may prevent JavaScript delivery. Locale transitions preserve query state, not arbitrary React scheduling. Finite safety projection only: no stable history snapshot, page completeness, backend/JSON/IAM refinement, whole React proof or liveness. Source scope on the parent and bundle is limited to this tab and child projection; unrelated retrieval/mutation code is excluded. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Scoped metadata-child contract and the parent tab-change invalidate call only. A prior-parent-reveal Boolean models clearing visible state on entry, not pending GetSecretValue replies, byte erasure, old asyncRetrieve, disclosure channels or SQL. Opaque cursor provenance is an annotation, not decoding or HMAC validation. A valid-response Boolean abstracts the concrete metadata parser. Host callback identity/remount and active scope are assumptions, not main navigation/authentication proofs. Abort leaves callbacks schedulable to check guards; actual browser Abort may prevent JavaScript delivery. Locale transitions preserve query state, not arbitrary React scheduling. Finite safety projection only: no stable history snapshot, page completeness, backend/JSON/IAM refinement, whole React proof or liveness. Source scope on the parent and bundle is limited to this tab and child projection; unrelated retrieval/mutation code is excluded. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
-        },
-        {
-          "id": "SecretsRevealEpoch",
-          "properties": [
-            "TypeOK",
-            "NoUnmountedDisplay",
-            "FreshEmissionHistory",
-            "ReturnedARNMatches",
-            "VisibleContextMatches"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite explicit-retrieve/display model, not React, DOM, AbortController, memory zeroization or implementation refinement. Only the successful response path is modeled; native store/IAM must authorize before returning any secret. A returned ARN can differ and must be rejected. Retrieve, Hide and navigation invalidate epochs; unmount also clears visible state. Parent must remount on region/principal changes. Emission history captures the context at each acceptance so later Hide/navigation cannot relabel an earlier stale acceptance. Draft entry, mutation atomicity and form layout are outside this model. Parent main.jsx scope binds only Secrets routing/remount key (region/principal/navigation); the generated app.js binding is the canonical compiled artifact of those source inputs, independently checked by bundle/asset hashes. It does not model unrelated existing console services or prove JavaScript compilation. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Finite explicit-retrieve/display model, not React, DOM, AbortController, memory zeroization or implementation refinement. Only the successful response path is modeled; native store/IAM must authorize before returning any secret. A returned ARN can differ and must be rejected. Retrieve, Hide and navigation invalidate epochs; unmount also clears visible state. Parent must remount on region/principal changes. Emission history captures the context at each acceptance so later Hide/navigation cannot relabel an earlier stale acceptance. Draft entry, mutation atomicity and form layout are outside this model. Parent main.jsx scope binds only Secrets routing/remount key (region/principal/navigation); the generated app.js binding is the canonical compiled artifact of those source inputs, independently checked by bundle/asset hashes. It does not model unrelated existing console services or prove JavaScript compilation. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Finite explicit-retrieve/display model, not React, DOM, AbortController, memory zeroization or implementation refinement. Only the successful response path is modeled; native store/IAM must authorize before returning any secret. A returned ARN can differ and must be rejected. Retrieve, Hide and navigation invalidate epochs; unmount also clears visible state. Parent must remount on region/principal changes. Emission history captures the context at each acceptance so later Hide/navigation cannot relabel an earlier stale acceptance. Draft entry, mutation atomicity and form layout are outside this model. Parent main.jsx scope binds only Secrets routing/remount key (region/principal/navigation); the generated app.js binding is the canonical compiled artifact of those source inputs, independently checked by bundle/asset hashes. It does not model unrelated existing console services or prove JavaScript compilation. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof. Finite explicit-retrieve/display model, not React, DOM, AbortController, memory zeroization or implementation refinement. Only the successful response path is modeled; native store/IAM must authorize before returning any secret. A returned ARN can differ and must be rejected. Retrieve, Hide and navigation invalidate epochs; unmount also clears visible state. Parent must remount on region/principal changes. Emission history captures the context at each acceptance so later Hide/navigation cannot relabel an earlier stale acceptance. Draft entry, mutation atomicity and form layout are outside this model. Parent main.jsx scope binds only Secrets routing/remount key (region/principal/navigation); the generated app.js binding is the canonical compiled artifact of those source inputs, independently checked by bundle/asset hashes. It does not model unrelated existing console services or prove JavaScript compilation. Exact blob binding records scope, not semantic equivalence. For regenerated app.js, only the existing Secrets reveal epoch projection is bound; the new IAM UI is browser-tested and is not proven by that model. Finite contexts and epochs do not execute React, compiled JavaScript, DOM, localization, HTTP, real ARNs or authentication, and do not model mutation-form completion or metadata-only retry after an acknowledged write; bundle reproducibility and real browser/SDK fault regressions are separate."
-        },
-        {
-          "id": "ServiceQuotaRequestConsole",
-          "properties": [
-            "SingleIntent",
-            "NoAutomaticWrite",
-            "NativeFrame",
-            "SavedExactlyOnce",
-            "Acknowledgement",
-            "FreshRecovery",
-            "ObservedOnly",
-            "SeparateIntent",
-            "RetiredRead",
-            "ScopeCleared",
-            "BlockedRetry",
-            "FreshCapacity",
-            "VisibleLookup",
-            "VisibleMount"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite mounted quota-request control oracle only: explicit first unfiltered ACCOUNT ByQuota recovery disarms at start and rearms only on a fresh current successful observation; failed recovery/data invalidation clears approval and saved lookup. It does not identify a lost request by matching amount/time, infer persistence from arbitrary shape-valid replies, retry writes, or promise idempotency across tabs/new mounts. No JavaScript/React/DOM/HTTP/JSON/IAM/SQL/clock/refinement proof; real fixtures independently check bytes, scope, accessibility, restart, peer and cleanup. Leaving the mounted view ends its local unknown-outcome warning. Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
-        },
-        {
-          "id": "SimpleDBConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "VisibleRequiresCapability",
-            "OnlyCurrentScopeVisible",
-            "SingleCurrentChain",
-            "ReadbackOnlyAfterAck",
-            "WriteNoticeRequiresAck"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. This invariant concerns the retained SimpleDB view on the shared shell. Independent browser and client tests exercise the added Support UI and its actions. Only scope, pending chains, acknowledgment and readback order are abstracted. No claims for exact operation, DOM, authorization implementation or SQLite. Symbolic local capability, React view ownership, native acknowledgements and publication only. No Go/JavaScript refinement, DOM focus, CSS/reflow, XML parsing or HTTP decoding, native IAM, transaction/SQLite proof, actual cancellation of server writes, or complete SimpleDB semantics. This invariant concerns the retained SimpleDB view on the shared shell. Independent browser and client tests exercise the added Support UI and its actions. The optional case service code and rendered labels are checked by concrete console tests."
-        },
-        {
-          "id": "SimpleDBSelectConsoleEpoch",
-          "properties": [
-            "TypeOK",
-            "ReadAdmission",
-            "BoundedReadRequest",
-            "SingleCurrentRead",
-            "CursorOrigin",
-            "OnlyCurrentOwner",
-            "OnlyAcceptedPages",
-            "CursorMirrorsReply",
-            "NextOfferedExactly",
-            "FailureClearsPage",
-            "EffectIsolation",
-            "ChoiceDoesNotObserve"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing finite SimpleDB owner and read-admission model applies to that unchanged component inside the aggregate artifact only. It does not model WAF localization, rendered widgets, or prove bundle refinement. WAF has separate focused mounted verification. State carried by compiled Select UI only; exact canonical bundle reproduction and tests are separate, not a proof of minified code, runtime behavior or parser correctness. Abstract bounded names-only requests and React owner replacement in a finite user-visible lifecycle. One symbolic name represents an admitted page, not the 25-row payload. Does not verify native IAM, SQL, cryptographic cursor validation, actual HTTP/XML, browser cancellation at the server, React scheduling or DOM refocus, mutation acknowledgements, linearizable snapshots, Scalar, or Go/JavaScript refinement."
-        },
-        {
-          "id": "TerminalClientEpoch",
-          "properties": [
-            "TypeOK",
-            "ReceiptEvidence",
-            "SocketEvidence",
-            "SingleOpen",
-            "UIEvidence",
-            "DisposeNotRemoteTermination",
-            "NoAutomaticStartRetry",
-            "DiscardPreservesIdentity"
-          ],
-          "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Bounded client lifecycle only; JSX source/bundle hashes do not prove React, browser, WebSocket or guest behavior. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite client lifecycle contract, not JS/React/browser/fetch/WebSocket refinement. Single abstract remote lifecycle does not represent arbitrary concurrent sessions. Assumes authentic native response and component/channel identity checks; parsing, transport, DOM, token cryptography and guest termination are independent. Operation epoch is defense in depth under busy/permanent-disposal guards; no impossible overlapping operation is invented to produce an epoch-only counterexample."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
-          ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "CURReportDelivery",
-          "properties": [
-            "Reproducible",
-            "PublishedFilesAgree",
-            "ReadLatestDefinition"
-          ],
-          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
-        },
-        {
-          "id": "BudgetUsageThreshold",
-          "properties": [
-            "Admitted",
-            "ActualSpend",
-            "StrictBoundary",
-            "DeliveryOnce",
-            "SentUntilRollover",
-            "PendingOnly",
-            "NoIAMChange",
-            "MonthReset",
-            "OnlyObservedRead",
-            "AtomicRefusal",
-            "DeleteCleanup",
-            "NewGeneration",
-            "PeerIsolated",
-            "RestartPreserves"
-          ],
-          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
-        },
-        {
-          "id": "MigrationHubInventoryView",
-          "properties": [
-            "CurrentScope",
-            "MatchingResponse",
-            "SuccessfulRead",
-            "ActiveOwner",
-            "Readback",
-            "BoundWrite"
-          ],
-          "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        }
-      ]
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "d794fc6a3be197c18fe7ae30f44f203fc2b8305c03bcb065c97d1748e0446305",
+      "disposition": "formal-infrastructure",
+      "reason": "Add only PCSQueueAssociations, its finite invariants, exact source scopes and mutation requirements; preserve the current main model registry controls.",
+      "models": []
     },
     {
-      "path": "test/e2e/support_cases.py",
-      "sha256": "04072095c9fd25ae94035fa081569dee5f7a0af5156100f52920d807ea9e340c",
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "38fb8ef8b664a0a2248ec9db514993040469587c26d8ce195eab9ea7a6a9de5b",
+      "disposition": "formal-infrastructure",
+      "reason": "Register the PCSQueueAssociations addition in the independent formal inventory assertion without weakening any current-main controls.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/pcs.json",
+      "sha256": "6ed80bf48df2de847e6c247e3d125c09e53ceddf624760ecf14f5d1b47a90c0a",
       "disposition": "test-support",
-      "reason": "Exercise signed SDK incident writes, filtered reads, explicit failure, team isolation, denial and restart.",
+      "reason": "Retain bounded native wire fixture expectations for modeled PCS refusal and genuine historical metadata without reporting provisioned children.",
       "models": []
     },
     {
-      "path": "test/e2e/support_console.py",
-      "sha256": "1656b273d724fd7e3ac1cd93f8843934577cafeec372d56cbd9c03d9ebf4db2a",
+      "path": "test/e2e/pcs_queue_associations.py",
+      "sha256": "88fe004745383af7c406ecce1b167a35509929c8b861873f7a5a316168355de6",
       "disposition": "test-support",
-      "reason": "Read and create classified cases in the genuine console and optionally upgrade an ordinary case and attachment from an earlier executable.",
+      "reason": "Use two authenticated loopback binaries, stock SDK and Console, owned pending children refusals, legacy retained configuration, restart and cleanup; initialize genuine empty versioned CLI databases before importing the exact old catalog-only archive.",
       "models": []
     },
     {
-      "path": "test/e2e/support_scalar.py",
-      "sha256": "6c2d05215d28509bbeb1f66a1096ec7591edd6c728eae8d3dbc1893f522ccebf",
+      "path": "test/fixtures/pcs-flat-88c85d9.json",
+      "sha256": "91e5d62fe7c40441b41ea4169c8acc126e3cc599349967ba61980446c52a92fd",
       "disposition": "test-support",
-      "reason": "Verify the exact incident code in real Scalar requests and visible responses and compare to an independent stock-client read.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "eb44e8e9b25edcf7277e2ea5e68cc8d1926209ba0ab29cd03db34e9d7db69294",
-      "disposition": "modeled",
-      "reason": "Record exact asset digests and build inputs for the recomposed bundle. Preserve the inherited model-scoped components; generated metadata does not prove executable browser behavior.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
-          ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "MigrationHubInventoryView",
-          "properties": [
-            "CurrentScope",
-            "MatchingResponse",
-            "SuccessfulRead",
-            "ActiveOwner",
-            "Readback",
-            "BoundWrite"
-          ],
-          "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "59127db96022b5a41ee11d5586548ec8b077f1529b3045d894d64e434132defe",
-      "disposition": "modeled",
-      "reason": "Record exact asset digests and build inputs for the recomposed bundle. Preserve the inherited model-scoped components; generated metadata does not prove executable browser behavior.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "ReadAgreement",
-            "PublishedOnly",
-            "ScopedLinks",
-            "KnownPair",
-            "RestartDropsCursor"
-          ],
-          "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "LocalInventory",
-            "IdentityFields",
-            "NoGeneration"
-          ],
-          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
-        },
-        {
-          "id": "MigrationHubInventoryView",
-          "properties": [
-            "CurrentScope",
-            "MatchingResponse",
-            "SuccessfulRead",
-            "ActiveOwner",
-            "Readback",
-            "BoundWrite"
-          ],
-          "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/support-client.mjs",
-      "sha256": "9f627475d9ce06061c3f9960a05bcc9105b5aa8e35ddfbf72fee46c51e8de06c",
-      "disposition": "presentation",
-      "reason": "Send the code on opt-in creation only and validate actual returned case classifications.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/support-console.jsx",
-      "sha256": "de2e44cf1ae3b4853dc6a6104abebcd7a7c1b6dae75fdfc2d9dcd138ff271941",
-      "disposition": "presentation",
-      "reason": "Let the operator classify a new case and display its actual service metadata in English and Japanese.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/support-client.test.mjs",
-      "sha256": "27873b28456f60b865a8ba72c93ae77133954191bf0f70738084346392e4fcf4",
-      "disposition": "presentation",
-      "reason": "Check normal and opt-in client shapes, follow-up messages and the classified projection.",
+      "reason": "Pin the actual earlier CLI fixture identity and its stored PCS resource/sequence data for the defensive historical compatibility test.",
       "models": []
     }
   ]
