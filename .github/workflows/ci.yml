@@ -93,6 +93,8 @@ jobs:
           node --test tools/console/test/gcp-dns*.test.mjs tools/console/test/simpledb-client.test.mjs tools/console/test/ec2-security-groups.test.mjs tools/console/test/cloudfront-local.test.mjs tools/console/test/support-client.test.mjs tools/console/tests/gcp-trace.test.mjs
           git diff --exit-code -- internal/server/web internal/legal/assets/CONSOLE-NOTICES.txt third_party/CONSOLE-NOTICES.txt third_party/console-packages.json tools/console/bundle-inputs.json tools/console/bundle-digests.json
           npm audit --prefix tools/console --audit-level=high
+      - name: Check new AWS console coverage dispositions
+        run: node --test test/console/aws-navigation-regression.test.mjs tools/console/test/aws-navigation-coverage.test.mjs
       - name: Check secret description console and preserved disclosure contracts
         run: node --test tools/console/tests/secret-description.test.mjs tools/console/tests/secrets-manager-locale.test.mjs
       - name: Check Lambda source draft and deploy boundaries
