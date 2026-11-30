@@ -1,289 +1,40 @@
 {
   "version": 1,
-  "base_sha": "ff8110884c7d32a81f9b5d81ca21cc97549d3c56",
+  "base_sha": "1f0e10c5fa3748fb0d7603b7b35bc4b1e9f320cb",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "61d0656b0870c232cf7cb51492c36aab50c8e2ce0b5469722d200d20c71d874d",
-      "disposition": "documentation",
-      "reason": "Explain the bounded PCS queue ownership, availability refusal and historical cleanup without a provisioning claim; keep the existing main service entries.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "cbb4f8597d394638e2bb1c8f3c322d828ef8f48b3cb675f577dc2029a4a0bfc2",
-      "disposition": "documentation",
-      "reason": "Match the PCS source service bounds and generated wire reference. Explicitly exclude a usable scheduler, launch-template/profile admission and changed queue settings during cleanup.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "30a5dc4c36ec1d7733878456cc3890c7076084e10dad25a5bffdcd1b25ad7689",
-      "disposition": "documentation",
-      "reason": "Document canonical PCS IAM, pending status and the available historical detachment/storage path, distinct from all current main workflows.",
-      "models": []
-    },
-    {
-      "path": "docs/pcs-queue-associations.md",
-      "sha256": "692a4b8f487df533f6847dd0b5f3a4774654b3c27e829e0213db5cce3510b1c6",
-      "disposition": "documentation",
-      "reason": "State the checked queue reference, stored identity and request outcome contract, including unavailable admission, preserved stored settings during detachment, and separate persistence-component tests.",
-      "models": []
-    },
-    {
-      "path": "formal/PCSQueueAssociations.cfg",
-      "sha256": "8f5fc9264c5145f23d20dadb69fdeb1572218e55d74967e586eaf7cbc75b5402",
-      "disposition": "modeled",
-      "reason": "Configure the finite PCS association model controls without any claim of mounted wire execution, IAM implementation or real lifecycle.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "formal/PCSQueueAssociations.tla",
-      "sha256": "b523e3aede244565e4d16a71a6ceb96d427f39188a737e9468c54eae4ea20edc",
-      "disposition": "modeled",
-      "reason": "Model finite same-scope metadata reference and atomic acceptance/refusal/cancellation with committed resource state.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "formal/models.json",
-      "sha256": "06f602be2acbdc25374fe7df3db0c6011f31dcc8b53a30a1ed7499c98f26f5b0",
+      "path": ".github/workflows/actions.lock",
+      "sha256": "5c84f5271f8b55f95b910974401049bd4d5d3760bf37c6296aa2d7548716faf0",
       "disposition": "formal-infrastructure",
-      "reason": "Append only the reviewed PCSQueueAssociations model and its exact source scopes. Preserve every current-main model, invariant and mutation entry; omit separate prerequisite models.",
+      "reason": "Updates the pinned setup-go action reference and commit only; no simulator or model inputs change.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "bce01addf37d11ebc0447e88d1af49a029885de94225a218a07fb526f1899b80",
-      "disposition": "modeled",
-      "reason": "Add PCS-specific wire error projection for admitted identity and modeled failures; keep existing CodeCommit, LiveAnalytics and other error handlers. Bind only the abstract rejection preservation property.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "RejectedUnchanged"
-          ],
-          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/pcs_authorization.go",
-      "sha256": "a90984de515840ed52dfb444f35680680348ba52d82d2a0cc09d5b7e57958d9e",
-      "disposition": "modeled",
-      "reason": "Classify official PCS action targets and canonical stored identity with one compound snapshot. Wildcard ListTags policy gates candidate access, actual persisted tag lookup is constrained to the selected Region/account, and mutations on hits authorize canonical targets.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/pcs_authorization_test.go",
-      "sha256": "b9087b44617e98797e714742091aa7b71213b1f87eaa4a2da59f0afcefcd18e3",
-      "disposition": "test-support",
-      "reason": "Verify the PCS action table and canonical legacy mappings. Exercise same-scope, missing and out-of-scope tag contracts with exact policy targets; a closed local store verifies wildcard policy refusal before any candidate storage read.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_availability.go",
-      "sha256": "2e94870e486d0e1f7cfb5d5afbccf66aba7baa949be1e84a37be3e20440e9bc7",
-      "disposition": "modeled",
-      "reason": "Fail closed for native PCS child admission on unavailable parents and distinguish only the authorized historical association-only cleanup. Refused normal writes do not modify historical queue settings.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "RejectedUnchanged"
-          ],
-          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/pcs_availability_test.go",
-      "sha256": "27646086fc2bcb9da7a0ba646e78d5eb9d4d44d57b699b8eb05f8f17aa935429",
-      "disposition": "test-support",
-      "reason": "Exercise native catalog dispatch refusals, modeled typed faults, owner/peer committed frame preservation, denial before detach, and authorized association-only cleanup that preserves stored settings.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_legacy_fixture_test.go",
-      "sha256": "fd9c79c8ed565ba97cb75535c6469b814c3a47cd0fd191e4517aa4ac0c600a56",
-      "disposition": "test-support",
-      "reason": "Verify genuine archived legacy PCS identities are readable during the bounded migration-free metadata lifecycle.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_queue_contract_test.go",
-      "sha256": "ce005df11ea2244224d3e06bf0c0beecf48df99203d9e3cbea186a71caf219d8",
-      "disposition": "test-support",
-      "reason": "Keep changed native response property and historical storage behavior assertions distinct from unimplemented provisioning.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_queue_references.go",
-      "sha256": "bb8de54e2b177fd6ea5ae636bfcedc2736a56f7922828749f2e613bbec07a084",
-      "disposition": "modeled",
-      "reason": "Validate actual same-region, same-parent group references before storage and under the write transaction; context-aware association writes preserve committed metadata on interruption.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/pcs_queue_references_test.go",
-      "sha256": "1d399f204e648aee9db50c05d94ce7f2d2586a23daa1b10d48935e8660b97631",
-      "disposition": "test-support",
-      "reason": "Verify existing same-parent association controls, reference recheck, transactions and unchanged frames for ordinary denial, cancel, and competing scoped storage actions.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_saved_identity_refusal_test.go",
-      "sha256": "af72f7cbfa652c774ac817f843544f7b7052dde7ed92ec1be35adac0c5fa6c37",
-      "disposition": "test-support",
-      "reason": "Verify typed native refusal/repair with actual saved identities, proper legacy alias behavior, committed resources/tokens/sequence and independent peer isolation.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_snapshot_test.go",
-      "sha256": "c5ce1c0b7fbbad67425da3622388706c33695f8ccf2cd7c29201412ff4816602",
-      "disposition": "test-support",
-      "reason": "Verify the existing compound PCS policy capture is a single snapshot, with ordinary grants/refusals and fail-closed missing authority.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/pcs_transaction_context_test.go",
-      "sha256": "a11c62ff1e97da831e8d80751d71719193f828d48f21c8ca8be203581bf2cf15",
-      "disposition": "test-support",
-      "reason": "Verify request-context admission at held SQLite pool and precommit rollback of staged PCS association operations for durable owner and independent peer frames; these are lower-level storage tests.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "770944319653fd2024e1bea8b3616e1db587f8c988de6a757b8fe4f0ab63f5d6",
-      "disposition": "modeled",
-      "reason": "Integrate PCS validation, canonical request-policy dispatch, legacy identity and context fences. PCS tagging delegates to a dedicated checked scope; the other provider tag path matches current main. Preserve existing Cloud Map and other catalog cancellation/read behavior.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "3d98fbb5617086391e9c1e1446849db161f710ca03e58cf6f0495df45bf8a66a",
-      "disposition": "modeled",
-      "reason": "Preserve the selected PCS operation inventory and describe actual pending metadata; canonical generation, same-scope relationships and cleanup are bounded separately from scheduler availability.",
-      "models": [
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "DeletionGuard"
-          ],
-          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_compute3_test.go",
-      "sha256": "2bac848a4278c3f330d2551b993525cc3537f8440d40bf07d17e7e3e067ff993",
-      "disposition": "test-support",
-      "reason": "Keep provider definitions and stored control-plane assertions aligned with refused native child admission and retained cleanup.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/pcs.json",
-      "sha256": "c9d1e9ee7aff7624457d6fd73138b69b3da8e221b8eb710029a35e3572c17ef8",
-      "disposition": "presentation",
-      "reason": "Preserve pinned endpoints and operation schemas; project the revised metadata-only PCS availability and detach-only constraints from the source service bounds.",
-      "models": []
-    },
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "d794fc6a3be197c18fe7ae30f44f203fc2b8305c03bcb065c97d1748e0446305",
+      "path": ".github/workflows/battle-hosts.yml",
+      "sha256": "8084329ad19564054fe9ee7a3ec0aa06e6e453ca275c7cfcc13cda9beb417963",
       "disposition": "formal-infrastructure",
-      "reason": "Add only PCSQueueAssociations, its finite invariants, exact source scopes and mutation requirements; preserve the current main model registry controls.",
+      "reason": "Updates only the setup-go action version; the Go toolchain, Battle test commands and runner targets remain unchanged.",
       "models": []
     },
     {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "38fb8ef8b664a0a2248ec9db514993040469587c26d8ce195eab9ea7a6a9de5b",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "3b27f73a9d4ab130fbeb24002786612143c9cd4fa2850ca134dd6b7d4fa2e58b",
       "disposition": "formal-infrastructure",
-      "reason": "Register the PCSQueueAssociations addition in the independent formal inventory assertion without weakening any current-main controls.",
+      "reason": "Updates only the setup-go action version in existing jobs; Go version pins and validation commands do not change.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/pcs.json",
-      "sha256": "6ed80bf48df2de847e6c247e3d125c09e53ceddf624760ecf14f5d1b47a90c0a",
-      "disposition": "test-support",
-      "reason": "Retain bounded native wire fixture expectations for modeled PCS refusal and genuine historical metadata without reporting provisioned children.",
+      "path": ".github/workflows/release.yml",
+      "sha256": "ba84b62efa9c4fa22daa807e36d585e50cfa6c20147af438e74c9914d038db52",
+      "disposition": "formal-infrastructure",
+      "reason": "Updates only the setup-go action version; artifact build commands and release model remain unchanged.",
       "models": []
     },
     {
-      "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": "88fe004745383af7c406ecce1b167a35509929c8b861873f7a5a316168355de6",
-      "disposition": "test-support",
-      "reason": "Use two authenticated loopback binaries, stock SDK and Console, owned pending children refusals, legacy retained configuration, restart and cleanup; initialize genuine empty versioned CLI databases before importing the exact old catalog-only archive.",
-      "models": []
-    },
-    {
-      "path": "test/fixtures/pcs-flat-88c85d9.json",
-      "sha256": "91e5d62fe7c40441b41ea4169c8acc126e3cc599349967ba61980446c52a92fd",
-      "disposition": "test-support",
-      "reason": "Pin the actual earlier CLI fixture identity and its stored PCS resource/sequence data for the defensive historical compatibility test.",
+      "path": ".github/workflows/sakura-sdk.yml",
+      "sha256": "4a3b422449b8fee7e5fea06be3635514216b0af328510cfe7db05fa411ab5097",
+      "disposition": "formal-infrastructure",
+      "reason": "Updates only the setup-go action version; the Go toolchain and Sakura SDK validation commands do not change.",
       "models": []
     }
   ]
