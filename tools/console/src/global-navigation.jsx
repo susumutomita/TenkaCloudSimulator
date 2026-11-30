@@ -1,13 +1,15 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {TIMESTREAM_PRODUCT_ID, timestreamCatalogModelFromHash} from './timestream-catalog-route.mjs';
 import TopNavigation from '@cloudscape-design/components/top-navigation';
 import {useLocale} from './i18n.jsx';
-import {PROVIDERS, providerForService, servicesForProvider} from './console-navigation.mjs';
+import {PROVIDERS, providerForService, serviceProduct, servicesForProvider} from './console-navigation.mjs';
 import {SERVICE_PRESENTATION, ServiceIcon} from './console-home.jsx';
 import {FAVORITES_KEY, readFavorites, writeFavorites, toggleFavorite} from './console-favorites.mjs';
 
 function favoriteStorage() { try { return window.localStorage; } catch { return null; } }
 
 const categories=[
+  ['analytics','Analytics','分析'],
   ['compute','Compute','コンピューティング'],['storage','Storage','ストレージ'],
   ['database','Database','データベース'],['networking','Networking','ネットワーキング'],
   ['integration','Application integration','アプリケーション統合'],
@@ -37,9 +39,13 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
   const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 1350px)').matches);
   const [position,setPosition]=useState({top:60,left:16});
   const trigger = useRef(null), panel = useRef(null), input = useRef(null);
-  const allServices=servicesForProvider(provider,capabilities);
-  const favorites=favoriteIds.map(id=>allServices.find(item=>item.id===id)).filter(Boolean);
-  const results=servicesForProvider(provider,capabilities,query).filter(item=>!aws||query||category==='all'||(category==='favorites'?favoriteIds.includes(item.id):SERVICE_PRESENTATION[item.id]?.category===category)).sort((a,b)=>a.label.localeCompare(b.label,'en'));
+  const allServices=servicesForProvider(provider,capabilities,'',region,{authenticationRequired,principal});
+  const targetFor=item=>item.targetId??item.id;
+  const currentId=service==='catalog'&&timestreamCatalogModelFromHash(location.hash)?TIMESTREAM_PRODUCT_ID:serviceProduct(service);
+  const current=item=>currentId===serviceProduct(item.id);
+  const pinned=item=>favoriteIds.includes(serviceProduct(item.id));
+  const favorites=favoriteIds.map(id=>allServices.find(item=>serviceProduct(item.id)===id)).filter(Boolean);
+  const results=servicesForProvider(provider,capabilities,query,region,{authenticationRequired,principal}).filter(item=>!aws||query||category==='all'||(category==='favorites'?pinned(item):SERVICE_PRESENTATION[item.id]?.category===category)).sort((a,b)=>a.label.localeCompare(b.label,'en'));
   function favorite(id){
     const next=toggleFavorite(favoriteIdsRef.current,id);
     favoriteIdsRef.current=next;setFavoriteIds(next);
@@ -113,7 +119,7 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
       ]} i18nStrings={{searchIconAriaLabel:searchLabel,searchDismissIconAriaLabel:t('Close search','検索を閉じる'),overflowMenuTriggerText:t('More','その他'),overflowMenuTitleText:t('Utilities','ユーティリティ'),overflowMenuBackIconAriaLabel:t('Back','戻る'),overflowMenuDismissIconAriaLabel:t('Close','閉じる')}}/></div>}
     {aws&&compact&&<div className="aws-mobile-search-row">{awsSearch}</div>}
     <div className={aws?'aws-secondary-bar':undefined}>
-      {aws&&favorites.length>0&&<nav className="aws-service-shortcuts" aria-label={t('Favorites bar','お気に入りバー')}>{favorites.map(item=><button type="button" key={item.id} disabled={saving} onClick={()=>choose(item.id)} aria-current={service===item.id?'page':undefined}><ServiceIcon id={item.id}/>{item.label}</button>)}</nav>}
+      {aws&&favorites.length>0&&<nav className="aws-service-shortcuts" aria-label={t('Favorites bar','お気に入りバー')}>{favorites.map(item=><button type="button" key={item.id} disabled={saving} onClick={()=>choose(targetFor(item))} aria-current={current(item)?'page':undefined}><ServiceIcon id={item.id}/>{item.label}</button>)}</nav>}
       <div className={'cloud-global-nav'+(aws?' cloud-global-nav--aws':'')}>
       <nav className="cloud-provider-choices" aria-label={t('Cloud provider','クラウドプロバイダー')}>
         {PROVIDERS.map(item => <button type="button" key={item.id} aria-pressed={provider===item.id}
@@ -139,10 +145,10 @@ export default function GlobalNavigation({service, capabilities, saving, onNavig
         <div className="aws-service-results"><div className="aws-service-panel-heading"><h2>{query?t('Search results','検索結果'):category==='all'?t('All services','すべてのサービス'):category==='favorites'?t('Favorites','お気に入り'):t(...categories.find(item=>item[0]===category).slice(1))}</h2><button className="aws-service-close" type="button" onClick={close} aria-label={t('Close','閉じる')}>×</button></div>
           <div role="menu" aria-label={t('Services','サービス')}>
             {!query&&category==='all'&&<button type="button" role="menuitem" className="aws-service-entry" onClick={()=>choose('home')} disabled={saving}><strong>{t('Console Home','コンソールのホーム')}</strong><small>{t('Service shortcuts and local environment information','サービスへのショートカットとローカル環境の情報')}</small></button>}
-            {results.map(item=><div role="none" className="aws-service-row" key={item.id}><button type="button" role="menuitem" className="aws-service-entry" aria-label={item.label} disabled={saving} onClick={()=>choose(item.id)}><strong>{item.label}</strong><small>{t(SERVICE_PRESENTATION[item.id]?.en??item.label,SERVICE_PRESENTATION[item.id]?.ja??item.label)}</small>{service===item.id&&<span className="cloud-current-service">{t('Current','選択中')}</span>}</button><button type="button" role="menuitemcheckbox" aria-checked={favoriteIds.includes(item.id)} aria-label={(favoriteIds.includes(item.id)?t('Remove from favorites: ','お気に入りから削除: '):t('Add to favorites: ','お気に入りに追加: '))+item.label} className="aws-service-favorite" disabled={saving} onClick={()=>favorite(item.id)}><span aria-hidden="true">{favoriteIds.includes(item.id)?'★':'☆'}</span></button></div>)}
+            {results.map(item=><div role="none" className="aws-service-row" key={item.id}><button type="button" role="menuitem" className="aws-service-entry" aria-label={item.label} disabled={saving} onClick={()=>choose(targetFor(item))}><strong>{item.label}</strong><small>{t(SERVICE_PRESENTATION[item.id]?.en??item.label,SERVICE_PRESENTATION[item.id]?.ja??item.label)}</small>{current(item)&&<span className="cloud-current-service">{t('Current','選択中')}</span>}</button><button type="button" role="menuitemcheckbox" aria-checked={pinned(item)} aria-label={(pinned(item)?t('Remove from favorites: ','お気に入りから削除: '):t('Add to favorites: ','お気に入りに追加: '))+item.label} className="aws-service-favorite" disabled={saving} onClick={()=>favorite(item.id)}><span aria-hidden="true">{pinned(item)?'★':'☆'}</span></button></div>)}
           </div>{!results.length&&<p role="status">{category==='favorites'?t('No favorites yet. Select the star next to a service in All services or search results.','お気に入りはまだありません。すべてのサービスまたは検索結果で、サービスの横にある星を選んでください。'):t('No matching implemented services.','一致する実装済みサービスはありません。')}</p>}
         </div>
-      </>:<><label htmlFor="cloud-service-query">{searchLabel}</label>{searchInput}<div role="menu" aria-label={t('Services','サービス')}>{results.map(item=><button type="button" role="menuitem" aria-label={item.label} key={item.id} disabled={saving} onClick={()=>choose(item.id)}>{item.label}{service===item.id&&<span className="cloud-current-service">{t('Current','選択中')}</span>}</button>)}</div>{!results.length&&<p role="status">{t('No matching implemented services.','一致する実装済みサービスはありません。')}</p>}<button type="button" onClick={close}>{t('Close','閉じる')}</button></>}
+      </>:<><label htmlFor="cloud-service-query">{searchLabel}</label>{searchInput}<div role="menu" aria-label={t('Services','サービス')}>{results.map(item=><button type="button" role="menuitem" aria-label={item.label} key={item.id} disabled={saving} onClick={()=>choose(item.id)}>{item.label}{serviceProduct(service)===item.id&&<span className="cloud-current-service">{t('Current','選択中')}</span>}</button>)}</div>{!results.length&&<p role="status">{t('No matching implemented services.','一致する実装済みサービスはありません。')}</p>}<button type="button" onClick={close}>{t('Close','閉じる')}</button></>}
     </div>}
   </div>;
 }

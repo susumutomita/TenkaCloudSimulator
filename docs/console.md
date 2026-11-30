@@ -1,6 +1,30 @@
 # コンソールの再現範囲と比較証拠
 
+CloudWatch appears once under Management and Governance. Its navigation links
+to the advertised metric/alarm and log-group panes. For a signed-in local
+operator, **AI Operations → Configuration** also shows the selected Region's
+saved investigation group. It does not run investigations or assume roles.
+Existing `#/logs` links and the generic `#/catalog?region=…&service=aiops`
+bookmark remain supported. This grouping follows the [AWS CloudWatch overview](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html)
+and [investigation group navigation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Investigations-GetStarted-Group.html).
+
+The owner console groups Parameter Store and Documents under one Systems Manager
+product in Management and Governance, following the [AWS Systems Manager tools](https://docs.aws.amazon.com/systems-manager/latest/userguide/).
+Documents appears only for the advertised definition-only contract. Existing
+Parameter Store, Documents, Inventory and Session Manager bookmarks remain valid.
+New links retain the selected Region. A parameter, inventory or instance handoff
+continues to expose only its assigned destination; browser history cannot replace
+the bound Region. Incident Manager remains separately searchable in the API
+catalog. This grouping does not add owner Inventory, Session Manager, or AppConfig
+capabilities.
+
 公式Cloudscape React components/global stylesを実importし、Goバイナリへbundleする。S3、Systems Manager、CloudFormationという実サービス名を使用し、非公式Simulatorであることを常時表示。AWS商標ロゴは使わない。
+
+## Kinesis Data Streams
+
+A signed-in local operator can open **Services → Analytics → Amazon Kinesis Data Streams**, or search for **Kinesis**. The numeric-loopback console keeps the currently selected Region in the link. **Data streams** lists at most 50 saved streams; selecting a stream shows its ARN, recorded capacity mode, retention period and encryption type. The [AWS console guide](https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html) describes the corresponding regional list and configuration view.
+
+This is a read-only view of the local simulator. It does not run shards, process records, run monitoring or provide a Data Viewer. The separate generic **Service catalog**, SDK and API reference still expose their existing supported operations. Amazon Data Firehose and Kinesis Video Streams retain separate models and are not part of this view.
 
 ## 一次資料との比較（2026-11-03）
 
@@ -186,8 +210,10 @@ implemented. The simulator's existing capability and participant-session filter
 still applies to Services, search and Favorites. A scoped Parameter Store handoff
 continues to show only Console Home and Systems Manager, even if this browser
 previously pinned S3. An EC2-instance handoff shows only Console Home, EC2 (its
-instance) and Systems Manager → Session Manager. This is a session-scope restriction, not dynamic IAM-policy
-discovery; stars never grant API permission or change the session.
+instance) and Systems Manager → Session Manager. Saved Systems Manager child
+favorites resolve to the single product, but its shortcut still opens only what
+the session makes available. This is a session-scope restriction, not dynamic
+IAM-policy discovery; stars never grant API permission or change the session.
 
 ### EC2 and VPC views
 
@@ -260,3 +286,9 @@ and client: input is bounded to 8 KiB, output stays inert text capped at 1 MiB,
 and reconnecting after a disconnect is an explicit **Reconnect**; **Terminate**
 ends the guest session. No pasted code and no TenkaCloud URL registration or
 scoring is involved. This is not the AWS session-manager-plugin protocol.
+
+The Systems Manager menu adds AppConfig only for an authenticated local operator. Its dedicated view lists regional applications and the selected application's environments and configuration profiles. It does not run deployments or retrieve configuration payloads. Other console sessions keep their existing scoped surfaces.
+
+CloudTrail is listed once for an authenticated local operator. Its dedicated Trails view lists only the chosen home Region and shows saved details for the selected trail. It does not start logging, query events or deliver logs. The generic service catalog remains available independently.
+
+EC2 Image Builder is a separate Compute product for an authenticated local operator. Its dedicated regional view lists saved distribution settings and lifecycle policies and reads the selected ARN's settings. It does not build or distribute images, run lifecycle policies, or replace the generic service catalog.

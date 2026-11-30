@@ -30,7 +30,7 @@ test('English/Japanese filtering is provider scoped and never mutates capabiliti
 });
 test('existing hashes and aliases roundtrip; unknown routes do not claim S3 support',()=>{
   for(const s of SERVICES) assert.equal(serviceFromHash('#'+hashForService(s.id)),s.id);
-  for(const [alias,id] of [['parameters','ssm'],['stacks','cfn'],['functions','lambda'],['roles','iam']])assert.equal(serviceFromHash('#/'+alias),id);
+  for(const [alias,id] of [['parameters','ssm'],['stacks','cfn'],['functions','lambda'],['roles','iam'],['logs','logs']])assert.equal(serviceFromHash('#/'+alias),id);
   assert.equal(serviceFromHash(''),'home');
   for(const bad of ['#/unknown','#/gcp-storage-fake','#/azure-blob-fake','#account'])assert.equal(serviceFromHash(bad),null);
   assert.equal(hashForService('unknown'),null);assert.equal(providerForService('unknown'),null);
@@ -47,7 +47,7 @@ test('natural Japanese aliases find canonical services within the selected cloud
     ['aws','キュー',['sqs']],
     ['aws','シンプルキューサービス',['sqs']],
     ['gcp','キュー',[]],
-    ['aws','ログ',['logs']],
+    ['aws','ログ',['cloudwatch']],
     ['aws','シークレット',['secretsmanager']],
     ['gcp','ストレージ',['gcp-storage']],
     ['gcp','クラウドストレージ',['gcp-storage']],

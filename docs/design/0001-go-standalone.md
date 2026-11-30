@@ -246,6 +246,10 @@ CloudWatch metric alarms store one standard-resolution metric configuration and 
 
 The CloudWatch alarm console reads the configured series and evaluation minute through the native monitoring Query endpoint. The authenticated API reference uses the same endpoint for its five metric and alarm examples. CloudWatch Logs events remain independently sourced.
 
+### Local Kinesis Data Streams configuration
+
+The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. It adds no SDK operation, new storage, or shard runtime. The browser bookmark does not grant permission.
+
 ### Local Kinesis video fragments
 
 The AWS provider stores finite AVC/Matroska fragments in the same SQLite database as their stream. Each receipt binds the stream incarnation, fragment number, cursor, times and media bytes. The data endpoint comes from the accepted numeric-loopback socket. The standalone binary validates the container and emits original encoded frames with Kinesis metadata. Decoding and the producer SDK run in the client. [Media scope](../kinesis-video-media.md)

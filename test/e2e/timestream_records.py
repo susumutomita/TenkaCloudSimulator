@@ -54,7 +54,7 @@ def main():
             page.get_by_role('menuitem', name='Service catalog', exact=True).click()
             page.get_by_role('button', name=re.compile('^Catalog service')).click()
             page.get_by_role('option', name=re.compile('^Amazon Timestream for LiveAnalytics Query')).click()
-            page.get_by_role('button', name='Choose a table to query').click()
+            page.get_by_role('link', name='Choose a table to query').click()
             page.get_by_role('link',name='metrics',exact=True).click()
             page.get_by_label('Measure name',exact=True).fill('temperature')
             page.get_by_label('Measure value',exact=True).fill('21.5')
