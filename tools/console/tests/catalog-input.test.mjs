@@ -9,6 +9,7 @@ import * as batchDefinitions from '../src/batch-job-definitions.mjs';
 import * as kinesisRetention from '../src/kinesis-video-retention.mjs';
 import * as query from '../src/catalog-query.mjs';
 import * as names from '../src/catalog-names.mjs';
+import * as timestreamRoute from '../src/timestream-catalog-route.mjs';
 
 // Real descriptors (internal/aws/catalog writes this fixture and checks it
 // is fresh) and bodies botocore's own Query serializer produced.
@@ -22,7 +23,7 @@ const source = fs.readFileSync(new URL('../src/catalog.jsx', import.meta.url), '
 const compiled = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
-  require: id => id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
+  require: id => id === './timestream-catalog-route.mjs' ? timestreamRoute : id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
 const {buildCatalogRequest, formMembers, control, convertField, fieldText, resourceARN, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -152,22 +153,28 @@ test('Query maps, flattened lists and empty lists serialize as botocore does', (
   assert.equal(empty.toString(), 'Top.Flat=&Top.Pairs=');
 });
 
-// The whole view renders with every new control: a minimal hook runtime
-// (as in gcp-appengine.test.mjs) mounts it on real descriptors, opens a
-// detail and the edit form, and checks the native requests it sends.
-test('the catalog view renders, opens a detail, edits and tags through native requests', async () => {
+// A minimal hook runtime (as in gcp-appengine.test.mjs) mounts the catalog
+// and lets descriptor completion drive a real render and its effects.
+function mountCatalog(props) {
   let slots = [], cursor = 0, effects = [], tree;
   const equal = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
   const react = {
-    createElement: (type, p, ...children) => ({type, props: p || {}, children}), Fragment: 'fragment',
+    createElement: (type, p, ...children) => type?.name==='CatalogViewBody' ? type(p) : ({type, props: p || {}, children}), Fragment: 'fragment',
     useState(initial) { const i = cursor++; if (!slots[i]) slots[i] = {value: typeof initial === 'function' ? initial() : initial}; return [slots[i].value, v => { slots[i].value = typeof v === 'function' ? v(slots[i].value) : v; }]; },
     useRef(value) { const i = cursor++; return slots[i] || (slots[i] = {current: value}); },
     useMemo(fn) { cursor++; return fn(); },
+    useLayoutEffect(fn, deps) { react.useEffect(fn,deps); },
     useEffect(fn, deps) { const i = cursor++; if (!slots[i] || !deps || !equal(slots[i].deps, deps)) { const old = slots[i]; slots[i] = {deps, cleanup: old?.cleanup}; effects.push(() => { old?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
   const module = {exports: {}};
   vm.runInNewContext(compiled, {module, exports: module.exports, console, URLSearchParams,
-    require: id => id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? react : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
+    require: id => id === './timestream-catalog-route.mjs' ? timestreamRoute : id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? react : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
+  const render = () => { cursor = 0; tree = module.exports.default(props); for (const effect of effects.splice(0)) effect(); cursor = 0; tree = module.exports.default(props); return tree; };
+  const flush = async () => { for (let i = 0; i < 6; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } return tree; };
+  return {render,flush};
+}
+
+test('the catalog view renders, opens a detail, edits and tags through native requests', async () => {
   const rds = service('rds');
   const sent = [];
   const xml = (action, inner) => '<' + action + 'Response><' + action + 'Result>' + inner + '</' + action + 'Result><ResponseMetadata><RequestId>r</RequestId></ResponseMetadata></' + action + 'Response>';
@@ -184,8 +191,9 @@ test('the catalog view renders, opens a detail, edits and tags through native re
     return {ok: true, text: async () => replies[action]};
   };
   const props = {region: 'us-east-1', request, catalog: {descriptors: '/d'}, onSaving: () => {}};
-  const render = () => { cursor = 0; tree = module.exports.default(props); for (const effect of effects.splice(0)) effect(); cursor = 0; tree = module.exports.default(props); return tree; };
-  const flush = async () => { for (let i = 0; i < 6; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } };
+  const view=mountCatalog(props);
+  let tree;
+  const render=()=>tree=view.render(), flush=async()=>tree=await view.flush();
   // Elements passed in props (Header actions, Form actions) are part of the tree.
   const isElement = value => value && typeof value === 'object' && 'props' in value && 'children' in value;
   const all = (node = tree) => {
@@ -231,6 +239,40 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   await flush();
   assert.ok(sent.includes('Action=AddTagsToResource&Version=2014-10-31&ResourceName=arn%3Aaws%3Ards%3Aus-east-1%3A000000000000%3Asubgrp%3Aapp&Tags.Tag.1.Key=owner&Tags.Tag.1.Value='), sent.at(-2));
   assert.match(JSON.stringify(tree), /Tag added/);
+});
+
+test('the legacy AIOps bookmark is visibly unavailable if the model or investigation group is missing', async () => {
+  const fallback={...service('rds'),model:'account',title:'Default Account'};
+  const lists=[{kind:'other', operations:{list:{name:'ListOther'}}}];
+  const group={kind:'investigationGroup',nameWire:'name',arnWire:'arn',operations:{list:{name:'ListInvestigationGroups',
+    method:'GET',uri:'/investigationGroups',members:[],items:'investigationGroups',itemName:'name',itemArn:'arn'}}};
+  const aiops={model:'aiops',title:'Amazon CloudWatch investigations',protocol:'rest-json',signingName:'aiops',bounds:[],
+    operations:['ListInvestigationGroups'],officialOperations:11,resources:[group]};
+  const unavailable='The legacy AI Operations catalog view is unavailable.';
+  for (const [label,projected] of [['missing model',[fallback]], ['missing group',[fallback,{...aiops,resources:lists}]],
+    ['missing group list',[fallback,{...aiops,resources:[{...group,operations:{}}]}]], ['valid group',[fallback,aiops]]]) {
+    const calls=[];
+    const request=async(path,options)=>{
+      calls.push([path,options?.method]);
+      if(path==='/d')return {ok:true,json:async()=>({services:projected})};
+      if(path==='/investigationGroups'){
+        assert.equal(options.headers['X-Simulator-Service'],'aiops');
+        return {ok:true,text:async()=>JSON.stringify({investigationGroups:[{name:'Saved demonstration group'}]})};
+      }
+      assert.fail(label+': unexpected request '+path);
+    };
+    const view=mountCatalog({region:'us-east-1',catalog:{descriptors:'/d'},initialAIOpsCatalog:true,request,onSaving:()=>{}});
+    assert.match(JSON.stringify(view.render()),/Loading/,label);
+    const rendered=JSON.stringify(await view.flush());
+    if(label==='valid group'){
+      assert.deepEqual(calls,[['/d',undefined],['/investigationGroups','GET']],label);
+      assert.ok(rendered.includes('Saved demonstration group'),label);
+    }else{
+      assert.ok(rendered.includes(unavailable),label);
+      assert.ok(!rendered.includes('Default Account')&&!rendered.includes('ListOther'),label);
+      assert.deepEqual(calls,[['/d',undefined]],label);
+    }
+  }
 });
 
 test('form fields put the resource name first, then required, then optional members', () => {

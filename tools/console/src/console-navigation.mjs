@@ -1,3 +1,9 @@
+import {KINESIS_DATA_STREAMS_PRODUCT,kinesisDataStreamsAlias,kinesisDataStreamsAvailable,kinesisDataStreamsHref,kinesisDataStreamsRoute} from './kinesis-data-streams.mjs';
+import {imageBuilderDefinitionsAvailable,imageBuilderDefinitionsHref,imageBuilderDefinitionsRoute} from './image-builder-definitions.mjs';
+import {cloudTrailTrailsAvailable,cloudTrailTrailsHref,cloudTrailTrailsRoute} from './cloudtrail-trails.mjs';
+import {cloudWatchAIOpsAvailable,cloudWatchAIOpsLegacyCatalogRoute,cloudWatchAIOpsRoute} from './cloudwatch-ai-ops.mjs';
+import {appConfigApplicationsRoute} from './appconfig-applications.mjs';
+import {TIMESTREAM_CATALOG_PRODUCT, TIMESTREAM_PRODUCT_ID, timestreamCatalogLandingHref, timestreamCatalogProduct} from './timestream-catalog-route.mjs';
 import {notificationRulesAvailable} from './codestar-notifications.mjs';
 import {cloudFrontAvailable} from './cloudfront-local.mjs';
 import {elbAvailable} from './elb.mjs';
@@ -19,10 +25,10 @@ export const SERVICES = Object.freeze([
   {id: 'ec2', provider: 'aws', label: 'EC2', capability: 'ec2', route: '/ec2', keywords: 'instance compute インスタンス コンピューティング'},
   {id: 'vpc', provider: 'aws', label: 'VPC', capability: 'ec2', route: '/vpc', keywords: 'network virtual private cloud ネットワーク 仮想プライベートクラウド'},
   {id: 's3', provider: 'aws', label: 'S3', capability: 's3', route: '/s3', keywords: 'bucket object バケット オブジェクト ストレージ'},
-  {id: 'ssm', provider: 'aws', label: 'Systems Manager', capability: 'ssm', route: '/parameters', keywords: 'parameter store パラメータ 設定 システムマネージャー パラメータストア'},
-  {id: 'ssm-inventory', provider: 'aws', label: 'Systems Manager Inventory', capability: 'ssm', route: '/ssm-inventory', keywords: 'custom inventory managed node カスタムインベントリ'},
-  {id: 'ssm-documents', provider: 'aws', label: 'SSM Documents', capability: 'ssm', route: '/ssm-documents', keywords: 'systems manager documents versions compare ドキュメント バージョン'},
-  {id: 'ssm-session', provider: 'aws', label: 'Session Manager', capability: 'ssm', route: '/session-manager', keywords: 'systems manager session shell terminal connect セッションマネージャー セッション ターミナル 接続 システムマネージャー'},
+  {id: 'ssm', provider: 'aws', label: 'Systems Manager', capability: 'ssm', route: '/parameters', category: 'management', keywords: 'parameter store パラメータ 設定 システムマネージャー パラメータストア'},
+  {id: 'ssm-inventory', provider: 'aws', label: 'Systems Manager Inventory', capability: 'ssm', route: '/ssm-inventory', product: 'ssm', keywords: 'custom inventory managed node カスタムインベントリ'},
+  {id: 'ssm-documents', provider: 'aws', label: 'SSM Documents', capability: 'ssm', route: '/ssm-documents', product: 'ssm', keywords: 'systems manager documents versions compare ドキュメント バージョン'},
+  {id: 'ssm-session', provider: 'aws', label: 'Session Manager', capability: 'ssm', route: '/session-manager', product: 'ssm', keywords: 'systems manager session shell terminal connect セッションマネージャー セッション ターミナル 接続 システムマネージャー'},
   {id: 'lambda', provider: 'aws', label: 'Lambda', capability: 'lambda', route: '/lambda', keywords: 'function 関数 ラムダ'},
   {id: 'iam', provider: 'aws', label: 'IAM', capability: 'iam', route: '/iam', keywords: 'role identity ロール 権限 アイアム アクセス管理'},
   {id: 'wafv2', provider: 'aws', label: 'AWS WAF', capability: 'wafv2', route: '/wafv2', keywords: 'web acl firewall rules ウェブACL ファイアウォール ルール'},
@@ -40,8 +46,9 @@ export const SERVICES = Object.freeze([
   {id: 'simpledb', provider: 'aws', label: 'SimpleDB', capability: 'simpledb', route: '/simpledb', keywords: 'database domain item attributes conditional データベース ドメイン 項目 属性'},
   {id: 'sns', provider: 'aws', label: 'SNS', capability: 'sns', route: '/sns', keywords: 'simple notification service subscription topic サブスクリプション トピック 通知'},
   {id: 'sqs', provider: 'aws', label: 'SQS', capability: 'sqs', route: '/sqs', keywords: 'queue message messaging キュー メッセージ メッセージング シンプルキューサービス'},
-  {id: 'cloudwatch', provider: 'aws', label: 'CloudWatch', capability: 'cloudwatch', route: '/cloudwatch', keywords: 'metric alarm statistics monitoring メトリクス アラーム 監視'},
-  {id: 'logs', provider: 'aws', label: 'CloudWatch Logs', capability: 'logs', route: '/logs', keywords: 'log group stream monitoring ログ グループ ストリーム 監視'},
+  {id: 'cloudwatch', provider: 'aws', label: 'CloudWatch', capability: 'cloudwatch', route: '/cloudwatch', category: 'management', keywords: 'metric alarm statistics monitoring cloudwatch logs log group stream メトリクス アラーム ログ グループ ストリーム 監視'},
+  {id: 'logs', provider: 'aws', label: 'CloudWatch Logs', capability: 'logs', route: '/cloudwatch/logs', product: 'cloudwatch', keywords: 'log group stream monitoring ログ グループ ストリーム 監視'},
+  {id: 'aiops', provider: 'aws', label: 'AI Operations configuration', route: '/cloudwatch-ai-operations', product: 'cloudwatch'},
   {id: 'secretsmanager', provider: 'aws', label: 'Secrets Manager', capability: 'secretsmanager', route: '/secretsmanager', keywords: 'secret version credential credentials シークレット バージョン 秘密 認証情報'},
   {id: 'catalog', provider: 'aws', label: 'Service catalog', capability: 'catalog', route: '/catalog', keywords: 'catalog metadata control plane カタログ サービス メタデータ'},
   {id: 'gcp-storage', provider: 'gcp', label: 'Cloud Storage', route: '/gcp-storage', keywords: 'google bucket object バケット オブジェクト ストレージ クラウドストレージ'},
@@ -55,7 +62,16 @@ export const SERVICES = Object.freeze([
   {id: 'sakura-servers', provider: 'sakura', label: 'Servers', route: '/sakura-servers', keywords: 'sakura cloud server metadata さくらのクラウド サーバ メタデータ'},
   {id: 'sakura-disks', provider: 'sakura', label: 'Disks', route: '/sakura-disks', keywords: 'sakura cloud disk configuration storage さくらのクラウド さくら ディスク 構成 ストレージ'},
 ]);
-export function serviceDescriptor(id) { return SERVICES.find(service => service.id === id); }
+const timestreamProduct = Object.freeze({id: TIMESTREAM_PRODUCT_ID, provider: 'aws',
+  label: TIMESTREAM_CATALOG_PRODUCT.title, category: TIMESTREAM_CATALOG_PRODUCT.category});
+const imageBuilderProduct = Object.freeze({id:'imagebuilder',provider:'aws',label:'EC2 Image Builder',category:'compute'});
+const cloudTrailProduct = Object.freeze({id:'cloudtrail',provider:'aws',label:'CloudTrail',category:'management'});
+const kinesisProduct = Object.freeze({...KINESIS_DATA_STREAMS_PRODUCT,provider:'aws'});
+export function serviceDescriptor(id) {
+  return id === kinesisProduct.id ? kinesisProduct : id === 'imagebuilder' ? imageBuilderProduct : id === 'cloudtrail' ? cloudTrailProduct : id === 'ssm-appconfig' ? {id,provider:'aws',product:'ssm'} :
+    id === TIMESTREAM_PRODUCT_ID ? timestreamProduct : SERVICES.find(service => service.id === id);
+}
+export function serviceProduct(id) { return serviceDescriptor(id)?.product ?? id; }
 export function providerForService(id) { return id === 'home' ? 'aws' : serviceDescriptor(id)?.provider ?? null; }
 // Discovery only; server-side trusted Actor/owner checks remain authoritative.
 // No environment/project/owner is inferred from client headers or AWS regions.
@@ -109,6 +125,8 @@ export function sakuraServerConfiguration(capabilities) {
 }
 export function serviceAvailable(id, capabilities) {
   if (id === 'home') return !!capabilities;
+  // These named views need a bound browser origin, operator authentication and the selected actor.
+  if (id === 'ssm-appconfig' || id === 'cloudtrail' || id === 'imagebuilder' || id === 'aiops' || id === kinesisProduct.id) return false;
   const service = serviceDescriptor(id);
   if (!service || !capabilities) return false;
   // A participant handoff exposes only its bound parameter, terminal or
@@ -172,6 +190,83 @@ export function serviceAvailable(id, capabilities) {
   return service.provider === 'gcp' ? typeof scope?.project === 'string' && scope.project.length > 0
     : typeof scope?.account === 'string' && scope.account.length > 0;
 }
+// Prefer the existing metrics and alarms screen; a logs-only capability
+// configuration still has a working product entry. Direct routes keep their
+// individual capability checks.
+export function cloudWatchLandingService(capabilities, region = 'us-east-1', browser = {}) {
+  if (serviceAvailable('cloudwatch', capabilities)) return 'cloudwatch';
+  if (serviceAvailable('logs', capabilities)) return 'logs';
+  if (cloudWatchAIOpsAvailable(capabilities, region, browser)) return 'aiops';
+  return null;
+}
+export function cloudWatchHref(id, region) {
+  return '#' + hashForService(id) + '?' + new URLSearchParams({region}).toString();
+}
+export function cloudWatchLandingHref(capabilities, region, browser) {
+  const id = cloudWatchLandingService(capabilities, region, browser);
+  return id ? cloudWatchHref(id, region) : null;
+}
+export function cloudWatchSections(capabilities, region, browser) {
+  return ['cloudwatch', 'logs', 'aiops'].filter(id => id === 'aiops' ? cloudWatchAIOpsAvailable(capabilities, region, browser) : serviceAvailable(id, capabilities))
+    .map(id => ({id, href: cloudWatchHref(id, region)}));
+}
+const cloudWatchAliases = ['cloudwatch','amazon cloudwatch','aws cloudwatch','cloudwatch logs','cloudwatch metrics','cloudwatch alarms'];
+const aiOpsAliases = ['aiops','ai ops','ai operations','ai operations configuration','cloudwatch aiops','cloudwatch ai operations',
+  'cloudwatch investigations','investigation group','investigation groups','調査グループ','ai オペレーション'];
+// Resolving a URL on startup, Back/Forward and reload must choose the same
+// regional inventory. Previously saved regionless links use the default.
+export function cloudWatchRouteRegion(hash) {
+  const aiOps = cloudWatchAIOpsRoute(hash);
+  if (aiOps !== undefined) return aiOps?.region ?? null;
+  if (serviceProduct(serviceFromHash(hash)) !== 'cloudwatch') return null;
+  const region = new URLSearchParams(hash.split('?')[1] ?? '').get('region');
+  return region || 'us-east-1';
+}
+// AWS presents these as tools of one Systems Manager product, not separate
+// owner products. Keep the original direct paths and their own capabilities.
+// https://docs.aws.amazon.com/systems-manager/latest/userguide/
+const systemsManagerPages = [
+  ['ssm', 'Parameter Store', 'パラメータストア', ['parameter store', 'systems manager parameter store', 'aws systems manager parameter store', 'パラメータストア']],
+  ['ssm-documents', 'Documents', 'ドキュメント', ['documents', 'ssm documents', 'systems manager documents', 'aws systems manager documents', 'ドキュメント']],
+  ['ssm-inventory', 'Inventory', 'インベントリ', ['inventory', 'ssm inventory', 'systems manager inventory', 'aws systems manager inventory', 'インベントリ']],
+  ['ssm-session', 'Session Manager', 'セッションマネージャー', ['session manager', 'ssm session manager', 'systems manager session manager', 'セッションマネージャー']],
+];
+const systemsManagerAliases = ['systems manager', 'aws systems manager', 'ssm', 'システムマネージャー'];
+export function isSystemsManagerRoute(id) { return id==='ssm-appconfig'||systemsManagerPages.some(([route]) => route === id); }
+export function systemsManagerRouteRegion(hash) {
+  if (!isSystemsManagerRoute(serviceFromHash(hash))) return null;
+  return new URLSearchParams(hash.split('?')[1] ?? '').get('region') || 'us-east-1';
+}
+
+export function systemsManagerHref(id, capabilities, region) {
+  if (!systemsManagerPages.some(([page]) => page===id) || !serviceAvailable(id, capabilities)) return null;
+  const selected = capabilities?.consoleScope?.region ?? region;
+  return '#' + hashForService(id) + (selected ? '?' + new URLSearchParams({region: selected}) : '');
+}
+
+export function systemsManagerSections(capabilities, region) {
+  return systemsManagerPages.flatMap(([id, en, ja]) => {
+    const href = systemsManagerHref(id, capabilities, region);
+    return href ? [{id, href, en, ja}] : [];
+  });
+}
+
+function systemsManagerDiscovery(service, capabilities, search) {
+  const eligible = systemsManagerPages.filter(([id]) => serviceAvailable(id, capabilities));
+  const productMatch = systemsManagerAliases.includes(search);
+  const matches = ([id, , , aliases]) => aliases.includes(search) || searchText(serviceDescriptor(id), capabilities).includes(search);
+  // Scoped handoffs retain their existing action label and direct route. At
+  // most one SSM tool is exposed, independently of the stored product favorite.
+  if (capabilities?.consoleScope) {
+    return eligible.some(page => page[0] === service.id && (productMatch || matches(page))) ? service : null;
+  }
+  if (service.id !== 'ssm' || !eligible.length) return null;
+  const page = !search || productMatch ? eligible[0] : eligible.find(([, , , aliases]) => aliases.includes(search)) ?? eligible.find(matches);
+  if (!page) return null;
+  const targetId = page[0];
+  return {...service, targetId, route: hashForService(targetId)};
+}
+
 // The VPC create/delete controls need both native operations; a handoff scope
 // never shows VPC at all. The server still authorizes every request.
 export function vpcLifecycleAvailable(capabilities) {
@@ -189,16 +284,75 @@ function searchText(service, capabilities) {
         + (Array.isArray(entry.types) ? entry.types.map(type => type.title).join(' ') : '')).join(' ') : '';
   return (service.label + ' ' + service.keywords + ' ' + titles).normalize('NFKC').toLocaleLowerCase('en');
 }
-export function servicesForProvider(provider, capabilities, query = '') {
+export function servicesForProvider(provider, capabilities, query = '', region = 'us-east-1', browser = {}) {
   const search = String(query).normalize('NFKC').trim().toLocaleLowerCase('en');
-  return SERVICES.filter(service => service.provider === provider && serviceAvailable(service.id, capabilities)
-    && searchText(service, capabilities).includes(search));
+  const aiOpsSearch = aiOpsAliases.includes(search) && cloudWatchAIOpsAvailable(capabilities, region, browser);
+  const found = SERVICES.flatMap(service => {
+    if (service.provider !== provider) return [];
+    if (service.id === 'cloudwatch') {
+      if (!cloudWatchLandingService(capabilities, region, browser)) return [];
+      if (aiOpsSearch) return [{...service, targetId:'aiops', route:hashForService('aiops')}];
+      return cloudWatchAliases.includes(search) || searchText(service, capabilities).includes(search) ? [service] : [];
+    }
+    if (isSystemsManagerRoute(service.id)) {
+      const entry = systemsManagerDiscovery(service, capabilities, search);
+      return entry ? [entry] : [];
+    }
+    return !service.product && serviceAvailable(service.id, capabilities)
+      && searchText(service, capabilities).includes(search) ? [service] : [];
+  });
+  if (provider === 'aws' && timestreamCatalogProduct({capabilities, region, query: search})) {
+    found.push({...timestreamProduct, href:timestreamCatalogLandingHref(capabilities, region)});
+    if (search) return found.filter(service => service.id !== 'catalog');
+  }
+  const imageBuilderAlias=['ec2 image builder','image builder','imagebuilder','イメージビルダー'].includes(search);
+  if (provider==='aws' && (!search||imageBuilderAlias) && imageBuilderDefinitionsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
+    found.push({...imageBuilderProduct,href:imageBuilderDefinitionsHref(region)});
+    if(imageBuilderAlias)return found.filter(service=>service.id!=='catalog');
+  }
+  const trailAlias=['cloudtrail','cloud trail','aws cloudtrail','trails','証跡'].includes(search);
+  if (provider==='aws' && (!search||trailAlias) && cloudTrailTrailsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
+    found.push({...cloudTrailProduct,href:cloudTrailTrailsHref(region)});
+    if(trailAlias)return found.filter(service=>service.id!=='catalog');
+  }
+  const kinesisSearch = kinesisDataStreamsAlias(search);
+  if (provider === 'aws' && (!search || kinesisSearch) &&
+      kinesisDataStreamsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
+    found.push({...kinesisProduct,href:kinesisDataStreamsHref(region)});
+    if (kinesisSearch) return found.filter(service => service.id !== 'catalog');
+  }
+  if (found.some(service => service.id === 'cloudwatch') && (aiOpsSearch || cloudWatchAliases.includes(search))) {
+    return found.filter(service => service.id !== 'catalog');
+  }
+  // The separate Incident Manager SDK model contains the product's name. It
+  // is still searchable explicitly; it is not a second AWS Systems Manager hit.
+  if (found.some(service => service.id === 'ssm') && (systemsManagerAliases.includes(search)
+      || systemsManagerPages.some(([id, , , aliases]) => serviceAvailable(id, capabilities) && aliases.includes(search)))) {
+    return found.filter(service => service.id !== 'catalog');
+  }
+  return found;
 }
 export function serviceFromHash(hash) {
   if (!hash || hash === '#' || hash === '#/') return 'home';
+  const kinesis = kinesisDataStreamsRoute(hash);
+  if (kinesis !== undefined) return kinesis ? kinesisProduct.id : null;
+  const imageBuilder = imageBuilderDefinitionsRoute(hash);
+  if(imageBuilder !== undefined)return imageBuilder?'imagebuilder':null;
+  const trail = cloudTrailTrailsRoute(hash);
+  if(trail !== undefined)return trail?'cloudtrail':null;
+  const appConfig = appConfigApplicationsRoute(hash);
+  if (appConfig !== undefined) return appConfig ? 'ssm-appconfig' : null;
+  const aiOps = cloudWatchAIOpsRoute(hash);
+  if (aiOps !== undefined) return aiOps ? 'aiops' : null;
+  if (cloudWatchAIOpsLegacyCatalogRoute(hash) === null) return null;
+  const path = hash.split('?')[0];
+  if (path === '#/cloudwatch/logs' || path === '#/cloudwatch/logs/' || path === '#/logs' || path === '#/logs/') return 'logs';
+  if (path === '#/cloudwatch' || path === '#/cloudwatch/') return 'cloudwatch';
+  if (path.startsWith('#/cloudwatch/') || path.startsWith('#/logs/')) return null;
   const first = /^#\/([^/?]+)(?:[/?]|$)/.exec(hash)?.[1];
   const aliases = {'session-manager': 'ssm-session', secrets: 'secretsmanager', parameters: 'ssm', stacks: 'cfn', functions: 'lambda', roles: 'iam'};
   const id = aliases[first] ?? first;
+  if (id === TIMESTREAM_PRODUCT_ID || id === 'aiops' || id === kinesisProduct.id) return null;
   return id === 'home' || serviceDescriptor(id) ? id : null;
 }
 export function hashForService(id) { return id === 'home' ? '/home' : serviceDescriptor(id)?.route ?? null; }

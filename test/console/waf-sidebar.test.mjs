@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {serviceAvailable,serviceFromHash} from '../../tools/console/src/console-navigation.mjs';
+import {isSystemsManagerRoute,serviceAvailable,serviceFromHash,serviceProduct,systemsManagerSections} from '../../tools/console/src/console-navigation.mjs';
 import {vpcConsoleRoute} from '../../tools/console/src/ec2-vpc-navigation.mjs';
 
 // Execute the actual sidebar expressions without replacing React/Cloudscape UI
@@ -14,7 +14,9 @@ const items=line.match(/ items=\{(\[.*\])\}\/?>/)[1];
 const follow=line.match(/ onFollow=\{(e=>\{.*?\})\} items=/)[1];
 function sidebar(service,identitySelection,capabilities={}){
  const destinations=[],opened=[];
- const context=vm.createContext({service,identitySelection,capabilities,serviceAvailable,serviceFromHash,vpcConsoleRoute,principal:'dummy',t:english=>english,
+ const ssmSections=systemsManagerSections(capabilities,'us-west-2');
+ const context=vm.createContext({service,identitySelection,capabilities,serviceAvailable,serviceFromHash,vpcConsoleRoute,isSystemsManagerRoute,ssmSections,
+  inCloudWatch:serviceProduct(service)==='cloudwatch',principal:'dummy',t:english=>english,
   navigate:value=>destinations.push(value),open:(...args)=>opened.push(args)});
  return {items:JSON.parse(JSON.stringify(vm.runInContext(items,context))),
   follow:vm.runInContext('('+follow+')',context),destinations,opened};
@@ -30,13 +32,18 @@ for(const identitySelection of [true,false]){
   assert.equal(prevented,2);
   assert.deepEqual(s.destinations,['wafv2','wafv2']);
   assert.deepEqual(s.opened,[]);
-  const parameters=sidebar('ssm',identitySelection);
+  const parameters=sidebar('ssm',identitySelection,{services:{ssm:{}}});
   for(const href of ['#/ssm','#/parameters'])parameters.follow({preventDefault(){},detail:{href}});
   assert.deepEqual(parameters.destinations,['ssm','ssm']);
-  assert.equal(parameters.items.some(item=>item.href==='#/ssm-documents'),false);
+  assert.equal(parameters.items[0].href,'#/parameters?region=us-west-2');
+  assert.equal(parameters.items.some(item=>serviceFromHash(item.href)==='ssm-documents'),false);
   const capabilities={services:{ssm:{documentManagement:{definitionOnly:true,execution:false,operations:['ListDocuments','ListDocumentVersions','GetDocument']}}}};
-  assert.equal(sidebar('ssm',identitySelection,capabilities).items.some(item=>item.href==='#/ssm-documents'),true);
-  for(const [service,href] of [['ssm','#/parameters'],['cfn','#/cfn'],['apigateway','#/apigateway']]){
+  const documentLink=sidebar('ssm',identitySelection,capabilities);
+  const href=documentLink.items.find(item=>item.text==='Documents')?.href;
+  assert.equal(href,'#/ssm-documents?region=us-west-2');
+  documentLink.follow({preventDefault(){},detail:{href}});
+  assert.deepEqual(documentLink.destinations,['ssm-documents']);
+  for(const [service,href] of [['cfn','#/cfn'],['apigateway','#/apigateway']]){
    assert.equal(sidebar(service,identitySelection).items[0].href,href);
   }
  });

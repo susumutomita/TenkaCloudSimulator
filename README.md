@@ -257,6 +257,7 @@ Examples are static; **Test Request → Send** makes a live local request.
 See [API navigation](docs/api-reference.md) and [SDK connection examples](test/platform/README.md).
 Use an explicit local endpoint and the guide's local authentication, never real cloud credentials.
 
+- **Analytics → Amazon Kinesis Data Streams** lists regional streams and opens their saved [configuration](docs/console.md#kinesis-data-streams). This view does not process records or run shards.
 - Kinesis Video Streams accepts bounded local Matroska/AVC uploads. Use the native media endpoint to store fragments and read back their original encoded frames across restarts. [Local video media](docs/kinesis-video-media.md)
 
 ## Before using it with others

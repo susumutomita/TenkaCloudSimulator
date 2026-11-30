@@ -103,12 +103,39 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
     assert.ok(shell.includes("service==='"+id+"'"),id+' view is retained');
   }
   const nav=layout.split('\n').find(line=>line.trimStart().startsWith('navigation={')).trim();
-  const added="service==='cloudwatch'?[{type:'link',text:t('Metric alarms','メトリクスアラーム'),href:'#/cloudwatch'}]:";
-  assert.equal(nav.split(added).length,2);
+  // Normalize only the exact expressions for the reviewed named views
+  // before checking the original unrelated navigation fingerprint.
+  const unchanged = [
+    ["href:kinesisHref||ssmSections", "href:ssmSections"],
+    ["activeHref={service==='kinesis'?kinesisHref:", "activeHref={"],
+    ["service==='kinesis'?(kinesisHref?[{type:'link',text:t('Data streams','データストリーム'),href:kinesisHref}]:[]):", ""],
+    ["href:service==='kinesis'?(kinesisHref||'#'):", "href:"],
+    ["else if(service==='kinesis'){const target=serviceFromHash(href);if(target)navigate(target)}", ""],
+    ["service==='imagebuilder'?imageBuilderDefinitionsHref(region):", ""],
+    ["service==='imagebuilder'?(imageBuilderCurrent?[{type:'link',text:t('Saved definitions','保存済みの設定'),href:imageBuilderDefinitionsHref(region)}]:[]):", ""],
+    ["href:service==='imagebuilder'?(imageBuilderDefinitionsHref(region)||'#'):", "href:"],
+    ["service==='cloudtrail'?cloudTrailTrailsHref(region):cloudWatchActive", "cloudWatchActive"],
+    ["service==='cloudtrail'?(trailCurrent?[{type:'link',text:t('Trails','証跡'),href:cloudTrailTrailsHref(region)}]:[]):", ""],
+    ["href:service==='cloudtrail'?(cloudTrailTrailsHref(region)||'#'):", "href:"],
+    ["ssmSections[0]?.href||(inCloudWatch?cloudWatchParent:null)||", ""],
+    ["isSystemsManagerRoute(service)?ssmActive?.href:", "service==='ssm'?'#/parameters':"],
+    ["isSystemsManagerRoute(service)?ssmSections.map(({href,en,ja})=>({type:'link',text:t(en,ja),href})):", "(service==='ssm'||service==='ssm-documents')?[{type:'link',text:t('Parameter Store','Parameter Store'),href:'#/parameters'},...(serviceAvailable('ssm-documents',capabilities)?[{type:'link',text:t('Documents','ドキュメント'),href:'#/ssm-documents'}]:[])]:service==='ssm-session'?[{type:'link',text:'Session Manager',href:'#/ssm-session'}]:"],
+    ["isSystemsManagerRoute(service)?ssmBreadcrumbs():inCloudWatch?cloudWatchBreadcrumbs():", ""],
+    ["{text:label,href:'#/'+service}", "{text:service==='ssm'?'AWS Systems Manager':label,href:'#/'+service}"],
+    ["href:'#/s3'}]:[])]} onFollow", "href:'#/s3'}]:[]),...(service==='ssm'?[{text:t('Parameter Store','パラメータストア'),href:'#/ssm'},...(detail?[{text:detail.Name,href:location.hash}]:[])]:[])]} onFollow"],
+    ["else if(isSystemsManagerRoute(service)||inCloudWatch){if(href!==location.hash)navigate(serviceFromHash(href))}else navigate(href.slice(2))", "else navigate(href.slice(2))"],
+    ["cloudWatchActive?.href||", ""],
+    ["inCloudWatch?cloudWatchNav():", "service==='logs'?[{type:'link',text:t('Log groups','ロググループ'),href:'#/logs'}]:"],
+  ];
+  let normalized = nav;
+  for (const [part, legacy] of unchanged) {
+    assert.equal(normalized.split(part).length,2,part);
+    normalized = normalized.replace(part,legacy);
+  }
   const cognito="service==='cognito-idp'?[{type:'link',text:t('Application user','アプリの利用者'),href:'#/cognito-idp'}]:";
-  assert.equal(nav.split(cognito).length,2);
-  assert.ok(nav.includes("href:'#/support'}]:"+cognito+"service==='simpledb'?"));
-  assert.equal(createHash('sha256').update(nav.replace(added,'').replace(cognito,'')).digest('hex'),
+  assert.equal(normalized.split(cognito).length,2);
+  assert.ok(normalized.includes("href:'#/support'}]:"+cognito+"service==='simpledb'?"));
+  assert.equal(createHash('sha256').update(normalized.replace(cognito,'')).digest('hex'),
     '7fa8ca833085c1ba1c3ecad2cdeac33d15a8f1e67a3dc9e4c87ce1bc725dc0eb');
 });
 

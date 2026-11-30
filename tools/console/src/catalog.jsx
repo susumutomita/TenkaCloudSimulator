@@ -1,5 +1,6 @@
 import TimestreamRecords from './timestream-records.jsx';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {timestreamCatalogAdmission,timestreamCatalogInitialSelection,timestreamCatalogLandingHref,timestreamCatalogTableHref} from './timestream-catalog-route.mjs';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
@@ -172,12 +173,28 @@ export function catalogResource(service,kind){
  return resources.find(r=>r.kind===selected)||resources[0];
 }
 
-export default function CatalogView({region,request,mediaRequest,catalog,onSaving}){
+export default function CatalogView(props){
+ const {t}=useLocale();
+ const {region,capabilities,initialTimestreamModel:model,initialTimestreamTable:resource}=props;
+ const scope=timestreamCatalogAdmission({capabilities,region,model,resource});
+ if(scope==='invalid')return <Alert type="error">{t('The catalog service link is invalid. Open the service again from search.','カタログサービスへのリンクが無効です。検索から開き直してください。')}</Alert>;
+ if(scope==='unavailable')return <Alert type="info">{t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。')}</Alert>;
+ // Do not mount the catalog effects for a refused selection. A changed
+ // named bookmark also gets fresh descriptor, table and record state.
+ return <CatalogViewBody key={scope==='named'?JSON.stringify([model,resource,region]):'catalog'} {...props}/>;
+}
+
+function CatalogViewBody({region,request,mediaRequest,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
  // served separately so the capability document stays bounded.
- const [services,setServices]=useState(null),[descriptorError,setDescriptorError]=useState('');
- const [model,setModel]=useState(''),[kind,setKind]=useState('');
+ const named=initialTimestreamModel!==undefined;
+ const namedAuthority=useMemo(()=>named?{capabilities,region,request}:null,[named,capabilities,region,request]);
+ const [discovery,setDiscovery]=useState(null);
+ const currentDiscovery=discovery?.authority===namedAuthority?discovery:null;
+ const services=currentDiscovery?.services??null,descriptorError=currentDiscovery?.error;
+ const namedReady=!named||currentDiscovery?.admitted===true;
+ const [model,setModel]=useState(initialTimestreamModel??(initialAIOpsCatalog?'aiops':'')),[kind,setKind]=useState(initialTimestreamTable==='table'?'table':'');
  const [parents,setParents]=useState([]),[parent,setParent]=useState(''),[items,setItems]=useState([]),[next,setNext]=useState('');
  // page is the view: list, create, detail or edit (as an AWS console's
  // resource list, create page and resource page).
@@ -188,9 +205,16 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  const [selected,setSelected]=useState(null),[editing,setEditing]=useState(null),[fieldErrors,setFieldErrors]=useState({}),[tagForm,setTagForm]=useState({key:'',value:''});
  const [chosen,setChosen]=useState([]),[filter,setFilter]=useState(''),[pager,setPager]=useState({tokens:[''],index:0}),[scope,setScope]=useState({});
  const [deregisterTarget,setDeregisterTarget]=useState(null);
- const revision=useRef(0),alive=useRef(true),writer=useRef(null);
- const service=(services||[]).find(s=>s.model===model);
- const resource=catalogResource(service,kind);
+ const revision=useRef(0),alive=useRef(true),writer=useRef(null),currentNamedAuthority=useRef(null);
+ const service=namedReady?(services||[]).find(s=>s.model===model):undefined;
+ const namedTable=initialTimestreamTable==='table'&&model===initialTimestreamModel&&kind==='table';
+ const selectedResource=service?.resources?.find(r=>r.kind===(kind||(service?.model==='appstream'?'appBlock':'')));
+ const legacyAIOpsSelected=initialAIOpsCatalog===true&&model==='aiops';
+ const legacyAIOpsGroup=legacyAIOpsSelected?service?.resources?.find(r=>r.kind==='investigationGroup'&&r.operations?.list):undefined;
+ // A legacy named bookmark must never fall back to another resource or
+ // service when its advertised investigation group no longer exists.
+ const resource=legacyAIOpsSelected?legacyAIOpsGroup&&(selectedResource||legacyAIOpsGroup):(namedTable?selectedResource:catalogResource(service,kind));
+ const legacyAIOpsReady=!!legacyAIOpsGroup;
  const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
@@ -203,7 +227,8 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  const listOp=resource?.operations.list;
  const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
- const fresh=()=>++revision.current;const valid=epoch=>alive.current&&epoch===revision.current;
+ const namedCurrent=()=>!namedAuthority||currentNamedAuthority.current===namedAuthority;
+ const fresh=()=>++revision.current;const valid=epoch=>alive.current&&namedCurrent()&&epoch===revision.current;
  // Browser history can unmount this view even while in-app navigation is
  // locked. Only the owning write may release its parent saving latch.
  function beginCatalogWrite(){
@@ -212,18 +237,31 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  function endCatalogWrite(owner=writer.current){
   if(owner&&writer.current===owner){writer.current=null;owner()}
  }
+ useLayoutEffect(()=>{
+  currentNamedAuthority.current=namedAuthority;
+  return ()=>{currentNamedAuthority.current=null};
+ },[namedAuthority]);
  useEffect(()=>()=>{alive.current=false;revision.current++;endCatalogWrite()},[]);
  useEffect(()=>{
-  let live=true;const path=catalog?.descriptors;if(!path){setServices([]);return}
+  let live=true;
+  const path=namedAuthority?.capabilities.services.catalog.descriptors??catalog?.descriptors;
+  if(!path){setDiscovery({authority:namedAuthority,services:[],admitted:false});return}
   request(path).then(async r=>{if(!r.ok)throw Error(t('Catalog descriptors are unavailable','カタログ記述子を取得できません')+' ('+r.status+').');return r.json()})
-   .then(d=>{if(live){const list=d.services||[];setServices(list);setModel(m=>m||list[0]?.model||'')}})
-   .catch(e=>{if(live){setServices([]);setDescriptorError(e.message)}});
+   .then(d=>{if(live&&namedCurrent()){
+    const list=Array.isArray(d?.services)?d.services:[];
+    const selection=namedAuthority?timestreamCatalogInitialSelection({...namedAuthority,descriptors:list,
+      model:initialTimestreamModel,resource:initialTimestreamTable}):null;
+    setDiscovery({authority:namedAuthority,services:list,admitted:!!selection});
+    if(!namedAuthority)setModel(m=>m||list[0]?.model||'');
+   }})
+   .catch(e=>{if(live&&namedCurrent())setDiscovery({authority:namedAuthority,services:[],error:e.message,admitted:false})});
   return ()=>{live=false};
- },[catalog?.descriptors]);
+ },[catalog?.descriptors,namedAuthority,initialTimestreamModel,initialTimestreamTable]);
  // Fixed members are the selection the bounded model serves, and required
  // account members name the simulator account; every request of the
  // operation sends them, as SDK clients must.
  async function call(op,input){
+  if(!namedReady||!namedCurrent())throw Error(t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。'));
   const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(service.accountMembers||[]).includes(m.name)).map(m=>[m.name,service.account]));
   const {path,options}=buildCatalogRequest(service,op,{...account,...(op.fixed||{}),...input},region);
   const response=await request(path,options);const text=await response.text();
@@ -261,7 +299,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
-  if(!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   if(!token)setPager({tokens:[''],index:0});
   try{
    let owner=preferred;if(parentResource){owner=await loadParents(epoch,preferred);if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
@@ -272,7 +310,9 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    if(valid(epoch)){setItems(listRows(list,page));setNext(list.outputToken?page[list.outputToken]||'':'')}
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
- useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);load('',parent,values)},[model,kind,region]);
+ useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
+  if(!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
+  load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
   if(index===pager.index+1&&next){setPager(p=>({tokens:[...p.tokens.slice(0,p.index+1),next],index:p.index+1}));load(next);return}
@@ -502,11 +542,27 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  const shown=useMemo(()=>items.filter(row=>matches(row,filter)),[items,filter]);
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;
+ if(legacyAIOpsSelected&&!legacyAIOpsReady)return <Alert type="info">{t('The legacy AI Operations catalog view is unavailable.','従来の AI オペレーションのカタログビューは利用できません。')}</Alert>;
+ if(!namedReady||namedTable&&!resource)return <Alert type="info">{t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。')}</Alert>;
  if(!services.length)return <Alert type="info">{t('No catalog services are enabled.','有効なカタログサービスはありません。')}</Alert>;
- if(service?.model==='timestream-query')return <SpaceBetween size="l">
-  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
-  <Button onClick={()=>{setModel('timestream-write');setKind('table')}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>
+ const namedCatalogNav=()=> {
+  const blockWriting=e=>{if(busy||writer.current!==null)e.preventDefault()};
+  const databases=timestreamCatalogLandingHref(capabilities,region);
+  const tables=timestreamCatalogTableHref({capabilities,descriptors:services,region});
+  return <SpaceBetween size="xs" direction="horizontal">
+    <Button href={'#/catalog?'+new URLSearchParams({region})} disabled={busy} onClick={blockWriting}>{t('All catalog services','すべてのカタログサービス')}</Button>
+    {databases&&<Button href={databases} disabled={busy||model==='timestream-write'&&kind!=='table'} onClick={blockWriting}>{t('Databases','データベース')}</Button>}
+    {tables&&model==='timestream-write'&&<Button href={tables} disabled={busy||kind==='table'} onClick={blockWriting}>{t('Tables','テーブル')}</Button>}
+  </SpaceBetween>;
+ };
+ if(service?.model==='timestream-query'){
+  const href=timestreamCatalogTableHref({capabilities,descriptors:services,region,writing:busy||writer.current!==null});
+  return <SpaceBetween size="l">
+  {named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>}
+  {href?<Button href={href} onClick={e=>{if(writer.current!==null)e.preventDefault()}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>:
+    <Alert type="info">{t('The regional Timestream table view is unavailable.','リージョンの Timestream テーブルビューは利用できません。')}</Alert>}
  </SpaceBetween>;
+ }
  if(['service-quotas','cloudcontrol'].includes(service?.model))return <SpaceBetween size="l">
   <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
@@ -564,7 +620,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  }
  const name=identity(selected)||identity(detail);
  if(page==='edit'&&editing){
-  return <ContentLayout header={<SpaceBetween size="s">{crumbs(name)}<Header variant="h1" description={<>{t('Changes are sent with ','変更は ')}<code>{updateOp.name}</code>{t('. Only changed and required fields are sent.',' で送信されます。変更した項目と必須項目だけを送信します。')}</>}>{t('Edit','編集')+' '+name}</Header></SpaceBetween>}>
+  return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={<>{t('Changes are sent with ','変更は ')}<code>{updateOp.name}</code>{t('. Only changed and required fields are sent.',' で送信されます。変更した項目と必須項目だけを送信します。')}</>}>{t('Edit','編集')+' '+name}</Header></SpaceBetween>}>
    <form onSubmit={e=>{e.preventDefault();saveUpdate()}}><Form errorText={error||undefined} errorIconAriaLabel={t('Error','エラー')}
      actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" variant="link" disabled={busy} onClick={()=>{setError('');setFieldErrors({});setEditing(null);setPage('detail')}}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy}>{t('Save changes','変更を保存')}</Button></SpaceBetween>}>
     <Container header={<Header variant="h2">{t('Settings','設定')}</Header>}>
@@ -588,7 +644,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json">{JSON.stringify(v,null,2)}</pre></Container>;
   };
   const pairs=tagPairs(tags);
-  return <ContentLayout header={<SpaceBetween size="s">{crumbs(name)}<Header variant="h1" description={singular}
+  return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
      {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
@@ -649,9 +705,9 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
   ...(keys.arn&&keys.arn!==keys.name?[{id:'arn',header:'ARN',cell:item=>item[keys.arn]||'-'}]:[])];
  const createButton=createOp&&<Button variant="primary" disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>;
  return <ContentLayout header={<Header variant="h1" description={t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
-   actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{t('AWS service catalog','AWS サービスカタログ')}</Header>}>
+   actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>}>
   <SpaceBetween size="l">
-   <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+   {named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>}
    {service.model==='ce' && service.queries?.GetCostAndUsage && <CostExplorer key={region} call={call} queries={service.queries} t={t}/>}
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -664,7 +720,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
    {alerts}
    {service.model!=='discovery'&&<>
    {appBlock&&crumbs()}
-   <Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>
+   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {parentResource&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
