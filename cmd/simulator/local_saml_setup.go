@@ -37,6 +37,7 @@ type localSAMLSetupOptions struct {
 	tokenFile  string
 	fixtureDir string
 	callback   string
+	logoutURL  string
 }
 
 func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions, error) {
@@ -47,9 +48,10 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 	flags.StringVar(&cfg.tokenFile, "token-file", "", "existing private management token file")
 	flags.StringVar(&cfg.fixtureDir, "fixture-dir", "", "new private directory under an existing private parent")
 	flags.StringVar(&cfg.callback, "callback-url", "", "exact existing local HTTPS application callback")
+	flags.StringVar(&cfg.logoutURL, "logout-url", "", "optional exact local HTTPS sign-out return on the same app")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH")
+			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH [--logout-url https://127.0.0.1:PORT/PATH]")
 			fmt.Fprintln(output, "Use local-ca.pem and login-code inside your selected fixture directory. The run's files are removed when it stops.")
 			return cfg, err
 		}
@@ -73,6 +75,18 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 	for _, segment := range strings.Split(callback.Path[1:], "/") {
 		if segment == "" || segment == "." || segment == ".." {
 			return cfg, errors.New("local SAML setup callback path is not canonical")
+		}
+	}
+	if cfg.logoutURL != "" {
+		logout, err := url.Parse(cfg.logoutURL)
+		if err != nil || len(cfg.logoutURL) > 384 || !localSAMLSetupCallback.MatchString(cfg.logoutURL) ||
+			logout.String() != cfg.logoutURL || logout.Host != callback.Host || logout.Path == callback.Path {
+			return cfg, errors.New("local SAML setup requires an exact distinct sign-out URL on the callback origin")
+		}
+		for _, segment := range strings.Split(logout.Path[1:], "/") {
+			if segment == "" || segment == "." || segment == ".." {
+				return cfg, errors.New("local SAML setup sign-out path is not canonical")
+			}
 		}
 	}
 	return cfg, nil
@@ -239,19 +253,20 @@ func localSAMLSetupManagement(host string, next http.Handler) http.Handler {
 type localSAMLSetupNative func(context.Context, string, any, any) error
 
 type localSAMLSetupClient struct {
-	ID        string   `json:"ClientId"`
-	Pool      string   `json:"UserPoolId"`
-	Name      string   `json:"ClientName"`
-	Providers []string `json:"SupportedIdentityProviders"`
-	Callbacks []string `json:"CallbackURLs"`
-	Flows     []string `json:"AllowedOAuthFlows"`
-	Scopes    []string `json:"AllowedOAuthScopes"`
-	OAuth     bool     `json:"AllowedOAuthFlowsUserPoolClient"`
+	ID         string   `json:"ClientId"`
+	Pool       string   `json:"UserPoolId"`
+	Name       string   `json:"ClientName"`
+	Providers  []string `json:"SupportedIdentityProviders"`
+	Callbacks  []string `json:"CallbackURLs"`
+	LogoutURLs []string `json:"LogoutURLs"`
+	Flows      []string `json:"AllowedOAuthFlows"`
+	Scopes     []string `json:"AllowedOAuthScopes"`
+	OAuth      bool     `json:"AllowedOAuthFlowsUserPoolClient"`
 }
 
 // Seed canonical native objects only. The first IdP is saved by the
 // operator later, over the same management listener, not by this bootstrap.
-func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, callback string) (string, string, error) {
+func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, callback string, logoutURLs ...string) (string, string, error) {
 	var pool struct{ UserPool struct{ ID string } }
 	if err := native(ctx, "CreateUserPool", map[string]any{"PoolName": "Local SAML setup"}, &pool); err != nil {
 		return "", "", errors.New("could not create the local SAML setup pool")
@@ -262,17 +277,21 @@ func localSAMLSetupBootstrap(ctx context.Context, native localSAMLSetupNative, c
 	}
 	scopes := []string{"openid", "email"}
 	var created, stored struct{ UserPoolClient localSAMLSetupClient }
-	if err := native(ctx, "CreateUserPoolClient", map[string]any{
+	input := map[string]any{
 		"UserPoolId": id, "ClientName": localSAMLSetupClientName, "GenerateSecret": false, "CallbackURLs": []string{callback},
 		"AllowedOAuthFlowsUserPoolClient": true, "AllowedOAuthFlows": []string{"code"}, "AllowedOAuthScopes": scopes,
 		"SupportedIdentityProviders": []string{},
-	}, &created); err != nil {
+	}
+	if len(logoutURLs) != 0 {
+		input["LogoutURLs"] = slices.Clone(logoutURLs)
+	}
+	if err := native(ctx, "CreateUserPoolClient", input, &created); err != nil {
 		return "", "", errors.New("dormant native app client could not be created; this build may not support managed SAML setup")
 	}
 	valid := func(c localSAMLSetupClient) bool {
 		return localSSOClientID.MatchString(c.ID) && c.Pool == id && c.Name == localSAMLSetupClientName && c.OAuth &&
 			c.Providers != nil && len(c.Providers) == 0 && slices.Equal(c.Callbacks, []string{callback}) &&
-			slices.Equal(c.Flows, []string{"code"}) && slices.Equal(c.Scopes, scopes)
+			slices.Equal(c.Flows, []string{"code"}) && slices.Equal(c.Scopes, scopes) && slices.Equal(c.LogoutURLs, logoutURLs)
 	}
 	client := created.UserPoolClient.ID
 	if !valid(created.UserPoolClient) {
@@ -292,6 +311,7 @@ type localSAMLSetupReady struct {
 	ClientID         string            `json:"clientId"`
 	ClientName       string            `json:"clientName"`
 	CallbackURL      string            `json:"callbackUrl"`
+	LogoutURL        string            `json:"logoutUrl,omitempty"`
 	Provider         string            `json:"identityProvider"`
 	Scope            string            `json:"scope"`
 	SPMetadataURL    string            `json:"spMetadataUrl"`
@@ -369,7 +389,13 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	options.CognitoLocalFederationConfig = true
 	// The two Cognito handlers share one unique, process-owned SQLite backing.
 	// No filesystem path to a database enters this disposable launch.
-	pair, closePair, err := server.NewWithLocalCognitoHosted(":memory:", options, hosted.origin())
+	construct := server.NewWithLocalCognitoHosted
+	var logoutURLs []string
+	if cfg.logoutURL != "" {
+		construct = server.NewWithLocalCognitoHostedSignout
+		logoutURLs = []string{cfg.logoutURL}
+	}
+	pair, closePair, err := construct(":memory:", options, hosted.origin())
 	if err != nil {
 		return errors.New("could not open shared local SAML setup state")
 	}
@@ -379,7 +405,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	call := func(ctx context.Context, op string, input, output any) error {
 		return localSSOAWS(ctx, httpClient, aws.origin(), token, op, input, output)
 	}
-	pool, client, err := localSAMLSetupBootstrap(ctx, call, cfg.callback)
+	pool, client, err := localSAMLSetupBootstrap(ctx, call, cfg.callback, logoutURLs...)
 	if err != nil {
 		return err
 	}
@@ -389,7 +415,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	var code string
 	idp, code, err = entraidp.New(entraidp.Config{Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
-		EntityID: sp.EntityID, ACS: sp.ACS, SigningCertificateDER: sp.SigningCertificateDER}})
+		EntityID: sp.EntityID, ACS: sp.ACS, LogoutACS: sp.LogoutACS, SigningCertificateDER: sp.SigningCertificateDER}})
 	if err != nil {
 		return errors.New("could not enroll the local Entra fixture with that service provider")
 	}
@@ -406,9 +432,14 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	mapping := map[string]string{"email": entraidp.EmailClaimURI}
 	// Check that the actual metadata exported to the operator can round-trip
 	// within the existing native request bound. This is not a management write.
+	providerDetails := map[string]string{"MetadataFile": string(metadata)}
+	if cfg.logoutURL != "" {
+		providerDetails["IDPSignout"] = "true"
+		providerDetails["IDPInit"] = "false"
+	}
 	provider, err := json.Marshal(map[string]any{
 		"UserPoolId": pool, "ProviderName": "Entra", "ProviderType": "SAML", "AttributeMapping": mapping,
-		"ProviderDetails": map[string]string{"MetadataFile": string(metadata)},
+		"ProviderDetails": providerDetails,
 	})
 	if err != nil || len(provider) > cognitoidp.RequestLimit {
 		return errors.New("local Entra metadata exceeds the signed setup request limit")
@@ -432,7 +463,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	if err := json.NewEncoder(output).Encode(localSAMLSetupReady{
 		ManagementURL: aws.origin(), Issuer: hosted.origin() + "/_simulator/cognito/" + pool,
-		UserPoolID: pool, ClientID: client, ClientName: localSAMLSetupClientName, CallbackURL: cfg.callback, Provider: "Entra", Scope: "openid email",
+		UserPoolID: pool, ClientID: client, ClientName: localSAMLSetupClientName, CallbackURL: cfg.callback, LogoutURL: cfg.logoutURL, Provider: "Entra", Scope: "openid email",
 		SPMetadataURL: sp.MetadataURL, EntraMetadataURL: metadataURL, AttributeMapping: mapping,
 	}); err != nil {
 		return errors.New("could not publish local SAML setup readiness")

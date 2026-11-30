@@ -113,3 +113,31 @@ This profile is for disposable local testing only. It does not connect to
 AWS or Microsoft, replace a production identity provider, or imply browser
 or host compatibility. The [protocol acceptance test](../cmd/simulator/local_saml_setup_resave_acceptance_test.go)
 uses a strict HTTPS test client and a synthetic protected app, not a browser.
+
+## Also test SAML single logout
+
+For the managed fixture only, add an exact app return address on the same
+numeric-loopback HTTPS origin as the login callback, for example
+`--logout-url https://127.0.0.1:18443/signed-out`. It must be a distinct
+path. This opt-in enables the Cognito logout endpoints, enrolls the synthetic
+IdP with the SP's exact logout endpoint, and adds an explicit `LogoutURLs`
+list to the same dormant client. The readiness descriptor then includes
+`logoutUrl`. Regular startup and `local-sso` do not enable this mode.
+
+Save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`;
+an authorized local administrator supplies pinned inline metadata with a
+same-origin Redirect logout endpoint. The managed command supplies checked
+metadata for the built-in fixture without remote discovery. Keep the exact
+saved `LogoutURLs` during both attachment and later updates to the
+existing client. Start sign-out in the browser at the issuer's `/logout`
+with the client ID and exact registered `logout_uri`. The signed SAML
+round trip ends the fixture's managed and synthetic IdP sessions and
+returns to the origin that completed login. The app clears its own session.
+Existing signed JWTs and previously issued authorization codes keep their
+independent lifetimes. If a run is interrupted after the IdP consumes the
+session, restart the disposable fixture rather than reusing its login code.
+
+This disposable synthetic IdP intentionally returns the signed logout
+response using HTTP POST, as Cognito requires. Microsoft's real Entra
+SAML sign-out documentation describes Redirect-only behavior; this
+mode is not a claim that real Entra can use Cognito's POST callback.

@@ -5368,6 +5368,38 @@ REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
     'cmd/simulator/main.go',
 }
 
+BASE_MODELS.add('LocalSAMLSignout')
+BASE_INVARIANTS['LocalSAMLSignout'] = {
+    'TypeOK',
+    'ExplicitOptIn',
+    'PendingBoundToSession',
+    'ExactAdmission',
+    'FinishedConsumes',
+    'RetirementFences',
+}
+REQUIRED_MUTANTS['LocalSAMLSignout'] = {
+    'StartWithWrongLogoutInput',
+    'FinishWithoutExactLogoutResponse',
+    'KeepSessionAfterCompletion',
+}
+REQUIRED_SOURCE_SCOPES['LocalSAMLSignout'] = {
+    'cmd/simulator/local_saml_setup.go',
+    'internal/aws/cognitoidp/federation_config.go',
+    'internal/aws/cognitoidp/federation_http.go',
+    'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/federation_provider_resave.go',
+    'internal/aws/cognitoidp/federation_publisher.go',
+    'internal/aws/cognitoidp/hosted_browser.go',
+    'internal/aws/cognitoidp/hosted_logout.go',
+    'internal/aws/cognitoidp/hosted_profile.go',
+    'internal/aws/cognitoidp/hosted_state.go',
+    'internal/aws/cognitoidp/pools.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/logout.go',
+    'internal/azure/entraidp/saml.go',
+    'internal/server/cognito_hosted.go',
+}
+
 BASE_MODELS.add('LocalSSOSyntheticLifecycle')
 BASE_INVARIANTS['LocalSSOSyntheticLifecycle'] = {
     'TypeOK',

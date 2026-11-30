@@ -11,7 +11,11 @@ import (
 )
 
 func localSAMLSetupWitnessDormant(ready localSAMLSetupReady) localSAMLSetupClient {
-	return localSAMLSetupClient{ID: ready.ClientID, Pool: ready.UserPoolID, Name: localSAMLSetupClientName,
+	var logoutURLs []string
+	if ready.LogoutURL != "" {
+		logoutURLs = []string{ready.LogoutURL}
+	}
+	return localSAMLSetupClient{LogoutURLs: logoutURLs, ID: ready.ClientID, Pool: ready.UserPoolID, Name: localSAMLSetupClientName,
 		Providers: []string{}, Callbacks: []string{ready.CallbackURL}, Flows: []string{"code"},
 		Scopes: []string{"openid", "email"}, OAuth: true}
 }
@@ -44,6 +48,9 @@ func localSAMLSetupWitnessClient(body []byte, want localSAMLSetupClient) (localS
 		"AllowedOAuthFlows": &got.Flows, "AllowedOAuthScopes": &got.Scopes,
 		"AllowedOAuthFlowsUserPoolClient": &got.OAuth,
 	}
+	if len(want.LogoutURLs) != 0 {
+		fields["LogoutURLs"] = &got.LogoutURLs
+	}
 	for d.More() {
 		k, err := d.Token()
 		name, ok := k.(string)
@@ -60,7 +67,7 @@ func localSAMLSetupWitnessClient(body []byte, want localSAMLSetupClient) (localS
 		got.Providers != nil && slices.Equal(got.Providers, want.Providers) &&
 		got.Callbacks != nil && slices.Equal(got.Callbacks, want.Callbacks) &&
 		got.Flows != nil && slices.Equal(got.Flows, want.Flows) &&
-		got.Scopes != nil && slices.Equal(got.Scopes, want.Scopes)
+		got.Scopes != nil && slices.Equal(got.Scopes, want.Scopes) && slices.Equal(got.LogoutURLs, want.LogoutURLs)
 }
 
 func TestLocalSAMLSetupWitnessExactClientProjection(t *testing.T) {

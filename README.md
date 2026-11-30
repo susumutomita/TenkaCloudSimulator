@@ -81,7 +81,9 @@ pool and an app client that cannot sign in yet. Register the built-in local
 Entra fixture through the signed management API, then attach it to that same
 client ID. This separate command uses a disposable HTTPS loopback environment
 and requires your own local application callback. It does not preconfigure
-the provider for you or change ordinary Simulator startup.
+the provider for you or change ordinary Simulator startup. Add an explicit
+`--logout-url` on the callback's HTTPS origin to test the synthetic Entra
+fixture's signed Cognito single logout; this does not revoke existing JWTs.
 
 ## Try it: run a Python Lambda and read its output
 

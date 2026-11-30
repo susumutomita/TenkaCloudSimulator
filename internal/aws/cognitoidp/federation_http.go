@@ -70,7 +70,11 @@ func directLocalFederationRequest(r *http.Request) bool {
 }
 
 func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, store *Store, scope Scope, actor Actor, authorize Authorize, op string, raw []byte) {
-	fields := boundedObjectFields(raw, 8)
+	maxFields := 8
+	if op == nativeCreateUserPoolClient || op == nativeUpdateUserPoolClient {
+		maxFields++ // The bounded complete profile can include LogoutURLs.
+	}
+	fields := boundedObjectFields(raw, maxFields)
 	id := clientString(fields["UserPoolId"])
 	if fields == nil || !scope.validPoolID(id) {
 		operationError(w, errInvalid)
@@ -134,7 +138,7 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 		}
 	case nativeUpdateUserPoolClient:
 		clientID := clientString(fields["ClientId"])
-		if !only(fields, "UserPoolId", "ClientId", "ClientName", "CallbackURLs", "SupportedIdentityProviders",
+		if !only(fields, "UserPoolId", "ClientId", "ClientName", "CallbackURLs", "LogoutURLs", "SupportedIdentityProviders",
 			"AllowedOAuthFlows", "AllowedOAuthScopes", "AllowedOAuthFlowsUserPoolClient") || !validFederationClientID(clientID) {
 			operationError(w, errInvalid)
 			return
@@ -186,16 +190,28 @@ func wireFederationProvider(fields map[string]json.RawMessage, creating bool) (f
 		// AWS's partial trust update. Even an empty mapping must be explicit.
 		return federationProviderInput{}, false
 	}
-	details := boundedObjectFields(fields["ProviderDetails"], 2)
+	details := boundedObjectFields(fields["ProviderDetails"], 3)
 	metadata := clientString(details["MetadataFile"])
-	if !only(fields, allowed...) || !only(details, "MetadataFile", "IDPInit") || metadata == "" {
+	if !only(fields, allowed...) || !only(details, "MetadataFile", "IDPInit", "IDPSignout") || metadata == "" {
 		return federationProviderInput{}, false
 	}
 	if initiation, present := details["IDPInit"]; present && clientString(initiation) != "false" {
 		return federationProviderInput{}, false
 	}
+	var signout bool
+	if raw, present := details["IDPSignout"]; present {
+		switch clientString(raw) {
+		case "true":
+			signout = true
+		case "false":
+		default:
+			return federationProviderInput{}, false
+		}
+	}
 	mapping, valid := wireFederationMappings(fields)
-	return federationProviderInput{clientString(fields["ProviderName"]), metadata, mapping}, valid
+	return federationProviderInput{
+		Name: clientString(fields["ProviderName"]), MetadataFile: metadata, Mapping: mapping, SignoutEnabled: signout,
+	}, valid
 }
 
 func wireFederationMappings(fields map[string]json.RawMessage) (map[string]string, bool) {
@@ -219,7 +235,7 @@ func wireFederationMappings(fields map[string]json.RawMessage) (map[string]strin
 }
 
 func wireFederationClient(fields map[string]json.RawMessage) (federationClientInput, bool) {
-	if !only(fields, "UserPoolId", "ClientName", "CallbackURLs", "SupportedIdentityProviders", "AllowedOAuthFlows",
+	if !only(fields, "UserPoolId", "ClientName", "CallbackURLs", "LogoutURLs", "SupportedIdentityProviders", "AllowedOAuthFlows",
 		"AllowedOAuthScopes", "AllowedOAuthFlowsUserPoolClient", "GenerateSecret") {
 		return federationClientInput{}, false
 	}
@@ -244,14 +260,23 @@ func wireFederationClientProfile(fields map[string]json.RawMessage) (federationC
 			return federationClientInput{}, false
 		}
 	}
+	if raw, present := fields["LogoutURLs"]; present {
+		if json.Unmarshal(raw, &input.LogoutURLs) != nil || len(input.LogoutURLs) == 0 {
+			return federationClientInput{}, false
+		}
+	}
 	return input, len(flow) == 1 && flow[0] == "code" && input.valid()
 }
 
 // Only the fields supported by this bounded local profile are projected. Do
 // not echo the raw XML, stored certificate bytes or internal revision values.
 func nativeProviderView(id string, provider federationProvider) any {
-	view := map[string]any{"UserPoolId": id, "ProviderName": provider.Name, "ProviderType": "SAML",
-		"ProviderDetails": map[string]string{"SSORedirectBindingURI": provider.RedirectURL, "IDPInit": "false"}}
+	details := map[string]string{"SSORedirectBindingURI": provider.RedirectURL, "IDPInit": "false", "IDPSignout": "false"}
+	if provider.SignoutURL != "" {
+		details["IDPSignout"] = "true"
+		details["SLORedirectBindingURI"] = provider.SignoutURL
+	}
+	view := map[string]any{"UserPoolId": id, "ProviderName": provider.Name, "ProviderType": "SAML", "ProviderDetails": details}
 	if len(provider.Mapping) != 0 {
 		view["AttributeMapping"] = provider.Mapping
 	}
@@ -259,10 +284,14 @@ func nativeProviderView(id string, provider federationProvider) any {
 }
 
 func nativeClientView(id string, client federationClient) any {
-	return map[string]any{"UserPoolClient": map[string]any{
+	view := map[string]any{
 		"UserPoolId": id, "ClientName": client.Name, "ClientId": client.ID,
 		"CallbackURLs": client.Callbacks, "SupportedIdentityProviders": client.Providers,
 		"AllowedOAuthFlowsUserPoolClient": true, "AllowedOAuthFlows": []string{"code"},
 		"AllowedOAuthScopes": client.Scopes,
-	}}
+	}
+	if len(client.LogoutURLs) != 0 {
+		view["LogoutURLs"] = client.LogoutURLs
+	}
+	return map[string]any{"UserPoolClient": view}
 }

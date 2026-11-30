@@ -34,6 +34,7 @@ type samlIdPRole struct {
 	Protocols string            `xml:"protocolSupportEnumeration,attr"`
 	Keys      []samlMetadataKey `xml:"urn:oasis:names:tc:SAML:2.0:metadata KeyDescriptor"`
 	Endpoints []samlEndpoint    `xml:"urn:oasis:names:tc:SAML:2.0:metadata SingleSignOnService"`
+	Logouts   []samlEndpoint    `xml:"urn:oasis:names:tc:SAML:2.0:metadata SingleLogoutService"`
 }
 
 type samlMetadataKey struct {
@@ -58,6 +59,7 @@ type samlEndpoint struct {
 type federationProviderInput struct {
 	Name, MetadataFile string
 	Mapping            map[string]string
+	SignoutEnabled     bool
 }
 
 // The source is inline, operator-managed identity-provider metadata. Keep
@@ -86,6 +88,14 @@ func compileFederationProvider(in federationProviderInput, now time.Time) (feder
 		return federationProvider{}, err
 	}
 	p := federationProvider{Name: in.Name, EntityID: entity.ID, RedirectURL: redirect, Mapping: mapping}
+	if in.SignoutEnabled {
+		// HTTP-Redirect is the sole selected binding. Permit one same-origin
+		// POST declaration for metadata interoperability; it is never used.
+		p.SignoutURL, err = federationRedirect(role.Logouts)
+		if err != nil {
+			return federationProvider{}, err
+		}
+	}
 	for _, expires := range []*time.Time{entity.Expires, role.Expires} {
 		if expires == nil {
 			continue
@@ -148,6 +158,7 @@ func parseFederationPin(der []byte) (*x509.Certificate, error) {
 
 // Accept one HTTP-Redirect declaration and, optionally, one HTTP-POST
 // declaration at the same broker origin. POST is never selected as a fallback.
+// This selection applies independently to the sign-in and sign-out metadata.
 func federationRedirect(endpoints []samlEndpoint) (string, error) {
 	if len(endpoints) < 1 || len(endpoints) > 2 {
 		return "", errInvalid

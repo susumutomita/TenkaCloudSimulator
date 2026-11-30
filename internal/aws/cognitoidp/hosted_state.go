@@ -35,6 +35,8 @@ type hostedState struct {
 	Pending  map[string]hostedPending
 	Codes    map[string]hostedGrant
 	Replay   map[string]time.Time
+	Sessions map[string]hostedSAMLSession   `json:",omitempty"`
+	Logouts  map[string]hostedPendingLogout `json:",omitempty"`
 }
 
 type hostedPending struct {
@@ -84,7 +86,8 @@ func readHostedState(raw []byte, epoch string, rev federationRevision) (hostedSt
 	var old hostedState
 	if len(raw) == 0 || len(raw) > hostedSlotBytes || json.Unmarshal(raw, &old) != nil ||
 		old.Pending == nil || old.Codes == nil || old.Replay == nil ||
-		len(old.Pending) > hostedPendingLimit || len(old.Codes) > hostedCodeLimit || len(old.Replay) > hostedReplayLimit {
+		len(old.Pending) > hostedPendingLimit || len(old.Codes) > hostedCodeLimit || len(old.Replay) > hostedReplayLimit ||
+		len(old.Sessions) > hostedSessionLimit || len(old.Logouts) > hostedLogoutLimit {
 		return hostedState{}, errFederationState
 	}
 	canonical, err := json.Marshal(old)
@@ -111,6 +114,16 @@ func (s *hostedState) clean(now time.Time) {
 	for k, expiry := range s.Replay {
 		if !now.Before(expiry) {
 			delete(s.Replay, k)
+		}
+	}
+	for k, session := range s.Sessions {
+		if !now.Before(session.Until) {
+			delete(s.Sessions, k)
+		}
+	}
+	for k, pending := range s.Logouts {
+		if _, exists := s.Sessions[pending.Session]; !exists || !now.Before(pending.Until) {
+			delete(s.Logouts, k)
 		}
 	}
 }
@@ -160,7 +173,8 @@ func (b *hostedBrowser) transition(ctx context.Context, scope Scope, id string, 
 	if changed {
 		next, err := json.Marshal(state)
 		if err != nil || len(next) > hostedSlotBytes || len(state.Pending) > hostedPendingLimit ||
-			len(state.Codes) > hostedCodeLimit || len(state.Replay) > hostedReplayLimit {
+			len(state.Codes) > hostedCodeLimit || len(state.Replay) > hostedReplayLimit ||
+			len(state.Sessions) > hostedSessionLimit || len(state.Logouts) > hostedLogoutLimit {
 			return errFederationLimit
 		}
 		var comparePrevious any

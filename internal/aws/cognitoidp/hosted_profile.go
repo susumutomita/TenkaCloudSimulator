@@ -11,6 +11,7 @@ import (
 type HostedServiceProvider struct {
 	EntityID              string
 	ACS                   string
+	LogoutACS             string
 	MetadataURL           string
 	SigningCertificateDER []byte
 }

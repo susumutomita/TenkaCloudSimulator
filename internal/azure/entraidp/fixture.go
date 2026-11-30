@@ -43,6 +43,9 @@ type ServiceProvider struct {
 	EntityID              string
 	ACS                   string
 	SigningCertificateDER []byte
+	// LogoutACS opts in to the synthetic Redirect-to-POST logout profile.
+	// It is a distinct exact HTTPS path on the same local origin as ACS.
+	LogoutACS string
 }
 
 // Config has no ambient environment, network discovery, or HTTP mutation.
@@ -59,6 +62,7 @@ type Publication struct {
 	MetadataURL           string
 	SSOURL                string
 	SigningCertificateDER []byte
+	LogoutURL             string
 }
 
 type pending struct {
@@ -73,6 +77,7 @@ type Fixture struct {
 	origin    string
 	acsOrigin string
 	acs       string
+	logoutACS string
 	cookie    string
 	public    Publication
 	idp       *saml.IdentityProvider
@@ -84,6 +89,9 @@ type Fixture struct {
 	attempts        int
 	bootstrapDigest [sha256.Size]byte
 	pending         map[string]pending
+	logoutSession   *logoutSession
+	logoutPinFrom   time.Time
+	logoutPinUntil  time.Time
 }
 
 // New provisions one account and returns the one-time login code to the
@@ -98,6 +106,12 @@ func New(config Config) (*Fixture, string, error) {
 	if err != nil || acs.Host == origin.Host {
 		return nil, "", errors.New("a separate exact local HTTPS ACS is required")
 	}
+	if config.ServiceProvider.LogoutACS != "" {
+		logout, err := exactLoopbackURL(config.ServiceProvider.LogoutACS, true)
+		if err != nil || logout.Host != acs.Host || logout.Path == acs.Path {
+			return nil, "", errors.New("logout requires a distinct exact HTTPS path on the local ACS origin")
+		}
+	}
 	if !validEntityID(config.ServiceProvider.EntityID) {
 		return nil, "", errors.New("an exact local or opaque URN service-provider entity ID is required")
 	}
@@ -107,12 +121,15 @@ func New(config Config) (*Fixture, string, error) {
 	}
 	now := time.Now().UTC()
 	code := randomOpaque()
-	f := &Fixture{origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host,
+	f := &Fixture{origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
 		expires: now.Add(runLifetime), cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}
 	f.public.Issuer = f.public.MetadataURL
+	if f.logoutACS != "" {
+		f.public.LogoutURL = f.public.SSOURL + "/logout"
+	}
 	if err := f.configureSAML(config.ServiceProvider, now); err != nil {
 		return nil, "", err
 	}
@@ -126,7 +143,7 @@ func (f *Fixture) Public() Publication {
 	return p
 }
 
-// Close stops issuance and discards the one-time credential and pending state.
+// Close stops issuance and discards the one-time credential and all session state.
 // Assertions issued before shutdown have their own short validity interval.
 func (f *Fixture) Close() {
 	f.mu.Lock()
@@ -134,6 +151,7 @@ func (f *Fixture) Close() {
 	f.closed = true
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
+	f.logoutSession = nil
 }
 
 func randomOpaque() string {
@@ -251,6 +269,12 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			refused(w, http.StatusMethodNotAllowed)
 		}
+	case f.public.LogoutURL:
+		if r.Method != http.MethodGet {
+			refused(w, http.StatusMethodNotAllowed)
+			return
+		}
+		f.signOut(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -275,7 +299,7 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	expires := earlier(req.Request.IssueInstant.Add(AuthnRequestLifetime), f.expires)
-	ok := f.current(now) && now.Before(expires) && !f.used && len(f.pending) < maxPending
+	ok := f.current(now) && f.logoutPinCurrent(now) && now.Before(expires) && !f.used && len(f.pending) < maxPending
 	for _, known := range f.pending {
 		if known.request.Request.ID == req.Request.ID {
 			ok = false
@@ -315,7 +339,7 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	item, known := f.pending[flow]
 	now := time.Now().UTC()
 	browser := sha256.Sum256([]byte(cookies[0].Value))
-	if !known || !f.current(now) || f.used || !now.Before(item.expires) ||
+	if !known || !f.current(now) || !f.logoutPinCurrent(now) || f.used || !now.Before(item.expires) ||
 		subtle.ConstantTimeCompare(browser[:], item.browser[:]) != 1 || f.attempts >= maxCodeAttempts {
 		f.mu.Unlock()
 		refused(w, http.StatusBadRequest)

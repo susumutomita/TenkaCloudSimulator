@@ -20,7 +20,7 @@ func TestFederationMetadataBoundedTypedProjection(t *testing.T) {
 	der := federationCertFixture(t, at, 223)
 	good := federationXMLFixture(at, der)
 	accept := func(xml string) (federationProvider, error) {
-		return compileFederationProvider(federationProviderInput{"Keycloak", xml, map[string]string{"email": "mail", "email_verified": "email_verified"}}, at)
+		return compileFederationProvider(federationProviderInput{Name: "Keycloak", MetadataFile: xml, Mapping: map[string]string{"email": "mail", "email_verified": "email_verified"}}, at)
 	}
 	p, err := accept(good)
 	if err != nil || p.EntityID != fixtureEntity || p.RedirectURL != fixtureIdPURL || !bytes.Equal(p.SigningCertDER, der) ||
@@ -67,7 +67,7 @@ func TestFederationMetadataBoundedTypedProjection(t *testing.T) {
 		{"email": "identical", "name": "identical"},
 		{"email": strings.Repeat("a", 257)},
 	} {
-		if _, err := compileFederationProvider(federationProviderInput{"Entra", good, invalid}, at); !errors.Is(err, errInvalid) {
+		if _, err := compileFederationProvider(federationProviderInput{Name: "Entra", MetadataFile: good, Mapping: invalid}, at); !errors.Is(err, errInvalid) {
 			t.Fatal("invalid optional mapping was admitted")
 		}
 	}

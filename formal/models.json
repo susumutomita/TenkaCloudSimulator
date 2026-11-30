@@ -30138,6 +30138,73 @@
       ]
     },
     {
+      "id": "LocalSAMLSignout",
+      "model": "formal/LocalSAMLSignout.tla",
+      "config": "formal/LocalSAMLSignout.cfg",
+      "bounds": "One explicit local SAML launch, one login and browser session, one pending signed logout, eight transitions and directed normalized refusals.",
+      "properties": [
+        "TypeOK",
+        "ExplicitOptIn",
+        "PendingBoundToSession",
+        "ExactAdmission",
+        "FinishedConsumes",
+        "RetirementFences"
+      ],
+      "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement.",
+      "source_scope": [
+        "cmd/simulator/local_saml_setup.go",
+        "internal/aws/cognitoidp/federation_config.go",
+        "internal/aws/cognitoidp/federation_http.go",
+        "internal/aws/cognitoidp/federation_metadata.go",
+        "internal/aws/cognitoidp/federation_provider_resave.go",
+        "internal/aws/cognitoidp/federation_publisher.go",
+        "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_logout.go",
+        "internal/aws/cognitoidp/hosted_profile.go",
+        "internal/aws/cognitoidp/hosted_state.go",
+        "internal/aws/cognitoidp/pools.go",
+        "internal/azure/entraidp/fixture.go",
+        "internal/azure/entraidp/logout.go",
+        "internal/azure/entraidp/saml.go",
+        "internal/server/cognito_hosted.go"
+      ],
+      "mutants": [
+        {
+          "id": "StartWithWrongLogoutInput",
+          "edits": [
+            {
+              "old": "s.session = \"active\" /\\ ~s.request /\\ input = \"exact\"",
+              "new": "s.session = \"active\" /\\ ~s.request",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactAdmission"
+        },
+        {
+          "id": "FinishWithoutExactLogoutResponse",
+          "edits": [
+            {
+              "old": "s.session = \"active\" /\\ s.request /\\ input = \"exact\"",
+              "new": "s.session = \"active\" /\\ s.request",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactAdmission"
+        },
+        {
+          "id": "KeepSessionAfterCompletion",
+          "edits": [
+            {
+              "old": "!.session = IF admit THEN \"ended\" ELSE @",
+              "new": "!.session = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinishedConsumes"
+        }
+      ]
+    },
+    {
       "id": "LocalSAMLManagedSetup",
       "model": "formal/LocalSAMLManagedSetup.tla",
       "config": "formal/LocalSAMLManagedSetup.cfg",

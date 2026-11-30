@@ -18,6 +18,7 @@ const (
 	maxFederationProviders      = 2
 	maxFederationClients        = 10
 	maxFederationCallbacks      = 5
+	maxFederationLogoutURLs     = 5
 	maxFederationMapping        = 5
 	maxFederationScopes         = 3
 	maxFederationURL            = 1024
@@ -46,6 +47,9 @@ type federationProvider struct {
 	// A new signed CreateIdentityProvider establishes a new trust registration.
 	// Older metadata-only rows omit this and remain readable for management.
 	RegistrationID string `json:",omitempty"`
+	// Nonempty only for a checked first-party Entra single-sign-out profile.
+	// An omitted flag and an explicit "false" keep the legacy stored shape.
+	SignoutURL string `json:",omitempty"`
 }
 
 // The only representable client is public, authorization code, S256. It
@@ -57,6 +61,8 @@ type federationClientInput struct {
 	// (including JSON null) is not a valid profile or stored representation.
 	Providers []string
 	Scopes    []string
+	// Exact client-owned destinations, not authorization callback fallbacks.
+	LogoutURLs []string `json:",omitempty"`
 }
 
 type federationClient struct {
@@ -83,7 +89,8 @@ func readFederationConfig(raw []byte, owner federationOwner) (federationConfig, 
 	providers := make(map[string]bool, len(cfg.Providers))
 	registrations := make(map[string]bool, len(cfg.Providers))
 	for _, p := range cfg.Providers {
-		if providers[p.Name] || !p.validStructure() || (p.RegistrationID != "" && registrations[p.RegistrationID]) {
+		if providers[p.Name] || !p.validStructure() || (p.RegistrationID != "" && registrations[p.RegistrationID]) ||
+			(p.SignoutURL != "" && p.RegistrationID == "") {
 			return federationConfig{}, errFederationState
 		}
 		providers[p.Name] = true
@@ -113,10 +120,18 @@ func (p federationProvider) validStructure() bool {
 		(p.RegistrationID != "" && !validFederationRegistrationID(p.RegistrationID)) {
 		return false
 	}
-	if _, err := localFederationURL(p.RedirectURL, false); err != nil {
+	login, err := localFederationURL(p.RedirectURL, false)
+	if err != nil {
 		return false
 	}
-	_, err := parseFederationPin(p.SigningCertDER)
+	if p.SignoutURL != "" {
+		logout, err := localFederationURL(p.SignoutURL, false)
+		if err != nil || p.Name != "Entra" || login.Scheme != "https" || logout.Scheme != "https" ||
+			login.Host != logout.Host || login.Path == logout.Path {
+			return false
+		}
+	}
+	_, err = parseFederationPin(p.SigningCertDER)
 	return err == nil
 }
 
@@ -234,8 +249,19 @@ func (c federationClientInput) valid() bool {
 			return false
 		}
 	}
+	callbackOrigins := make(map[string]bool, len(c.Callbacks))
 	for _, raw := range c.Callbacks {
-		if _, err := localFederationURL(raw, true); err != nil {
+		u, err := localFederationURL(raw, true)
+		if err != nil {
+			return false
+		}
+		callbackOrigins[hostedOrigin(u)] = true
+	}
+	if c.LogoutURLs != nil && !uniqueBoundedStrings(c.LogoutURLs, maxFederationLogoutURLs) {
+		return false
+	}
+	for _, raw := range c.LogoutURLs {
+		if u, err := localFederationURL(raw, true); err != nil || u.Scheme != "https" || !callbackOrigins[hostedOrigin(u)] {
 			return false
 		}
 	}

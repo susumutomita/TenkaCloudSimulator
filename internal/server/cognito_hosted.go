@@ -20,6 +20,21 @@ type LocalCognitoListeners struct {
 // NewWithLocalCognitoHosted composes both handlers with one canonical Cognito
 // store. It does not bind ports or alter AWS/console authentication or transport.
 func NewWithLocalCognitoHosted(path string, options ProviderConfig, origin string) (LocalCognitoListeners, func() error, error) {
+	return newWithLocalCognitoHosted(path, options, origin, cognitoidp.NewHostedBrowser)
+}
+
+// NewWithLocalCognitoHostedSignout is for the managed launcher with its own
+// first-party IdP registered for the exact SAML logout callback.
+func NewWithLocalCognitoHostedSignout(path string, options ProviderConfig, origin string) (LocalCognitoListeners, func() error, error) {
+	if path != ":memory:" {
+		return LocalCognitoListeners{}, nil, errors.New("managed Cognito logout requires disposable in-memory state")
+	}
+	return newWithLocalCognitoHosted(path, options, origin, cognitoidp.NewHostedBrowserWithSignout)
+}
+
+func newWithLocalCognitoHosted(path string, options ProviderConfig, origin string,
+	makeBrowser func(*cognitoidp.Store, string, string) (cognitoidp.HostedBrowser, error),
+) (LocalCognitoListeners, func() error, error) {
 	if !options.CognitoLocalFederationConfig || options.ownedPostgres != nil ||
 		options.battleCapabilities != nil || options.configureInstances != nil ||
 		options.closeInstances != nil || options.terminalSessions != nil ||
@@ -32,7 +47,7 @@ func NewWithLocalCognitoHosted(path string, options ProviderConfig, origin strin
 	var browser cognitoidp.HostedBrowser
 	awsHandler, closeState, err := newWithProviders(path, options, func(store *cognitoidp.Store) error {
 		var openErr error
-		browser, openErr = cognitoidp.NewHostedBrowser(store, localCognitoAccount, origin)
+		browser, openErr = makeBrowser(store, localCognitoAccount, origin)
 		return openErr
 	})
 	if err != nil {
