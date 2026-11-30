@@ -119,6 +119,28 @@ remove its prior CA before using a new run.
   operator access, and standalone Cognito configuration are unchanged by
   running this sample. It is not a Battle guest/runtime qualification.
 
+## Register a local application instead of the sample
+
+Run `local-sso --callback-url https://127.0.0.1:18443/callback` to
+register exactly one explicitly selected HTTPS callback for an application
+already configured to listen there. The launcher does not start, contact, or
+proxy the application. On successful startup it writes one JSON descriptor
+to stdout instead of starting its built-in app. The descriptor contains
+`issuer`, `clientId`, `userPoolId`, `identityProvider`, `callbackUrl`,
+`scope`, the generated synthetic `email`, and the paths `caFile` and
+`loginCodeFile`. It never contains the one-time code or a signing key.
+Treat its output as local, per-run setup data.
+
+Use the configured issuer for the authorization and token endpoints and
+for signature verification via its JWKS. Register the returned client ID
+and use authorization code with PKCE S256. The `openid email` scope carries
+a generated non-deliverable email, not a real identity or a verified
+mailbox. The application still performs its usual OIDC and authorization
+checks, uses only the per-run CA in its test trust store for the IdP and
+Cognito, and supplies its own trusted HTTPS listener for its callback. The
+application must not follow a user-selected or non-loopback return URL.
+The original command without the flag still runs the built-in sample.
+
 ## Repeat the Linux browser check
 
 The [opt-in Chromium witness](../test/e2e/local_sso_strict_browser.cjs)

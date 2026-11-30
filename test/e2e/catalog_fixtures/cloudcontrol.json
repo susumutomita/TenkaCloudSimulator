@@ -1,0 +1,469 @@
+{
+ "client": "cloudcontrol",
+ "steps": [
+  {
+   "op": "list_resource_requests",
+   "args": {
+    "ResourceRequestStatusFilter": {
+     "Operations": [
+      "CREATE"
+     ],
+     "OperationStatuses": [
+      "CANCEL_COMPLETE"
+     ]
+    }
+   },
+   "expect": {
+    "ResourceRequestStatusSummaries#count": 0
+   }
+  },
+  {
+   "op": "create_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "DesiredState": "{\"Name\":\"/catalog/cloudcontrol/cancelled\",\"Type\":\"String\",\"Value\":\"skip\",\"Description\":\"Cloud Control fixture\",\"Tier\":\"Standard\",\"DataType\":\"text\"}",
+    "ClientToken": "cc-catalog-cancel-001"
+   },
+   "save": {
+    "cancel": "ProgressEvent.RequestToken"
+   },
+   "expect": {
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/cancelled",
+    "ProgressEvent.OperationStatus": "PENDING"
+   }
+  },
+  {
+   "op": "cancel_resource_request",
+   "args": {
+    "RequestToken": "${cancel}"
+   },
+   "expect": {
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/cancelled",
+    "ProgressEvent.OperationStatus": "CANCEL_COMPLETE",
+    "ProgressEvent.RequestToken": "${cancel}"
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${cancel}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "CANCEL_COMPLETE",
+    "ProgressEvent.Operation": "CREATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/cancelled"
+   }
+  },
+  {
+   "op": "cancel_resource_request",
+   "args": {
+    "RequestToken": "${cancel}"
+   },
+   "error": "ConcurrentModificationException",
+   "status": 500
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/cancelled"
+   },
+   "client": "ssm",
+   "error": "ParameterNotFound"
+  },
+  {
+   "op": "create_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "DesiredState": "{\"Name\":\"/catalog/cloudcontrol/lifecycle\",\"Type\":\"String\",\"Value\":\"created value\",\"Description\":\"Cloud Control fixture\",\"Tier\":\"Standard\",\"DataType\":\"text\"}",
+    "ClientToken": "cc-catalog-create-001"
+   },
+   "expect": {
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle",
+    "ProgressEvent.OperationStatus": "PENDING"
+   },
+   "save": {
+    "created": "ProgressEvent.RequestToken"
+   },
+   "waiter": {
+    "name": "resource_request_success",
+    "args": {
+     "RequestToken": "${created}"
+    }
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${created}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "SUCCESS",
+    "ProgressEvent.Operation": "CREATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle"
+   }
+  },
+  {
+   "op": "create_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "DesiredState": "{\"Name\":\"/catalog/cloudcontrol/lifecycle\",\"Type\":\"String\",\"Value\":\"created value\",\"Description\":\"Cloud Control fixture\",\"Tier\":\"Standard\",\"DataType\":\"text\"}",
+    "ClientToken": "cc-catalog-create-001"
+   },
+   "expect": {
+    "ProgressEvent.RequestToken": "${created}",
+    "ProgressEvent.OperationStatus": "SUCCESS"
+   }
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm",
+   "expect": {
+    "Parameter.Name": "/catalog/cloudcontrol/lifecycle",
+    "Parameter.Value": "created value",
+    "Parameter.Version": 1,
+    "Parameter.Type": "String"
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect": {
+    "ResourceDescription.Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect_json": {
+    "ResourceDescription.Properties": {
+     "Name": "/catalog/cloudcontrol/lifecycle",
+     "Type": "String",
+     "Value": "created value",
+     "DataType": "text",
+     "Arn": "arn:aws:ssm:us-east-1:000000000000:parameter/catalog/cloudcontrol/lifecycle"
+    }
+   }
+  },
+  {
+   "op": "list_resources",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "MaxResults": 100
+   },
+   "expect": {
+    "TypeName": "AWS::SSM::Parameter"
+   },
+   "expect_contains": {
+    "ResourceDescriptions": {
+     "Identifier": "/catalog/cloudcontrol/lifecycle"
+    }
+   }
+  },
+  {
+   "op": "put_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle",
+    "Type": "String",
+    "Value": "native SSM value",
+    "Overwrite": true
+   },
+   "client": "ssm",
+   "expect": {
+    "Version": 2
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect": {
+    "ResourceDescription.Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect_json": {
+    "ResourceDescription.Properties": {
+     "Name": "/catalog/cloudcontrol/lifecycle",
+     "Type": "String",
+     "Value": "native SSM value",
+     "DataType": "text",
+     "Arn": "arn:aws:ssm:us-east-1:000000000000:parameter/catalog/cloudcontrol/lifecycle"
+    }
+   }
+  },
+  {
+   "op": "update_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle",
+    "PatchDocument": "[{\"op\":\"test\",\"path\":\"/Value\",\"value\":\"native SSM value\"},{\"op\":\"replace\",\"path\":\"/Value\",\"value\":\"revised value\"}]",
+    "ClientToken": "cc-catalog-update-001"
+   },
+   "save": {
+    "updated": "ProgressEvent.RequestToken"
+   },
+   "expect": {
+    "ProgressEvent.Operation": "UPDATE"
+   },
+   "waiter": {
+    "name": "resource_request_success",
+    "args": {
+     "RequestToken": "${updated}"
+    }
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${updated}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "SUCCESS",
+    "ProgressEvent.Operation": "UPDATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle"
+   }
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm",
+   "expect": {
+    "Parameter.Name": "/catalog/cloudcontrol/lifecycle",
+    "Parameter.Value": "revised value",
+    "Parameter.Version": 3,
+    "Parameter.Type": "String"
+   }
+  },
+  {
+   "op": "list_resource_requests",
+   "args": {
+    "ResourceRequestStatusFilter": {
+     "Operations": [
+      "UPDATE"
+     ],
+     "OperationStatuses": [
+      "SUCCESS"
+     ]
+    }
+   },
+   "expect": {
+    "ResourceRequestStatusSummaries#count": 1,
+    "ResourceRequestStatusSummaries[0].RequestToken": "${updated}"
+   }
+  }
+ ],
+ "isolation": [
+  {
+   "op": "list_resource_requests",
+   "expect": {
+    "ResourceRequestStatusSummaries#count": 0
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm",
+   "error": "ParameterNotFound"
+  },
+  {
+   "op": "put_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle",
+    "Type": "String",
+    "Value": "separate team"
+   },
+   "client": "ssm",
+   "expect": {
+    "Version": 1
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect": {
+    "ResourceDescription.Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect_json": {
+    "ResourceDescription.Properties": {
+     "Name": "/catalog/cloudcontrol/lifecycle",
+     "Type": "String",
+     "Value": "separate team",
+     "DataType": "text",
+     "Arn": "arn:aws:ssm:us-east-1:000000000000:parameter/catalog/cloudcontrol/lifecycle"
+    }
+   }
+  },
+  {
+   "op": "delete_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm"
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "error": "ResourceNotFoundException"
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${created}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "SUCCESS",
+    "ProgressEvent.Operation": "CREATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle"
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${updated}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "SUCCESS",
+    "ProgressEvent.Operation": "UPDATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle"
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${cancel}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "CANCEL_COMPLETE",
+    "ProgressEvent.Operation": "CREATE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/cancelled"
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect": {
+    "ResourceDescription.Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "expect_json": {
+    "ResourceDescription.Properties": {
+     "Name": "/catalog/cloudcontrol/lifecycle",
+     "Type": "String",
+     "Value": "revised value",
+     "DataType": "text",
+     "Arn": "arn:aws:ssm:us-east-1:000000000000:parameter/catalog/cloudcontrol/lifecycle"
+    }
+   }
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm",
+   "expect": {
+    "Parameter.Name": "/catalog/cloudcontrol/lifecycle",
+    "Parameter.Value": "revised value",
+    "Parameter.Version": 3,
+    "Parameter.Type": "String"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "op": "delete_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle",
+    "ClientToken": "cc-catalog-delete-001"
+   },
+   "expect": {
+    "ProgressEvent.Operation": "DELETE"
+   },
+   "save": {
+    "deleted": "ProgressEvent.RequestToken"
+   },
+   "waiter": {
+    "name": "resource_request_success",
+    "args": {
+     "RequestToken": "${deleted}"
+    }
+   }
+  },
+  {
+   "op": "get_resource_request_status",
+   "args": {
+    "RequestToken": "${deleted}"
+   },
+   "expect": {
+    "ProgressEvent.OperationStatus": "SUCCESS",
+    "ProgressEvent.Operation": "DELETE",
+    "ProgressEvent.Identifier": "/catalog/cloudcontrol/lifecycle"
+   }
+  },
+  {
+   "op": "get_resource",
+   "args": {
+    "TypeName": "AWS::SSM::Parameter",
+    "Identifier": "/catalog/cloudcontrol/lifecycle"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/lifecycle"
+   },
+   "client": "ssm",
+   "error": "ParameterNotFound"
+  },
+  {
+   "op": "get_parameter",
+   "args": {
+    "Name": "/catalog/cloudcontrol/cancelled"
+   },
+   "client": "ssm",
+   "error": "ParameterNotFound"
+  },
+  {
+   "op": "list_resource_requests",
+   "args": {
+    "ResourceRequestStatusFilter": {
+     "Operations": [
+      "DELETE"
+     ],
+     "OperationStatuses": [
+      "SUCCESS"
+     ]
+    }
+   },
+   "expect": {
+    "ResourceRequestStatusSummaries[0].RequestToken": "${deleted}"
+   }
+  }
+ ]
+}

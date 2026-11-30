@@ -1,5 +1,6 @@
 {
  "client": "servicediscovery",
+ "inject_host_prefix": false,
  "steps": [
   {"op": "create_http_namespace", "args": {"Name": "fixture-ns", "Description": "fixture", "CreatorRequestId": "fixture-1", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"op1": "OperationId"}},
   {"op": "create_http_namespace", "args": {"Name": "fixture-ns", "Description": "fixture", "CreatorRequestId": "fixture-1", "Tags": [{"Key": "team", "Value": "a"}]}, "expect": {"OperationId": "${op1}"}},
@@ -10,16 +11,36 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${arn}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${arn}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${arn}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
-  {"op": "get_operation", "args": {"OperationId": "${op1}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_namespace", "args": {"Id": "ns-ghost0000000000"}, "error": "NamespaceNotFound"}
+  {"op": "get_operation", "args": {"OperationId": "${op1}"}, "expect": {"Operation.Status": "SUCCESS", "Operation.Targets.NAMESPACE": "${ns}"}},
+  {"op": "get_namespace", "args": {"Id": "ns-ghost0000000000"}, "error": "NamespaceNotFound"},
+  {"op": "create_service", "args": {"Name": "fixture-web", "NamespaceId": "${ns}", "Type": "HTTP", "HealthCheckCustomConfig": {"FailureThreshold": 1}, "CreatorRequestId": "create-fixture-svc"}, "save": {"svc": "Service.Id", "svcarn": "Service.Arn"}},
+  {"op": "get_service", "args": {"Id": "${svc}"}, "expect": {"Service.InstanceCount": 0, "Service.NamespaceId": "${ns}"}},
+  {"op": "list_services", "args": {"Filters": [{"Name": "NAMESPACE_ID", "Values": ["${ns}"], "Condition": "EQ"}]}, "expect": {"Services#count": 1}},
+  {"op": "register_instance", "args": {"ServiceId": "${svc}", "InstanceId": "worker", "Attributes": {"AWS_INSTANCE_IPV4": "192.0.2.7", "color": "blue"}, "CreatorRequestId": "reg-1"}, "save": {"reg": "OperationId"}},
+  {"op": "get_operation", "args": {"OperationId": "${reg}"}, "expect": {"Operation.Targets.INSTANCE": "worker", "Operation.Status": "SUCCESS"}},
+  {"op": "get_instance", "args": {"ServiceId": "${svc}", "InstanceId": "worker"}, "expect": {"Instance.Attributes.color": "blue"}},
+  {"op": "list_instances", "args": {"ServiceId": "${svc}"}, "expect": {"Instances#count": 1}},
+  {"op": "get_instances_health_status", "args": {"ServiceId": "${svc}", "Instances": ["worker"]}, "expect": {"Status.worker": "HEALTHY"}},
+  {"op": "discover_instances_revision", "args": {"NamespaceName": "fixture-ns", "ServiceName": "fixture-web"}, "save": {"rev": "InstancesRevision"}},
+  {"op": "discover_instances", "args": {"NamespaceName": "fixture-ns", "ServiceName": "fixture-web", "QueryParameters": {"color": "blue"}}, "expect": {"Instances#count": 1, "Instances[0].HealthStatus": "HEALTHY", "InstancesRevision": "${rev}"}},
+  {"op": "update_instance_custom_health_status", "args": {"ServiceId": "${svc}", "InstanceId": "worker", "Status": "UNHEALTHY"}},
+  {"op": "delete_namespace", "args": {"Id": "${ns}"}, "error": "ResourceInUse", "status": 400},
+  {"op": "delete_service", "args": {"Id": "${svc}"}, "error": "ResourceInUse", "status": 400}
  ],
  "isolation": [
-  {"op": "list_namespaces", "args": {}, "expect": {"Namespaces#count": 0}}
+  {"op": "list_namespaces", "args": {}, "expect": {"Namespaces#count": 0}},
+  {"op": "list_services", "args": {}, "expect": {"Services#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_namespace", "args": {"Id": "${ns}"}, "expect": {"Namespace.Description": "updated"}}
+  {"op": "get_namespace", "args": {"Id": "${ns}"}, "expect": {"Namespace.Description": "updated"}},
+  {"op": "get_instance", "args": {"ServiceId": "${svc}", "InstanceId": "worker"}, "expect": {"Instance.Attributes.color": "blue"}}
  ],
  "cleanup": [
+  {"op": "deregister_instance", "args": {"ServiceId": "${svc}", "InstanceId": "worker"}, "save": {"dreg": "OperationId"}},
+  {"op": "get_operation", "args": {"OperationId": "${dreg}"}, "expect": {"Operation.Type": "DEREGISTER_INSTANCE", "Operation.Status": "SUCCESS"}},
+  {"op": "discover_instances", "args": {"NamespaceName": "fixture-ns", "ServiceName": "fixture-web", "HealthStatus": "ALL"}, "expect": {"Instances#count": 0}},
+  {"op": "delete_service", "args": {"Id": "${svc}"}},
+  {"op": "list_services", "args": {}, "expect": {"Services#count": 0}},
   {"op": "delete_namespace", "args": {"Id": "${ns}"}},
   {"op": "list_namespaces", "args": {}, "expect": {"Namespaces#count": 0}}
  ]

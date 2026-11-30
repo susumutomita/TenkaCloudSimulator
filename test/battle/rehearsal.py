@@ -68,7 +68,15 @@ parser.add_argument('--userdata-timeout', type=float, default=1500.0)
 parser.add_argument('--stop-after', default='')
 parser.add_argument('--console-form-smoke', action='store_true',
                     help='run only the separate guarded EC2 console wire launch and physical cleanup witness')
+parser.add_argument('--ssm-inventory-coordination', help='private opt-in two-team inventory coordination directory')
+parser.add_argument('--ssm-inventory-team', choices=('a', 'b'))
+parser.add_argument('--ssm-inventory-browser', action='store_true')
+parser.add_argument('--ssm-command-session-probe', action='store_true')
 args = parser.parse_args()
+if args.ssm_inventory_coordination or args.ssm_inventory_team or args.ssm_inventory_browser or args.ssm_command_session_probe:
+    if not (args.ssm_inventory_coordination and args.ssm_inventory_team and args.stop_after == 'initialize'
+            and not args.console_form_smoke):
+        parser.error('inventory acceptance requires a paired team, coordination and --stop-after initialize')
 
 REGION = args.region
 WORK = pathlib.Path(args.work).resolve()
@@ -1028,6 +1036,29 @@ try:
           stack.get('StackName') == prefix and (not submitted_stack_id or submitted_stack_id == stack_id)
           and not event_page.get('NextToken')
           and matches_completed_stack_instance(events, stack_id, instance, instance_inventory(ec2)))
+    if args.ssm_inventory_coordination:
+        # Isolated opt-in service acceptance. The normal rehearsal, its public
+        # checks, SDK configuration and game flow are unchanged.
+        import importlib.util
+        def inventory_module(name):
+            spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).with_name(name + '.py'))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            return module
+        browser = inventory_module('ssm_inventory_browser').run if args.ssm_inventory_browser else None
+        command_session = inventory_module('ssm_command_session_probe') if args.ssm_command_session_probe else None
+        inventory_module('ssm_inventory_probe').run(
+            client=client, endpoint=ENDPOINT, region=REGION, instance_id=instance,
+            stack_id=stack_id, external_id=external_id, viewer_role_arn=outputs['ParticipantViewerRoleArn'],
+            coordination_dir=args.ssm_inventory_coordination, team=args.ssm_inventory_team, work_dir=WORK,
+            instance_inventory=lambda: instance_inventory(instance_read_client(TOKEN)),
+            baseline_instances=before_instances, stack_name_prefix=prefix,
+            owned_guest_processes=lambda: qemu_processes() + supervisor_processes(), browser_hook=browser,
+            command_session_hook=command_session.run if command_session else None,
+            timeout_hook=command_session.timeout_before_teardown if command_session else None,
+            command_role=disruption_role,
+            peer_after_exit_hook=command_session.verify_peer_after_exit if command_session else None)
     if stop_here('initialize'):
         raise SystemExit(0)
 

@@ -1,6 +1,10 @@
 {
  "api": "compute.v1",
  "steps": [
+  {"call": "interconnectLocations.list", "args": {"project": "tenkacloud-local", "maxResults": 1}, "expect": {"items#count": 1, "items[0].name": "jnb-zone1-850"}},
+  {"call": "interconnectLocations.get", "args": {"project": "tenkacloud-local", "interconnectLocation": "kix-zone1-1791"}, "expect": {"name": "kix-zone1-1791", "city": "Osaka", "availabilityZone": "zone1"}},
+  {"call": "interconnectRemoteLocations.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 4, "kind": "compute#interconnectRemoteLocationList"}},
+  {"call": "interconnectRemoteLocations.get", "args": {"project": "tenkacloud-local", "interconnectRemoteLocation": "aws-eqos1"}, "expect": {"remoteService": "Amazon Web Services", "permittedConnections#count": 2, "permittedConnections[0].interconnectLocation": "https://www.googleapis.com/compute/v1/projects/tenkacloud-local/global/interconnectLocations/kix-zone1-1791"}},
   {"call": "networks.insert", "args": {"project": "tenkacloud-local"}, "body": {"name": "fixture-vpc", "autoCreateSubnetworks": false, "description": "Fixture"}, "save": {"op": "name"}, "expect": {"status": "DONE", "operationType": "insert", "kind": "compute#operation"}},
   {"call": "globalOperations.get", "args": {"project": "tenkacloud-local", "operation": "${op}"}, "expect": {"status": "DONE"}},
   {"call": "globalOperations.wait", "args": {"project": "tenkacloud-local", "operation": "${op}"}, "expect": {"targetLink": "https://www.googleapis.com/compute/v1/projects/tenkacloud-local/global/networks/fixture-vpc"}},
@@ -98,23 +102,36 @@
   {"call": "interconnectAttachments.patch", "args": {"project": "tenkacloud-local", "region": "us-central1", "interconnectAttachment": "vlan"}, "body": {"adminEnabled": true}},
   {"call": "interconnectAttachments.setLabels", "args": {"project": "tenkacloud-local", "region": "us-central1", "resource": "vlan"}, "body": {"labels": {"partner": "none"}, "labelFingerprint": "${ilf}"}},
   {"call": "interconnectAttachments.insert", "args": {"project": "tenkacloud-local", "region": "us-central1"}, "body": {"name": "dedicated", "type": "DEDICATED", "router": "regions/us-central1/routers/edge", "interconnect": "global/interconnects/x", "edgeAvailabilityDomain": "AVAILABILITY_DOMAIN_1"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "crossSiteNetworks.insert", "args": {"project": "tenkacloud-local", "validateOnly": true}, "body": {"name": "site"}, "expect": {"status": "DONE"}},
+  {"call": "crossSiteNetworks.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 0}},
+  {"call": "crossSiteNetworks.insert", "args": {"project": "tenkacloud-local", "requestId": "e7072114-a979-4a9c-94e9-03f9ba6d4788"}, "body": {"name": "site", "description": "Empty container"}, "save": {"siteOp": "name", "siteID": "targetId"}},
+  {"call": "globalOperations.get", "args": {"project": "tenkacloud-local", "operation": "${siteOp}"}, "expect": {"status": "DONE", "targetLink": "https://www.googleapis.com/compute/v1/projects/tenkacloud-local/global/crossSiteNetworks/site"}},
+  {"call": "crossSiteNetworks.patch", "args": {"project": "tenkacloud-local", "crossSiteNetwork": "site", "updateMask": "description"}, "body": {"description": "Updated locally"}, "expect": {"operationType": "patch"}},
+  {"call": "crossSiteNetworks.get", "args": {"project": "other-project", "crossSiteNetwork": "site"}, "error": "PERMISSION_DENIED", "status": 403},
+  {"call": "wireGroups.insert", "args": {"project": "tenkacloud-local", "crossSiteNetwork": "site"}, "body": {"name": "unavailable"}, "error": "UNIMPLEMENTED", "status": 501},
   {"call": "networks.delete", "args": {"project": "tenkacloud-local", "network": "fixture-vpc"}, "error": "FAILED_PRECONDITION", "status": 400},
   {"call": "instances.insert", "args": {"project": "tenkacloud-local", "zone": "us-central1-a"}, "body": {"name": "vm", "machineType": "zones/us-central1-a/machineTypes/e2-small"}, "error": "UNIMPLEMENTED", "status": 501},
   {"call": "networks.get", "args": {"project": "tenkacloud-local", "network": "missing"}, "error": "NOT_FOUND", "status": 404},
   {"call": "networks.list", "args": {"project": "other-project"}, "error": "PERMISSION_DENIED", "status": 403}
  ],
  "isolation": [
+  {"call": "crossSiteNetworks.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 0}},
   {"call": "networks.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 0}},
   {"call": "disks.list", "args": {"project": "tenkacloud-local", "zone": "us-central1-a"}, "expect": {"items#count": 0}},
   {"call": "securityPolicies.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
+  {"call": "crossSiteNetworks.get", "args": {"project": "tenkacloud-local", "crossSiteNetwork": "site"}, "expect": {"name": "site", "id": "${siteID}", "kind": "compute#crossSiteNetwork", "description": "Updated locally"}},
+  {"call": "crossSiteNetworks.insert", "args": {"project": "tenkacloud-local", "requestId": "e7072114-a979-4a9c-94e9-03f9ba6d4788"}, "body": {"name": "site", "description": "Empty container"}, "expect": {"name": "${siteOp}", "targetId": "${siteID}"}},
   {"call": "networks.get", "args": {"project": "tenkacloud-local", "network": "fixture-vpc"}, "expect": {"routingConfig.routingMode": "GLOBAL"}},
   {"call": "disks.get", "args": {"project": "tenkacloud-local", "zone": "us-central1-a", "disk": "data"}, "expect": {"sizeGb": "40", "labels.team": "a"}},
   {"call": "globalForwardingRules.get", "args": {"project": "tenkacloud-local", "forwardingRule": "http"}, "expect": {"labels.lb": "web", "target": "https://www.googleapis.com/compute/v1/projects/tenkacloud-local/global/targetHttpProxies/proxy"}},
   {"call": "routers.get", "args": {"project": "tenkacloud-local", "region": "us-central1", "router": "edge"}, "expect": {"bgpPeers[0].peerAsn": 65001}}
  ],
  "cleanup": [
+  {"call": "crossSiteNetworks.delete", "args": {"project": "tenkacloud-local", "crossSiteNetwork": "site", "requestId": "09570322-6a09-4e62-9c53-319b357b353c"}, "save": {"siteDelete": "name"}},
+  {"call": "crossSiteNetworks.delete", "args": {"project": "tenkacloud-local", "crossSiteNetwork": "site", "requestId": "09570322-6a09-4e62-9c53-319b357b353c"}, "expect": {"name": "${siteDelete}"}},
+  {"call": "crossSiteNetworks.list", "args": {"project": "tenkacloud-local"}, "expect": {"items#count": 0}},
   {"call": "globalForwardingRules.delete", "args": {"project": "tenkacloud-local", "forwardingRule": "http"}},
   {"call": "targetHttpProxies.delete", "args": {"project": "tenkacloud-local", "targetHttpProxy": "proxy"}},
   {"call": "urlMaps.delete", "args": {"project": "tenkacloud-local", "urlMap": "site"}},

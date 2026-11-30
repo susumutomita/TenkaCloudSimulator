@@ -6,6 +6,8 @@ import "encoding/json"
 type Kind string
 
 const (
+	// Native binds a service-owned finite operation with no generic catalog resource.
+	Native   Kind = "native"
 	Create   Kind = "create"
 	Read     Kind = "read"
 	List     Kind = "list"
@@ -14,6 +16,8 @@ const (
 	Tag      Kind = "tag"
 	Untag    Kind = "untag"
 	ListTags Kind = "list-tags"
+	// Query evaluates a service-owned report without creating a resource.
+	Query Kind = "query"
 	// Put creates the identified resource or replaces its supplied members.
 	Put Kind = "put"
 )
@@ -27,6 +31,9 @@ const (
 // rendered when the official list output is a list of strings.
 type Op struct {
 	Name string
+	// Handle implements a service-owned operation against its own state.
+	// Such operations are advertised separately from generic resource CRUD.
+	Handle func(*request) (map[string]any, error)
 	// Merged runs on the merged stored document of an update before it is
 	// committed, with the members the request supplied. It may normalize the
 	// document (for example drop settings a transition makes inapplicable)
@@ -49,6 +56,8 @@ type Op struct {
 	// AuthorizeParent binds a child Read/Put to its resolved parent's ARN.
 	// The child ARN remains an internal storage identity, not an IAM target.
 	AuthorizeParent bool
+	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
+	ListRequiresWildcard bool
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
@@ -138,6 +147,8 @@ type Resource struct {
 	// are generators: $arn, $id, $name, $now, $account, $region, $parentArn,
 	// $parentId, $parentName. Other values are stored literally.
 	Generate map[string]any
+	// InitDocument derives creation metadata from the completed initial document.
+	InitDocument func(document map[string]any)
 	// Aliases maps create/update input members onto differently named
 	// stored members of the official resource shape.
 	Aliases map[string]string
@@ -153,6 +164,9 @@ type Resource struct {
 	// for each element of a list (Policy.RuleGroupReferences[].ResourceArn,
 	// DatasetArns[]).
 	Refs map[string]string
+	// CheckRef checks service-specific compatibility with the resolved reference
+	// before a write and again in the transaction that commits the reference.
+	CheckRef func(region, account string, document map[string]any, target row) error
 	// InUse refuses deleting this resource while a Refs member of another
 	// live resource of the service names it; the value is the official
 	// exception code reported (the dependents family when the operation
@@ -177,6 +191,13 @@ type Resource struct {
 	// FirewallPolicyResponse metadata); an output returns one in its
 	// top-level member of the same name.
 	Beside []string
+}
+
+func (r *Resource) liveLimit() int {
+	if r.Limit == 0 {
+		return defaultKindLimit
+	}
+	return r.Limit
 }
 
 // Service is a reviewed bounded specification of one official AWS service.

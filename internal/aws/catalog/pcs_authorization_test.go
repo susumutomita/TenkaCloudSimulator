@@ -1,8 +1,11 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -27,9 +30,8 @@ func pcsGrantOnly(h *harness, action string, resources ...string) {
 func pcsIAMSeed(t *testing.T, h *harness) (string, string, string) {
 	t.Helper()
 	cluster, group := pcsAssociationSeed(t, h, "iam-cluster")
-	queue := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "iam-queue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
-	expect(t, queue, 200, "")
-	return cluster, group, str(queue.body["queue"].(map[string]any)["id"])
+	queue := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "iam-queue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+	return cluster, group, str(queue["queue"].(map[string]any)["id"])
 }
 
 func TestPCSOfficialActionResourceTable(t *testing.T) {
@@ -123,17 +125,16 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 			}
 			pcsGrantOnly(h, operation, targets...)
 			got := h.json1("pcs", operation, input)
-			expect(t, got, 200, "")
-			if operation == "CreateComputeNodeGroup" {
-				if arn := str(got.body["computeNodeGroup"].(map[string]any)["arn"]); !strings.HasPrefix(arn, parent+"/computenodegroup/") {
-					t.Fatal("noncanonical new group ARN", arn)
+			switch operation {
+			case "CreateComputeNodeGroup", "CreateQueue", "UpdateComputeNodeGroup":
+				expect(t, got, 400, "ConflictException")
+				if got.body["resourceId"] != cluster || got.body["resourceType"] != "cluster" {
+					t.Fatal("wrong availability target", got.body)
 				}
+			default:
+				expect(t, got, 200, "")
 			}
-			if operation == "CreateQueue" {
-				if arn := str(got.body["queue"].(map[string]any)["arn"]); !strings.HasPrefix(arn, parent+"/queue/") {
-					t.Fatal("noncanonical new queue ARN", arn)
-				}
-			}
+
 		})
 	}
 }
@@ -254,4 +255,92 @@ func TestPCSCanonicalIAMRefusesRetargetedStoredARN(t *testing.T) {
 	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET arn=?,document=? WHERE id=? AND kind='queue'", canonical, string(originalDocument), queue); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPCSTagScopeAndPolicyOrdering(t *testing.T) {
+	h := newPCSHarness(t)
+	cluster := h.json1("pcs", "CreateCluster", map[string]any{
+		"clusterName": "tag-scope", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"},
+		"size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}},
+		"tags": map[string]string{"example": "saved"},
+	})
+	expect(t, cluster, 200, "")
+	arn := str(cluster.body["cluster"].(map[string]any)["arn"])
+	missing := "arn:aws:pcs:us-east-1:000000000000:cluster/pcs_missing001"
+	before := groupCatalogFrame(t, h.db)
+	call := func(t *testing.T, operation, region string, input map[string]any) reply {
+		t.Helper()
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		req.Header.Set("X-Amz-Target", "AWSParallelComputingService."+operation)
+		req.Header.Set("Content-Type", "application/x-amz-json-1.0")
+		sign(req, "pcs", region)
+		return h.do(req)
+	}
+	check := func(t *testing.T, operation, scope, target string, input map[string]any, found bool) {
+		t.Helper()
+		grant := "pcs:" + operation + " " + target
+		want := []string{"simulator-admin " + grant}
+		h.policy.calls = nil
+		h.policy.deny[grant] = true
+		expect(t, call(t, operation, scope, input), 403, "AccessDeniedException")
+		delete(h.policy.deny, grant)
+		if !reflect.DeepEqual(h.policy.calls, want) {
+			t.Fatalf("unexpected refusal policy target: %v", h.policy.calls)
+		}
+		h.policy.calls = nil
+		response := call(t, operation, scope, input)
+		if found {
+			expect(t, response, 200, "")
+			if !reflect.DeepEqual(response.body["tags"], map[string]any{"example": "saved"}) {
+				t.Fatalf("same-scope tags not retained: %v", response.body)
+			}
+		} else {
+			expect(t, response, 400, "ResourceNotFoundException")
+		}
+		if !reflect.DeepEqual(h.policy.calls, want) {
+			t.Fatalf("unexpected authorized policy target: %v", h.policy.calls)
+		}
+	}
+	for _, scope := range []struct {
+		name, region, arn string
+		found             bool
+	}{
+		{"same-region", "us-east-1", arn, true},
+		{"missing", "us-east-1", missing, false},
+		{"another-region", "ap-northeast-1", arn, false},
+		{"another-account", "us-east-1", strings.Replace(arn, ":000000000000:", ":111111111111:", 1), false},
+	} {
+		t.Run(scope.name, func(t *testing.T) {
+			check(t, "ListTagsForResource", scope.region, "*", map[string]any{"resourceArn": scope.arn}, scope.found)
+			if !scope.found {
+				check(t, "TagResource", scope.region, scope.arn, map[string]any{"resourceArn": scope.arn, "tags": map[string]string{"example": "changed"}}, false)
+				check(t, "UntagResource", scope.region, scope.arn, map[string]any{"resourceArn": scope.arn, "tagKeys": []string{"example"}}, false)
+			}
+		})
+	}
+	if !reflect.DeepEqual(before, groupCatalogFrame(t, h.db)) {
+		t.Fatal("non-mutating scope tests changed catalog state")
+	}
+
+	t.Run("wildcard-denial-precedes-store-access", func(t *testing.T) {
+		// A closed test store distinguishes a policy decision from a native read.
+		h := newPCSHarness(t)
+		if err := h.db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		const action = "pcs:ListTagsForResource *"
+		h.policy.deny[action] = true
+		input := map[string]any{"resourceArn": missing}
+		expect(t, h.json1("pcs", "ListTagsForResource", input), 403, "AccessDeniedException")
+		delete(h.policy.deny, action)
+		expect(t, h.json1("pcs", "ListTagsForResource", input), 500, "InternalFailure")
+		decision := "simulator-admin " + action
+		if !reflect.DeepEqual(h.policy.calls, []string{decision, decision}) {
+			t.Fatalf("expected a single wildcard decision per request: %v", h.policy.calls)
+		}
+	})
 }

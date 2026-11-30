@@ -1,40 +1,40 @@
 {
   "version": 1,
-  "base_sha": "fd803075c37af3faa377f550c8e1cd52b3cfbbb1",
+  "base_sha": "c927a4f7d7b2da4f25f08162028b9fd36f87d386",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "3e76cd6593c1979bb46805cf064bdf9e0572d1ae79214a03a7b0f56cceeb25f6",
+      "sha256": "0b3001ae39e6867cd33addcfdb04c582911bad6daad94291b66e1ee5fc929b00",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Explain the bounded PCS queue ownership, availability refusal and historical cleanup without a provisioning claim; keep the existing main service entries.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "daff1d9863e5f6fe41cf414c3e550ce5da8f8215f7704793712d34a7d4ec86f7",
+      "sha256": "cbb4f8597d394638e2bb1c8f3c322d828ef8f48b3cb675f577dc2029a4a0bfc2",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Match the PCS source service bounds and generated wire reference. Explicitly exclude a usable scheduler, launch-template/profile admission and changed queue settings during cleanup.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5ef6b9c86051d90c0df50d5acec4ec9b36cde5293716bd3cd2e174fb8dd202a1",
+      "sha256": "c1afc49965b69ec4b6c6f2649e563481afcb6643dad4b1230b4e3cac9584aa89",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Document canonical PCS IAM, pending status and the available historical detachment/storage path, distinct from all current main workflows.",
       "models": []
     },
     {
       "path": "docs/pcs-queue-associations.md",
-      "sha256": "7c2ec5fafb65878ec9a45a89e5bdc5bf46e9588a5bdac3f958f90832bb1e8003",
+      "sha256": "692a4b8f487df533f6847dd0b5f3a4774654b3c27e829e0213db5cce3510b1c6",
       "disposition": "documentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "State the checked queue reference, stored identity and request outcome contract, including unavailable admission, preserved stored settings during detachment, and separate persistence-component tests.",
       "models": []
     },
     {
       "path": "formal/PCSQueueAssociations.cfg",
       "sha256": "8f5fc9264c5145f23d20dadb69fdeb1572218e55d74967e586eaf7cbc75b5402",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Configure the finite PCS association model controls without any claim of mounted wire execution, IAM implementation or real lifecycle.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -53,7 +53,7 @@
       "path": "formal/PCSQueueAssociations.tla",
       "sha256": "b523e3aede244565e4d16a71a6ceb96d427f39188a737e9468c54eae4ea20edc",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Model finite same-scope metadata reference and atomic acceptance/refusal/cancellation with committed resource state.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -70,16 +70,31 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d95432f886b43530e91ea4b72646fe67960d93d989c4688854aaaca052eec84a",
+      "sha256": "06f602be2acbdc25374fe7df3db0c6011f31dcc8b53a30a1ed7499c98f26f5b0",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Append only the reviewed PCSQueueAssociations model and its exact source scopes. Preserve every current-main model, invariant and mutation entry; omit separate prerequisite models.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/pcs_authorization.go",
-      "sha256": "cf151c8118d899e2f2ad8c23fa4c352bfb5a8ffcf6552add4ffb809dda834dbb",
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "bce01addf37d11ebc0447e88d1af49a029885de94225a218a07fb526f1899b80",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Add PCS-specific wire error projection for admitted identity and modeled failures; keep existing CodeCommit, LiveAnalytics and other error handlers. Bind only the abstract rejection preservation property.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "RejectedUnchanged"
+          ],
+          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_authorization.go",
+      "sha256": "a90984de515840ed52dfb444f35680680348ba52d82d2a0cc09d5b7e57958d9e",
+      "disposition": "modeled",
+      "reason": "Classify official PCS action targets and canonical stored identity with one compound snapshot. Wildcard ListTags policy gates candidate access, actual persisted tag lookup is constrained to the selected Region/account, and mutations on hits authorize canonical targets.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -96,30 +111,52 @@
     },
     {
       "path": "internal/aws/catalog/pcs_authorization_test.go",
-      "sha256": "3d15b04a06379ea673bfa2a0c18cf6fd881725be9ac5f3e5b32815bf1271485f",
+      "sha256": "b9087b44617e98797e714742091aa7b71213b1f87eaa4a2da59f0afcefcd18e3",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Verify the PCS action table and canonical legacy mappings. Exercise same-scope, missing and out-of-scope tag contracts with exact policy targets; a closed local store verifies wildcard policy refusal before any candidate storage read.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_availability.go",
+      "sha256": "2e94870e486d0e1f7cfb5d5afbccf66aba7baa949be1e84a37be3e20440e9bc7",
+      "disposition": "modeled",
+      "reason": "Fail closed for native PCS child admission on unavailable parents and distinguish only the authorized historical association-only cleanup. Refused normal writes do not modify historical queue settings.",
+      "models": [
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "RejectedUnchanged"
+          ],
+          "limits": "Only abstract RejectedUnchanged is bound for unavailable admission; no proof of PCS status selection, HTTP/error fields, SDK, IAM, SQLite timing, backend readiness or Go refinement. Actual native/stock SDK evidence is separate."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/pcs_availability_test.go",
+      "sha256": "27646086fc2bcb9da7a0ba646e78d5eb9d4d44d57b699b8eb05f8f17aa935429",
+      "disposition": "test-support",
+      "reason": "Exercise native catalog dispatch refusals, modeled typed faults, owner/peer committed frame preservation, denial before detach, and authorized association-only cleanup that preserves stored settings.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/pcs_legacy_fixture_test.go",
       "sha256": "fd9c79c8ed565ba97cb75535c6469b814c3a47cd0fd191e4517aa4ac0c600a56",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Verify genuine archived legacy PCS identities are readable during the bounded migration-free metadata lifecycle.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/pcs_queue_contract_test.go",
-      "sha256": "d0029d71b99972114c1893456cfff8fefab476942653a346161dac357162ba86",
+      "sha256": "ce005df11ea2244224d3e06bf0c0beecf48df99203d9e3cbea186a71caf219d8",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Keep changed native response property and historical storage behavior assertions distinct from unimplemented provisioning.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/pcs_queue_references.go",
-      "sha256": "e3b5764c617e35465678256e819c85caaa0945723ebd9983703b00e803b02b8b",
+      "sha256": "bb8de54e2b177fd6ea5ae636bfcedc2736a56f7922828749f2e613bbec07a084",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Validate actual same-region, same-parent group references before storage and under the write transaction; context-aware association writes preserve committed metadata on interruption.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -136,30 +173,37 @@
     },
     {
       "path": "internal/aws/catalog/pcs_queue_references_test.go",
-      "sha256": "8ccdd7b93b40e9876146453c35d112e1786ff70caf3a560a56f87bb16c877c03",
+      "sha256": "1d399f204e648aee9db50c05d94ce7f2d2586a23daa1b10d48935e8660b97631",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Verify existing same-parent association controls, reference recheck, transactions and unchanged frames for ordinary denial, cancel, and competing scoped storage actions.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/pcs_saved_identity_refusal_test.go",
+      "sha256": "af72f7cbfa652c774ac817f843544f7b7052dde7ed92ec1be35adac0c5fa6c37",
+      "disposition": "test-support",
+      "reason": "Verify typed native refusal/repair with actual saved identities, proper legacy alias behavior, committed resources/tokens/sequence and independent peer isolation.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/pcs_snapshot_test.go",
       "sha256": "c5ce1c0b7fbbad67425da3622388706c33695f8ccf2cd7c29201412ff4816602",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Verify the existing compound PCS policy capture is a single snapshot, with ordinary grants/refusals and fail-closed missing authority.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/pcs_transaction_context_test.go",
-      "sha256": "8eb3a8773ae7c3ed7b42c8ea3cccdbc819567939c669ffc9927f0f0b0376b0e0",
+      "sha256": "a11c62ff1e97da831e8d80751d71719193f828d48f21c8ca8be203581bf2cf15",
       "disposition": "test-support",
-      "reason": "Prove six physically staged native PCS SQL cancellations/deadlines with real stored caller policy, complete durable and private peer frames after reopen, plus six actual connection-pool admission interruptions and ordinary retry. A before-fix overlay demonstrates all six transaction-admission failures; preflight HTTP latency is not claimed.",
+      "reason": "Verify request-context admission at held SQLite pool and precommit rollback of staged PCS association operations for durable owner and independent peer frames; these are lower-level storage tests.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "1c9d952c40a7fdfbfdeb4d20ea9f7a3dfcb49f4628753e893ae32aa33f6bc31c",
+      "sha256": "770944319653fd2024e1bea8b3616e1db587f8c988de6a757b8fe4f0ab63f5d6",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Integrate PCS validation, canonical request-policy dispatch, legacy identity and context fences. PCS tagging delegates to a dedicated checked scope; the other provider tag path matches current main. Preserve existing Cloud Map and other catalog cancellation/read behavior.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -176,9 +220,9 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "0bb689ce5b7fd70eea12721ecb8a0d4a2552b39eebe325fe4dfb26d7c43bd1b5",
+      "sha256": "3d98fbb5617086391e9c1e1446849db161f710ca03e58cf6f0495df45bf8a66a",
       "disposition": "modeled",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Preserve the selected PCS operation inventory and describe actual pending metadata; canonical generation, same-scope relationships and cleanup are bounded separately from scheduler availability.",
       "models": [
         {
           "id": "PCSQueueAssociations",
@@ -195,44 +239,51 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3_test.go",
-      "sha256": "a0022c2efef50875de2d2e4f85d33bd3a961e9068f0dd4e61428e22890ec06bb",
+      "sha256": "2bac848a4278c3f330d2551b993525cc3537f8440d40bf07d17e7e3e067ff993",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Keep provider definitions and stored control-plane assertions aligned with refused native child admission and retained cleanup.",
       "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/pcs.json",
-      "sha256": "508dd5fa3cc54bd177440603e8c7afc53f33774dcadfa42fdafe0236d95908b5",
+      "sha256": "c9d1e9ee7aff7624457d6fd73138b69b3da8e221b8eb710029a35e3572c17ef8",
       "disposition": "presentation",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Preserve pinned endpoints and operation schemas; project the revised metadata-only PCS availability and detach-only constraints from the source service bounds.",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b5bb438bd2531a911288a43b413b01f58add0cd32fef6956b9441dd942ec226b",
+      "sha256": "d794fc6a3be197c18fe7ae30f44f203fc2b8305c03bcb065c97d1748e0446305",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Add only PCSQueueAssociations, its finite invariants, exact source scopes and mutation requirements; preserve the current main model registry controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "adbaefca4ad8d1b65a9f024259bde2bfc86923d8c31f281ef44ff1c49e8ecdbe",
+      "sha256": "38fb8ef8b664a0a2248ec9db514993040469587c26d8ce195eab9ea7a6a9de5b",
       "disposition": "formal-infrastructure",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Register the PCSQueueAssociations addition in the independent formal inventory assertion without weakening any current-main controls.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/pcs.json",
+      "sha256": "6ed80bf48df2de847e6c247e3d125c09e53ceddf624760ecf14f5d1b47a90c0a",
+      "disposition": "test-support",
+      "reason": "Retain bounded native wire fixture expectations for modeled PCS refusal and genuine historical metadata without reporting provisioned children.",
       "models": []
     },
     {
       "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": "482a57629b5b4f7a9325cb195555c17cc14c325bda199e77202c3b49547e81da",
+      "sha256": "88fe004745383af7c406ecce1b167a35509929c8b861873f7a5a316168355de6",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Use two authenticated loopback binaries, stock SDK and Console, owned pending children refusals, legacy retained configuration, restart and cleanup; initialize genuine empty versioned CLI databases before importing the exact old catalog-only archive.",
       "models": []
     },
     {
       "path": "test/fixtures/pcs-flat-88c85d9.json",
       "sha256": "91e5d62fe7c40441b41ea4169c8acc126e3cc599349967ba61980446c52a92fd",
       "disposition": "test-support",
-      "reason": "Bounded PCS association transactions, official hierarchical child IAM targets with one existing policy snapshot, and untouched legacy flat-record compatibility. No scheduler/provisioned compute.",
+      "reason": "Pin the actual earlier CLI fixture identity and its stored PCS resource/sequence data for the defensive historical compatibility test.",
       "models": []
     }
   ]

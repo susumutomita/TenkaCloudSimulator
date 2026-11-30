@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,8 +16,27 @@ import (
 // It returns the simulator decision string, where only "allowed" permits.
 type Authorizer func(ctx context.Context, principal, action, resource string) (string, error)
 
+type CodeCommitRefChange struct {
+	Region, RepositoryARN, RepositoryID, Branch, OldCommit, Commit string
+}
+
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
+	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+
+	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	// Cloud9SessionUserID resolves only an issued same-team session for a live
+	// local IAM role generation in the environment transaction.
+	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
+	CostExplorerMicrosPerByteDay int64
+	// DeliverCURReport writes the native S3 usage report in the definition transaction.
+	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
+	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
+	// RecordCodeCommitRef records a real branch change before the Git commit.
+	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
+	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
+	BedrockModelIDs  func() []string
 	Regions          []string
 	Account          string
 	DefaultPrincipal string
@@ -25,6 +45,8 @@ type Config struct {
 	// dependent IAM checks. Every membership page requests a fresh evaluator.
 	AuthorizeSnapshot func(context.Context, string) (func(action, resource string) string, error)
 	Now               func() time.Time
+	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
+	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -47,6 +69,8 @@ type Engine struct {
 	bySigning map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
 	byQuery         map[string]*binding
+	quotaHistoryKey [32]byte
+	cePageKey       [32]byte
 	ownedPrivateRDS privateRDSLifecycle // installed only by trusted native composition
 }
 
@@ -59,6 +83,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.CostExplorerMicrosPerByteDay < 0 || cfg.CostExplorerMicrosPerByteDay > 1_000_000 {
+		return nil, errors.New("the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day")
+	}
 	s, err := newStore(db)
 	if err != nil {
 		return nil, err
@@ -66,10 +93,35 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
 	seen := map[string]bool{}
 	for _, spec := range services {
+		if spec != nil && spec.Model == "budgets" {
+			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "sesv2" {
+			if _, err := db.Exec(sesIdentitySchema + "; " + sesSinkSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "ce" && cfg.CostExplorerMicrosPerByteDay > 0 {
+			if err := e.initCostExplorer(); err != nil {
+				return nil, err
+			}
+		}
 		if seen[spec.Model] {
 			return nil, fmt.Errorf("catalog service %s is registered twice", spec.Model)
 		}
 		seen[spec.Model] = true
+		if spec.Model == "cloud9" {
+			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "codecommit" {
+			if _, err := db.Exec(gitSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -78,14 +130,61 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen["mgh"] || seen["discovery"] {
+		if _, err := db.Exec(migrationInventorySchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["timestream-write"] || seen["timestream-query"] {
+		if _, err := db.Exec(timeRecordSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["servicediscovery"] {
+		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["service-quotas"] {
+		if err := e.initQuotaRequestHistory(); err != nil {
+			return nil, err
+		}
+	}
 	sort.Slice(e.bindings, func(i, j int) bool { return e.bindings[i].spec.Model < e.bindings[j].spec.Model })
+	if len(e.bySigning["kinesisvideo"]) != 0 {
+		if err := e.openKinesisMedia(); err != nil {
+			return nil, err
+		}
+	}
 	return e, nil
 }
 
 func (e *Engine) add(b *binding) error {
 	switch b.model.Metadata.Protocol {
 	case "json":
-		e.byTarget[b.model.Metadata.TargetPrefix] = b
+		prefix := b.model.Metadata.TargetPrefix
+		// Timestream's ingest and query clients share the signed JSON prefix.
+		// Resolve each operation against its own official model. DescribeEndpoints
+		// is common to both models and returns this process's one listener.
+		if e.byTarget[prefix] == nil {
+			e.byTarget[prefix] = b
+		}
+		for operation := range b.model.Routes {
+			key := prefix + "." + operation
+			if previous := e.byTarget[key]; previous != nil {
+				if prefix == "Timestream_20181101" {
+					if previous.ops[operation] == nil && b.ops[operation] != nil {
+						e.byTarget[key] = b
+						continue
+					}
+					if b.ops[operation] == nil || operation == "DescribeEndpoints" {
+						continue
+					}
+				}
+				return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+			}
+			e.byTarget[key] = b
+		}
 	case "rest-json":
 		name := b.signingName()
 		if e.byQuery[name] != nil {
@@ -167,8 +266,17 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		switch op.Kind {
 		case Create, Read, List, Update, Delete, Put:
-			if spec.resource(op.Resource) == nil {
+			// A native service-wide handler can own an operation without a catalog resource.
+			if spec.resource(op.Resource) == nil && (op.Handle == nil || op.Resource != "") {
 				return nil, fmt.Errorf("catalog %s operation %s names an unknown resource", spec.Model, op.Name)
+			}
+		case Query:
+			if op.Handle == nil || op.Resource != "" {
+				return nil, fmt.Errorf("catalog %s query %s requires a service-owned evaluator", spec.Model, op.Name)
+			}
+		case Native:
+			if op.Handle == nil || op.Resource != "" {
+				return nil, fmt.Errorf("catalog %s operation %s needs a service-owned native handler", spec.Model, op.Name)
 			}
 		case Tag, Untag, ListTags:
 		default:
@@ -282,6 +390,9 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if e.serveKinesisVideoMedia(w, r) {
+		return
+	}
 	if b := e.queryBinding(r); b != nil {
 		e.serveQuery(w, r, b)
 		return
@@ -305,9 +416,19 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, err)
 		return
 	}
-	if (b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
+	if b.spec.Model == "bedrock" && op.Resource == "foundationModel" && (r.URL.RawQuery != "" || len(body) != 0) {
+		e.fail(w, b, op, invalid("Local foundation model catalog reads do not accept filters, query parameters or a body."))
+		return
+	}
+	if (b.spec.Model == "cloudcontrol" || b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
 		e.fail(w, b, op, invalid("Expected one JSON request without duplicate fields."))
 		return
+	}
+	if b.spec.Model == "sesv2" && op.Name == "SendEmail" {
+		if err := sesMessageWire(body); err != nil {
+			e.fail(w, b, op, err)
+			return
+		}
 	}
 	official := b.model.Operations[op.Name]
 	var raw map[string]any
@@ -326,10 +447,19 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // run validates a decoded raw input tree against the official input shape,
 // then authorizes, executes and encodes one operation in any protocol.
 func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op, region string, raw map[string]any) {
+	if b.spec.Model == "service-quotas" {
+		if err := validateQuotaJSON(raw); err != nil {
+			e.fail(w, b, op, err)
+			return
+		}
+	}
 	official := b.model.Operations[op.Name]
 	input := map[string]any{}
 	if official.Input != "" {
 		d := &decoder{model: b.model}
+		if b.spec.Model == "codecommit" && op.Handle != nil {
+			d.requiredErrors = gitRequiredErrors
+		}
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil {
 			e.fail(w, b, op, err)
@@ -361,7 +491,10 @@ type resolution struct {
 func (e *Engine) resolve(r *http.Request) (*binding, *Op, map[string]string, *resolution) {
 	if target := r.Header.Get("X-Amz-Target"); target != "" {
 		cut := strings.LastIndex(target, ".")
-		b := e.byTarget[target[:cut]]
+		b := e.byTarget[target]
+		if b == nil {
+			b = e.byTarget[target[:cut]]
+		}
 		name := target[cut+1:]
 		if r.Method != http.MethodPost || r.URL.Path != "/" {
 			return b, nil, nil, &resolution{"SerializationException", "Use POST on the regional root for JSON protocol operations.", 400}
@@ -428,6 +561,10 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 	for _, supported := range e.cfg.Regions {
 		if region == supported {
 			if b.spec.Global {
+				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
+				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
+					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
+				}
 				return "aws-global", nil
 			}
 			return region, nil
@@ -436,10 +573,30 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 	return "", invalid("Unsupported simulator region.")
 }
 
+func (b *binding) usesModeledForbidden(name string) bool {
+	official := b.model.Operations[name]
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+}
+
 // fail maps a typed failure onto the operation's modeled exception. A nil
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
 func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
+	if errors.Is(err, ErrCodeCommitRefCapacity) {
+		writeError(w, b.model, "ServiceUnavailable", http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	var rejected *timeRecordRejections
+	if errors.As(err, &rejected) {
+		rejected.write(w, b.model)
+		return
+	}
+	var unavailable *pcsAvailabilityError
+	if b.spec.Model == "pcs" && errors.As(err, &unavailable) {
+		writePCSAvailabilityError(w, b.model, unavailable)
+		return
+	}
+
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
@@ -449,8 +606,20 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		name = op.Name
 	}
 	code, status := b.errorCode(name, f.kind)
-	if f.kind == "denied" && b.isResourceGroupQueryOperation(name) {
+	if f.kind == "denied" && b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
+		code, status = "ForbiddenException", http.StatusBadRequest
+	}
+	if f.kind == "denied" && b.spec.Model == "mgh" {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	if f.kind == "denied" && b.spec.Model == "discovery" {
+		code, status = "AuthorizationErrorException", http.StatusBadRequest
+	}
+	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
+	}
+	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
+		code, status = "InternalErrorException", http.StatusInternalServerError
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {
@@ -458,6 +627,16 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 				code, status = name, b.status(name, f.kind)
 			}
 		}
+	}
+	// The LiveAnalytics API reference gives HTTP 400 to its modeled client
+	// exceptions. Query also documents HTTP 400 for InternalServerException.
+	if b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints") {
+		if code != "InternalServerException" || b.spec.Model == "timestream-query" && name == "Query" {
+			status = http.StatusBadRequest
+		}
+	}
+	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
 	}
 	writeError(w, b.model, code, status, f.message)
 }
@@ -568,6 +747,15 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 }
 
 func (b *binding) status(code, kind string) int {
+	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
+	// model names the exception without recording its HTTP status.
+	if b.spec.Model == "service-quotas" && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
+	// The Cloud Control API documents this named exception as HTTP 500.
+	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
+		return http.StatusInternalServerError
+	}
 	if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
 		return shape.Error.HTTPStatus
 	}

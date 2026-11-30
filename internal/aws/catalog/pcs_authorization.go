@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -48,7 +49,7 @@ func (q *request) authorizePCS(resource string, parent *row) (bool, error) {
 		}
 		return true, nil
 	case "TagResource", "UntagResource":
-		// tagged resolves and validates the stored identity first.
+		// pcsTagged resolves and validates an existing stored identity first.
 		return true, q.authorize(resource)
 	}
 	return false, nil
@@ -109,6 +110,52 @@ func (q *request) pcsStoredARN(r row) (string, error) {
 		return "", fmt.Errorf("PCS stored ARN is inconsistent; saved state preserved")
 	}
 	return canonical, nil
+}
+
+// pcsTagged fixes the wildcard read decision before inspecting any candidate.
+// Tag mutations instead authorize the resolved canonical resource on a hit.
+func (q *request) pcsTagged(arn string) (row, error) {
+	wildcard := q.op.Kind == ListTags
+	if wildcard {
+		if err := q.authorizeTarget("*", nil); err != nil {
+			return row{}, err
+		}
+	}
+	r, err := q.findPCSTagged(arn)
+	if errors.Is(err, sql.ErrNoRows) {
+		if !wildcard {
+			if err := q.authorizeTarget(arn, nil); err != nil {
+				return row{}, err
+			}
+		}
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if err != nil {
+		return row{}, err
+	}
+	canonical, err := q.pcsStoredARN(r)
+	if err != nil {
+		return row{}, err
+	}
+	if !wildcard {
+		if err := q.authorizeTarget(canonical, nil); err != nil {
+			return row{}, err
+		}
+	}
+	return r, nil
+}
+
+func (q *request) findPCSTagged(arn string) (row, error) {
+	prefix := fmt.Sprintf("arn:aws:pcs:%s:%s:", q.region, q.e.cfg.Account)
+	if !strings.HasPrefix(arn, prefix) {
+		return row{}, sql.ErrNoRows
+	}
+	// Scope the persisted row before decoding its document or tags.
+	r, err := scanRow(q.e.store.db.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service='pcs' AND region=? AND arn=?", q.region, arn))
+	if errors.Is(err, sql.ErrNoRows) {
+		return q.pcsTagAlias(arn)
+	}
+	return r, err
 }
 
 // Only a real row in the exact region, account, parent and kind may be

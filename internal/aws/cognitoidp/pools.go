@@ -55,6 +55,7 @@ func (a Actor) valid() bool {
 }
 
 type Store struct {
+	authClock        func() time.Time
 	db               *sql.DB
 	cursorKey        [32]byte
 	nativeFederation bool
@@ -77,10 +78,32 @@ func newStore(db *sql.DB, nativeFederation bool) (*Store, error) {
 	}
 	s := &Store{db: db, nativeFederation: nativeFederation}
 	rand.Read(s.cursorKey[:])
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cognito_user_pools (
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS aws_cognito_user_pools (
 		account TEXT NOT NULL, region TEXT NOT NULL, pool_id TEXT NOT NULL,
 		name TEXT NOT NULL, created_ms INTEGER NOT NULL,
 		PRIMARY KEY (account, region, pool_id))`); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(groupSchema); err != nil {
+		return nil, err
+	}
+	for _, ddl := range directorySchema {
+		if _, err := tx.Exec(ddl); err != nil {
+			return nil, err
+		}
+	}
+	if err := reserveExistingSubjects(tx); err != nil {
+		return nil, err
+	}
+	if err := ensurePasswordSchema(tx); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return s, nil

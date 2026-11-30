@@ -2,6 +2,10 @@
  "client": "ce",
  "steps": [
   {"op": "create_cost_category_definition", "args": {"Name": "fixture-teams", "RuleVersion": "CostCategoryExpression.v1", "Rules": [{"Type": "REGULAR", "Value": "a", "Rule": {"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": ["000000000000"]}}}], "DefaultValue": "other", "ResourceTags": [{"Key": "team", "Value": "a"}]}, "save": {"category": "CostCategoryArn"}},
+  {"op": "get_cost_and_usage", "args": {"TimePeriod": "${cePeriod}", "Granularity": "DAILY", "Metrics": ["UsageQuantity", "UnblendedCost"]}, "expect": {"ResultsByTime[0].Total.UsageQuantity.Amount": "7", "ResultsByTime[0].Total.UnblendedCost.Amount": "0.007"}},
+  {"op": "get_dimension_values", "args": {"TimePeriod": "${cePeriod}", "Dimension": "USAGE_TYPE"}, "expect": {"DimensionValues[0].Value": "LocalS3CurrentBytes"}},
+  {"op": "get_tags", "args": {"TimePeriod": "${cePeriod}", "TagKey": "owner"}, "expect": {"Tags[0]": "exercise"}},
+  {"op": "get_cost_forecast", "args": {"TimePeriod": "${cePeriod}", "Granularity": "DAILY", "Metric": "UNBLENDED_COST"}, "expect": {"Total.Amount": "0.005", "Total.Unit": "USD"}},
   {"op": "describe_cost_category_definition", "args": {"CostCategoryArn": "${category}"}, "expect": {"CostCategory.Name": "fixture-teams", "CostCategory.DefaultValue": "other"}},
   {"op": "list_cost_category_definitions", "args": {}, "expect": {"CostCategoryReferences#count": 1}},
   {"op": "update_cost_category_definition", "args": {"CostCategoryArn": "${category}", "RuleVersion": "CostCategoryExpression.v1", "Rules": [{"Type": "REGULAR", "Value": "b", "Rule": {"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": ["000000000000"]}}}]}},
@@ -22,6 +26,8 @@
   {"op": "list_cost_category_definitions", "args": {}, "expect": {"CostCategoryReferences#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_cost_and_usage", "args": {"TimePeriod": "${cePeriod}", "Granularity": "DAILY", "Metrics": ["UnblendedCost"]}, "expect": {"ResultsByTime[0].Total.UnblendedCost.Amount": "0.007"}},
+  {"op": "get_cost_forecast", "args": {"TimePeriod": "${cePeriod}", "Granularity": "DAILY", "Metric": "UNBLENDED_COST"}, "expect": {"Total.Amount": "0.005"}},
   {"op": "get_anomaly_subscriptions", "args": {"SubscriptionArnList": ["${subscription}"]}, "expect": {"AnomalySubscriptions[0].Frequency": "WEEKLY"}}
  ],
  "cleanup": [

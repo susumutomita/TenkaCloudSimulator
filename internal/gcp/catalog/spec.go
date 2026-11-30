@@ -21,11 +21,15 @@ const (
 
 // Binding binds one official discovery method to a reviewed role.
 type Binding struct {
+	// Read handles a provider-owned read-only directory after project authorization.
+	Read       func(*request) (any, error)
 	Method     string
 	Kind       Kind
 	Collection string
 	// Check validates semantic constraints the schema cannot express.
 	Check func(body map[string]any) error
+	// CheckQuery validates operation-specific query parameters.
+	CheckQuery func(params map[string]any) error
 	// Refuse lists official query parameters whose effect the simulator
 	// does not implement; a request setting one to a non-default value is
 	// refused.
@@ -81,6 +85,8 @@ type Collection struct {
 	FullName bool
 	// Limit bounds live resources per parent.
 	Limit int
+	// NameOrderedPages selects Compute v1 name-ordered pagination (0–500 results).
+	NameOrderedPages bool
 	// Generate assigns output fields at creation: $name, $now, $uid,
 	// $etag, $fingerprint, $id, $project, $location, $parent or literal
 	// values. Output-only fields with an official default always take it.

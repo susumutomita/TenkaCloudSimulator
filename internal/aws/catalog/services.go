@@ -12,7 +12,7 @@ func Services() []*Service {
 		// Compute, containers and developer tools.
 		appRunner, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.
-		appConfig, awsConfig, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog,
+		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog, serviceQuotas,
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
 		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography,
@@ -20,7 +20,7 @@ func Services() []*Service {
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.
-		auroraDSQL, awsBackup, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, oracleDatabaseAtAWS, rds, redshift, storageGateway, timestreamWrite,
+		auroraDSQL, awsBackup, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, oracleDatabaseAtAWS, rds, redshift, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
 		bedrock, bedrockAgentCore, comprehend, kendra, lexModels, polly, rekognition, sageMaker, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.
@@ -31,7 +31,7 @@ func Services() []*Service {
 		proton, resilienceHub, resourceExplorer, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
-		mainframeModernization, migrationHub, transferFamily, applicationMigration, elasticDisasterRecovery,
+		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
 		mediaConvert, mediaPackage, mediaPackageV2, mediaPackageVOD, mediaTailor,
 		mediaConnect, mediaLive, ivs, ivsChat, ivsRealtime,
 		appFlow, cleanRooms, cleanRoomsML, cloudSearch, dataZone, emr, emrServerless, emrContainers, lakeFormation, quickSight,

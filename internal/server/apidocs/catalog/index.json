@@ -149,7 +149,7 @@
  {
   "model": "bedrock",
   "official": 97,
-  "operations": 15,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "Amazon Bedrock"
  },
@@ -177,14 +177,14 @@
  {
   "model": "budgets",
   "official": 26,
-  "operations": 8,
+  "operations": 22,
   "protocol": "json",
   "title": "AWS Budgets"
  },
  {
   "model": "ce",
   "official": 46,
-  "operations": 16,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS Cost Explorer"
  },
@@ -233,9 +233,16 @@
  {
   "model": "cloud9",
   "official": 13,
-  "operations": 8,
+  "operations": 12,
   "protocol": "json",
   "title": "AWS Cloud9"
+ },
+ {
+  "model": "cloudcontrol",
+  "official": 8,
+  "operations": 8,
+  "protocol": "json",
+  "title": "AWS Cloud Control API"
  },
  {
   "model": "clouddirectory",
@@ -275,7 +282,7 @@
  {
   "model": "codecommit",
   "official": 79,
-  "operations": 8,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS CodeCommit"
  },
@@ -376,6 +383,13 @@
   "operations": 6,
   "protocol": "json",
   "title": "AWS Direct Connect"
+ },
+ {
+  "model": "discovery",
+  "official": 28,
+  "operations": 5,
+  "protocol": "json",
+  "title": "AWS Application Discovery Service"
  },
  {
   "model": "dlm",
@@ -667,7 +681,7 @@
  {
   "model": "kafka",
   "official": 56,
-  "operations": 7,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon Managed Streaming for Apache Kafka"
  },
@@ -695,7 +709,7 @@
  {
   "model": "kinesisvideo",
   "official": 32,
-  "operations": 14,
+  "operations": 15,
   "protocol": "rest-json",
   "title": "Amazon Kinesis Video Streams"
  },
@@ -814,7 +828,7 @@
  {
   "model": "mgh",
   "official": 21,
-  "operations": 6,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS Migration Hub"
  },
@@ -1057,6 +1071,13 @@
   "title": "AWS Serverless Application Repository"
  },
  {
+  "model": "service-quotas",
+  "official": 24,
+  "operations": 9,
+  "protocol": "json",
+  "title": "Service Quotas"
+ },
+ {
   "model": "servicecatalog",
   "official": 90,
   "operations": 5,
@@ -1066,14 +1087,14 @@
  {
   "model": "servicediscovery",
   "official": 30,
-  "operations": 8,
+  "operations": 21,
   "protocol": "json",
   "title": "AWS Cloud Map"
  },
  {
   "model": "sesv2",
   "official": 109,
-  "operations": 17,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "Amazon Simple Email Service"
  },
@@ -1127,9 +1148,16 @@
   "title": "Amazon Textract"
  },
  {
+  "model": "timestream-query",
+  "official": 15,
+  "operations": 2,
+  "protocol": "json",
+  "title": "Amazon Timestream for LiveAnalytics Query"
+ },
+ {
   "model": "timestream-write",
   "official": 19,
-  "operations": 13,
+  "operations": 15,
   "protocol": "json",
   "title": "Amazon Timestream for LiveAnalytics"
  },

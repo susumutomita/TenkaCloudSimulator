@@ -27,6 +27,14 @@ func validParameterName(name string) bool {
 	return len(name) <= 1011 && parameterName.MatchString(name) && strings.Count(name, "/") <= 15 && !strings.HasPrefix(strings.ToLower(trimParameterSlash(name)), "aws") && !strings.HasPrefix(strings.ToLower(trimParameterSlash(name)), "ssm")
 }
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if notificationsOwn(r) {
+		g.serveNotifications(w, r)
+		return
+	}
+	if isSupportRequest(r) {
+		g.serveSupport(w, r)
+		return
+	}
 	// Bedrock Runtime shares the "bedrock" signing name with the control-plane
 	// catalog, so its distinct route prefixes are recognized first.
 	if isBedrockRuntime(r) {
@@ -43,8 +51,16 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveDynamoDB(w, r)
 		return
 	}
+	if isCloudWatchMetrics(r) {
+		g.serveCloudWatchMetrics(w, r)
+		return
+	}
 	if isEC2(r) {
 		g.serveEC2(w, r)
+		return
+	}
+	if isCFDistribution(r) {
+		g.CloudFront.serveDistribution(g, w, r)
 		return
 	}
 	if isCloudFrontVpcOrigin(r) {
@@ -117,6 +133,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AmazonSSM.") {
+		switch r.Header.Get("X-Amz-Target") {
+		case "AmazonSSM.PutInventory", "AmazonSSM.ListInventoryEntries":
+			g.Commands.serveInventory(w, r)
+			return
+		}
 		if isNativeRunCommand(r) {
 			g.Commands.ServeNative(w, r)
 			return
@@ -374,7 +395,7 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		if _, present := raw["Description"]; present {
 			description = &input.Description
 		}
-		version, err := g.Parameters.Put(region, input.Name, input.Type, input.Value, description, input.Overwrite)
+		version, err := g.Parameters.PutContext(r.Context(), region, input.Name, input.Type, input.Value, description, input.Overwrite)
 		if err != nil {
 			ssmError(w, err)
 			return

@@ -1,13 +1,11 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -73,15 +71,13 @@ func pcsContextSeed(t *testing.T, h *harness, operation string) pcsContextFixtur
 	t.Helper()
 	cluster, group := pcsAssociationSeed(t, h, "owner")
 	siblingCluster, siblingGroup := pcsAssociationSeed(t, h, "sibling")
-	sibling := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": siblingCluster, "queueName": "sibling", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": siblingGroup}}})
-	expect(t, sibling, 200, "")
-	f := pcsContextFixture{cluster: cluster, group: group, siblingGroup: siblingGroup, siblingQueue: str(sibling.body["queue"].(map[string]any)["id"])}
+	sibling := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": siblingCluster, "queueName": "sibling", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": siblingGroup}}})
+	f := pcsContextFixture{cluster: cluster, group: group, siblingGroup: siblingGroup, siblingQueue: str(sibling["queue"].(map[string]any)["id"])}
 	f.input = map[string]any{"clusterIdentifier": cluster, "queueName": "interrupted", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}}
 	if operation != "CreateQueue" {
 		refs := []any{map[string]any{"computeNodeGroupId": group}}
-		made := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "interrupted", "computeNodeGroupConfigurations": refs})
-		expect(t, made, 200, "")
-		f.queue = str(made.body["queue"].(map[string]any)["id"])
+		made := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "interrupted", "computeNodeGroupConfigurations": refs})
+		f.queue = str(made["queue"].(map[string]any)["id"])
 		if operation == "DeleteComputeNodeGroup" {
 			expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": f.queue, "computeNodeGroupConfigurations": []any{}}), 200, "")
 		}
@@ -112,14 +108,16 @@ func pcsContextSeed(t *testing.T, h *harness, operation string) pcsContextFixtur
 
 func pcsContextRetry(t *testing.T, h *harness, operation string, f pcsContextFixture) {
 	t.Helper()
-	result := h.json1("pcs", operation, f.input)
-	expect(t, result, 200, "")
+	result, err := pcsStorageMutation(h, context.Background(), operation, f.input)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if operation == "DeleteComputeNodeGroup" {
 		expect(t, h.json1("pcs", "GetComputeNodeGroup", map[string]any{"clusterIdentifier": f.cluster, "computeNodeGroupIdentifier": f.group}), 400, "ResourceNotFoundException")
 	} else {
 		queue := f.queue
 		if operation == "CreateQueue" {
-			queue = str(result.body["queue"].(map[string]any)["id"])
+			queue = str(result["queue"].(map[string]any)["id"])
 		}
 		get := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": f.cluster, "queueIdentifier": queue})
 		expect(t, get, 200, "")
@@ -130,7 +128,9 @@ func pcsContextRetry(t *testing.T, h *harness, operation string, f pcsContextFix
 	}
 }
 
-func TestPCSTransactionInterruptionAfterStagedWrite(t *testing.T) {
+// This component regression exercises actual staged SQLite writes below the
+// unavailable scheduler boundary; it is not a native admission success witness.
+func TestPCSStorageTransactionInterruptionAfterStagedWrite(t *testing.T) {
 	for _, operation := range []string{"CreateQueue", "UpdateQueue", "DeleteComputeNodeGroup"} {
 		for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 			t.Run(operation+"/"+cause.Error(), func(t *testing.T) {
@@ -204,21 +204,12 @@ func TestPCSTransactionInterruptionAfterStagedWrite(t *testing.T) {
 					ctx, stop = context.WithTimeout(t.Context(), time.Second)
 				}
 				defer stop()
-				data, err := json.Marshal(f.input)
-				if err != nil {
-					t.Fatal(err)
-				}
-				b := owner.binding("pcs")
-				request := httptest.NewRequestWithContext(ctx, "POST", "/", bytes.NewReader(data))
-				request.Header.Set("X-Amz-Target", b.model.Metadata.TargetPrefix+"."+operation)
-				request.Header.Set("Content-Type", "application/x-amz-json-"+b.model.Metadata.JSONVersion)
-				sign(request, "pcs", "us-east-1")
-				output := owner.do(request)
+				output, mutationErr := pcsStorageMutation(owner, ctx, operation, f.input)
 				if !staged || !active || hits != 1 || !errors.Is(ctx.Err(), cause) {
 					t.Fatalf("expected one actual active staged write: staged=%v active=%v hits=%d cause=%v", staged, active, hits, ctx.Err())
 				}
-				if output.status < 400 || output.body["queue"] != nil || output.body["computeNodeGroup"] != nil {
-					t.Error("interrupted operation acknowledged native success")
+				if mutationErr == nil || output != nil {
+					t.Error("interrupted storage operation published success")
 				}
 				if err := host.Close(); err != nil {
 					t.Fatal(err)

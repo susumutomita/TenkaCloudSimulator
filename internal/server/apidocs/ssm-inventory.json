@@ -1,0 +1,231 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Systems Manager custom inventory",
+    "version": "2014-11-06",
+    "description": "Use an inventory handoff for the current managed node. Choose the matching target and JSON example. Submitting PutInventory replaces the type’s saved entries."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/": {
+      "post": {
+        "operationId": "managedNodeInventory",
+        "summary": "Send a custom inventory request",
+        "parameters": [
+          {
+            "name": "X-Amz-Target",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AmazonSSM.ListInventoryEntries",
+                "AmazonSSM.PutInventory"
+              ],
+              "default": "AmazonSSM.ListInventoryEntries"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-amz-json-1.1": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "InstanceId": {
+                        "type": "string",
+                        "pattern": "^i-[a-f0-9]{17}$"
+                      },
+                      "TypeName": {
+                        "type": "string",
+                        "pattern": "^Custom:[A-Za-z][A-Za-z0-9_]{0,92}$"
+                      },
+                      "MaxResults": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      "NextToken": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "InstanceId",
+                      "TypeName"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "InstanceId": {
+                        "type": "string",
+                        "pattern": "^i-[a-f0-9]{17}$"
+                      },
+                      "Items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 1,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "TypeName": {
+                              "type": "string",
+                              "pattern": "^Custom:[A-Za-z][A-Za-z0-9_]{0,92}$"
+                            },
+                            "SchemaVersion": {
+                              "const": "1.0"
+                            },
+                            "CaptureTime": {
+                              "type": "string",
+                              "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                            },
+                            "Content": {
+                              "type": "array",
+                              "maxItems": 128,
+                              "items": {
+                                "type": "object",
+                                "minProperties": 1,
+                                "maxProperties": 50,
+                                "propertyNames": {
+                                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                                },
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "maxLength": 4096
+                                }
+                              }
+                            }
+                          },
+                          "required": [
+                            "TypeName",
+                            "SchemaVersion",
+                            "CaptureTime",
+                            "Content"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "InstanceId",
+                      "Items"
+                    ]
+                  }
+                ]
+              },
+              "examples": {
+                "ListInventoryEntries": {
+                  "summary": "ListInventoryEntries",
+                  "value": {
+                    "InstanceId": "i-00000000000000001",
+                    "TypeName": "Custom:Rack",
+                    "MaxResults": 1
+                  }
+                },
+                "PutInventory": {
+                  "summary": "PutInventory",
+                  "value": {
+                    "InstanceId": "i-00000000000000001",
+                    "Items": [
+                      {
+                        "TypeName": "Custom:Rack",
+                        "SchemaVersion": "1.0",
+                        "CaptureTime": "2026-01-15T12:00:00Z",
+                        "Content": [
+                          {
+                            "Rack": "North"
+                          },
+                          {
+                            "Rack": "South"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved snapshot or accepted write",
+            "content": {
+              "application/x-amz-json-1.1": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "InstanceId": {
+                          "type": "string",
+                          "pattern": "^i-[a-f0-9]{17}$"
+                        },
+                        "TypeName": {
+                          "type": "string",
+                          "pattern": "^Custom:[A-Za-z][A-Za-z0-9_]{0,92}$"
+                        },
+                        "Entries": {
+                          "type": "array",
+                          "maxItems": 128,
+                          "items": {
+                            "type": "object",
+                            "minProperties": 1,
+                            "maxProperties": 50,
+                            "propertyNames": {
+                              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 4096
+                            }
+                          }
+                        },
+                        "SchemaVersion": {
+                          "const": "1.0"
+                        },
+                        "CaptureTime": {
+                          "type": "string",
+                          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                        },
+                        "NextToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "InstanceId",
+                        "TypeName",
+                        "Entries"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "maxProperties": 0
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inventory, custom schema, node, page or local quota."
+          },
+          "403": {
+            "description": "The role or bound target does not allow this operation."
+          }
+        }
+      }
+    }
+  }
+}

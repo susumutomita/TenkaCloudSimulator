@@ -301,14 +301,19 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 	group := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupName": "compute", "subnetIds": []any{"subnet-0a1b2c3d"},
 		"customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs",
 		"scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 4}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "clientToken": "token-1234"}
-	made := h.json1("pcs", "CreateComputeNodeGroup", group)
-	expect(t, made, 200, "")
-	g := made.body["computeNodeGroup"].(map[string]any)
+	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 400, "ConflictException")
+	// Historical configuration exercises the persistence contract below the
+	// unavailable scheduler boundary; it does not provision a native group.
+	made := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", group)
+	g := made["computeNodeGroup"].(map[string]any)
 	gid := str(g["id"])
 	if g["clusterId"] != id || g["status"] != "CREATING" || g["purchaseOption"] != "ONDEMAND" || g["arn"] != "arn:aws:pcs:us-east-1:000000000000:cluster/"+id+"/computenodegroup/"+gid {
 		t.Fatalf("group %v", g)
 	}
-	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 200, "")
+	replay := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", group)
+	if str(replay["computeNodeGroup"].(map[string]any)["id"]) != gid {
+		t.Fatal("historical storage token replay changed identity")
+	}
 	group["clientToken"] = "token-5678"
 	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 400, "ConflictException")
 	for name, mutate := range map[string]func(map[string]any){
@@ -341,15 +346,17 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 	if list := h.json1("pcs", "ListComputeNodeGroups", map[string]any{"clusterIdentifier": "hpc"}).body["computeNodeGroups"].([]any); len(list) != 1 {
 		t.Fatalf("groups %v", list)
 	}
-	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "SPOT",
-		"spotOptions": map[string]any{"allocationStrategy": "capacity-optimized"}, "scalingConfiguration": map[string]any{"minInstanceCount": 1, "maxInstanceCount": 8}, "clientToken": "token-update"}), 200, "")
+	historicalUpdate := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "SPOT", "spotOptions": map[string]any{"allocationStrategy": "capacity-optimized"}, "scalingConfiguration": map[string]any{"minInstanceCount": 1, "maxInstanceCount": 8}, "clientToken": "token-update"}
+	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", historicalUpdate), 400, "ConflictException")
+	if _, err := pcsStorageMutation(h, t.Context(), "UpdateComputeNodeGroup", historicalUpdate); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "scalingConfiguration": map[string]any{"minInstanceCount": 9, "maxInstanceCount": 8}}), 400, "ValidationException")
 	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "ONDEMAND"}), 400, "ValidationException")
 	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "missing", "amiId": "ami-0123"}), 400, "ResourceNotFoundException")
 
-	queue := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "main", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": gid}}, "tags": map[string]any{"q": "1"}})
-	expect(t, queue, 200, "")
-	q := queue.body["queue"].(map[string]any)
+	queue := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "main", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": gid}}, "tags": map[string]any{"q": "1"}})
+	q := queue["queue"].(map[string]any)
 	qid := str(q["id"])
 	if q["clusterId"] != id || q["status"] != "CREATING" || q["arn"] != "arn:aws:pcs:us-east-1:000000000000:cluster/"+id+"/queue/"+qid {
 		t.Fatalf("queue %v", q)

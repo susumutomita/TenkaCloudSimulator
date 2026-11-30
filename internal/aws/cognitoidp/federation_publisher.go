@@ -18,6 +18,7 @@ const (
 	deleteFederationProvider   = "cognito-idp:DeleteIdentityProvider"
 	createFederationClient     = "cognito-idp:" + nativeCreateUserPoolClient
 	describeFederationClient   = "cognito-idp:" + nativeDescribeUserPoolClient
+	updateFederationClient     = "cognito-idp:" + nativeUpdateUserPoolClient
 	deleteFederationClient     = "cognito-idp:DeleteUserPoolClient"
 )
 
@@ -211,27 +212,41 @@ func (p *federationPublisher) removeProvider(ctx context.Context, id, name strin
 	})
 }
 
-func (p *federationPublisher) addClient(ctx context.Context, id string, input federationClientInput) (federationClient, error) {
+func copyFederationClientInput(input federationClientInput) (federationClientInput, error) {
 	if len(input.Callbacks) > maxFederationCallbacks || len(input.Providers) > maxFederationProviders || len(input.Scopes) > maxFederationScopes {
-		return federationClient{}, errInvalid
+		return federationClientInput{}, errInvalid
 	}
 	input.Callbacks = slices.Clone(input.Callbacks)
 	input.Providers = slices.Clone(input.Providers)
 	input.Scopes = slices.Clone(input.Scopes)
 	if !input.valid() {
-		return federationClient{}, errInvalid
+		return federationClientInput{}, errInvalid
+	}
+	return input, nil
+}
+
+func (c federationConfig) admitsClientProviders(names []string, now time.Time) bool {
+	for _, name := range names {
+		i := c.providerIndex(name)
+		if i < 0 || !c.Providers[i].currentPin(now) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *federationPublisher) addClient(ctx context.Context, id string, input federationClientInput) (federationClient, error) {
+	input, err := copyFederationClientInput(input)
+	if err != nil {
+		return federationClient{}, err
 	}
 	var client federationClient
-	err := p.change(ctx, createFederationClient, id, func(cfg *federationConfig) error {
+	err = p.change(ctx, createFederationClient, id, func(cfg *federationConfig) error {
 		if len(cfg.Clients) >= maxFederationClients {
 			return errFederationLimit
 		}
-		now := time.Now()
-		for _, name := range input.Providers {
-			i := cfg.providerIndex(name)
-			if i < 0 || !cfg.Providers[i].currentPin(now) {
-				return errFederationNotFound
-			}
+		if !cfg.admitsClientProviders(input.Providers, time.Now()) {
+			return errFederationNotFound
 		}
 		var suffix [12]byte
 		rand.Read(suffix[:])
@@ -247,6 +262,31 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 		return federationClient{}, err
 	}
 	return client, nil
+}
+
+func (p *federationPublisher) updateClient(ctx context.Context, id, clientID string, input federationClientInput) (federationClient, error) {
+	if !validFederationClientID(clientID) {
+		return federationClient{}, errInvalid
+	}
+	input, err := copyFederationClientInput(input)
+	if err != nil {
+		return federationClient{}, err
+	}
+	updated := federationClient{clientID, input}
+	err = p.change(ctx, updateFederationClient, id, func(cfg *federationConfig) error {
+		i := cfg.clientIndex(clientID)
+		if i < 0 || !cfg.admitsClientProviders(input.Providers, time.Now()) {
+			return errFederationNotFound
+		}
+		// The scoped row and provider registrations were read in this same
+		// transition. No client/key creation or provider edit is possible.
+		cfg.Clients[i] = updated
+		return nil
+	})
+	if err != nil {
+		return federationClient{}, err
+	}
+	return updated, nil
 }
 
 func (p *federationPublisher) removeClient(ctx context.Context, id, clientID string) error {

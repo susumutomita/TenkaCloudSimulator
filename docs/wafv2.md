@@ -35,9 +35,40 @@ not mutated. Metric/sampled-request flags are retained as configuration only;
 there is no delivery or fabricated telemetry.
 
 CloudFront, managed groups, CAPTCHA/Challenge, rate limits, IP sets, logging,
-metrics, sampled requests, general statements/transforms, CloudFormation WAF
-resources and full original Challenge lifecycle/scoring remain unsupported.
+metrics, sampled requests, general statements/transforms and full original
+Challenge lifecycle/scoring remain unsupported.
 Unsupported problems stay disabled. See the [console reference and limitations](console-wafv2-reference.md).
+
+## CloudFormation
+
+`AWS::WAFv2::WebACL` provisions the native regional ACL described above.
+Its required properties are `Scope: REGIONAL`, `DefaultAction` and
+`VisibilityConfig`. The template can supply `Name`, `Description`, `Rules`
+and create-time `Tags`. Omit `Name` to generate a stack-scoped name.
+A byte match accepts either literal `SearchString` or encoded
+`SearchStringBase64`. Both produce the same native rule bytes. Supported
+attributes are `Arn`, `Id`, `Capacity` (the simulator's rule cost) and
+`LabelNamespace` (the namespace string).
+
+`AWS::WAFv2::WebACLAssociation` takes `WebACLArn` and `ResourceArn`.
+For a Web ACL named `Filter` and resources named `Api` and `Stage`, use
+`!GetAtt Filter.Arn` and
+`!Sub 'arn:aws:apigateway:${AWS::Region}::/restapis/${Api}/stages/${Stage}'`.
+The stage must exist in the same region and have no previous association.
+Both resource types return `name|id|REGIONAL` through `Ref`.
+
+The caller needs `wafv2:CreateWebACL` on `*` to create an ACL and
+`wafv2:DeleteWebACL` on its ARN to delete it. Association changes require
+`wafv2:AssociateWebACL` or `wafv2:DisassociateWebACL` on the ACL ARN and
+`apigateway:SetWebACL` on the stage ARN. Stack mutations and their ownership
+records commit together. A native ACL update changes its lock token and
+prevents stack cleanup from deleting that version. Moving or recreating a
+binding transfers ownership even if the stage eventually uses the same ACL.
+DeleteStack refuses to remove that replacement. An operator can explicitly
+remove the drifted association or ACL through the native API and retry stack
+deletion. Deleting a pristine stack removes its association before its ACL.
+
+[WebACL properties and return values](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-webacl.html) · [WebACLAssociation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-webaclassociation.html)
 
 ## Integration verification
 

@@ -19,21 +19,55 @@ import (
 )
 
 type request struct {
-	e         *Engine
-	b         *binding
-	op        *Op
-	official  *Operation
-	region    string
-	principal string
-	input     map[string]any
-	ctx       context.Context
-	w         http.ResponseWriter
+	curDelivery      *CURDelivery
+	budgetPolicy     func(string, string) string
+	budgetOwner      row
+	budgetOwnerError error
+	e                *Engine
+	b                *binding
+	op               *Op
+	official         *Operation
+	region           string
+	principal        string
+	input            map[string]any
+	ctx              context.Context
+	w                http.ResponseWriter
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == "mgh" {
+		if dry, sent := q.input["DryRun"].(bool); sent {
+			if dry {
+				return nil, q.migrationDryRun()
+			}
+			delete(q.input, "DryRun")
+		}
+	}
 	for _, member := range q.b.spec.AccountMembers {
 		if value, ok := q.input[member].(string); ok && value != q.e.cfg.Account {
 			return nil, invalid("%s must be the simulator account %s.", member, q.e.cfg.Account)
+		}
+	}
+	if q.b.spec.Model == "cur" {
+		if err := q.prepareCUR(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "budgets" && (q.op.Handle != nil || q.op.Name == "UpdateBudget") {
+		name := dataText(q.input["BudgetName"])
+		if q.op.Name == "UpdateBudget" {
+			name = dataText(lookupPath(q.input, "NewBudget.BudgetName"))
+		}
+		arn := q.formatARN(q.resource(), name, name, nil)
+		// Bind the request to the originally named budget before the caller waits
+		// for a policy snapshot. Only disclose ownership after authorization.
+		q.budgetOwner, q.budgetOwnerError = findARN(mskReader{q.ctx, q.e.store.db}, "budgets", arn)
+	}
+	if q.b.spec.Model == "budgets" && (q.op.Name == "CreateBudget" || q.op.Name == "UpdateBudget" || q.op.Name == "CreateBudgetAction" || q.op.Name == "UpdateBudgetAction") && q.e.cfg.AuthorizeSnapshot != nil {
+		var err error
+		q.budgetPolicy, err = q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if q.op.Check != nil {
@@ -41,8 +75,40 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if handled, out, err := q.pcsWireAvailability(); handled {
+		return out, err
+	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
+	}
+	if q.b.spec.Model == "servicediscovery" && q.op.Kind != Tag && q.op.Kind != Untag && q.op.Kind != ListTags {
+		return q.cloudMapWorkflow()
+	}
+	if q.op.Handle != nil {
+		return q.op.Handle(q)
+	}
+	if q.b.spec.Model == "bedrock" && q.op.Resource == "foundationModel" {
+		return q.bedrockFoundationModel()
+	}
+	if q.b.spec.Model == "service-quotas" {
+		switch q.op.Name {
+		case "GetServiceQuota", "GetAWSDefaultServiceQuota":
+			return q.readQuota()
+		case "ListServices", "ListServiceQuotas", "ListAWSDefaultServiceQuotas":
+			return q.listQuotas()
+		case "RequestServiceQuotaIncrease":
+			return q.requestQuotaIncrease()
+		case "GetRequestedServiceQuotaChange":
+			return q.getQuotaIncrease()
+		case "ListRequestedServiceQuotaChangeHistory", "ListRequestedServiceQuotaChangeHistoryByQuota":
+			return q.listQuotaIncreaseHistory()
+		}
+	}
+	if q.b.spec.Model == "sesv2" && q.op.Resource == "domainIdentity" {
+		if q.op.Name == "SendEmail" {
+			return q.sendSESEmail()
+		}
+		return q.sesDomainIdentity()
 	}
 	switch q.op.Kind {
 	case Create:
@@ -51,6 +117,9 @@ func (q *request) execute() (map[string]any, error) {
 		}
 		if q.isBatchJobDefinition() {
 			return q.registerBatchDefinition()
+		}
+		if q.isVideoStreamCreate() {
+			return q.createVideoStream()
 		}
 		return q.create(0)
 	case Read:
@@ -233,7 +302,7 @@ func (q *request) rejectUnconsumed(consumed map[string]bool) error {
 // checkRefs requires every referenced ARN to name an existing resource of
 // the declared kind. A reference path may reach into structures and lists.
 func (q *request) checkRefs(res *Resource, document map[string]any) error {
-	return q.checkRefsIn(q.e.store.db, res, document)
+	return q.checkRefsIn(q.readStore(), res, document)
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
@@ -254,6 +323,11 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 			}
 			if err != nil {
 				return err
+			}
+			if res.CheckRef != nil {
+				if err := res.CheckRef(q.region, q.e.cfg.Account, document, found); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -332,6 +406,9 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 }
 
 func (q *request) authorize(resource string) error {
+	if q.b.isResourceGroupServiceAction(q.op.Name) {
+		resource = "*"
+	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
 }
 
@@ -414,7 +491,7 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
 			return nil, err
 		}
-		return nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier)}
+		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
 	}
 	if err != nil {
 		return nil, err
@@ -441,7 +518,15 @@ func (q *request) lookup() (row, *row, error) {
 		r, err := q.lookupECSRevision(identifier)
 		return r, parent, err
 	}
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
+	var found row
+	if q.b.spec.Model == "kafka" {
+		found, err = findARN(q.readStore(), q.b.spec.Model, identifier)
+		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
+			err = sql.ErrNoRows
+		}
+	} else {
+		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
+	}
 	if errors.Is(err, sql.ErrNoRows) && res.Singleton {
 		r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, ID: "default", Name: "default", Tags: map[string]string{}, Document: map[string]any{}}
 		r.ARN = q.formatARN(res, r.ID, r.Name, parent)
@@ -468,7 +553,7 @@ func (q *request) lookup() (row, *row, error) {
 		if err := q.authorizeTarget(guess, parent); err != nil {
 			return row{}, nil, err
 		}
-		return row{}, nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+		return row{}, nil, q.missingResource(res.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier))
 	}
 	if err != nil {
 		return row{}, nil, err
@@ -783,6 +868,9 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	if err := q.rotateToken(res, document); err != nil {
 		return row{}, nil, err
 	}
+	if res.InitDocument != nil {
+		res.InitDocument(document)
+	}
 	r.Document = document
 	return r, parent, nil
 }
@@ -794,8 +882,30 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	res := q.resource()
 	tokenMember := idempotencyMember(q.b.model.shape(q.official.Input))
-	if err := q.authorizeTarget(r.ARN, parent); err != nil {
+	var videoTime int64
+	if q.isVideoStreamCreate() {
+		videoTime, err = q.videoCreationTime(&r)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == "kafka" && q.op.Name == "CreateCluster" {
+		if err := q.authorizeMSKCreate(r); err != nil {
+			return nil, err
+		}
+	} else if err := q.authorizeTarget(r.ARN, parent); err != nil {
 		return nil, err
+	}
+	if r.Service == "budgets" && len(r.Tags) > 0 {
+		var err error
+		if q.budgetPolicy != nil {
+			err = q.budgetGrant("budgets:TagResource", r.ARN)
+		} else {
+			err = q.authorizeAction("budgets:TagResource", r.ARN)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
@@ -835,8 +945,41 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
+	if videoTime != 0 {
+		result, err := tx.ExecContext(q.ctx, "UPDATE aws_kinesisvideo_creation_clock SET last_ms=? WHERE singleton=1 AND last_ms<?", videoTime, videoTime)
+		if err != nil {
+			return nil, err
+		}
+		updated, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if updated == 0 {
+			return nil, errVideoClockChanged
+		}
+	}
+	q.curDocument(r)
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
+	}
+	if r.Service == "cloud9" && r.Kind == "environment" {
+		if err := q.recordCloud9Owner(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if err := q.deliverCUR(tx, r); err != nil {
+		return nil, err
+	}
+	if r.Service == "budgets" {
+		if err := q.evaluateBudget(tx, &r); err != nil {
+			return nil, err
+		}
+		if _, exists := r.Document["CalculatedSpend"]; exists {
+			r.Generation = 1
+			if err := updateRow(tx, r); err != nil {
+				return nil, err
+			}
+		}
 	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
@@ -863,10 +1006,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if err := q.pcsAssociationContext(); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := q.commitMutation(tx); err != nil {
 		return nil, err
 	}
 	if reserved {
@@ -876,16 +1016,17 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 }
 
 func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
-	limit := res.Limit
-	if limit == 0 {
-		limit = defaultKindLimit
-	}
+	limit := res.liveLimit()
 	count, err := countKind(tx, r.Service, r.Region, r.Kind, r.Parent)
 	if err != nil {
 		return err
 	}
 	if count >= limit {
-		return &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		if r.Service == "cur" && r.Kind == "reportDefinition" {
+			f.code = "ReportLimitReachedException"
+		}
+		return f
 	}
 	if res.Unique {
 		taken, err := nameTaken(tx, r.Service, r.Region, r.Kind, r.Parent, r.Name)
@@ -916,17 +1057,19 @@ func (q *request) read() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if q.b.spec.Model == "sesv2" && q.op.Name == "TestRenderEmailTemplate" {
+		return renderSESTemplate(q.ctx, r.Document["TemplateContent"], q.input["TemplateData"])
+	}
 	return q.output(r, parent), nil
 }
 
-func (q *request) update() (map[string]any, error) {
-	r, parent, err := q.lookup()
-	if err != nil {
-		return nil, err
-	}
+// prepareUpdateDocument validates a candidate without committing any state.
+// The native PCS availability boundary uses the same body/ref validation as
+// metadata storage, while refusing unavailable provisioning before a write.
+func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 	res := q.resource()
 	if err := q.checkToken(res, r); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	resourceShape := q.b.model.shape(res.Shape)
 	allowed := map[string]bool{}
@@ -943,7 +1086,7 @@ func (q *request) update() (map[string]any, error) {
 			target = alias
 		}
 		if !res.storable(resourceShape, target) || !allowed[key] {
-			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
+			return row{}, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 		r.Document[target] = stored(value)
 	}
@@ -955,15 +1098,28 @@ func (q *request) update() (map[string]any, error) {
 	}
 	if q.op.Merged != nil {
 		if err := q.op.Merged(r.Document, members); err != nil {
-			return nil, err
+			return row{}, err
 		}
 	}
 	if err := q.rotateToken(res, r.Document); err != nil {
-		return nil, err
+		return row{}, err
 	}
 	if err := q.checkRefs(res, r.Document); err != nil {
+		return row{}, err
+	}
+	return r, nil
+}
+
+func (q *request) update() (map[string]any, error) {
+	r, parent, err := q.lookup()
+	if err != nil {
 		return nil, err
 	}
+	r, err = q.prepareUpdateDocument(r, parent)
+	if err != nil {
+		return nil, err
+	}
+	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
 		if err := q.e.ownedPrivateRDS.preflightModify(q, r); err != nil {
 			return nil, err
@@ -1001,20 +1157,57 @@ func (q *request) update() (map[string]any, error) {
 				}
 			}
 		}
-		return updateRow(tx, r)
+		if r.Service == "budgets" && q.op.Name == "UpdateBudget" {
+			if err := q.evaluateBudget(tx, &r); err != nil {
+				return err
+			}
+		}
+		if r.Service == "timestream-write" && q.op.Name == "UpdateTable" {
+			if err := q.updateTimeRetention(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == "kinesisvideo" && q.op.Name == "UpdateDataRetention" {
+			if err := q.updateVideoRetention(tx, r); err != nil {
+				return err
+			}
+		}
+		q.curDocument(r)
+		if err := updateRow(tx, r); err != nil {
+			return err
+		}
+		return q.deliverCUR(tx, r)
 	}); err != nil {
 		return nil, err
 	}
 	return q.output(r, parent), nil
 }
 
-// Resource Groups and reviewed PCS association writes use the request context.
-// Other catalogs retain their lifecycle, including RDS teardown before writing.
+// Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
+// their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
-	if q.b.spec.Model == "resource-groups" || q.pcsAssociationMutation() && q.ctx != nil {
+	if q.pcsAssociationMutation() && q.ctx != nil {
+		return q.e.store.db.BeginTx(q.ctx, nil)
+	}
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
+}
+
+// database/sql checks its own child context at Commit. Its notification may
+// arrive after the submitting request has already been canceled.
+func (q *request) commitMutation(tx *sql.Tx) error {
+	if err := q.pcsAssociationContext(); err != nil {
+		return err
+	}
+	switch q.b.spec.Model {
+	case "kafka", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
+		if err := q.ctx.Err(); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (q *request) commit(change func(*sql.Tx) error) error {
@@ -1033,10 +1226,7 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 		}
 		return err
 	}
-	if err := q.pcsAssociationContext(); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return q.commitMutation(tx)
 }
 
 func (q *request) children(res *Resource) []string {
@@ -1178,6 +1368,10 @@ func (q *request) list() (map[string]any, error) {
 	}
 	inputToken, outputToken, limitKey := q.pagination()
 	consumed := map[string]bool{q.op.Parent: true, inputToken: true, limitKey: true}
+	mskClusters := q.b.spec.Model == "kafka" && q.op.Name == "ListClusters"
+	if mskClusters {
+		consumed["ClusterNameFilter"] = true
+	}
 	for member := range q.op.Filters {
 		consumed[member] = true
 	}
@@ -1200,18 +1394,30 @@ func (q *request) list() (map[string]any, error) {
 			}
 		}
 	}
-	if err := q.authorizeTarget(q.formatARN(res, "*", "*", parent), parent); err != nil {
+	listResource := q.formatARN(res, "*", "*", parent)
+	if q.op.ListRequiresWildcard {
+		listResource = "*"
+	}
+	if handled, err := q.authorizePCS(listResource, parent); handled {
+		if err != nil {
+			return nil, err
+		}
+	} else if err := q.authorize(listResource); err != nil {
 		return nil, err
 	}
-	rows, err := list(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent))
+	rows, err := list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
 	if err != nil {
 		return nil, err
 	}
 	if q.isECSTaskDefinition() {
 		return q.listECSRevisions(rows, parent, inputToken, outputToken, limitKey, limit)
 	}
+	prefix := dataText(q.input["ClusterNameFilter"])
 	filtered := rows[:0]
 	for _, r := range rows {
+		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
+			continue
+		}
 		keep := true
 		for member, stored := range q.op.Filters {
 			if want, ok := q.input[member]; ok && fmt.Sprint(r.Document[stored]) != fmt.Sprint(want) {
@@ -1349,6 +1555,12 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	// ApplicationTag identifies an application group. The supported plain and
+	// query groups expose their ordinary tags through the tag operations.
+	if q.b.spec.Model == "resource-groups" && shapeName == "Group" {
+		delete(doc, "ApplicationTag")
+		return doc
+	}
 	if member := q.tagMember(shapeName); member != "" {
 		doc[member] = q.renderTags(q.b.model.shape(shapeName).Members[member].Shape, r.Tags)
 	}
@@ -1401,12 +1613,21 @@ func (m *Model) isTagShape(name string) bool {
 
 func (q *request) tagged() (row, error) {
 	arn, _ := q.input[q.op.Lookup].(string)
-	found, err := findARN(q.e.store.db, q.b.spec.Model, arn)
-	if q.b.spec.Model == "pcs" && errors.Is(err, sql.ErrNoRows) {
-		found, err = q.pcsTagAlias(arn)
+	if q.b.spec.Model == "pcs" {
+		return q.pcsTagged(arn)
 	}
+	if resource := q.b.spec.resource("domainIdentity"); q.b.spec.Model == "sesv2" && resource != nil {
+		prefix := q.formatARN(resource, "", "", nil)
+		if domain, ok := strings.CutPrefix(arn, prefix); ok && sesDomainName(domain) {
+			if err := q.authorize(arn); err != nil {
+				return row{}, err
+			}
+			return row{}, invalid("Local SES domain identities do not support tags.")
+		}
+	}
+	found, err := findARN(q.e.store.db, q.b.spec.Model, arn)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorizeTarget(arn, nil); err != nil {
+		if err := q.authorize(arn); err != nil {
 			return row{}, err
 		}
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
@@ -1414,14 +1635,7 @@ func (q *request) tagged() (row, error) {
 	if err != nil {
 		return row{}, err
 	}
-	target := found.ARN
-	if q.b.spec.Model == "pcs" {
-		target, err = q.pcsStoredARN(found)
-		if err != nil {
-			return row{}, err
-		}
-	}
-	if err := q.authorizeTarget(target, nil); err != nil {
+	if err := q.authorize(found.ARN); err != nil {
 		return row{}, err
 	}
 	if found.Region != q.region {

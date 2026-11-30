@@ -19,6 +19,11 @@ func (b *binding) isResourceGroupQueryOperation(name string) bool {
 	return b.spec.Model == "resource-groups" && (name == "GetGroupQuery" || name == "UpdateGroupQuery" || name == "ListGroupResources")
 }
 
+// CreateGroup and ListGroups have no IAM resource type in the AWS action table.
+func (b *binding) isResourceGroupServiceAction(name string) bool {
+	return b.spec.Model == "resource-groups" && (name == "CreateGroup" || name == "ListGroups")
+}
+
 func parsedRepositoryTagFilter(resourceQuery any) (repositoryTagFilter, error) {
 	invalidQuery := Failure("BadRequestException", "Use TAG_FILTERS_1_0 with AWS::ECR::Repository and one exact tag key and value.")
 	query, _ := resourceQuery.(map[string]any)

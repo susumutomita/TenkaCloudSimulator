@@ -18,7 +18,7 @@ func (q *request) checkPCSQueueReferences(db querier, res *Resource, document ma
 		identifier, _ := q.input[q.op.Parent].(string)
 		cluster, err := find(db, "pcs", q.region, "cluster", "", identifier)
 		if errors.Is(err, sql.ErrNoRows) {
-			return &fault{kind: "notfound", message: "The queue cluster does not exist."}
+			return q.missingResource("cluster", identifier, "The queue cluster does not exist.")
 		}
 		if err != nil {
 			return err
@@ -37,7 +37,7 @@ func (q *request) checkPCSQueueReferences(db querier, res *Resource, document ma
 	for _, id := range refValues(document, "computeNodeGroupConfigurations[].computeNodeGroupId") {
 		found, err := find(db, "pcs", q.region, "computeNodeGroup", parent, id)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && found.ID != id {
-			return &fault{kind: "notfound", message: "The referenced compute node group does not exist in this cluster."}
+			return q.missingResource("computeNodeGroup", id, "The referenced compute node group does not exist in this cluster.")
 		}
 		if err != nil {
 			return err
@@ -62,7 +62,7 @@ func pcsCheckDeleteComputeNodeGroup(db querier, group row) error {
 		}
 		for _, id := range refValues(queue.Document, "computeNodeGroupConfigurations[].computeNodeGroupId") {
 			if id == group.ID {
-				return &fault{kind: "conflict", message: "The compute node group is associated with a queue; remove its queue associations first."}
+				return &pcsResourceError{fault: &fault{kind: "conflict", message: "The compute node group is associated with a queue; remove its queue associations first."}, resourceID: group.ID, resourceType: "computeNodeGroup"}
 			}
 		}
 	}

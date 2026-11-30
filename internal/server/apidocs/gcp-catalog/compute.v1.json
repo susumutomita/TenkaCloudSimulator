@@ -1778,6 +1778,137 @@
     },
     "type": "object"
    },
+   "CrossSiteNetwork": {
+    "additionalProperties": false,
+    "properties": {
+     "creationTimestamp": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "format": "uint64",
+      "readOnly": true,
+      "type": "string"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CrossSiteNetworkList": {
+    "additionalProperties": false,
+    "properties": {
+     "etag": {
+      "type": "string"
+     },
+     "id": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/CrossSiteNetwork"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "nextPageToken": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "unreachables": {
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "warning": {
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "enum": [
+         "CLEANUP_FAILED",
+         "DEPRECATED_RESOURCE_USED",
+         "DEPRECATED_TYPE_USED",
+         "DISK_SIZE_LARGER_THAN_IMAGE_SIZE",
+         "EXPERIMENTAL_TYPE_USED",
+         "EXTERNAL_API_WARNING",
+         "FIELD_VALUE_OVERRIDEN",
+         "INJECTED_KERNELS_DEPRECATED",
+         "INVALID_HEALTH_CHECK_FOR_DYNAMIC_WIEGHTED_LB",
+         "LARGE_DEPLOYMENT_WARNING",
+         "LIST_OVERHEAD_QUOTA_EXCEED",
+         "MISSING_TYPE_DEPENDENCY",
+         "NEXT_HOP_ADDRESS_NOT_ASSIGNED",
+         "NEXT_HOP_CANNOT_IP_FORWARD",
+         "NEXT_HOP_INSTANCE_HAS_NO_IPV6_INTERFACE",
+         "NEXT_HOP_INSTANCE_NOT_FOUND",
+         "NEXT_HOP_INSTANCE_NOT_ON_NETWORK",
+         "NEXT_HOP_NOT_RUNNING",
+         "NOT_CRITICAL_ERROR",
+         "NO_RESULTS_ON_PAGE",
+         "PARTIAL_SUCCESS",
+         "QUOTA_INFO_UNAVAILABLE",
+         "REQUIRED_TOS_AGREEMENT",
+         "RESOURCE_IN_USE_BY_OTHER_RESOURCE_WARNING",
+         "RESOURCE_NOT_DELETED",
+         "SCHEMA_VALIDATION_IGNORED",
+         "SINGLE_INSTANCE_PROPERTY_TEMPLATE",
+         "UNDECLARED_PROPERTIES",
+         "UNREACHABLE"
+        ],
+        "readOnly": true,
+        "type": "string"
+       },
+       "data": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "readOnly": true,
+           "type": "string"
+          },
+          "value": {
+           "readOnly": true,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "readOnly": true,
+        "type": "array"
+       },
+       "message": {
+        "readOnly": true,
+        "type": "string"
+       }
+      },
+      "readOnly": true,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
    "CustomErrorResponsePolicy": {
     "additionalProperties": false,
     "properties": {
@@ -4575,6 +4706,516 @@
       "format": "uint32",
       "readOnly": true,
       "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "availabilityZone": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "availableFeatures": {
+      "items": {
+       "enum": [
+        "IF_CROSS_SITE_NETWORK",
+        "IF_L2_FORWARDING",
+        "IF_MACSEC"
+       ],
+       "type": "string"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "availableLinkTypes": {
+      "items": {
+       "enum": [
+        "LINK_TYPE_ETHERNET_100G_LR",
+        "LINK_TYPE_ETHERNET_10G_LR",
+        "LINK_TYPE_ETHERNET_400G_LR4"
+       ],
+       "type": "string"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "city": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "continent": {
+      "enum": [
+       "AFRICA",
+       "ASIA_PAC",
+       "C_AFRICA",
+       "C_ASIA_PAC",
+       "C_EUROPE",
+       "C_NORTH_AMERICA",
+       "C_SOUTH_AMERICA",
+       "EUROPE",
+       "NORTH_AMERICA",
+       "SOUTH_AMERICA"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "creationTimestamp": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "crossSiteInterconnectInfos": {
+      "items": {
+       "$ref": "#/components/schemas/InterconnectLocationCrossSiteInterconnectInfo"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "description": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "facilityProvider": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "facilityProviderFacilityId": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "id": {
+      "format": "uint64",
+      "readOnly": true,
+      "type": "string"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "name": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "peeringdbFacilityId": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "regionInfos": {
+      "items": {
+       "$ref": "#/components/schemas/InterconnectLocationRegionInfo"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "singleRegionProductionCriticalPeerLocations": {
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "AVAILABLE",
+       "CLOSED"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "supportsPzs": {
+      "readOnly": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectLocationCrossSiteInterconnectInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "city": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectLocationList": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/InterconnectLocation"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "nextPageToken": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "warning": {
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "enum": [
+         "CLEANUP_FAILED",
+         "DEPRECATED_RESOURCE_USED",
+         "DEPRECATED_TYPE_USED",
+         "DISK_SIZE_LARGER_THAN_IMAGE_SIZE",
+         "EXPERIMENTAL_TYPE_USED",
+         "EXTERNAL_API_WARNING",
+         "FIELD_VALUE_OVERRIDEN",
+         "INJECTED_KERNELS_DEPRECATED",
+         "INVALID_HEALTH_CHECK_FOR_DYNAMIC_WIEGHTED_LB",
+         "LARGE_DEPLOYMENT_WARNING",
+         "LIST_OVERHEAD_QUOTA_EXCEED",
+         "MISSING_TYPE_DEPENDENCY",
+         "NEXT_HOP_ADDRESS_NOT_ASSIGNED",
+         "NEXT_HOP_CANNOT_IP_FORWARD",
+         "NEXT_HOP_INSTANCE_HAS_NO_IPV6_INTERFACE",
+         "NEXT_HOP_INSTANCE_NOT_FOUND",
+         "NEXT_HOP_INSTANCE_NOT_ON_NETWORK",
+         "NEXT_HOP_NOT_RUNNING",
+         "NOT_CRITICAL_ERROR",
+         "NO_RESULTS_ON_PAGE",
+         "PARTIAL_SUCCESS",
+         "QUOTA_INFO_UNAVAILABLE",
+         "REQUIRED_TOS_AGREEMENT",
+         "RESOURCE_IN_USE_BY_OTHER_RESOURCE_WARNING",
+         "RESOURCE_NOT_DELETED",
+         "SCHEMA_VALIDATION_IGNORED",
+         "SINGLE_INSTANCE_PROPERTY_TEMPLATE",
+         "UNDECLARED_PROPERTIES",
+         "UNREACHABLE"
+        ],
+        "readOnly": true,
+        "type": "string"
+       },
+       "data": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "readOnly": true,
+           "type": "string"
+          },
+          "value": {
+           "readOnly": true,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "readOnly": true,
+        "type": "array"
+       },
+       "message": {
+        "readOnly": true,
+        "type": "string"
+       }
+      },
+      "readOnly": true,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectLocationRegionInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "expectedRttMs": {
+      "format": "int64",
+      "readOnly": true,
+      "type": "string"
+     },
+     "l2ForwardingEnabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "locationPresence": {
+      "enum": [
+       "GLOBAL",
+       "LOCAL_REGION",
+       "LP_GLOBAL",
+       "LP_LOCAL_REGION"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "region": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectRemoteLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "attachmentConfigurationConstraints": {
+      "$ref": "#/components/schemas/InterconnectAttachmentConfigurationConstraints"
+     },
+     "city": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "constraints": {
+      "$ref": "#/components/schemas/InterconnectRemoteLocationConstraints"
+     },
+     "continent": {
+      "enum": [
+       "AFRICA",
+       "ASIA_PAC",
+       "EUROPE",
+       "NORTH_AMERICA",
+       "SOUTH_AMERICA"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "creationTimestamp": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "description": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "facilityProvider": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "facilityProviderFacilityId": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "id": {
+      "format": "uint64",
+      "readOnly": true,
+      "type": "string"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "lacp": {
+      "enum": [
+       "LACP_SUPPORTED",
+       "LACP_UNSUPPORTED"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "maxLagSize100Gbps": {
+      "format": "int32",
+      "readOnly": true,
+      "type": "integer"
+     },
+     "maxLagSize10Gbps": {
+      "format": "int32",
+      "readOnly": true,
+      "type": "integer"
+     },
+     "maxLagSize400Gbps": {
+      "format": "int32",
+      "readOnly": true,
+      "type": "integer"
+     },
+     "name": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "peeringdbFacilityId": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "permittedConnections": {
+      "items": {
+       "$ref": "#/components/schemas/InterconnectRemoteLocationPermittedConnections"
+      },
+      "readOnly": true,
+      "type": "array"
+     },
+     "remoteService": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "AVAILABLE",
+       "CLOSED"
+      ],
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectRemoteLocationConstraints": {
+    "additionalProperties": false,
+    "properties": {
+     "portPairRemoteLocation": {
+      "enum": [
+       "PORT_PAIR_MATCHING_REMOTE_LOCATION",
+       "PORT_PAIR_UNCONSTRAINED_REMOTE_LOCATION"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "portPairVlan": {
+      "enum": [
+       "PORT_PAIR_MATCHING_VLAN",
+       "PORT_PAIR_UNCONSTRAINED_VLAN"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "subnetLengthRange": {
+      "$ref": "#/components/schemas/InterconnectRemoteLocationConstraintsSubnetLengthRange"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectRemoteLocationConstraintsSubnetLengthRange": {
+    "additionalProperties": false,
+    "properties": {
+     "max": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "min": {
+      "format": "int32",
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectRemoteLocationList": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/InterconnectRemoteLocation"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "nextPageToken": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "selfLink": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "warning": {
+      "additionalProperties": false,
+      "properties": {
+       "code": {
+        "enum": [
+         "CLEANUP_FAILED",
+         "DEPRECATED_RESOURCE_USED",
+         "DEPRECATED_TYPE_USED",
+         "DISK_SIZE_LARGER_THAN_IMAGE_SIZE",
+         "EXPERIMENTAL_TYPE_USED",
+         "EXTERNAL_API_WARNING",
+         "FIELD_VALUE_OVERRIDEN",
+         "INJECTED_KERNELS_DEPRECATED",
+         "INVALID_HEALTH_CHECK_FOR_DYNAMIC_WIEGHTED_LB",
+         "LARGE_DEPLOYMENT_WARNING",
+         "LIST_OVERHEAD_QUOTA_EXCEED",
+         "MISSING_TYPE_DEPENDENCY",
+         "NEXT_HOP_ADDRESS_NOT_ASSIGNED",
+         "NEXT_HOP_CANNOT_IP_FORWARD",
+         "NEXT_HOP_INSTANCE_HAS_NO_IPV6_INTERFACE",
+         "NEXT_HOP_INSTANCE_NOT_FOUND",
+         "NEXT_HOP_INSTANCE_NOT_ON_NETWORK",
+         "NEXT_HOP_NOT_RUNNING",
+         "NOT_CRITICAL_ERROR",
+         "NO_RESULTS_ON_PAGE",
+         "PARTIAL_SUCCESS",
+         "QUOTA_INFO_UNAVAILABLE",
+         "REQUIRED_TOS_AGREEMENT",
+         "RESOURCE_IN_USE_BY_OTHER_RESOURCE_WARNING",
+         "RESOURCE_NOT_DELETED",
+         "SCHEMA_VALIDATION_IGNORED",
+         "SINGLE_INSTANCE_PROPERTY_TEMPLATE",
+         "UNDECLARED_PROPERTIES",
+         "UNREACHABLE"
+        ],
+        "readOnly": true,
+        "type": "string"
+       },
+       "data": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "readOnly": true,
+           "type": "string"
+          },
+          "value": {
+           "readOnly": true,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "readOnly": true,
+        "type": "array"
+       },
+       "message": {
+        "readOnly": true,
+        "type": "string"
+       }
+      },
+      "readOnly": true,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "InterconnectRemoteLocationPermittedConnections": {
+    "additionalProperties": false,
+    "properties": {
+     "interconnectLocation": {
+      "readOnly": true,
+      "type": "string"
      }
     },
     "type": "object"
@@ -9420,7 +10061,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Compute Engine API (v1) discovery document. Every other official method returns HTTP 501 UNIMPLEMENTED. Networks, subnetworks, firewall rules, routes, disks, snapshots and instance templates are configuration metadata: no packet is routed or filtered, no VM runs and no block storage exists. Only custom mode VPC networks are accepted (autoCreateSubnetworks=false); no default network, default internet route or subnet route is created, and Network.subnetworks and peerings are not maintained. Disks and snapshots hold no data: sizes are recorded as given (blank disks default to 500 GB), a disk created from a source must state sizeGb, snapshots report storageBytes 0 and do not copy the source size, and customer-supplied encryption keys are refused. Instances are not simulated: instances.insert and every other instance method return UNIMPLEMENTED, because inserting an instance boots a VM; instance templates store the configuration only. References must name existing resources of this project; a resource still referenced (for example a network used by a subnetwork, a health check used by a backend service, or a VPN tunnel linked from a Cloud Router interface) cannot be deleted, and subnetwork ranges may not overlap within a network. Cloud Router and Cloud NAT are configuration only: no BGP session is established and no NAT address is allocated; MD5 keys, route policies and router appliances are refused, and NAT gateways need AUTO_ONLY allocation. HA VPN gateways, external VPN gateways and VPN tunnels are configuration only: shared secrets are refused and never stored, no IKE session runs, tunnels report WAITING_FOR_FULL_CONFIG, HA VPN interfaces carry no external IP address, and Classic VPN is not simulated. Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored. Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache. Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed. Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated, Cross-Cloud and Cross-Site Interconnect need physical links and are not simulated. Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
+  "description": "Bounded simulator subset of the official Compute Engine API (v1) discovery document. Every other official method returns HTTP 501 UNIMPLEMENTED. Dedicated and Cross-Cloud Interconnect location discovery uses selected Google published location tables dated 2026-11-10. Both read-only directories expose public facility names and documented provider pairings; they do not place physical orders, measure availability or carry traffic. Networks, subnetworks, firewall rules, routes, disks, snapshots and instance templates are configuration metadata: no packet is routed or filtered, no VM runs and no block storage exists. Only custom mode VPC networks are accepted (autoCreateSubnetworks=false); no default network, default internet route or subnet route is created, and Network.subnetworks and peerings are not maintained. Disks and snapshots hold no data: sizes are recorded as given (blank disks default to 500 GB), a disk created from a source must state sizeGb, snapshots report storageBytes 0 and do not copy the source size, and customer-supplied encryption keys are refused. Instances are not simulated: instances.insert and every other instance method return UNIMPLEMENTED, because inserting an instance boots a VM; instance templates store the configuration only. References must name existing resources of this project; a resource still referenced (for example a network used by a subnetwork, a health check used by a backend service, or a VPN tunnel linked from a Cloud Router interface) cannot be deleted, and subnetwork ranges may not overlap within a network. Cloud Router and Cloud NAT are configuration only: no BGP session is established and no NAT address is allocated; MD5 keys, route policies and router appliances are refused, and NAT gateways need AUTO_ONLY allocation. HA VPN gateways, external VPN gateways and VPN tunnels are configuration only: shared secrets are refused and never stored, no IKE session runs, tunnels report WAITING_FOR_FULL_CONFIG, HA VPN interfaces carry no external IP address, and Classic VPN is not simulated. Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored. Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache. Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed. Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated and Cross-Cloud circuits and Cross-Site wires are not provisioned. An empty global Cross-Site network stores its name and optional description; no physical connection or reserved bandwidth is created. Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
   "title": "Compute Engine (simulator catalog)",
   "version": "v1"
  },
@@ -10119,6 +10760,345 @@
      }
     },
     "summary": "backendServices.setSecurityPolicy",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/crossSiteNetworks": {
+   "get": {
+    "operationId": "compute.crossSiteNetworks.list",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "filter",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "orderBy",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageToken",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "returnPartialSuccess",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CrossSiteNetworkList"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "crossSiteNetworks.list",
+    "tags": [
+     "Compute Engine"
+    ]
+   },
+   "post": {
+    "operationId": "compute.crossSiteNetworks.insert",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "validateOnly",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CrossSiteNetwork"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "crossSiteNetworks.insert",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/crossSiteNetworks/{crossSiteNetwork}": {
+   "delete": {
+    "operationId": "compute.crossSiteNetworks.delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "crossSiteNetwork",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "crossSiteNetworks.delete",
+    "tags": [
+     "Compute Engine"
+    ]
+   },
+   "get": {
+    "operationId": "compute.crossSiteNetworks.get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "crossSiteNetwork",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CrossSiteNetwork"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "crossSiteNetworks.get",
+    "tags": [
+     "Compute Engine"
+    ]
+   },
+   "patch": {
+    "operationId": "compute.crossSiteNetworks.patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "crossSiteNetwork",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "updateMask",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "validateOnly",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CrossSiteNetwork"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "crossSiteNetworks.patch",
     "tags": [
      "Compute Engine"
     ]
@@ -11758,6 +12738,280 @@
      }
     },
     "summary": "instanceTemplates.get",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/interconnectLocations": {
+   "get": {
+    "operationId": "compute.interconnectLocations.list",
+    "parameters": [
+     {
+      "example": "tenkacloud-local",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "filter",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "orderBy",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageToken",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "returnPartialSuccess",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InterconnectLocationList"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "interconnectLocations.list",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/interconnectLocations/{interconnectLocation}": {
+   "get": {
+    "operationId": "compute.interconnectLocations.get",
+    "parameters": [
+     {
+      "example": "tenkacloud-local",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "example": "kix-zone1-1791",
+      "in": "path",
+      "name": "interconnectLocation",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InterconnectLocation"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "interconnectLocations.get",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/interconnectRemoteLocations": {
+   "get": {
+    "operationId": "compute.interconnectRemoteLocations.list",
+    "parameters": [
+     {
+      "example": "tenkacloud-local",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "filter",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "orderBy",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageToken",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "returnPartialSuccess",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InterconnectRemoteLocationList"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "interconnectRemoteLocations.list",
+    "tags": [
+     "Compute Engine"
+    ]
+   }
+  },
+  "/compute/v1/projects/{project}/global/interconnectRemoteLocations/{interconnectRemoteLocation}": {
+   "get": {
+    "operationId": "compute.interconnectRemoteLocations.get",
+    "parameters": [
+     {
+      "example": "tenkacloud-local",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "example": "aws-eqos1",
+      "in": "path",
+      "name": "interconnectRemoteLocation",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InterconnectRemoteLocation"
+        }
+       }
+      },
+      "description": "Successful response."
+     },
+     "400": {
+      "description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."
+     },
+     "403": {
+      "description": "PERMISSION_DENIED for a project or subject other than the configured owner."
+     },
+     "404": {
+      "description": "NOT_FOUND."
+     },
+     "409": {
+      "description": "ALREADY_EXISTS or ABORTED."
+     }
+    },
+    "summary": "interconnectRemoteLocations.get",
     "tags": [
      "Compute Engine"
     ]
@@ -16749,7 +18003,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Compute Engine API (v1) discovery document. Every other official method returns HTTP 501 UNIMPLEMENTED. Networks, subnetworks, firewall rules, routes, disks, snapshots and instance templates are configuration metadata: no packet is routed or filtered, no VM runs and no block storage exists. Only custom mode VPC networks are accepted (autoCreateSubnetworks=false); no default network, default internet route or subnet route is created, and Network.subnetworks and peerings are not maintained. Disks and snapshots hold no data: sizes are recorded as given (blank disks default to 500 GB), a disk created from a source must state sizeGb, snapshots report storageBytes 0 and do not copy the source size, and customer-supplied encryption keys are refused. Instances are not simulated: instances.insert and every other instance method return UNIMPLEMENTED, because inserting an instance boots a VM; instance templates store the configuration only. References must name existing resources of this project; a resource still referenced (for example a network used by a subnetwork, a health check used by a backend service, or a VPN tunnel linked from a Cloud Router interface) cannot be deleted, and subnetwork ranges may not overlap within a network. Cloud Router and Cloud NAT are configuration only: no BGP session is established and no NAT address is allocated; MD5 keys, route policies and router appliances are refused, and NAT gateways need AUTO_ONLY allocation. HA VPN gateways, external VPN gateways and VPN tunnels are configuration only: shared secrets are refused and never stored, no IKE session runs, tunnels report WAITING_FOR_FULL_CONFIG, HA VPN interfaces carry no external IP address, and Classic VPN is not simulated. Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored. Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache. Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed. Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated, Cross-Cloud and Cross-Site Interconnect need physical links and are not simulated. Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
+   "description": "Bounded simulator subset of the official Compute Engine API (v1) discovery document. Every other official method returns HTTP 501 UNIMPLEMENTED. Dedicated and Cross-Cloud Interconnect location discovery uses selected Google published location tables dated 2026-11-10. Both read-only directories expose public facility names and documented provider pairings; they do not place physical orders, measure availability or carry traffic. Networks, subnetworks, firewall rules, routes, disks, snapshots and instance templates are configuration metadata: no packet is routed or filtered, no VM runs and no block storage exists. Only custom mode VPC networks are accepted (autoCreateSubnetworks=false); no default network, default internet route or subnet route is created, and Network.subnetworks and peerings are not maintained. Disks and snapshots hold no data: sizes are recorded as given (blank disks default to 500 GB), a disk created from a source must state sizeGb, snapshots report storageBytes 0 and do not copy the source size, and customer-supplied encryption keys are refused. Instances are not simulated: instances.insert and every other instance method return UNIMPLEMENTED, because inserting an instance boots a VM; instance templates store the configuration only. References must name existing resources of this project; a resource still referenced (for example a network used by a subnetwork, a health check used by a backend service, or a VPN tunnel linked from a Cloud Router interface) cannot be deleted, and subnetwork ranges may not overlap within a network. Cloud Router and Cloud NAT are configuration only: no BGP session is established and no NAT address is allocated; MD5 keys, route policies and router appliances are refused, and NAT gateways need AUTO_ONLY allocation. HA VPN gateways, external VPN gateways and VPN tunnels are configuration only: shared secrets are refused and never stored, no IKE session runs, tunnels report WAITING_FOR_FULL_CONFIG, HA VPN interfaces carry no external IP address, and Classic VPN is not simulated. Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored. Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache. Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed. Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated and Cross-Cloud circuits and Cross-Site wires are not provisioned. An empty global Cross-Site network stores its name and optional description; no physical connection or reserved bandwidth is created. Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
    "name": "Compute Engine"
   }
  ],

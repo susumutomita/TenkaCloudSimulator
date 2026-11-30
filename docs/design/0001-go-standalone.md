@@ -1,26 +1,71 @@
 # Go単一バイナリの設計
 
+[ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
+
+[Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。
+
+[Timestream for LiveAnalytics](../timestream-records.md) は、同じ署名名とターゲット接頭辞を使う ingest/query の操作を公式モデル単位で解決する。ローカルテーブルの作成世代に測定値とページを束縛し、現在の権限・保持期間・Versionを検証して SQLite に確定する。表を削除すると同一トランザクションでその測定値と問い合わせ結果も削除する。
+
+[AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
+
+[AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。AWS やメールへの外部送信は行わない。
+[AWS Migration Hub](../aws-migration-hub.md) はチームの S3 オブジェクトを Discovery の認可済み SQLite トランザクションで読み、実際の CSV からサーバー、アプリケーション、所属を登録する。移行タスクとその履歴はストリームが所有し、インポートの削除は参照元のアプリ報告とサーバー関連付けを同じトランザクションで消す。
+
+[AWS Cloud Control API](../aws-cloud-control.md) は、チームごとの SQLite に申請者・リージョン・要求と結果を保持する。作成・変更・削除を受け付けた後、ワーカーは申請者の現在の権限と CloudFormation スタックの所有権を確認し、ネイティブ SSM パラメータの変更と最終状態を同じトランザクションで確定する。再起動後は保留要求の処理を再開する。
+
+[AWS Cloud9](../aws-cloud9.md) の環境と共有メンバーは同じチームの SQLite に保存する。招待時はローカル STS の発行済みセッション ARN と現在の IAM ロール ID を照合し、所有者とメンバーの一意 ID を保持する。所属操作の認可対象は環境 ARN で、環境の削除は所属も同じトランザクションで削除する。
+
+[AWS CodeCommit](../aws-codecommit.md) は、チーム別の SQLite にリポジトリごとの Git オブジェクトとブランチを保存する。ファイル更新では、親コミットの照合、オブジェクトの追加、ブランチ先端と既定ブランチの更新を同じトランザクションで行う。Go の実装が Git オブジェクトを直接符号化する。Cloudscape は選択したリポジトリの API でコミットを読み、表示時のブランチ先端を親に指定して更新する。書き込みの応答を失ったときは、利用者が対象ブランチを再取得するまで次の書き込みを保留する。
+
 `cmd/simulator`はCLI、numeric loopback listener、token-file、shutdownを所有する。`internal/server`は埋込Cloudscape/Scalar、local token境界、能力表、identity control APIを提供する。`internal/provider`はprovider dispatch、`internal/core`はprovider中立のSQLite object stateと限定identity-policy評価。`internal/aws`はS3 REST/XML、SSM JSON 1.1、CloudFormation Query/XMLとAWS所有テーブルを持つ。
 
 `core.Store` はインメモリ起動時に専用の SQLite データベースを所有する。要求の取り消しで接続が入れ替わっても、コミット済みのプロバイダーのテーブルと行を次の接続から参照できる。未コミットの書き込みはロールバックされ、メモリ上のデータベースはストアを閉じた時点で解放される。メモリとファイルのどちらでも、接続ごとに外部キー制約と 5 秒のロック待機時間を設定する。
+
+KMS のグラントはリージョン内の具体的なキーと IAM ロールの世代 ID を SQLite に保存する。署名済み STS セッションの `DescribeKey` が、その世代・ロールポリシー・グラントの実際の状態を検証する。失効したグラントによる読み取りは拒否する。 [KMS の範囲](../kms.md#grants-for-a-local-iam-role)
+
+KMS の削除予約は SQLite に UTC の期限を保存する。期限前の取り消しはキーを Disabled に戻す。次のプロセス起動または KMS 操作時に、期限を過ぎたキーと残存するエイリアスおよびグラントを同じトランザクションで削除する。 [削除予約](../kms.md#scheduled-key-deletion)
+
+SES v2 の `TestRenderEmailTemplate` は、リージョン内の保存済みテンプレートを `ses:TestRenderEmailTemplate` とその ARN で認可して読み、件名と text/plain・text/html 本文を含む MIME を返す。`TemplateData` は文字列値を持つ JSON オブジェクトを文字列として送る。置換は英字または下線で始まる英数字・下線の単純な `{{name}}` に限り、HTML をエスケープせず一度だけ適用する。見つからない値、重複キー、未対応の構文、件名の制御文字、256 KiB を超える MIME は `BadRequestException` で拒否する。送信・配信・追跡や AWS の秒間呼び出し制限はシミュレートしない。 [公式 API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_TestRenderEmailTemplate.html)・[置換の仕様](https://docs.aws.amazon.com/ses/latest/dg/send-personalized-email-advanced.html)・[IAM の対象リソース](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonsimpleemailservicev2.html)
+
+SES v2 のドメイン確認では、リージョン別の identity に物理ゾーン ID と 3 個のトークンを保存する。Get と List は同一 SQLite トランザクションで Route 53 のゾーンと CNAME を再読する。レコードの欠落や同名ゾーンの再作成で以前の確認結果を失効させる。[ドメイン確認の操作と制約](../ses-domain-identities.md)
+
+SES v2 の `SendEmail` は送信者と参照テンプレートの権限を一回のポリシー評価基準で確認し、同じ SQLite トランザクションで DNS 所有権、テンプレート、受理記録、ローカル受信箱を処理する。受理 ID は実際に保存された要求を指す。存在しないローカル宛先の受信拒否を保存し、本文を配達済みとして返さない。チームの operator は受理記録と受信した MIME を参照し、個別に削除できる。[ローカル受信箱](../ses-domain-identities.md#send-and-inspect-a-local-message)
 
 Coreは問題ID/採点を知らない。SSM・stack/ownershipのschemaはAWS layerがcoreの共有DBを使用して初期化する。CFNはcompileで全リソースと参照を検証後、stack、ownership claim、parameter、identity、S3 bucket/config/tagsを単一transactionで作成。削除でも同一transaction。手動削除されたparameterのclaimを残し、他stackが再取得して旧stackのcleanupで消される事故を防ぐ。role/bucket namespaceはglobal、SSM/stackはregion別、Lambda claimはlambda:<region>。
 
 Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned SQLite tableに保存する。native APIのIAM・PassRoleを評価した後、provider-neutralなinternal/workload/pythonへコード/event/contextと明示したbounded capability・固定module FSを渡す。固定CPython/WASI・選択stdlib・原文rightsを埋め込み、host filesystem/environment/process/socketは渡さない。guest memory/時間/出力量/同時実行を制限する。限定inline Lambda CFNを同じ保存処理へ接続する。関数内SDKは保存role/regionに固定したnative SSM/S3 subsetのみ。問題固有のhandlerや任意HTTP proxyはない。[制限](../lambda.md)。
 
-`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。
+`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。
 
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
 [AWS Auto Scaling Plans のコンソール](../autoscaling-plans.md)は選択リージョンの共有 JSON API でプランを作成し、既存の DynamoDB テーブルに対する読み込みまたは書き込みの容量範囲を更新する。プラン状態は Scaling Plans から、実際の両方の容量は DynamoDB DescribeTable から読み戻す。プランの削除後もテーブルと容量は維持される。
 
+CloudFront の [ローカル distribution](../cloudfront-local-content.md) は、同じ SQLite の保存済み S3 オブジェクトだけを読み、DefaultTTL に従う有界キャッシュと native invalidation を提供する。専用の simulator GET/HEAD は、キャッシュの hit を含めて一つの新しい policy snapshot から distribution と S3 オブジェクトの権限を確認する。Cloudscape は native の一覧・詳細・ローカルデータの安全なダウンロード・無効化を同じ状態に対して行う。本文は実行せず、古いスコープの応答を破棄する。不確定な無効化は同じ caller reference と paths の明示的な再送だけで確認する。外部 origin・DNS・VPC Origin の通信、CDN edge、distribution の CloudFormation は追加しない。
+
 SSM の [ドキュメント履歴](../ssm-documents.md) はリージョンとドキュメント名で検索し、1 回の SQLite 読み取りで番号順のスナップショットを返す。ページごとに IAM を評価し、続きは対象・呼出者・スナップショットに結び付く。一覧に定義本文は含めず、Console の本文比較には別の GetDocument 権限が必要。ドキュメントは実行しない。
+
+[カスタムインベントリ](../ssm-custom-inventory.md) は、実行中の管理対象インスタンスと元のスタックに結び付けて保存する。専用のコンソールセッションは元のロールとインスタンスの世代を毎回確認し、SDK と同じスナップショットを読み書きする。 スタック削除時のデータ消去は、所有権を再検証した削除トランザクションの確定と同時に行う。物理停止後に削除が拒否された場合はデータを保持するが、管理対象インスタンスを利用可能とはしない。
+
+SNS の `SetTopicAttributes` は Standard トピックに CodeStar Notifications 専用の発行ポリシーを保存する。取得時はトピックとポリシー、購読数を同じ SQLite スナップショットから読み取る。ポリシーの物理識別子は同じトピックの更新では保持し、削除後に同名で作り直すと新しくなる。[SNS ポリシー](../sns.md#codestar-notifications-topic-policies)。
 
 SNS の HTTP/HTTPS コンソールは native Query を呼び出し、通知先 URL をローカル SQLite に記録するだけで外部に接続しない。購読属性を読む際は ARN から親トピックを特定して IAM を先に評価し、購読と親の存在およびリージョンの一致を同じ読み取りで確認する。専用 Scalar は us-east-1 固定で通常のログインセッションを使い、コンソールの演習用 ID 選択を引き継がない。[対応範囲](../sns.md)。
 
-AWS Resource Groups のタグクエリは、同じリージョンの ECR repository の ARN とタグをカタログの SQLite から読み取る。グループ ARN と依存する読み取り権限の認可後、保存済みクエリとリポジトリを同じスナップショットで照合する。[対象と制限](../aws-catalog.md#ecr-repository-group-membership)
+Service Quotas の5つの読み取りは、B2B Data Interchange の Profiles に限定する。公開デフォルト5と `CreateProfile` が実際に強制する総容量を区別し、使用済みの数を上限から差し引かない。`GetServiceQuota` は対象クォータ ARN、それ以外の4操作は各 action の Resource `*` を必要とする。実在するローカルの上限定義がなければ適用値を捏造しない。[対応リージョン・空の一覧・未対応範囲](../aws-catalog.md#b2b-data-interchange-profile-quota)
+
+上限引き上げ要求はチームの SQLite に保存し、リージョン別に ID と履歴を照会できる。`SupportCaseAllowed=false` は `NOT_APPROVED`、省略または true は `PENDING` として保存する。要求を受け付けた後も B2BI の適用上限は同じ値を返す。ローカルの要求に外部サポートケースの発行や自動承認の処理はない。
+
+Cloudscape は選択中のリージョンと演習用 ID で要求を送信する。応答を受け取れなかった場合は、同じクォータの履歴を再取得できる。専用 Scalar はログイン中の ID と `us-east-1` を使い、利用者が選んだ操作と本文をそのまま送信する。
+
+AWS Resource Groups のタグクエリは、同じリージョンの ECR repository の ARN とタグをカタログの SQLite から読み取る。グループ ARN と依存する読み取り権限の認可後、保存済みクエリとリポジトリを同じスナップショットで照合する。管理画面のグループ詳細はネイティブ API から保存済みクエリとメンバーのページを取得し、タグ条件の編集も同じ API に送る。
+
+`CreateGroup` と `ListGroups` はリソースを指定できないため、ポリシーの `Resource` には `"*"` が必要になる。グループ ARN や `group/*` のみを許可する既存ポリシーでは、この2操作は拒否される。名前を指定する操作は対象グループの ARN を照合し、対応する11操作すべてで IAM 拒否を HTTP 403 の `ForbiddenException` として返す。通常グループとタグクエリグループの `Group` 応答はアプリケーショングループ用の `ApplicationTag` を省略し、利用者のタグは `GetTags` で取得できる。[対象と制限](../aws-catalog.md#ecr-repository-group-membership)
 
 AWS カタログの AppFlow は S3 間のフロー設定のみを保持する。[トリガー設定](https://docs.aws.amazon.com/appflow/1.0/APIReference/API_TriggerConfig.html)に従い、`CreateFlow` と `UpdateFlow` は、`OnDemand` に付けたスケジュール設定と、実行間隔の式がない（空白のみも含む）`Scheduled` の定義を `ValidationException` で拒否する。検証は保存前に行うため、拒否された要求で既存の設定は変わらない。スケジューラ、コネクタープロファイル、ジョブ実行およびオブジェクト転送は実装しない。
+
+AWS Budgets は USAGE・MONTHLY・Bytes の予算を作成・更新するときに、チームの S3 の現行オブジェクトから実サイズを測定する。予算権限と各バケットの一覧権限を確認し、実測値、しきい値の状態、当月の通知記録、手動提案の承認待ち履歴を同じ SQLite トランザクションで保存する。各提案は実在の IAM ロール・ポリシーの世代と結び付き、審査中の提案による権限変更や外部への送信は行わない。[予算の操作と制限](../aws-budgets.md)
+
+Amazon MSK のカスタム設定は、リージョンごとにカタログの SQLite に保存する。設定の作成時刻、説明、Kafka バージョンとリビジョン1のプロパティを一つのレコードに収め、リビジョンの取得時だけ元のバイト列を返す。クラスター作成時は同じアカウント・リージョンの互換設定を参照できる。クラスター・参照設定の作成権限とタグ付き作成のタグ権限は、同じ時点の呼出元ポリシーで照合する。作成・削除は要求の取消・期限切れを SQLite トランザクションに伝える。関連付けを保存するトランザクションで設定を再確認し、参照元のクラスターが残る間は設定を削除できない。MSK の API リファレンスは `X-Simulator-Service: kafka` とログイン Cookie を使い、SDK と同じローカル状態を参照する。設定の更新とブローカーでの適用は対象外。[MSK の操作と制限](../aws-catalog.md#msk-custom-configurations)
 
 AWS Batch のジョブキューは、先頭ジョブのタイムアウト設定のみを保存する。設定できる時間は 600～86,400 秒で、コンテナ系では `CANCEL`、SageMaker Training では `TERMINATE` を受け付ける。更新時は変更後のキュー種別とアクションの組み合わせを検証し、拒否された要求で既存設定は変わらない。タイマーやジョブの実行・終了処理は実装しない。
 スケジューリングポリシーの削除時は、同じトランザクションで保存済みジョブキューからの参照を調べる。使用中ならキュー名は返さずに拒否し、保存状態を変えない。
@@ -30,9 +75,9 @@ FIFO キューに公平配分ポリシーを後から追加する更新は、現
 ジョブ定義は、EC2 の単一コンテナ向けにイメージ名（タグは任意）と整数の CPU・メモリだけを保存する。実行内容・認証情報・登録時のタグなどは受け付けない。登録は定義名の ARN で認可し、名前ごとの採番と保存を同じトランザクションで行う。無効化はリビジョン ARN 単位の認可と世代チェックで `INACTIVE` に変え、読み戻しと採番のため残す。リージョンごとに50リビジョン（無効化済みを含む）のローカル上限があり、自動削除はしない。イメージ取得・コンテナ・ジョブ実行は実装しない。
 AWS カタログコンソールのジョブ定義では、名前、イメージ名、vCPU 数、メモリ (MiB) のみを登録画面に表示する。詳細表示・再取得・登録解除は保存済みの正確なリビジョン ARN を使い、登録解除後も INACTIVE として一覧に残す。SDK・API リファレンスと同じ Batch API を利用し、物理削除やジョブ実行は提供しない。
 
-[Cognito User Pools](cognito-user-pools.md) は、検証済みのローカル SigV4 で既定ではプールの作成・参照・一覧・削除だけを扱う。保存先はチームの SQLite であり、サインイン、セッション、SAML、トークン発行は実装しない。
+[Cognito User Pools](cognito-user-pools.md) は、検証済みのローカル SigV4 でプールの作成・参照・一覧・削除と、既存プール内のグループの作成・参照・更新・一覧・削除を扱う。グループ管理の各操作は親プールの ARN で認可し、説明と優先順位を保存する。管理者はユーザーを作成・取得・削除し、既存グループへ追加・解除できる。ユーザーとグループの両方から同じ所属を取得できる。グループへの IAM ロール割当は対象外。ユーザーが公開アプリクライアントで登録し、管理者が確認すると、パスワードでログインできる。チームの SQLite に保存したプール別署名鍵を使い、アクセス・ID トークンを発行する。更新と失効はログインごとに管理する。チームにログインした参加者は、コンソールの Amazon Cognito と同じデータを参照する Scalar 画面から、登録、ログイン、現在の利用者の確認、更新、失効を実行できる。
 
-`--cognito-local-federation-config` を明示した認証付き数値ループバック環境では、[テスト用 SAML IdP と公開アプリクライアントの設定作成・参照](cognito-federation-configuration.md)も可能。署名・スコープ・IAM は既定操作と同じ境界で検証する。実 IdP との通信、SAML ログイン、トークン発行、コンソール、Scalar は提供しない。
+`--cognito-local-federation-config` を明示した認証付き数値ループバック環境では、[テスト用 SAML IdP の設定作成・参照と、公開アプリクライアントの設定作成・参照・更新](cognito-federation-configuration.md)も可能。更新は既存のクライアント ID を保持し、対応する設定一式を指定して同じプール内で置き換える。署名・スコープ・IAM は既定操作と同じ境界で検証する。この設定モードだけでは実 IdP との通信、SAML ログイン、トークン発行、コンソール、Scalar は有効にしない。
 
 SimpleDB の `PutAttributes` と `DeleteAttributes` は AWS SDK の標準形式の `Expected` 条件を 1 件だけ受け付ける。属性の単一値との比較、または属性が存在しないことの確認を更新と同じ SQLite トランザクションで行う。条件を満たさない場合は他の属性も変更しない。削除は、値を指定すると一致する値だけ、属性名だけならその属性、属性の指定がなければ項目全体が対象となる。最後の属性を削除すると項目も消える。無条件の削除は何度実行してもよい。番号付きの条件形式とバッチ操作には対応しない。[ネイティブ `Select`](../simpledb-select.md) は同じ SQLite の項目を読み取り、限定した述語とページ送りを提供する。コンソールの項目名検索とAPIリファレンスの読み取り例も同じ操作を使う。新しい値の組が追加されるときは同じ書き込みトランザクションで最大256組を検証し、超過時は他の属性も変更しない。[既存超過データの扱い](../simpledb-item-limits.md)。
 
@@ -47,7 +92,13 @@ SQLite、テスト用 ID、署名鍵、ブラウザー用 CA は各実行で生�
 Cognito の SAML POST は同じオリジンで完了し、検証済みアプリのコールバックへ別のナビゲーションで進む。
 サンプルの成功は通常の Console の認証、実 AWS・Microsoft のアカウント、Azure OAuth/Graph/ARM を有効にしない。
 Entra の SAML コンポーネントは Cognito に依存しないが、別 SP は明示的に登録する必要がある。
-[起動手順と制約](../local-sso.md)。
+1 回の起動で生成する合成アカウントは 1 件。登録先の SP に発行する署名付き SAML アサーションには、
+テナント ID とオブジェクト ID から作った配送不能な `.invalid` アドレスを常に含める。再起動するとアドレスも変わる。
+Cognito の ID トークンにメールを載せるのは、属性マッピングを設定し、クライアントが `email` スコープを要求したときだけ。
+`email_verified` は発行せず、サンプルアプリは引き続き `openid` のみを要求する。
+[起動手順と制約](../local-sso.md)と[属性マッピング](../azure-entra-local-saml.md#using-the-synthetic-email-in-a-local-cognito-client)。
+別アプリを検証する場合は、単一の固定 HTTPS ループバック callback を明示登録する。
+この構成では内蔵アプリを起動せず、外部アプリへの接続や検証の代行もしない。
 
 [ローカル Entra OIDC 検証フィクスチャ](../azure-entra-verification-fixture.md)は、明示的な別コマンドで数値ループバックにだけ待ち受ける。通常のゲートウェイや Azure の権限は変更せず、検証用メタデータと一時公開鍵を返す。テスト用トークンは明示指定した起動出力に限り、実テナント、ログイン、SAML、HTTP発行には対応しない。
 
@@ -103,7 +154,10 @@ API Reference の EC2 用プリセットは、既存の Query API の `DescribeI
 
 EC2 インスタンス一覧の作成は、テンプレートプレビューと別の操作。認証済みループバックの管理者が管理者 ID を選択し、明示的な Battle VM 実行環境が作成を受け付ける場合だけ利用できる。同一スタックに受信ルールのないネットワークと IAM ロール／プロファイルを含む固定構成を生成し、設定済み AMI エイリアスで既存の `CreateStack` に送る。権限評価や実行経路は変えない。応答した Stack ID の `CREATE_COMPLETE` と対応するリージョンの EC2 保存行を照合し、未確認時に作成を再送しない。保存済みの状態はゲストの現在の稼働確認ではない。
 
-Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
+Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
+
+Google Compute の空の Cross-Site network は global scope の SQLite レコードとして扱う。名前と説明を保存し、変更、完了した operation、再試行用の応答を同じトランザクションで記録する。物理接続と wire group の要求は拒否する。[対応する操作](../coverage-assessment.md#cross-site-interconnect)
+
 
 Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは単一の `If-Modified-Since` を扱い、通常のGETには有界の単一範囲CRC64がある。明示的にネゴシエートした `2025-01-05` のGet Blobだけで、最大4 MiBの単一セグメントを構造化CRC64として返す。共通のローカル所有者・読み取り条件を適用し、通常の範囲チェックサムヘッダーと併用しない。それ以外の同バージョン操作やSDK全体の互換性は対象外。[Azure Blobの条件付き読み取りとチェックサムの詳細](../azure-blob.md#single-range-download-subset)。
 
@@ -139,6 +193,8 @@ Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とagg
 
 SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtimeにはAWS service/action、DB、tokenや問題IDを渡さない。guest stdoutのbounded JSON交換は権限の根拠ではなく、各native handlerでIAMを再評価する。S3は直接S3 handlerへdispatchし、bucket/keyがLambda protocol pathに似ていても別serviceへ解釈しない。
 
+CloudFormation のホストは、スタックと個別の Lambda 呼び出しに結び付けた応答先をチームの SQLite に保存できる。ゲストの `cfnresponse.send` は WASI の固定交換経路で応答し、状態・期限・nonce を照合した書き込みが一度だけ成功する。ホストはゲスト呼び出しの前に transaction を閉じ、再起動後も確定した応答を読み出せる。応答の消費と記録の廃棄は、スタック側のチェックポイントと同一 transaction にできる。[コールバック仕様](../cloudformation-callbacks.md)
+
 CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetParameters権限を検査後、同一read transactionで同region/nameのString値を取得する。入力keyとresolved valueを別に保存し、Ref/条件には値を渡す。native create前にread transactionを閉じ、以降のsource更新・削除で保存snapshotを更新しない。matching ClientRequestToken再送は既存Stack認可後、sourceを再取得しない。[対応範囲](../cloudformation-ssm-parameters.md)。
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
@@ -157,4 +213,43 @@ The local SimpleDB Query reference also offers explicit PutAttributes and
 DeleteDomain practice examples. Put replaces one named attribute; whole-domain
 cleanup must target only a disposable domain owned by the caller.
 
-[PCS queue associations](../pcs-queue-associations.md) resolve local group IDs in the same persisted cluster and Region inside queue write transactions. Group deletion checks referring queues in its deletion transaction. PCS IAM uses the official action/resource table, including wildcard-only actions. Parent and child checks share the existing request-scoped policy evaluator; a missing snapshot refuses the compound operation. New child ARNs include the cluster ID. Earlier flat rows are not migrated; exact canonical aliases resolve their tag operations and their IAM grants use only canonical targets derived from the actual persisted parent. These records remain configuration metadata in `CREATING`; no Slurm scheduler, instance provisioning or job execution is supplied.
+[PCS queue associations](../pcs-queue-associations.md) resolve local group IDs in the same persisted cluster and Region inside queue write transactions. Group deletion checks referring queues in its deletion transaction. PCS IAM uses the official action/resource table, including wildcard-only actions. Parent and child checks share the existing request-scoped policy evaluator; a missing snapshot refuses the compound operation. New child ARNs include the cluster ID. Earlier flat rows are not migrated; exact canonical aliases resolve their tag operations and their IAM grants use only canonical targets derived from the actual persisted parent. These records remain configuration metadata in `CREATING`; native child admission refuses an unprovisioned parent with modeled `ConflictException`. Explicit empty queue detachment without other changed settings, plus saved-resource reads, tags and deletion, remain available. A stored `ACTIVE` label cannot certify an unavailable provisioning backend. No Slurm scheduler, instance provisioning or job execution is supplied.
+
+
+### Application Load Balancer placement
+
+The compiled Elastic Load Balancing Console reads four native Query/XML
+Describe operations for the selected region and signed-in exercise identity.
+It verifies an updated Lambda target group's health check path with a fresh
+read of its ARN. A lost response leaves the update unresolved until a new
+native read. Owner and peer team processes keep separate ELB and EC2 state.
+
+
+The AWS regional ALB store resolves an authorized create against EC2-managed
+subnets and security groups in the team database. The selected subnets must
+share one VPC and use distinct local zones. One SQLite transaction stores the
+ALB and its references. EC2 enforces those dependencies until ALB deletion.
+Older ALBs retain their original ID-only representation. The placement describes
+configuration for the local HTTP/Lambda exercise. [ELB guide](../elb.md)
+
+The embedded Scalar reference submits ELBv2 Query forms to the regional AWS
+endpoint. The signed-in team and its existing IAM policy govern each request.
+Users can supply the subnet IDs and ARNs returned by their own simulator.
+### CloudWatch custom metric samples
+
+AWS Query `PutMetricData` records a bounded batch of raw numeric samples in the team's SQLite database. `GetMetricStatistics` groups retained observations by region, namespace, metric name, dimension set, unit and time bucket. Both operations use the existing authenticated actor and evaluate their separate IAM actions. Only a committed write prunes expired samples from the addressed region and namespace. The SDK uses the shared AWS root with the `monitoring` signing name. [Supported limits and retention](../cloudwatch-metrics.md)
+
+CloudWatch metric alarms store one standard-resolution metric configuration and evaluate its matching actual samples from the last completed UTC minute. Native PutMetricAlarm/DescribeAlarms/DeleteAlarms use exact alarm ARN permissions (unnamed lists require `*`); the existing sample/statistics calls keep wildcard permissions. Accepted metric writes and their derived alarm updates commit together. Alarm reads and store startup also evaluate using a captured local clock; this is opportunistic local evaluation, not AWS background scheduling or its extended missing-data lookback. No alarm actions are delivered. [Alarm contract and limitations](../cloudwatch-metrics.md#local-metric-alarms)
+
+
+The CloudWatch alarm console reads the configured series and evaluation minute through the native monitoring Query endpoint. The authenticated API reference uses the same endpoint for its five metric and alarm examples. CloudWatch Logs events remain independently sourced.
+
+### Local Kinesis video fragments
+
+The AWS provider stores finite AVC/Matroska fragments in the same SQLite database as their stream. Each receipt binds the stream incarnation, fragment number, cursor, times and media bytes. The data endpoint comes from the accepted numeric-loopback socket. The standalone binary validates the container and emits original encoded frames with Kinesis metadata. Decoding and the producer SDK run in the client. [Media scope](../kinesis-video-media.md)
+
+CloudFormation はリージョン内の Web ACL と REST ステージの関連付けを WAFv2 API と同じ SQLite トランザクションで作成する。削除時は保存した ACL の版と関連付けの所有権を検証する。[対応するプロパティと削除条件](../wafv2.md#cloudformation)
+
+Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
+
+The AWS Cloud Map HTTP service registry keeps namespace and service ownership in the regional catalog. The instance rows, discovery revision, idempotency receipts, and terminal operation records commit with their parent counters in the same team database. Each native operation captures a single IAM decision snapshot. Custom health observations use the stored transition time, including after restart. See [the service contract](../cloud-map.md).

@@ -1,12 +1,12 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -15,9 +15,8 @@ func pcsAssociationSeed(t *testing.T, h *harness, name string) (string, string) 
 	c := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
 	expect(t, c, 200, "")
 	id := str(c.body["cluster"].(map[string]any)["id"])
-	g := h.json1("pcs", "CreateComputeNodeGroup", map[string]any{"clusterIdentifier": id, "computeNodeGroupName": "compute", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"})
-	expect(t, g, 200, "")
-	return id, str(g.body["computeNodeGroup"].(map[string]any)["id"])
+	g := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", map[string]any{"clusterIdentifier": id, "computeNodeGroupName": "compute", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"})
+	return id, str(g["computeNodeGroup"].(map[string]any)["id"])
 }
 
 func TestPCSQueueReferenceOwnershipAndDeletion(t *testing.T) {
@@ -37,8 +36,8 @@ func TestPCSQueueReferenceOwnershipAndDeletion(t *testing.T) {
 	for _, id := range []string{"pcs_missing", other, "compute"} {
 		expect(t, queue("rejected", id), 400, "ResourceNotFoundException")
 	}
-	expect(t, queue("firstqueue", group), 200, "")
-	expect(t, queue("secondqueue", group), 200, "")
+	pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "firstqueue", "computeNodeGroupConfigurations": refs(group)})
+	pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "secondqueue", "computeNodeGroupConfigurations": refs(group)})
 	get := func() reply {
 		return h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": "firstqueue"})
 	}
@@ -73,9 +72,9 @@ func TestPCSQueueAssociationIAMResources(t *testing.T) {
 	h.policy.deny["pcs:CreateQueue "+clusterARN] = true
 	expect(t, h.json1("pcs", "CreateQueue", input), 403, "AccessDeniedException")
 	delete(h.policy.deny, "pcs:CreateQueue "+clusterARN)
-	made := h.json1("pcs", "CreateQueue", input)
-	expect(t, made, 200, "")
-	queueARN := str(made.body["queue"].(map[string]any)["arn"])
+	expect(t, h.json1("pcs", "CreateQueue", input), 400, "ConflictException")
+	made := pcsStoredConfiguration(t, h, "CreateQueue", input)
+	queueARN := str(made["queue"].(map[string]any)["arn"])
 	for _, target := range []string{clusterARN, queueARN} {
 		h.policy.deny["pcs:UpdateQueue "+target] = true
 		expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": "workqueue", "computeNodeGroupConfigurations": []any{}}), 403, "AccessDeniedException")
@@ -126,7 +125,7 @@ func TestPCSAssociationIndependentStoreAndRegion(t *testing.T) {
 	expect(t, h.json1("pcs", "GetComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 200, "")
 }
 
-func TestPCSQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
+func TestPCSStorageQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
 	h := newPCSHarness(t)
 	cluster, group := pcsAssociationSeed(t, h, "rollback")
 	input := map[string]any{"clusterIdentifier": cluster, "queueName": "cancelqueue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}}
@@ -134,16 +133,12 @@ func TestPCSQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, _ := json.Marshal(input)
-	req := httptest.NewRequest("POST", "/", bytes.NewReader(data))
-	req.Header.Set("X-Amz-Target", h.binding("pcs").model.Metadata.TargetPrefix+".CreateQueue")
-	req.Header.Set("Content-Type", "application/x-amz-json-1.0")
-	sign(req, "pcs", "us-east-1")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got := h.do(req.WithContext(ctx)); got.status < 400 {
-		t.Fatal("canceled create succeeded")
+	if _, err := pcsStorageMutation(h, ctx, "CreateQueue", input); err == nil {
+		t.Fatal("canceled storage create succeeded")
 	}
+
 	queues, err := listKind(h.db, "pcs", "queue")
 	if err != nil || len(queues) != 0 {
 		t.Fatalf("canceled create persisted: %v %v", queues, err)
@@ -151,8 +146,8 @@ func TestPCSQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
 	if _, err := h.db.Exec(`CREATE TRIGGER pcs_reject_queue BEFORE INSERT ON aws_catalog_resources WHEN NEW.service='pcs' AND NEW.kind='queue' BEGIN SELECT RAISE(ABORT,'fixture rejected queue'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.json1("pcs", "CreateQueue", input); got.status < 400 {
-		t.Fatal("failed database write succeeded")
+	if _, err := pcsStorageMutation(h, t.Context(), "CreateQueue", input); err == nil || !strings.Contains(err.Error(), "fixture rejected queue") {
+		t.Fatalf("expected actual storage trigger refusal: %v", err)
 	}
 	after, err := listKind(h.db, "pcs", "computeNodeGroup")
 	if err != nil || !reflect.DeepEqual(before, after) {
@@ -161,7 +156,7 @@ func TestPCSQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
 	if _, err := h.db.Exec("DROP TRIGGER pcs_reject_queue"); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, h.json1("pcs", "CreateQueue", input), 200, "")
+	pcsStoredConfiguration(t, h, "CreateQueue", input)
 	// Recompose the real engine over the persisted SQLite rows.
 	restarted, err := New(h.db, h.engine.cfg, []*Service{pcs})
 	if err != nil {
@@ -171,7 +166,7 @@ func TestPCSQueueCanceledAndFailedWritePreservesRows(t *testing.T) {
 	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 400, "ConflictException")
 }
 
-func TestPCSCompetingAssociationOrders(t *testing.T) {
+func TestPCSStorageCompetingAssociationOrders(t *testing.T) {
 	for _, deleteFirst := range []bool{true, false} {
 		t.Run(fmt.Sprint(deleteFirst), func(t *testing.T) {
 			h := newPCSHarness(t)
@@ -179,8 +174,9 @@ func TestPCSCompetingAssociationOrders(t *testing.T) {
 			original := h.engine.cfg.Authorize
 			originalSnapshot := h.engine.cfg.AuthorizeSnapshot
 			intervened := false
-			attach := func() reply {
-				return h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "competing", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+			attach := func() error {
+				_, err := pcsStorageMutation(h, t.Context(), "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "competing", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+				return err
 			}
 			remove := func() reply {
 				return h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group})
@@ -195,7 +191,9 @@ func TestPCSCompetingAssociationOrders(t *testing.T) {
 					if deleteFirst {
 						expect(t, remove(), 200, "")
 					} else {
-						expect(t, attach(), 200, "")
+						if err := attach(); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 				return original(ctx, principal, action, resource)
@@ -208,13 +206,18 @@ func TestPCSCompetingAssociationOrders(t *testing.T) {
 				return func(action, resource string) string {
 					if !deleteFirst && action == "pcs:DeleteComputeNodeGroup" && !intervened {
 						intervened = true
-						expect(t, attach(), 200, "")
+						if err := attach(); err != nil {
+							t.Fatal(err)
+						}
 					}
 					return decide(action, resource)
 				}, nil
 			}
 			if deleteFirst {
-				expect(t, attach(), 400, "ResourceNotFoundException")
+				var missing *fault
+				if err := attach(); !errors.As(err, &missing) || missing.kind != "notfound" {
+					t.Fatalf("expected missing current group: %v", err)
+				}
 			} else {
 				expect(t, remove(), 400, "ConflictException")
 			}
@@ -229,9 +232,8 @@ func TestPCSQueueAssociationRejectsCorruptParentIdentity(t *testing.T) {
 	h := newPCSHarness(t)
 	cluster, group := pcsAssociationSeed(t, h, "canonical")
 	other, _ := pcsAssociationSeed(t, h, "different")
-	made := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "canonicalqueue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
-	expect(t, made, 200, "")
-	queueARN := str(made.body["queue"].(map[string]any)["arn"])
+	made := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": cluster, "queueName": "canonicalqueue", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": group}}})
+	queueARN := str(made["queue"].(map[string]any)["arn"])
 	for _, kind := range []string{"queue", "computeNodeGroup"} {
 		t.Run(kind, func(t *testing.T) {
 			arn := queueARN

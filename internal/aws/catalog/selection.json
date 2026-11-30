@@ -329,9 +329,11 @@
     "DeleteGuardrail",
     "DeleteInferenceProfile",
     "DeleteModelInvocationLoggingConfiguration",
+    "GetFoundationModel",
     "GetGuardrail",
     "GetInferenceProfile",
     "GetModelInvocationLoggingConfiguration",
+    "ListFoundationModels",
     "ListGuardrails",
     "ListInferenceProfiles",
     "ListTagsForResource",
@@ -371,13 +373,27 @@
   ],
   "budgets": [
     "CreateBudget",
+    "CreateBudgetAction",
+    "CreateNotification",
+    "CreateSubscriber",
     "DeleteBudget",
+    "DeleteBudgetAction",
+    "DeleteNotification",
+    "DeleteSubscriber",
     "DescribeBudget",
+    "DescribeBudgetAction",
+    "DescribeBudgetActionHistories",
+    "DescribeBudgetActionsForBudget",
     "DescribeBudgets",
+    "DescribeNotificationsForBudget",
+    "DescribeSubscribersForNotification",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateBudget"
+    "UpdateBudget",
+    "UpdateBudgetAction",
+    "UpdateNotification",
+    "UpdateSubscriber"
   ],
   "ce": [
     "CreateAnomalyMonitor",
@@ -389,6 +405,10 @@
     "DescribeCostCategoryDefinition",
     "GetAnomalyMonitors",
     "GetAnomalySubscriptions",
+    "GetCostAndUsage",
+    "GetCostForecast",
+    "GetDimensionValues",
+    "GetTags",
     "ListCostCategoryDefinitions",
     "ListTagsForResource",
     "TagResource",
@@ -477,13 +497,27 @@
   ],
   "cloud9": [
     "CreateEnvironmentEC2",
+    "CreateEnvironmentMembership",
     "DeleteEnvironment",
+    "DeleteEnvironmentMembership",
+    "DescribeEnvironmentMemberships",
     "DescribeEnvironments",
     "ListEnvironments",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateEnvironment"
+    "UpdateEnvironment",
+    "UpdateEnvironmentMembership"
+  ],
+  "cloudcontrol": [
+    "CancelResourceRequest",
+    "CreateResource",
+    "DeleteResource",
+    "GetResource",
+    "GetResourceRequestStatus",
+    "ListResourceRequests",
+    "ListResources",
+    "UpdateResource"
   ],
   "clouddirectory": [
     "CreateFacet",
@@ -535,11 +569,17 @@
     "UpdateReportGroup"
   ],
   "codecommit": [
+    "CreateBranch",
     "CreateRepository",
     "DeleteRepository",
+    "GetBranch",
+    "GetCommit",
+    "GetFile",
     "GetRepository",
+    "ListBranches",
     "ListRepositories",
     "ListTagsForResource",
+    "PutFile",
     "TagResource",
     "UntagResource",
     "UpdateRepositoryDescription"
@@ -751,6 +791,13 @@
     "TagResource",
     "UntagResource",
     "UpdateDirectConnectGateway"
+  ],
+  "discovery": [
+    "BatchDeleteImportData",
+    "DescribeConfigurations",
+    "DescribeImportTasks",
+    "ListConfigurations",
+    "StartImportTask"
   ],
   "dlm": [
     "CreateLifecyclePolicy",
@@ -1339,9 +1386,14 @@
   ],
   "kafka": [
     "CreateCluster",
+    "CreateConfiguration",
     "DeleteCluster",
+    "DeleteConfiguration",
     "DescribeCluster",
+    "DescribeConfiguration",
+    "DescribeConfigurationRevision",
     "ListClusters",
+    "ListConfigurations",
     "ListTagsForResource",
     "TagResource",
     "UntagResource"
@@ -1399,6 +1451,7 @@
     "DeleteStream",
     "DescribeSignalingChannel",
     "DescribeStream",
+    "GetDataEndpoint",
     "ListSignalingChannels",
     "ListStreams",
     "ListTagsForResource",
@@ -1675,11 +1728,19 @@
     "UpdateUser"
   ],
   "mgh": [
+    "AssociateDiscoveredResource",
     "CreateProgressUpdateStream",
     "DeleteProgressUpdateStream",
+    "DescribeApplicationState",
     "DescribeMigrationTask",
+    "DisassociateDiscoveredResource",
     "ImportMigrationTask",
+    "ListApplicationStates",
+    "ListDiscoveredResources",
+    "ListMigrationTaskUpdates",
+    "ListMigrationTasks",
     "ListProgressUpdateStreams",
+    "NotifyApplicationState",
     "NotifyMigrationTaskState"
   ],
   "mgn": [
@@ -2159,6 +2220,17 @@
     "PutApplicationPolicy",
     "UpdateApplication"
   ],
+  "service-quotas": [
+    "GetAWSDefaultServiceQuota",
+    "GetRequestedServiceQuotaChange",
+    "GetServiceQuota",
+    "ListAWSDefaultServiceQuotas",
+    "ListRequestedServiceQuotaChangeHistory",
+    "ListRequestedServiceQuotaChangeHistoryByQuota",
+    "ListServiceQuotas",
+    "ListServices",
+    "RequestServiceQuotaIncrease"
+  ],
   "servicecatalog": [
     "CreatePortfolio",
     "DeletePortfolio",
@@ -2168,29 +2240,48 @@
   ],
   "servicediscovery": [
     "CreateHttpNamespace",
+    "CreateService",
     "DeleteNamespace",
+    "DeleteService",
+    "DeregisterInstance",
+    "DiscoverInstances",
+    "DiscoverInstancesRevision",
+    "GetInstance",
+    "GetInstancesHealthStatus",
     "GetNamespace",
+    "GetOperation",
+    "GetService",
+    "ListInstances",
     "ListNamespaces",
+    "ListServices",
     "ListTagsForResource",
+    "RegisterInstance",
     "TagResource",
     "UntagResource",
-    "UpdateHttpNamespace"
+    "UpdateHttpNamespace",
+    "UpdateInstanceCustomHealthStatus"
   ],
   "sesv2": [
     "CreateConfigurationSet",
     "CreateContactList",
+    "CreateEmailIdentity",
     "CreateEmailTemplate",
     "DeleteConfigurationSet",
     "DeleteContactList",
+    "DeleteEmailIdentity",
     "DeleteEmailTemplate",
     "GetConfigurationSet",
     "GetContactList",
+    "GetEmailIdentity",
     "GetEmailTemplate",
     "ListConfigurationSets",
     "ListContactLists",
+    "ListEmailIdentities",
     "ListEmailTemplates",
     "ListTagsForResource",
+    "SendEmail",
     "TagResource",
+    "TestRenderEmailTemplate",
     "UntagResource",
     "UpdateContactList",
     "UpdateEmailTemplate"
@@ -2274,12 +2365,17 @@
     "UntagResource",
     "UpdateAdapter"
   ],
+  "timestream-query": [
+    "DescribeEndpoints",
+    "Query"
+  ],
   "timestream-write": [
     "CreateDatabase",
     "CreateTable",
     "DeleteDatabase",
     "DeleteTable",
     "DescribeDatabase",
+    "DescribeEndpoints",
     "DescribeTable",
     "ListDatabases",
     "ListTables",
@@ -2287,7 +2383,8 @@
     "TagResource",
     "UntagResource",
     "UpdateDatabase",
-    "UpdateTable"
+    "UpdateTable",
+    "WriteRecords"
   ],
   "tnb": [
     "CreateSolFunctionPackage",

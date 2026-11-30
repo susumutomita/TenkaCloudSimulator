@@ -362,7 +362,7 @@ func TestCostExplorerLifecycle(t *testing.T) {
 	expect(t, call("DeleteAnomalyMonitor", map[string]any{"MonitorArn": monitorARN}), 400, "ResourceNotFoundException")
 	expect(t, call("DeleteCostCategoryDefinition", map[string]any{"CostCategoryArn": categoryARN}), 200, "")
 	expect(t, call("DeleteCostCategoryDefinition", map[string]any{"CostCategoryArn": categoryARN}), 400, "ResourceNotFoundException")
-	expect(t, call("GetCostAndUsage", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, call("GetAnomalies", map[string]any{}), 501, "UnknownOperationException")
 }
 
 func TestBillingDataExportsLifecycle(t *testing.T) {
