@@ -13,6 +13,9 @@ const updateFederationProvider = "cognito-idp:" + nativeUpdateIdentityProvider
 // profile. In particular, it neither enrolls a new pin nor starts a new
 // configuration generation for in-flight hosted operations.
 func (p *federationPublisher) acknowledgeProvider(ctx context.Context, id string, input federationProviderInput) (federationProvider, error) {
+	if input.SignoutEnabled && !p.allowsSignout() {
+		return federationProvider{}, errInvalid
+	}
 	proposed, err := compileFederationProvider(input, time.Now())
 	if err != nil {
 		return federationProvider{}, err
@@ -37,6 +40,7 @@ func (p *federationPublisher) acknowledgeProvider(ctx context.Context, id string
 		current := cfg.Providers[at]
 		if !validFederationRegistrationID(current.RegistrationID) || !current.currentPin(time.Now()) ||
 			current.EntityID != proposed.EntityID || current.RedirectURL != proposed.RedirectURL ||
+			current.SignoutURL != proposed.SignoutURL ||
 			!bytes.Equal(current.SigningCertDER, proposed.SigningCertDER) || !current.MetadataExpires.Equal(proposed.MetadataExpires) ||
 			!maps.Equal(current.Mapping, proposed.Mapping) {
 			return nil, false, errInvalid

@@ -162,7 +162,14 @@ func (c federationConfig) clientIndex(id string) int {
 	return slices.IndexFunc(c.Clients, func(client federationClient) bool { return client.ID == id })
 }
 
+func (p *federationPublisher) allowsSignout() bool {
+	return p != nil && p.store != nil && p.store.nativeFederation && p.store.nativeFederationSignout.Load()
+}
+
 func (p *federationPublisher) addProvider(ctx context.Context, id string, input federationProviderInput) (federationProvider, error) {
+	if input.SignoutEnabled && !p.allowsSignout() {
+		return federationProvider{}, errInvalid
+	}
 	provider, err := compileFederationProvider(input, time.Now())
 	if err != nil {
 		return federationProvider{}, err
@@ -213,12 +220,14 @@ func (p *federationPublisher) removeProvider(ctx context.Context, id, name strin
 }
 
 func copyFederationClientInput(input federationClientInput) (federationClientInput, error) {
-	if len(input.Callbacks) > maxFederationCallbacks || len(input.Providers) > maxFederationProviders || len(input.Scopes) > maxFederationScopes {
+	if len(input.Callbacks) > maxFederationCallbacks || len(input.Providers) > maxFederationProviders ||
+		len(input.Scopes) > maxFederationScopes || len(input.LogoutURLs) > maxFederationLogoutURLs {
 		return federationClientInput{}, errInvalid
 	}
 	input.Callbacks = slices.Clone(input.Callbacks)
 	input.Providers = slices.Clone(input.Providers)
 	input.Scopes = slices.Clone(input.Scopes)
+	input.LogoutURLs = slices.Clone(input.LogoutURLs)
 	if !input.valid() {
 		return federationClientInput{}, errInvalid
 	}
@@ -237,6 +246,9 @@ func (c federationConfig) admitsClientProviders(names []string, now time.Time, r
 }
 
 func (p *federationPublisher) addClient(ctx context.Context, id string, input federationClientInput) (federationClient, error) {
+	if len(input.LogoutURLs) != 0 && !p.allowsSignout() {
+		return federationClient{}, errInvalid
+	}
 	input, err := copyFederationClientInput(input)
 	if err != nil {
 		return federationClient{}, err
@@ -266,7 +278,8 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 }
 
 func (p *federationPublisher) updateClient(ctx context.Context, id, clientID string, input federationClientInput) (federationClient, error) {
-	if !validFederationClientID(clientID) || len(input.Providers) == 0 {
+	if !validFederationClientID(clientID) || len(input.Providers) == 0 ||
+		len(input.LogoutURLs) != 0 && !p.allowsSignout() {
 		return federationClient{}, errInvalid
 	}
 	input, err := copyFederationClientInput(input)
@@ -280,6 +293,11 @@ func (p *federationPublisher) updateClient(ctx context.Context, id, clientID str
 			return errFederationNotFound
 		}
 		previous := cfg.Clients[i]
+		// The return allowlist is an enrollment-time field. Attachment and
+		// later profile updates retain the same exact allowed destinations.
+		if !slices.Equal(previous.LogoutURLs, input.LogoutURLs) {
+			return errInvalid
+		}
 		firstAttach := len(previous.Providers) == 0
 		if !cfg.admitsClientProviders(input.Providers, time.Now(), firstAttach) {
 			return errFederationNotFound

@@ -47,9 +47,20 @@ type hostedBrowser struct {
 	spKey            *rsa.PrivateKey
 	spCertificate    *x509.Certificate
 	idKey, accessKey *rsa.PrivateKey
+	signout          bool
 }
 
 func NewHostedBrowser(store *Store, account, origin string) (HostedBrowser, error) {
+	return newHostedBrowser(store, account, origin, false)
+}
+
+// NewHostedBrowserWithSignout mounts the managed SAML logout routes. It is
+// reserved for a launcher that also provides the registered first-party IdP.
+func NewHostedBrowserWithSignout(store *Store, account, origin string) (HostedBrowser, error) {
+	return newHostedBrowser(store, account, origin, true)
+}
+
+func newHostedBrowser(store *Store, account, origin string, signout bool) (HostedBrowser, error) {
 	u, err := parseLocalHostedOrigin(origin)
 	if store == nil || !store.nativeFederation || !accountRE.MatchString(account) || err != nil {
 		return nil, errors.New("Cognito hosted login requires signed configuration and a canonical numeric-loopback HTTPS origin")
@@ -87,7 +98,11 @@ func NewHostedBrowser(store *Store, account, origin string) (HostedBrowser, erro
 		return nil, err
 	}
 	epoch := hostedRandom()
-	return &hostedBrowser{store, account, u, epoch, spKey, cert, idKey, accessKey}, nil
+	if signout {
+		store.nativeFederationSignout.Store(true)
+	}
+	return &hostedBrowser{store: store, account: account, origin: u, epoch: epoch, spKey: spKey,
+		spCertificate: cert, idKey: idKey, accessKey: accessKey, signout: signout}, nil
 }
 
 // ServiceProvider projects the same public identity used by the actual
@@ -106,6 +121,7 @@ func (b *hostedBrowser) ServiceProvider(ctx context.Context, poolID string) (Hos
 	return HostedServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.AcsURL.String(), MetadataURL: sp.MetadataURL.String(),
 		SigningCertificateDER: slices.Clone(sp.Certificate.Raw),
+		LogoutACS:             sp.SloURL.String(),
 	}, nil
 }
 
@@ -124,9 +140,9 @@ func hostedRoute(r *http.Request) (id, operation string, ok bool) {
 		return "", "", false
 	}
 	switch operation {
-	case hostedAuthorize, hostedMetadata, hostedJWKS:
+	case hostedAuthorize, hostedMetadata, hostedJWKS, hostedLogoutStart:
 		ok = r.Method == http.MethodGet
-	case hostedACS, hostedToken:
+	case hostedACS, hostedToken, hostedLogoutACS:
 		ok = r.Method == http.MethodPost
 	default:
 		ok = false
@@ -161,7 +177,7 @@ func (b *hostedBrowser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", hostedBrowserCSP)
 	id, op, ok := hostedRoute(r)
-	if !ok {
+	if !ok || (!b.signout && (op == hostedLogoutStart || op == hostedLogoutACS)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -183,6 +199,10 @@ func (b *hostedBrowser) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = b.jwks(w, r, scope, id)
 	case hostedMetadata:
 		err = b.metadata(w, r, scope, id)
+	case hostedLogoutStart:
+		err = b.logout(w, r, scope, id)
+	case hostedLogoutACS:
+		err = b.logoutACS(w, r, scope, id)
 	}
 	if err != nil {
 		// No SAML details, credentials, attributes, state or callback on errors.
@@ -393,6 +413,8 @@ func (b *hostedBrowser) acs(w http.ResponseWriter, r *http.Request, scope Scope,
 	code := hostedRandom()
 	pageNonce := hostedRandom()
 	var completion []byte
+	var session string
+	var sessionUntil time.Time
 	err = b.transition(r.Context(), scope, id, &revision, func(cfg federationConfig, _ federationRevision, s *hostedState) (bool, error) {
 		now := time.Now().UTC()
 		_, consumed := s.Replay[replay]
@@ -413,6 +435,12 @@ func (b *hostedBrowser) acs(w http.ResponseWriter, r *http.Request, scope Scope,
 		if err != nil {
 			return false, err
 		}
+		if b.signout {
+			session, sessionUntil, err = b.startSession(s, cfg, v, p, assertion, scope, id, now)
+			if err != nil {
+				return false, err
+			}
+		}
 		s.Codes[hostedDigest(code)] = hostedGrant{Client: p.Client, Provider: p.Provider, Redirect: p.Redirect,
 			Challenge: p.Challenge, Scope: p.Scope, Nonce: p.Nonce, Subject: sub, Attributes: verified.attributes,
 			AuthTime: assertion.AuthnStatements[0].AuthnInstant, Until: now.Add(hostedCodeTTL)}
@@ -425,6 +453,10 @@ func (b *hostedBrowser) acs(w http.ResponseWriter, r *http.Request, scope Scope,
 	}
 	http.SetCookie(w, &http.Cookie{Name: hostedCookieName(id), Path: hostedPrefix + id + "/", Secure: true,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	if session != "" {
+		http.SetCookie(w, &http.Cookie{Name: hostedSessionCookieName(id), Value: session, Path: hostedPrefix + id + "/",
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: sessionUntil})
+	}
 	// Stop the IdP's form submission at this origin; an HTTP redirect here
 	// would make its strict form-action policy apply at the app origin.
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -566,6 +598,10 @@ func (b *hostedBrowser) serviceProvider(id string, v *federationProvider) *saml.
 		RejectUnknownConditions: true, RejectExpiredIDPMetadata: true, LimitRelayStateLength: true,
 		AssertionConsumerServiceBindings: []string{saml.HTTPPostBinding},
 		AuthnNameIDFormat:                saml.PersistentNameIDFormat,
+	}
+	if b.signout {
+		slo, _ := url.Parse(b.root(id) + "/" + hostedLogoutACS)
+		sp.SloURL, sp.LogoutBindings = *slo, []string{saml.HTTPPostBinding}
 	}
 	if v != nil {
 		sp.IDPMetadata = &saml.EntityDescriptor{EntityID: v.EntityID, ValidUntil: v.MetadataExpires, IDPSSODescriptors: []saml.IDPSSODescriptor{{

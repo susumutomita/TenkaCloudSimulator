@@ -112,6 +112,12 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 		WantAuthnRequestsSigned: true, StrictACSBinding: true, ServiceProviderProvider: singleProvider{desc},
 		NameIDFormats: []saml.NameIDFormat{saml.PersistentNameIDFormat},
 	}
+	if f.logoutACS != "" {
+		logout, _ := url.Parse(f.public.LogoutURL)
+		f.idp.LogoutURL = *logout
+		f.logoutPinFrom, f.logoutPinUntil = cert.NotBefore, cert.NotAfter
+		desc.SPSSODescriptors[0].SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPPostBinding, Location: f.logoutACS}}
+	}
 	// Publish only the implemented binding and the public signing pin, not the
 	// library's other useful defaults such as encryption or POST initiation.
 	published := f.idp.Metadata()
@@ -121,6 +127,9 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	role.KeyDescriptors = []saml.KeyDescriptor{signingDescriptor(signed)}
 	role.SingleSignOnServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.SSOURL}}
 	role.SingleLogoutServices = nil
+	if f.logoutACS != "" {
+		role.SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.LogoutURL}}
+	}
 	f.metadata, err = xml.Marshal(published)
 	return err
 }
@@ -133,24 +142,8 @@ func signingDescriptor(der []byte) saml.KeyDescriptor {
 
 func (f *Fixture) signedRequest(r *http.Request) (*saml.IdpAuthnRequest, error) {
 	invalid := errors.New("unsupported local SAML request")
-	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q) < 3 || len(q) > 4 || q.Get("SigAlg") != dsig.RSASHA256SignatureMethod ||
-		q.Get("SAMLRequest") == "" || q.Get("Signature") == "" {
+	if !signedRedirectQuery(r.URL.RawQuery, false) {
 		return nil, invalid
-	}
-	for name, values := range q {
-		switch name {
-		case "SAMLRequest", "SigAlg", "Signature":
-			if len(values) != 1 || values[0] == "" {
-				return nil, invalid
-			}
-		case "RelayState":
-			if len(values) != 1 || !safeRelay(values[0]) {
-				return nil, invalid
-			}
-		default:
-			return nil, invalid
-		}
 	}
 	req, err := saml.NewIdpAuthnRequest(f.idp, r)
 	if err != nil || len(req.RequestBuffer) > 12<<10 || req.Validate() != nil {
@@ -173,6 +166,29 @@ func (f *Fixture) signedRequest(r *http.Request) (*saml.IdpAuthnRequest, error) 
 	return req, nil
 }
 
+func signedRedirectQuery(raw string, requireRelay bool) bool {
+	q, err := url.ParseQuery(raw)
+	if err != nil || len(q) < 3 || len(q) > 4 || q.Get("SigAlg") != dsig.RSASHA256SignatureMethod ||
+		q.Get("SAMLRequest") == "" || q.Get("Signature") == "" || requireRelay && len(q) != 4 {
+		return false
+	}
+	for name, values := range q {
+		switch name {
+		case "SAMLRequest", "SigAlg", "Signature":
+			if len(values) != 1 || values[0] == "" {
+				return false
+			}
+		case "RelayState":
+			if len(values) != 1 || !safeRelay(values[0]) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func safeRelay(value string) bool {
 	return len(value) > 0 && len(value) <= 80 && strings.IndexFunc(value, func(r rune) bool {
 		return r < 0x21 || r > 0x7e
@@ -181,6 +197,10 @@ func safeRelay(value string) bool {
 
 func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAuthnRequestForm, error) {
 	exp := earlier(now.Add(assertionLife), f.expires)
+	sessionUntil := exp
+	if f.logoutACS != "" {
+		sessionUntil = earlier(now.Add(logoutSessionLife), earlier(f.expires, f.logoutPinUntil))
+	}
 	issuer, audience := f.public.Issuer, req.ServiceProviderMetadata.EntityID
 	req.Now = now
 	req.Assertion = &saml.Assertion{
@@ -199,7 +219,7 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 			AudienceRestrictions: []saml.AudienceRestriction{{Audience: saml.Audience{Value: audience}}},
 		},
 		AuthnStatements: []saml.AuthnStatement{{
-			AuthnInstant: now, SessionIndex: "_" + randomOpaque(), SessionNotOnOrAfter: &exp,
+			AuthnInstant: now, SessionIndex: "_" + randomOpaque(), SessionNotOnOrAfter: &sessionUntil,
 			AuthnContext: saml.AuthnContext{AuthnContextClassRef: &saml.AuthnContextClassRef{
 				Value: "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified",
 			}},
@@ -213,5 +233,11 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 	}
 	// Generic XMLDSig signs both the assertion and the response. No
 	// hand-built signed XML or implicit redirect destination.
-	return req.PostBinding()
+	form, err := req.PostBinding()
+	if err == nil && f.logoutACS != "" && now.Before(sessionUntil) {
+		// finish holds f.mu. Store only the exact issued identity and the
+		// one synthetic session, never the browser request or assertion.
+		f.logoutSession = &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+	}
+	return form, err
 }

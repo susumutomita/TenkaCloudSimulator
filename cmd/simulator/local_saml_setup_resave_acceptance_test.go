@@ -24,10 +24,14 @@ import (
 )
 
 func TestLocalSAMLSetupExactResaveThroughProtectedRelyingParty(t *testing.T) {
-	testLocalSAMLSetupExactResaveProtected(t, nil)
+	testLocalSAMLSetupExactResaveProtected(t, nil, false)
 }
 
-func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSetupChromium) {
+func TestLocalSAMLSetupRealSingleLogout(t *testing.T) {
+	testLocalSAMLSetupExactResaveProtected(t, nil, true)
+}
+
+func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSetupChromium, logoutEnabled bool) {
 	t.Helper()
 	deadline := 38 * time.Second
 	if chromium != nil {
@@ -53,6 +57,11 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 	}
 	callback := rp.origin() + "/callback"
 	args := localSAMLSetupTestArgs(root, callback)
+	logoutURL := ""
+	if logoutEnabled {
+		logoutURL = rp.origin() + "/signed-out"
+		args = append(args, "--logout-url", logoutURL)
+	}
 	secret := localSSOEntropy()
 	if err := os.WriteFile(args[1], []byte(secret), 0600); err != nil {
 		t.Fatal("could not provision private fixture authority")
@@ -95,7 +104,7 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 				t.Fatal("standalone readiness was not one known public descriptor")
 			}
 		}
-		if json.Unmarshal([]byte(line), &setup) != nil || setup.Provider != "Entra" || setup.CallbackURL != callback ||
+		if json.Unmarshal([]byte(line), &setup) != nil || setup.Provider != "Entra" || setup.CallbackURL != callback || setup.LogoutURL != logoutURL ||
 			!localSSOPoolID.MatchString(setup.UserPoolID) || !localSSOClientID.MatchString(setup.ClientID) {
 			t.Fatal("launcher did not confirm the isolated managed setup")
 		}
@@ -174,6 +183,9 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 		t.Fatal("the actual owned Entra metadata was unavailable")
 	}
 	details := map[string]string{"MetadataFile": string(inline), "IDPInit": "false"}
+	if logoutEnabled {
+		details["IDPSignout"] = "true"
+	}
 	profile := map[string]any{"UserPoolId": setup.UserPoolID, "ProviderName": setup.Provider,
 		"AttributeMapping": setup.AttributeMapping, "ProviderDetails": details, "ProviderType": "SAML"}
 	created := callNative("CreateIdentityProvider", profile, 200, "")
@@ -193,6 +205,16 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 	authnEndpoint, err := url.Parse(provider.IdentityProvider.ProviderDetails["SSORedirectBindingURI"])
 	if err != nil || authnEndpoint.Scheme+"://"+authnEndpoint.Host != idpOrigin || !strings.HasSuffix(authnEndpoint.Path, "/saml2") {
 		t.Fatal("the stored native provider did not point to the actual local Entra sign-in")
+	}
+	var signoutEndpoint *url.URL
+	if logoutEnabled {
+		details := provider.IdentityProvider.ProviderDetails
+		var err error
+		signoutEndpoint, err = url.Parse(details["SLORedirectBindingURI"])
+		if err != nil || details["IDPSignout"] != "true" || signoutEndpoint.Scheme+"://"+signoutEndpoint.Host != idpOrigin ||
+			signoutEndpoint.Path != authnEndpoint.Path+"/logout" {
+			t.Fatal("signed startup profile did not publish the Entra sign-out binding")
+		}
 	}
 	requireDormant()
 	delete(profile, "ProviderType")
@@ -214,6 +236,9 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 		attach := map[string]any{"UserPoolId": setup.UserPoolID, "ClientId": setup.ClientID, "ClientName": saved.Name,
 			"AllowedOAuthFlowsUserPoolClient": saved.OAuth, "AllowedOAuthFlows": saved.Flows,
 			"AllowedOAuthScopes": saved.Scopes, "CallbackURLs": saved.Callbacks, "SupportedIdentityProviders": []string{name}}
+		if logoutEnabled {
+			attach["LogoutURLs"] = saved.LogoutURLs
+		}
 		if name != setup.Provider {
 			callNative("UpdateUserPoolClient", attach, 400, "ResourceNotFoundException")
 			continue
@@ -242,6 +267,15 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 				return
 			}
 			_, _ = io.WriteString(w, "Protected synthetic fixture")
+		case "/signed-out":
+			if !logoutEnabled || r.Method != http.MethodGet || r.Host != rp.Addr().String() || r.URL.RawQuery != "" ||
+				r.URL.RawPath != "" || r.TLS == nil {
+				http.NotFound(w, r)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: proofCookie, Path: "/protected", Secure: true,
+				HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			_, _ = io.WriteString(w, "Signed out of the synthetic app")
 		case "/callback":
 			rec := httptest.NewRecorder()
 			sample.ServeHTTP(rec, r)
@@ -249,7 +283,11 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 				w.Header()[key] = slices.Clone(values)
 			}
 			if rec.Code == http.StatusOK && bytes.Contains(rec.Body.Bytes(), []byte("Local sign-in verified")) {
-				http.SetCookie(w, &http.Cookie{Name: proofCookie, Value: testSession, Path: "/protected", MaxAge: 20,
+				lifetime := 20
+				if logoutEnabled {
+					lifetime = 120 // The scoped test proves logout, not cookie expiry.
+				}
+				http.SetCookie(w, &http.Cookie{Name: proofCookie, Value: testSession, Path: "/protected", MaxAge: lifetime,
 					HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 			}
 			w.WriteHeader(rec.Code)
@@ -260,8 +298,12 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 	}), leaves[0])
 	if chromium == nil {
 		localSAMLSetupProtectedHTTP(t, ctx, call, roots, rp.origin(), cognitoURL, authnEndpoint, loginCode)
+		if logoutEnabled {
+			localSAMLSetupLogoutHTTP(t, call, rp.origin(), cognitoURL, signoutEndpoint, setup.ClientID)
+			t.Log("actual local signed native IDPSignout and SAML logout from the attached app passed")
+		}
 	} else {
-		chromium.exercise(t, ctx, root, rpCA, setup, authnEndpoint.String(), rp.origin())
+		chromium.exercise(t, ctx, root, rpCA, setup, authnEndpoint.String(), rp.origin(), signoutEndpoint)
 	}
 
 	wait()
@@ -320,6 +362,31 @@ func localSAMLSetupProtectedHTTP(t *testing.T, ctx context.Context,
 	call(http.MethodGet, next, nil, "", http.StatusBadRequest) // One-use callback.
 	unbound := localSAMLSetupNativeClient(t, roots, rpOrigin)
 	localSAMLSetupAcceptanceHTTP(t, ctx, unbound, http.MethodGet, rpOrigin+"/protected", nil, "", http.StatusUnauthorized)
+}
+
+func localSAMLSetupLogoutHTTP(t *testing.T, call func(string, string, url.Values, string, int) (string, http.Header),
+	rpOrigin string, issuer, entra *url.URL, client string,
+) {
+	t.Helper()
+	target := func(raw, origin, path string) string {
+		u, err := url.Parse(html.UnescapeString(raw))
+		if err != nil || u.User != nil || u.Scheme+"://"+u.Host != origin || u.Path != path || u.Fragment != "" || u.RawPath != "" {
+			t.Fatal("the bounded SAML logout flow returned an unexpected destination")
+		}
+		return u.String()
+	}
+	q := url.Values{"client_id": {client}, "logout_uri": {rpOrigin + "/signed-out"}}
+	start := issuer.String() + "/logout?" + q.Encode()
+	_, hdr := call(http.MethodGet, start, nil, "", http.StatusFound)
+	entraOrigin, issuerOrigin := "https://"+entra.Host, "https://"+issuer.Host
+	destination := target(hdr.Get("Location"), entraOrigin, entra.Path)
+	body, _ := call(http.MethodGet, destination, nil, "", http.StatusOK)
+	consume := target(localSAMLSetupMarkup(t, body, localSSOTestForm), issuerOrigin, issuer.Path+"/saml2/logout")
+	body, _ = call(http.MethodPost, consume, localSAMLSetupFormFields(t, body, "SAMLResponse", "RelayState"), entraOrigin, http.StatusOK)
+	finish := target(localSAMLSetupMarkup(t, body, localSSOTestContinue), rpOrigin, "/signed-out")
+	call(http.MethodGet, finish, nil, "", http.StatusOK)
+	call(http.MethodGet, rpOrigin+"/protected", nil, "", http.StatusUnauthorized)
+	call(http.MethodGet, start, nil, "", http.StatusBadRequest) // The managed session is no longer active.
 }
 
 func localSAMLSetupAcceptanceHTTP(t *testing.T, ctx context.Context, client *http.Client, method, address string, values url.Values, origin string, status int) (string, http.Header) {

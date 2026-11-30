@@ -35,7 +35,10 @@ function admitFixture() {
   const raw = readFileSync(0, 'utf8');
   assert.ok(raw.length > 0 && raw.length <= 4096);
   const input = JSON.parse(raw);
-  assert.deepEqual(Object.keys(input).sort(), ['app', 'entra', 'issuer', 'management', 'root']);
+  const wantsLogout = Object.hasOwn(input, 'logout');
+  assert.deepEqual(Object.keys(input).sort(), wantsLogout ?
+    ['app', 'client', 'entra', 'idpLogout', 'issuer', 'logout', 'management', 'root'] :
+    ['app', 'entra', 'issuer', 'management', 'root']);
   assert.ok(typeof input.root === 'string' && isAbsolute(input.root) && input.root === process.cwd());
   function numericTLS(rawURL) {
     const url = new URL(rawURL);
@@ -55,7 +58,16 @@ function admitFixture() {
   const origins = new Set([app.origin, cognito.origin, entra.origin]);
   assert.equal(origins.size, 3);
   assert.ok(!origins.has(management.origin));
-  return { root: input.root, app, cognito, entra, origins };
+  let signout;
+  if (wantsLogout) {
+    const appURL = numericTLS(input.logout);
+    const idpURL = numericTLS(input.idpLogout);
+    assert.equal(appURL.href, app.origin + '/signed-out');
+    assert.equal(idpURL.href, entra.href + '/logout');
+    assert.match(input.client, /^[0-9a-f]{24}$/);
+    signout = { appURL, idpURL, client: input.client };
+  }
+  return { root: input.root, app, cognito, entra, origins, signout };
 }
 
 async function requireMode(path, value, directory = false) {
@@ -134,7 +146,7 @@ async function protectedPage(page, app, status) {
 }
 
 async function main() {
-  const { root, app, cognito, entra, origins } = admitFixture();
+  const { root, app, cognito, entra, origins, signout } = admitFixture();
   const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
   await requireMode(root, 0o700, true);
   const fixture = join(root, 'fixture');
@@ -222,6 +234,28 @@ async function main() {
       }
       assert.equal(index, expected.length);
       await protectedPage(page, app, 200);
+      if (signout) {
+        checkpoint = 'signed SAML logout';
+        observed.length = 0;
+        const query = new URLSearchParams({ client_id: signout.client, logout_uri: signout.appURL.href });
+        const start = cognito.href + '/logout?' + query;
+        await page.goto(start, { waitUntil: 'domcontentloaded' });
+        await page.waitForURL(signout.appURL.href);
+        assert.equal((await page.locator('body').textContent()).trim(), 'Signed out of the synthetic app');
+        const logoutSteps = [
+          [cognito.origin, cognito.pathname + '/logout', 'GET', 302],
+          [entra.origin, signout.idpURL.pathname, 'GET', 200],
+          [cognito.origin, cognito.pathname + '/saml2/logout', 'POST', 200],
+          [app.origin, signout.appURL.pathname, 'GET', 200],
+        ];
+        let logoutIndex = 0;
+        for (const row of observed) {
+          if (logoutSteps[logoutIndex]?.every((value, i) => value === row[i])) logoutIndex++;
+        }
+        assert.equal(logoutIndex, logoutSteps.length);
+        await protectedPage(page, app, 401);
+        assert.equal((await page.goto(start, { waitUntil: 'domcontentloaded' })).status(), 400);
+      }
     });
 
     checkpoint = 'fresh browser refusal';
@@ -236,9 +270,10 @@ async function main() {
     checkpoint = stage;
   }
   assert.ok(!interrupted);
+  return signout ? '; signed SAML logout and protected access revoked' : '';
 }
 
-main().then(() => console.log(pass)).catch(() => {
+main().then(suffix => console.log(pass + suffix)).catch(() => {
   // Browser/Node error text can contain a filled secret or a callback query.
   // Publish only a fixed checkpoint, never the error, URL or browser logs.
   console.log('STOP managed SAML Chromium: ' + checkpoint);

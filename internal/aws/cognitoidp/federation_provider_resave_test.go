@@ -95,7 +95,7 @@ func TestLocalFederationProviderResaveRejectsChangedOrUnavailableTrust(t *testin
 	handler := NewHTTPHandler(s, scope, Actor{"native-test", "fixture"}, federationAllow)
 	now := time.Now().UTC().Truncate(time.Second)
 	cert := federationCertFixture(t, now, 701)
-	input := federationProviderInput{"Entra", federationXMLFixture(now, cert), map[string]string{"email": "mail"}}
+	input := federationProviderInput{Name: "Entra", MetadataFile: federationXMLFixture(now, cert), Mapping: map[string]string{"email": "mail"}}
 	profile := providerResaveWireProfile(pool.ID, input)
 	profile["ProviderType"] = "SAML"
 	created := updateFederationClientFixture(t, handler, nativeCreateIdentityProvider, profile, 200, "")
@@ -106,12 +106,12 @@ func TestLocalFederationProviderResaveRejectsChangedOrUnavailableTrust(t *testin
 	}
 	registration := configured.Providers[0].RegistrationID
 	for name, alternate := range map[string]federationProviderInput{
-		"provider": {"Keycloak", input.MetadataFile, input.Mapping},
-		"issuer":   {"Entra", strings.Replace(input.MetadataFile, fixtureEntity, "urn:test:other-fixture-idp", 1), input.Mapping},
-		"redirect": {"Entra", strings.Replace(input.MetadataFile, fixtureIdPURL, "http://127.0.0.1:18081/other", 1), input.Mapping},
-		"pin":      {"Entra", federationXMLFixture(now, federationCertFixture(t, now, 702)), input.Mapping},
-		"expiry":   {"Entra", strings.Replace(input.MetadataFile, now.Add(40*time.Minute).Format(time.RFC3339), now.Add(39*time.Minute).Format(time.RFC3339), 1), input.Mapping},
-		"mapping":  {"Entra", input.MetadataFile, map[string]string{"email": "alternateMail"}},
+		"provider": {Name: "Keycloak", MetadataFile: input.MetadataFile, Mapping: input.Mapping},
+		"issuer":   {Name: "Entra", MetadataFile: strings.Replace(input.MetadataFile, fixtureEntity, "urn:test:other-fixture-idp", 1), Mapping: input.Mapping},
+		"redirect": {Name: "Entra", MetadataFile: strings.Replace(input.MetadataFile, fixtureIdPURL, "http://127.0.0.1:18081/other", 1), Mapping: input.Mapping},
+		"pin":      {Name: "Entra", MetadataFile: federationXMLFixture(now, federationCertFixture(t, now, 702)), Mapping: input.Mapping},
+		"expiry":   {Name: "Entra", MetadataFile: strings.Replace(input.MetadataFile, now.Add(40*time.Minute).Format(time.RFC3339), now.Add(39*time.Minute).Format(time.RFC3339), 1), Mapping: input.Mapping},
+		"mapping":  {Name: "Entra", MetadataFile: input.MetadataFile, Mapping: map[string]string{"email": "alternateMail"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := compileFederationProvider(alternate, now); err != nil {

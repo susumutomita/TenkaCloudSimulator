@@ -24,6 +24,15 @@ import (
 // explicitly supplied Chromium. It never downloads either program or changes
 // host trust. See test/e2e/local_saml_setup_chromium.cjs for the invocation.
 func TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium(t *testing.T) {
+	testManagedLocalSAMLChromium(t, false)
+}
+
+func TestLocalSAMLSetupRealSingleLogoutChromium(t *testing.T) {
+	testManagedLocalSAMLChromium(t, true)
+}
+
+func testManagedLocalSAMLChromium(t *testing.T, logout bool) {
+	t.Helper()
 	mode := os.Getenv("LOCAL_SAML_CHROMIUM_E2E")
 	if mode == "" {
 		t.Skip("opt in with LOCAL_SAML_CHROMIUM_E2E=1 and explicit local Chromium dependencies")
@@ -74,7 +83,7 @@ func TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium(t *testin
 		t.Fatal("could not resolve the Chromium witness source")
 	}
 	t.Logf("standalone Simulator clean VCS: %s", revision)
-	testLocalSAMLSetupExactResaveProtected(t, w)
+	testLocalSAMLSetupExactResaveProtected(t, w, logout)
 }
 
 type localSAMLSetupChromium struct {
@@ -236,14 +245,20 @@ func (w *localSAMLSetupChromium) startSimulator(t *testing.T, ctx context.Contex
 
 const localSAMLSetupChromiumPass = "PASS managed SAML Chromium: verified TLS, real Entra and ACS, verified app callback, protected 401/200/401 and isolated trust cleanup"
 
-func (w *localSAMLSetupChromium) exercise(t *testing.T, ctx context.Context, root string, rpCA []byte, setup localSAMLSetupReady, authn, rpOrigin string) {
+func (w *localSAMLSetupChromium) exercise(t *testing.T, ctx context.Context, root string, rpCA []byte, setup localSAMLSetupReady, authn, rpOrigin string, signout *url.URL) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, "rp-ca.pem"), rpCA, 0600); err != nil {
 		t.Fatal("could not save the independent relying-party public CA")
 	}
-	input, err := json.Marshal(map[string]string{
+	parameters := map[string]string{
 		"root": root, "issuer": setup.Issuer, "entra": authn, "app": rpOrigin, "management": setup.ManagementURL,
-	})
+	}
+	if signout != nil {
+		parameters["client"] = setup.ClientID
+		parameters["logout"] = setup.LogoutURL
+		parameters["idpLogout"] = signout.String()
+	}
+	input, err := json.Marshal(parameters)
 	if err != nil {
 		t.Fatal("could not pass bounded local browser fixture parameters")
 	}
@@ -255,11 +270,15 @@ func (w *localSAMLSetupChromium) exercise(t *testing.T, ctx context.Context, roo
 	cmd.Stdout, cmd.Stderr = sink, io.Discard
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 8 * time.Second
-	if err = cmd.Run(); err != nil || !sink.complete || sink.malformed || sink.line != localSAMLSetupChromiumPass {
+	expected := localSAMLSetupChromiumPass
+	if signout != nil {
+		expected += "; signed SAML logout and protected access revoked"
+	}
+	if err = cmd.Run(); err != nil || !sink.complete || sink.malformed || sink.line != expected {
 		stage := strings.TrimPrefix(sink.line, "STOP managed SAML Chromium: ")
 		switch stage {
 		case "fixture inputs", "untrusted TLS refusal", "isolated NSS trust", "unprotected request refusal",
-			"Entra sign-in form", "SAML and protected callback", "fresh browser refusal", "isolated cleanup":
+			"Entra sign-in form", "SAML and protected callback", "fresh browser refusal", "signed SAML logout", "isolated cleanup":
 		default:
 			stage = "browser process"
 		}
@@ -268,7 +287,7 @@ func (w *localSAMLSetupChromium) exercise(t *testing.T, ctx context.Context, roo
 	if _, err := os.Stat(filepath.Join(root, "browser")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the isolated Chromium trust directory was not removed")
 	}
-	t.Log(localSAMLSetupChromiumPass)
+	t.Log(expected)
 }
 
 func (w *localSAMLSetupChromium) requireReleased(t *testing.T, endpoints ...string) {

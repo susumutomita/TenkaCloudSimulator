@@ -1,369 +1,464 @@
 {
   "version": 1,
-  "base_sha": "4ccdd80efd69ac3a6cb50fd0ffacdc2e6a844360",
+  "base_sha": "d422d954e17a2bcf0ffa9ac7f31a135a46047b0e",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "475537568ce8ff48373a7c2ee2d181be26e70b6564fb2a24d7702619233fb4fe",
+      "sha256": "fda4e3f06365b0b726d59ff5e981abf86a7f66cf6dbd7bab1ea3a3a6ada4abc0",
       "disposition": "documentation",
-      "reason": "Link the distinct, local-only configured first-party Entra workflow without claiming private app integration or production cloud.",
+      "reason": "Describe the bounded opt-in AWS-compatible synthetic logout profile and its limits without claiming real Entra interoperability or token revocation.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "c4de4dd0fce8f202ab402d55385060b9f116d9e11f6ea21e3c58ea0b16cf2294",
+      "sha256": "5efc94574e0d6fc8366858b5a22e9f287161b839c586a15f8e53fedf01a2e3c7",
       "disposition": "modeled",
-      "reason": "Implement explicit private setup of three separate loopback HTTPS roles over one process-owned in-memory store. Confirm canonical dormant settings, preserve signed management authority and clean up only owned fixture files.",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
       "models": [
         {
-          "id": "LocalSAMLManagedSetup",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent. Logical state is not an on-disk database; tests verify exact CA/code files and separation from ordinary state."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
       "path": "cmd/simulator/local_saml_setup_chromium_test.go",
-      "sha256": "70486d48964a3f1a6b828f22106338330d43fa6596330f4da42ba7716ef0a364",
+      "sha256": "e2cd9e3d534450d21ccc20574d48fb9244137effcddc862496c133849035744f",
       "disposition": "test-support",
-      "reason": "Drive explicit first-party local SAML setup and the protected relying party in an opt-in, isolated Chromium process.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup_native_test.go",
-      "sha256": "2b8ff22b6e5498014b01be0d2fcdfc5ebf026bd163436ca07c4b70ed41adb94b",
-      "disposition": "test-support",
-      "reason": "Exercise signed native dormant settings, real provider registration, attached same ID and non-managed launch with local test listeners. Independently verify only CA/code files exist and ordinary SQLite is unchanged.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup_projection_test.go",
-      "sha256": "37a87770ba37604be578e3a78db2db10e08f0dd5be163a88924390193208b754",
+      "sha256": "5b38817d4a39ded4353ee483234fcadd7770870645548153b5c86c6d0157aa4c",
       "disposition": "test-support",
-      "reason": "Require fresh complete native response decoding and guard against omitted settings, stale fields or changed selector false greens.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup_resave_acceptance_test.go",
-      "sha256": "c4c6fe1a74124793e1f43a597210baaa942f77028f9c3f811974644d346db449",
+      "sha256": "34b638a7c7ba70ee449fefac491eb12c48d4e9a31006cc0c04381703bcdd7a9a",
       "disposition": "test-support",
-      "reason": "Exercise the synthetic first-party setup and protected HTTPS relying party through strict local CA, actual approved SAML and native PKCE token verification, not a browser.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "aafaaebf16de4ad2806f8060e08742e5ffb2d00fda8da71a5ee68060150bd8b4",
+      "sha256": "bf09fc5868f7d22c2841e6ef5ddf33b3ee8fc9b6ecf6b49d2f198cc18c8416b2",
       "disposition": "test-support",
-      "reason": "Protect explicit local CLI mode, private arguments, ownership cleanup, distinct setup roles and refusal of incomplete readiness. Preserve unrelated files including SQLite-shaped names.",
+      "reason": "Cover local sign-out setup and browser-session refusal, retention, and cleanup conditions without changing the runtime.",
       "models": []
-    },
-    {
-      "path": "cmd/simulator/main.go",
-      "sha256": "3acb1d83e71b1770dc746ec53a465f40d77454186aad07139c675675094a4799",
-      "disposition": "modeled",
-      "reason": "Route only the exact new setup command to its own lifecycle. Preserve ordinary/default and existing pre-enrolled demo routing.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup"
-          ],
-          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly"
-          ],
-          "limits": "Existing pre-enrolled demo dispatch and explicit mode only. Its retired private management port is not a constraint on the new managed setup listener, and the model does not execute the new launcher, user interface or application."
-        }
-      ]
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "87cdfbfbc378c07acd004508b0e86071f3df81da39eda395951e05d4511b10f8",
+      "sha256": "950a8ad4f9b93dd3c152b35147de19ddb4af250465d67ac107bb5d13143996d6",
       "disposition": "documentation",
-      "reason": "Describe opt-in local configuration and managed launch, scoped native signing, exact corrective resaves and deliberate authority separation.",
-      "models": []
-    },
-    {
-      "path": "docs/design/cognito-federation-configuration.md",
-      "sha256": "7cf22d69811f663e168c412d58f73323b64f7483ff832ba67a3444fdd943ae8f",
-      "disposition": "documentation",
-      "reason": "Explain dormant and attached app client profiles, exact provider resaves and the older-binary downgrade caveat.",
+      "reason": "Describe the bounded opt-in AWS-compatible synthetic logout profile and its limits without claiming real Entra interoperability or token revocation.",
       "models": []
     },
     {
       "path": "docs/local-saml-setup.md",
-      "sha256": "863e6356d06b01d06e8deb46452e27068d081f34a59707e4c1376eeea997c0c6",
+      "sha256": "c718a7c4f8f1cd61d975265b91f5fb206d5f65a10c1c798bb5543d3b92e42f0e",
       "disposition": "documentation",
-      "reason": "Provide checked launch, CA, signed management, same-ID attachment and normal teardown instructions for this local synthetic profile. Clarify that the shared SQLite state is process-memory only and cannot resume.",
+      "reason": "Describe the bounded opt-in AWS-compatible synthetic logout profile and its limits without claiming real Entra interoperability or token revocation.",
       "models": []
     },
     {
-      "path": "formal/CognitoFederationNativeAdmission.cfg",
-      "sha256": "7e48a6ea45285765dc47136483ed8526d3e4837fdbe04c59145ad0669ff9c4e9",
+      "path": "formal/LocalSAMLSignout.cfg",
+      "sha256": "92921dc69d5eaf9167f654f7e3d9a17238489cf41466d65a00da214b5656350d",
       "disposition": "modeled",
-      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExactNativeAdmission",
-            "ProviderListRefusal",
-            "NativeProjection",
-            "CanonicalFrame",
-            "DormantCommit",
-            "UpdateCommit",
-            "ExactClientView",
-            "ExactResaveOutcome",
-            "ExactResaveView",
-            "HostedCaptureGate",
-            "HostedRevisionFence"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
-      "path": "formal/CognitoFederationNativeAdmission.tla",
-      "sha256": "4416410ca1341221be4ccfd969e47c3a47d2ac18a022398f196a179b459ecc0b",
+      "path": "formal/LocalSAMLSignout.tla",
+      "sha256": "9ed643eec3873b1d417cb210f8e990d3aebb4977b1fbc00c880fff06d03325b9",
       "disposition": "modeled",
-      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExactNativeAdmission",
-            "ProviderListRefusal",
-            "NativeProjection",
-            "CanonicalFrame",
-            "DormantCommit",
-            "UpdateCommit",
-            "ExactClientView",
-            "ExactResaveOutcome",
-            "ExactResaveView",
-            "HostedCaptureGate",
-            "HostedRevisionFence"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalSAMLManagedSetup.cfg",
-      "sha256": "03339ab01b57cbf1916a1adfcb147c94a42d0d58ed871f6414e705e77c18677b",
-      "disposition": "modeled",
-      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalSAMLManagedSetup.tla",
-      "sha256": "ced562e4bd642ef539b1a0314292632cdc329210957a72d72550c189609740af",
-      "disposition": "modeled",
-      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "1e97b3410664d64bfb66f9a28efd70ec33414dc8e6f260a3647ea0e1daa998a3",
+      "sha256": "03cc092c9d7ed44137c9599298d6ba937769d36911f43d99b064308f631c0976",
       "disposition": "formal-infrastructure",
-      "reason": "Extend the exact native Cognito model and register an independent managed-launcher model while preserving current Cloud Control, Support, PCS and demo entries.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/federation_client_bootstrap_test.go",
-      "sha256": "0fdfdc57e33f99e5891af77696d6d91ebc3a15eba095ef908a2a70e43cdc5896",
-      "disposition": "test-support",
-      "reason": "Check signed local dormant creation and exact first attachment, persisted scope, rollback and hosted refusal before attachment.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/federation_client_update_test.go",
-      "sha256": "1dc532df2f7b8ac551290ce89d4b72dd370ac858780ab65e7a7c9342c2371666",
-      "disposition": "test-support",
-      "reason": "Retain old signed client update behavior and add empty and null provider-list refusals.",
+      "reason": "Register and require the new scoped logout model and its mutation witnesses without changing existing execution or coverage gates.",
       "models": []
     },
     {
       "path": "internal/aws/cognitoidp/federation_config.go",
-      "sha256": "34e611147af6a4f7d4d7934737b15fa9be11f75b501834374faa80f2d6640c63",
+      "sha256": "2a96cf36121149d000677deb7375482151412b60a0e154e4d29ad9da24e6775d",
       "disposition": "modeled",
-      "reason": "Distinguish an explicit empty provider array for a dormant client from null/omitted; preserve exact stored profile representation.",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ProviderListRefusal",
-            "DormantCommit",
-            "ExactClientView"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/federation_config_test.go",
-      "sha256": "fe5d7ef5c1241fcd148e9e1888cf79b13767bc82f45949071248d42c32b34896",
-      "disposition": "test-support",
-      "reason": "Update the named native federation operation inventory assertion without changing default authorization.",
-      "models": []
     },
     {
       "path": "internal/aws/cognitoidp/federation_http.go",
-      "sha256": "0fbfaa0323bc3cccb07e4c4b2ed2d17cb0c22dc84d35e4906c305a5e733d333a",
+      "sha256": "a332cf5be0ce3e1b45283aa3e2209a8e7741bfc7f874900891b30946ace5c5d4",
       "disposition": "modeled",
-      "reason": "Keep signed opt-in native scope; accept only the bounded complete first attach or exact same-provider resave wire classes and project selected values.",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExactNativeAdmission",
-            "ProviderListRefusal",
-            "NativeProjection",
-            "ExactClientView",
-            "ExactResaveOutcome",
-            "ExactResaveView"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
-      "path": "internal/aws/cognitoidp/federation_http_test.go",
-      "sha256": "253164e6efe9834b4d163121352b53c5192a18f099b60f568186a38cdd3c07b0",
+      "path": "internal/aws/cognitoidp/federation_metadata.go",
+      "sha256": "b9ca4d5d95ed4659be1481c24ca9682fd047e0377dd69fa2a0db9277c489bf8d",
+      "disposition": "modeled",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_metadata_test.go",
+      "sha256": "0a2d6bf9ef8f227d7f8245f017fd0c8ae787e133c640fa87117c63f486312905",
       "disposition": "test-support",
-      "reason": "Exercise bounded request shape and provider fields, and cross-surface failure handling with owned fixtures.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
       "path": "internal/aws/cognitoidp/federation_provider_resave.go",
-      "sha256": "52c9c0bb97e60e689eb0ea21528a51e19b0408a735093f1beb24c6d7a608ea11",
+      "sha256": "f8855f4b5b132f445040e194b39b1023d84fd4a2600d6711f3f96aa8bb6e0419",
       "disposition": "modeled",
-      "reason": "Acknowledge the exact current stored registration under its own signed update action without changing the pool row, pin, revision or logical pending eligibility.",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExactNativeAdmission",
-            "CanonicalFrame",
-            "ExactResaveOutcome",
-            "ExactResaveView",
-            "HostedRevisionFence"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federation_provider_resave_test.go",
-      "sha256": "5b407404184d2c86c5b1a6913725130c75e028092a2364b50ddc54a6a6f6ced3",
+      "sha256": "ab3dd5095efaff464f4107905930e4d72fc6f44f83f2a5c4a2aca9d747c498f4",
       "disposition": "test-support",
-      "reason": "Assert exact same-provider resave preserves revision and eligible existing pending login, rejecting changed or unavailable bindings.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
       "path": "internal/aws/cognitoidp/federation_publisher.go",
-      "sha256": "d02ca7f2bc50a7752ada367757128c7c09421c2cd9c7a0eca420f73aa105f701",
+      "sha256": "f23e0d5aaa3615fd7eb1e61f880cd61d0f1efa61d690a4a6098d931e82cb97c4",
       "disposition": "modeled",
-      "reason": "Allow dormant creation and first same-ID attachment only with the exact saved settings and a current signed provider registration in the same scope.",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "CanonicalFrame",
-            "DormantCommit",
-            "UpdateCommit",
-            "ExactClientView",
-            "HostedCaptureGate",
-            "HostedRevisionFence"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
-      "path": "internal/server/cognito_federation_config_test.go",
-      "sha256": "770268d34f652b83a33a6f645cdded411581882172e47a76e35cc15561617af3",
+      "path": "internal/aws/cognitoidp/federation_signout_config_test.go",
+      "sha256": "e992c3b84c64eba18a1c31794ccd9a592b1ca35aad6d8ed0592de6a0e9fdd471",
       "disposition": "test-support",
-      "reason": "Exercise the existing scoped signed gateway for error/refusal, resave, exact stored client and opt-in isolation.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     },
     {
-      "path": "internal/server/cognito_user_pools_capabilities.go",
-      "sha256": "b5119ae060ed78dc73e6995ee6601cfa2aaf806f93adf1525d4b416ee2570d4e",
+      "path": "internal/aws/cognitoidp/hosted_browser.go",
+      "sha256": "e6e81676e5a28e8daddb7fba8cab2d32c46261c2f33912ab5f7c348bdd40c79c",
       "disposition": "modeled",
-      "reason": "Advertise the exact signed opt-in configuration operation set and same-profile no-op only; do not advertise new Console, Scalar or browser authority.",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
       "models": [
         {
-          "id": "CognitoFederationNativeAdmission",
+          "id": "LocalSAMLSignout",
           "properties": [
-            "ExactNativeAdmission",
-            "ExactResaveOutcome"
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
           ],
-          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_logout.go",
+      "sha256": "ca1c75286af435749e404cd51e607696abd4d820c28d17eb1d5fcd0bc26a7e1e",
+      "disposition": "modeled",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_logout_test.go",
+      "sha256": "1edafa709fb801b4e1354999eb3a50d14114a36d0baccdb873d3951b7ce561be",
+      "disposition": "test-support",
+      "reason": "Cover local sign-out setup and browser-session refusal, retention, and cleanup conditions without changing the runtime.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_profile.go",
+      "sha256": "33d0cb9ff7892d25c84804df23a51e8983800f47a9f2b8bddb796bed138e5f37",
+      "disposition": "modeled",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/hosted_state.go",
+      "sha256": "e3ca2833b758748ad66c0d6b5c18b2cfb0426240efb9fb53ac82c3e18e86b15e",
+      "disposition": "modeled",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/pools.go",
+      "sha256": "e03f29c09c3d4f60d42b5655432cf529a7f9b2c1d5ad70ddbac59067f37227fe",
+      "disposition": "modeled",
+      "reason": "Persist and project an explicit registered Entra sign-out endpoint and exact application return policy only when a trusted local runtime is mounted.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/fixture.go",
+      "sha256": "60ec7fc78895251281d9568566b790a0459aeba148c14b2b9506d5b81a822fbc",
+      "disposition": "modeled",
+      "reason": "Explicitly opt in to a scoped signed first-party session and the verified logout response on the registered local listener; leave the former default profile unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/logout.go",
+      "sha256": "aef17373e36e388cabb1b8be31d5e434e2f3c7eeebd45b394388f80a1b12edf7",
+      "disposition": "modeled",
+      "reason": "Explicitly opt in to a scoped signed first-party session and the verified logout response on the registered local listener; leave the former default profile unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/logout_test.go",
+      "sha256": "cb128659c7256deea09365aea3444ac96c081d721ae9dc4787e1c45c8dcfa2bf",
+      "disposition": "test-support",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
+      "models": []
+    },
+    {
+      "path": "internal/azure/entraidp/saml.go",
+      "sha256": "e500a6a747270b8e078e9c0b7fdd4b20f08a283de3505c2187f3aa563ba90e76",
+      "disposition": "modeled",
+      "reason": "Explicitly opt in to a scoped signed first-party session and the verified logout response on the registered local listener; leave the former default profile unchanged.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/cognito_federation_signout_default_test.go",
+      "sha256": "810fdcb1ff19df6417ca206c385855636841bc119b7902fff86ebf9513b780b7",
+      "disposition": "test-support",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
+      "models": []
+    },
+    {
+      "path": "internal/server/cognito_hosted.go",
+      "sha256": "b245d611c41b13f5e8f78c36ad4b6f3d43712f0af25eb76016a57cfde0fe4084",
+      "disposition": "modeled",
+      "reason": "Bind the opted-in managed logout path to the current browser, configured provider and application return, and consume the matched request and session once.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "TypeOK",
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f6f6b049202d3dae9514d8922d072db55f6ac4b28b097d228c9fca2f7a89f3d4",
+      "sha256": "b5c29fa65840f6ce7447005aebc3721e79006bd08663578c76331dce9fed2885",
       "disposition": "formal-infrastructure",
-      "reason": "Require the two scoped model suites and their directed controls without changing gate execution, thresholds or other provider policy.",
+      "reason": "Register and require the new scoped logout model and its mutation witnesses without changing existing execution or coverage gates.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7ae2071a5359aa8f855c2255614bf8271d0b399a9ead4897b8d55e1a1d2111c2",
+      "sha256": "053b741881a712cb683c3e1817994dee0c682228bccd94647ed7ce179d822dc0",
       "disposition": "formal-infrastructure",
-      "reason": "Assert the complete required model inventory also contains the managed launcher model, without dropping or loosening any baseline expectation.",
+      "reason": "Register and require the new scoped logout model and its mutation witnesses without changing existing execution or coverage gates.",
       "models": []
     },
     {
       "path": "test/e2e/local_saml_setup_chromium.cjs",
-      "sha256": "7bc98185d3d659aec0dd10e5030149a834b40e87aaeeb99efcb003651514ca37",
+      "sha256": "00f4793ddb00d67c1858ac10edf5f77798ea04c8a3508f2f8f4ae7bcf876b9af",
       "disposition": "test-support",
-      "reason": "Drive explicit first-party local SAML setup and the protected relying party in an opt-in, isolated Chromium process.",
+      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
       "models": []
     }
   ]
