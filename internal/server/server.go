@@ -198,6 +198,13 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 		return nil, nil, err
 	}
 	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
+	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
@@ -405,6 +412,8 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 		defer close(healthDone)
 		gateway.ELBHealthLoop(healthContext, time.Second)
 	}()
+	controlDone := make(chan struct{})
+	go func() { defer close(controlDone); cloudControl.Run(healthContext) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -416,6 +425,7 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 	}
 	return result, func() error {
 		stopHealth()
+		<-controlDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

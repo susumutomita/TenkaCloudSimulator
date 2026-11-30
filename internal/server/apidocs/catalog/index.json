@@ -238,6 +238,13 @@
   "title": "AWS Cloud9"
  },
  {
+  "model": "cloudcontrol",
+  "official": 8,
+  "operations": 8,
+  "protocol": "json",
+  "title": "AWS Cloud Control API"
+ },
+ {
   "model": "clouddirectory",
   "official": 66,
   "operations": 8,

@@ -108,6 +108,16 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             actual = len(lookup(response, path[:-6])) if path.endswith('#count') else lookup(response, path)
             expected = team.endpoint if expected == '${team_endpoint}' else substitute(expected, saved)
             assert actual == expected, (step['op'], path, actual, expected)
+        for path, expected in step.get('expect_contains', {}).items():
+            assert substitute(expected, saved) in lookup(response, path), (step['op'], path, expected)
+        for path, expected in step.get('expect_json', {}).items():
+            actual = json.loads(lookup(response, path))
+            values = substitute(expected, saved)
+            assert actual == values, (step['op'], path, actual, values)
+        if 'waiter' in step:
+            wait = step['waiter']
+            client.get_waiter(wait['name']).wait(
+                **substitute(wait['args'], saved), WaiterConfig={'Delay': 1, 'MaxAttempts': 12})
         for path, text in step.get('expect_utf8_bytes', {}).items():
             assert lookup(response, path) == text.encode('utf-8'), (step['op'], path)
 

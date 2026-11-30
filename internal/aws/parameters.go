@@ -26,13 +26,37 @@ func NewParameterStore(db *sql.DB) (*ParameterStore, error) {
 	return &ParameterStore{db}, err
 }
 func (s *ParameterStore) Put(region, name, kind, value string, description *string, overwrite bool) (int64, error) {
-	tx, err := s.db.Begin()
+	return s.PutContext(context.Background(), region, name, kind, value, description, overwrite)
+}
+func (s *ParameterStore) PutContext(ctx context.Context, region, name, kind, value string, description *string, overwrite bool) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
+	version, err := putParameterTx(ctx, tx, region, name, kind, value, description, overwrite, time.Now())
+	if err != nil {
+		return 0, err
+	}
+	if err := commitParameterTransaction(ctx, tx); err != nil {
+		return 0, err
+	}
+	return version, nil
+}
+
+// database/sql uses a derived context. Observe the submitting request at the
+// publication boundary even if its notification has not reached the driver.
+func commitParameterTransaction(ctx context.Context, tx *sql.Tx) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// putParameterTx lets a native write and its Cloud Control operation result commit together.
+func putParameterTx(ctx context.Context, tx *sql.Tx, region, name, kind, value string, description *string, overwrite bool, now time.Time) (int64, error) {
 	var version int64
-	err = tx.QueryRow("SELECT version FROM aws_ssm_parameters WHERE region=? AND name=?", region, name).Scan(&version)
+	err := tx.QueryRowContext(ctx, "SELECT version FROM aws_ssm_parameters WHERE region=? AND name=?", region, name).Scan(&version)
 	if err != nil && err != sql.ErrNoRows {
 		return 0, err
 	}
@@ -41,7 +65,7 @@ func (s *ParameterStore) Put(region, name, kind, value string, description *stri
 	}
 	if err == sql.ErrNoRows {
 		var count int
-		if err = tx.QueryRow("SELECT count(*) FROM aws_ssm_parameters").Scan(&count); err != nil {
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_ssm_parameters").Scan(&count); err != nil {
 			return 0, err
 		}
 		if count >= 1000 {
@@ -49,11 +73,11 @@ func (s *ParameterStore) Put(region, name, kind, value string, description *stri
 		}
 	}
 	version++
-	_, err = tx.Exec(`INSERT INTO aws_ssm_parameters VALUES(?,?,?,?,COALESCE(?,''),?,?) ON CONFLICT(region,name) DO UPDATE SET type=excluded.type,value=excluded.value,description=COALESCE(?,aws_ssm_parameters.description),version=excluded.version,modified=excluded.modified`, region, name, kind, value, description, version, float64(time.Now().UnixMilli())/1000, description)
+	_, err = tx.ExecContext(ctx, `INSERT INTO aws_ssm_parameters VALUES(?,?,?,?,COALESCE(?,''),?,?) ON CONFLICT(region,name) DO UPDATE SET type=excluded.type,value=excluded.value,description=COALESCE(?,aws_ssm_parameters.description),version=excluded.version,modified=excluded.modified`, region, name, kind, value, description, version, float64(now.UnixMilli())/1000, description)
 	if err != nil {
 		return 0, err
 	}
-	return version, tx.Commit()
+	return version, nil
 }
 func (s *ParameterStore) List(region string) ([]Parameter, error) {
 	return s.ListContext(context.Background(), region)
