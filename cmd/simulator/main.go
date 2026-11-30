@@ -156,6 +156,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var closeState func() error
 	if *battleRuntime != "" {
 		handler, closeState, err = newBattleServer(ctx, *battleRuntime, "http://"+l.Addr().String(), *statePath, options, ownedClock)
+	} else if !*unsafe && !*remote {
+		handler, closeState, err = server.NewAuthenticatedStandaloneOnListener(*statePath, options, l.Addr())
 	} else {
 		handler, closeState, err = server.NewWithProviders(*statePath, options)
 	}

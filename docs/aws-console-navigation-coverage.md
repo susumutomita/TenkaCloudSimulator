@@ -8,6 +8,12 @@ The normal CI gate reads the pinned AWS catalog selection, the AWS entries in th
 
 The historical debt set records exact identities, not a number of missing screens. The gate does not cover deep links outside the enumerated registrations, same-ID subroutes, authorization, mounted visibility, or operation behavior. Exercise changed workflows separately in the authenticated console against the native service.
 
+### ECR repository settings
+
+The ECR repository detail in the AWS service catalog can edit the saved image tag mutability setting for a repository with no exclusion filters. This intentionally supports only `MUTABLE` and `IMMUTABLE`; exclusions remain read-only. The authenticated standalone console exposes the editor only on direct numeric loopback with a nondefault port, for a local owner/operator session. Other startup modes and the native ECR API are unchanged.
+
+Opening the editor takes a revision of the selected repository. If an intervening native write or replacement invalidates that revision, the local editor rejects the save and requires refresh and reopening. The console reads the exact repository through the native ECR API before reporting success. This changes saved simulator metadata only; it does not push or pull images or execute a real registry policy.
+
 ## Read the ledger
 
 [`aws-navigation-coverage.mjs`](../tools/console/src/aws-navigation-coverage.mjs) assigns each reviewed product an explicit primary landing and, when appropriate, child destinations. A primary landing is a proposed menu entry, not evidence of an existing menu card. A child may have a valid direct URL or native API while sharing its parent's product card. Examples:

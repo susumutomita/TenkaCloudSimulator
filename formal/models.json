@@ -45467,6 +45467,223 @@
           "expect_invariant": "CanceledUnchanged"
         }
       ]
+    },
+    {
+      "id": "ECRTagMutabilitySetting",
+      "model": "formal/ECRTagMutabilitySetting.tla",
+      "config": "formal/ECRTagMutabilitySetting.cfg",
+      "bounds": "One user intent, two abstract repository keys, one editor restart, one view retirement, and one native mutation or delete/recreate pair.",
+      "properties": [
+        "TypeOK",
+        "DarkHostRemainsDark",
+        "OnlyPlainSelection",
+        "RequestAllowed",
+        "CurrentExactVersion",
+        "AtomicWriteOnlyOneSetting",
+        "NoWritesOnRefusal",
+        "StaleDiscardsDraft",
+        "PrivateReceiptIsFresh",
+        "VerifiedNeedsPrivateAndNative",
+        "CurrentViewOnly"
+      ],
+      "limits": "Symbolic standalone admission, request-time IAM, opaque selected revision equality and atomic setting update; native readback confirms observable identity and mode, not post-commit row generation. No cryptography, actual HTTP/SQLite/React refinement, arbitrary concurrent histories, liveness or transparent relay attestation.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/catalog/ecr_tag_mutability.go",
+        "internal/server/ecr_tag_mutability.go",
+        "internal/server/ecr_tag_mutability_standalone.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/ecr-tag-mutability.jsx",
+        "tools/console/src/ecr-tag-mutability.mjs",
+        "tools/console/src/main.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "ExposeDarkHost",
+          "edits": [
+            {
+              "old": "Mutation = \"ExposeDarkHost\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DarkHostRemainsDark"
+        },
+        {
+          "id": "RouteOnDarkHost",
+          "edits": [
+            {
+              "old": "Mutation # \"RouteOnDarkHost\"",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DarkHostRemainsDark"
+        },
+        {
+          "id": "IssueFilteredVersion",
+          "edits": [
+            {
+              "old": "Mutation = \"IssueFilteredVersion\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyPlainSelection"
+        },
+        {
+          "id": "IgnoreTransport",
+          "edits": [
+            {
+              "old": "Mutation # \"IgnoreTransport\"",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequestAllowed"
+        },
+        {
+          "id": "IgnoreWriteIAM",
+          "edits": [
+            {
+              "old": "Mutation # \"IgnoreWriteIAM\"",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RequestAllowed"
+        },
+        {
+          "id": "IgnoreEditorLifetime",
+          "edits": [
+            {
+              "old": "Mutation = \"IgnoreEditorLifetime\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentExactVersion"
+        },
+        {
+          "id": "IgnoreTarget",
+          "edits": [
+            {
+              "old": "Mutation = \"IgnoreTarget\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentExactVersion"
+        },
+        {
+          "id": "IgnoreIncarnation",
+          "edits": [
+            {
+              "old": "Mutation = \"IgnoreIncarnation\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentExactVersion"
+        },
+        {
+          "id": "IgnoreRevision",
+          "edits": [
+            {
+              "old": "Mutation = \"IgnoreRevision\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentExactVersion"
+        },
+        {
+          "id": "WriteOnStale",
+          "edits": [
+            {
+              "old": "Mutation = \"WriteOnStale\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoWritesOnRefusal"
+        },
+        {
+          "id": "ChangePeerRow",
+          "edits": [
+            {
+              "old": "Mutation = \"ChangePeerRow\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicWriteOnlyOneSetting"
+        },
+        {
+          "id": "RetainStaleDraft",
+          "edits": [
+            {
+              "old": "Mutation = \"RetainStaleDraft\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleDiscardsDraft"
+        },
+        {
+          "id": "AcceptReusedReplyTag",
+          "edits": [
+            {
+              "old": "Mutation = \"AcceptReusedReplyTag\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateReceiptIsFresh"
+        },
+        {
+          "id": "AckIsVerification",
+          "edits": [
+            {
+              "old": "Mutation = \"AckIsVerification\"",
+              "new": "TRUE",
+              "count": 1
+            },
+            {
+              "old": "Mutation # \"AckIsVerification\"",
+              "new": "FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedNeedsPrivateAndNative"
+        },
+        {
+          "id": "AcceptWrongReadback",
+          "edits": [
+            {
+              "old": "Mutation = \"AcceptWrongReadback\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedNeedsPrivateAndNative"
+        },
+        {
+          "id": "PublishRetiredView",
+          "edits": [
+            {
+              "old": "Mutation = \"PublishRetiredView\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentViewOnly"
+        }
+      ]
     }
   ]
 }
