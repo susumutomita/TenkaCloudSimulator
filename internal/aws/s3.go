@@ -25,6 +25,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/simpledb"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/supportcases"
@@ -38,6 +40,7 @@ var sequence atomic.Uint64
 var Regions = []string{"us-east-1", "us-west-2", "ap-northeast-1", "eu-west-1"}
 
 type Gateway struct {
+	Notifications          *codestarnotifications.Store
 	Support                *supportcases.Store
 	CognitoUserPools       *cognitoidp.Store
 	CognitoResourceAccount string
@@ -52,6 +55,7 @@ type Gateway struct {
 	QueueFanout            SNSQueueFanout
 	Secrets                *SecretStore
 	CloudWatchLogs         *CloudWatchLogsStore
+	CloudWatchMetrics      *cloudwatchmetrics.Store
 	KMS                    *KMSStore
 	APIGateway             *APIGatewayStore
 	LambdaPermissions      *LambdaPermissionStore

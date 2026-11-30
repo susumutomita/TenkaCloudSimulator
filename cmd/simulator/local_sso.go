@@ -23,9 +23,11 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"sync"
 	"time"
 
@@ -44,6 +46,26 @@ const (
 
 var localSSOPoolID = regexp.MustCompile(`^us-east-1_[A-Za-z0-9]+$`)
 var localSSOClientID = regexp.MustCompile(`^[0-9a-f]{24}$`)
+var localSSOExternalCallback = regexp.MustCompile(`^https://127\.0\.0\.1:[1-9][0-9]{0,4}/callback$`)
+
+func validLocalSSOPort(raw string) bool {
+	port, err := strconv.ParseUint(raw, 10, 16)
+	return err == nil && port != 0
+}
+
+func parseLocalSSOCallback(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	if !localSSOExternalCallback.MatchString(raw) {
+		return "", errors.New("callback URL must be an exact numeric-loopback HTTPS /callback URL with an explicit port")
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || !validLocalSSOPort(parsed.Port()) {
+		return "", errors.New("callback URL must use a valid TCP port")
+	}
+	return raw, nil
+}
 
 var (
 	errLocalSSOCloseListener = errors.New("could not close a local SSO listener")
@@ -261,14 +283,23 @@ func runLocalSSO(parent context.Context, args []string, output io.Writer) error 
 func runLocalSSOWithListener(parent context.Context, args []string, output io.Writer, listen func(string, string) (net.Listener, error)) (err error) {
 	flags := flag.NewFlagSet(localSSOCommand, flag.ContinueOnError)
 	flags.SetOutput(output)
+	callbackArg := flags.String("callback-url", "", "enroll one existing numeric-loopback HTTPS relying party at /callback")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: tenkacloud-simulator local-sso (private, synthetic, ephemeral Cognito + Entra sample)")
+		fmt.Fprintln(output, "Usage: tenkacloud-simulator local-sso [--callback-url https://127.0.0.1:PORT/callback]")
 	}
 	if e := flags.Parse(args); e != nil {
 		return e
 	}
 	if flags.NArg() != 0 {
 		return errors.New("local-sso takes no arguments")
+	}
+	externalCallback, e := parseLocalSSOCallback(*callbackArg)
+	if e != nil {
+		return e
+	}
+	listenerCount := 4
+	if externalCallback != "" {
+		listenerCount = 3
 	}
 	ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
 	defer cancel()
@@ -280,7 +311,7 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 		err = localSSOJoinCleanup(err, os.RemoveAll(dir), errLocalSSORemoveState)
 	}()
 	var sockets []*localSSOListener
-	for range 4 {
+	for range listenerCount {
 		l, e := listen("tcp4", "127.0.0.1:0")
 		if e != nil {
 			early := errors.New("cannot bind isolated local SSO listeners")
@@ -291,7 +322,7 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 		}
 		sockets = append(sockets, &localSSOListener{Listener: l})
 	}
-	aws, hosted, entra, relying := sockets[0], sockets[1], sockets[2], sockets[3]
+	aws, hosted, entra := sockets[0], sockets[1], sockets[2]
 	var closeState func() error
 	var idp *entraidp.Fixture
 	defer func() {
@@ -305,7 +336,7 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 			err = localSSOJoinCleanup(err, closeState(), errLocalSSOCloseState)
 		}
 	}()
-	capem, roots, leaves, e := localSSOTLS(4, time.Now())
+	capem, roots, leaves, e := localSSOTLS(listenerCount, time.Now())
 	if e != nil {
 		return errors.New("could not create ephemeral SSO trust")
 	}
@@ -345,10 +376,21 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 	if e != nil {
 		return errors.New("local Entra metadata could not be confirmed")
 	}
-	callback := relying.origin() + "/callback"
-	if e = localSSOAWS(ctx, client, aws.origin(), secret, "CreateIdentityProvider", map[string]any{
+	callback := externalCallback
+	scopes := []string{"openid"}
+	provider := map[string]any{
 		"UserPoolId": pool.UserPool.ID, "ProviderName": "Entra", "ProviderType": "SAML",
-		"ProviderDetails": map[string]string{"MetadataFile": string(metadata)}}, nil); e != nil {
+		"ProviderDetails": map[string]string{"MetadataFile": string(metadata)},
+	}
+	if externalCallback == "" {
+		callback = sockets[3].origin() + "/callback"
+	} else {
+		scopes = append(scopes, "email")
+		provider["AttributeMapping"] = map[string]string{
+			"email": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+		}
+	}
+	if e = localSSOAWS(ctx, client, aws.origin(), secret, "CreateIdentityProvider", provider, nil); e != nil {
 		return e
 	}
 	var app struct {
@@ -359,7 +401,7 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 	if e = localSSOAWS(ctx, client, aws.origin(), secret, "CreateUserPoolClient", map[string]any{
 		"UserPoolId": pool.UserPool.ID, "ClientName": "Local browser sample", "GenerateSecret": false,
 		"AllowedOAuthFlowsUserPoolClient": true, "AllowedOAuthFlows": []string{"code"},
-		"AllowedOAuthScopes": []string{"openid"}, "CallbackURLs": []string{callback},
+		"AllowedOAuthScopes": scopes, "CallbackURLs": []string{callback},
 		"SupportedIdentityProviders": []string{"Entra"}}, &app); e != nil {
 		return e
 	}
@@ -371,14 +413,22 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 		return errLocalSSOCloseListener
 	}
 	hosted.serve(pair.Browser, leaves[1])
-	rp := newLocalSSORelyingParty(client, hosted.origin()+"/_simulator/cognito/"+pool.UserPool.ID,
-		app.UserPoolClient.ClientID, relying.origin())
-	relying.serve(rp, leaves[3])
+	issuer := hosted.origin() + "/_simulator/cognito/" + pool.UserPool.ID
+	var relying *localSSOListener
+	var relyingDone <-chan error
+	if externalCallback == "" {
+		relying = sockets[3]
+		rp := newLocalSSORelyingParty(client, issuer, app.UserPoolClient.ClientID, relying.origin())
+		relying.serve(rp, leaves[3])
+		relyingDone = relying.done
+	}
 	if _, e = localSSOGet(ctx, client, sp.MetadataURL); e != nil {
 		return errors.New("signed Cognito SP metadata could not be confirmed")
 	}
-	if _, e = localSSOGet(ctx, client, relying.origin()+"/"); e != nil {
-		return errors.New("local sample browser page unavailable")
+	if relying != nil {
+		if _, e = localSSOGet(ctx, client, relying.origin()+"/"); e != nil {
+			return errors.New("local sample browser page unavailable")
+		}
 	}
 	caPath, codePath := filepath.Join(dir, "local-ca.pem"), filepath.Join(dir, "login-code")
 	if e = os.WriteFile(caPath, capem, 0600); e != nil {
@@ -387,7 +437,17 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 	if e = os.WriteFile(codePath, []byte(code+"\n"), 0600); e != nil {
 		return errors.New("cannot store private one-shot Entra code")
 	}
-	if _, e = fmt.Fprintf(output, "Local SSO sample ready (synthetic identity; expires within 10 minutes).\nOpen: %s/\nTrust this per-run CA only in an isolated browser profile: %s\nOne-shot Entra code file (private): %s\nStop with Ctrl+C; files and state are removed.\n", relying.origin(), caPath, codePath); e != nil {
+	if relying == nil {
+		descriptor := map[string]string{
+			"issuer": issuer, "clientId": app.UserPoolClient.ClientID, "userPoolId": pool.UserPool.ID,
+			"identityProvider": "Entra", "callbackUrl": externalCallback, "scope": "openid email",
+			"email": public.Email(), "caFile": caPath, "loginCodeFile": codePath,
+		}
+		e = json.NewEncoder(output).Encode(descriptor)
+	} else {
+		_, e = fmt.Fprintf(output, "Local SSO sample ready (synthetic identity; expires within 10 minutes).\nOpen: %s/\nTrust this per-run CA only in an isolated browser profile: %s\nOne-shot Entra code file (private): %s\nStop with Ctrl+C; files and state are removed.\n", relying.origin(), caPath, codePath)
+	}
+	if e != nil {
 		return e
 	}
 	select {
@@ -397,7 +457,7 @@ func runLocalSSOWithListener(parent context.Context, args []string, output io.Wr
 		hosted.serveFinished = true
 	case <-entra.done:
 		entra.serveFinished = true
-	case <-relying.done:
+	case <-relyingDone:
 		relying.serveFinished = true
 	}
 	return errors.New("an isolated local SSO listener stopped")

@@ -24,6 +24,176 @@
     ],
     "type": "object"
    },
+   "FoundationModelDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "customizationsSupported": {
+      "items": {
+       "enum": [
+        "FINE_TUNING",
+        "CONTINUED_PRE_TRAINING",
+        "DISTILLATION"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "inferenceTypesSupported": {
+      "items": {
+       "enum": [
+        "ON_DEMAND",
+        "PROVISIONED"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "inputModalities": {
+      "items": {
+       "enum": [
+        "TEXT",
+        "IMAGE",
+        "EMBEDDING"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "modelArn": {
+      "type": "string"
+     },
+     "modelId": {
+      "maxLength": 140,
+      "minLength": 0,
+      "type": "string"
+     },
+     "modelLifecycle": {
+      "$ref": "#/components/schemas/FoundationModelLifecycle"
+     },
+     "modelName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "outputModalities": {
+      "items": {
+       "enum": [
+        "TEXT",
+        "IMAGE",
+        "EMBEDDING"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "providerName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "responseStreamingSupported": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "modelArn",
+     "modelId"
+    ],
+    "type": "object"
+   },
+   "FoundationModelLifecycle": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "LEGACY"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   },
+   "FoundationModelSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "customizationsSupported": {
+      "items": {
+       "enum": [
+        "FINE_TUNING",
+        "CONTINUED_PRE_TRAINING",
+        "DISTILLATION"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "inferenceTypesSupported": {
+      "items": {
+       "enum": [
+        "ON_DEMAND",
+        "PROVISIONED"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "inputModalities": {
+      "items": {
+       "enum": [
+        "TEXT",
+        "IMAGE",
+        "EMBEDDING"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "modelArn": {
+      "type": "string"
+     },
+     "modelId": {
+      "maxLength": 140,
+      "minLength": 0,
+      "type": "string"
+     },
+     "modelLifecycle": {
+      "$ref": "#/components/schemas/FoundationModelLifecycle"
+     },
+     "modelName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "outputModalities": {
+      "items": {
+       "enum": [
+        "TEXT",
+        "IMAGE",
+        "EMBEDDING"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "providerName": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "responseStreamingSupported": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "modelArn",
+     "modelId"
+    ],
+    "type": "object"
+   },
    "GuardrailAutomatedReasoningPolicy": {
     "additionalProperties": false,
     "properties": {
@@ -1323,22 +1493,141 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Bedrock API (2023-04-20). Every other official operation returns HTTP 501 UnknownOperationException. Guardrails are stored DRAFT configuration that is READY at once: no prompt or model response is ever evaluated, filtered, masked or blocked, and ApplyGuardrail, guardrail versions, automated reasoning policies and cross-Region guardrail profiles are not implemented; automatedReasoningPolicyConfig and crossRegionConfig are refused. Policy configurations are stored in their official read form (for example topicPolicyConfig.topicsConfig is returned as topicPolicy.topics). kmsKeyId must be a KMS key ARN and is returned as kmsKeyArn without contacting AWS KMS. UpdateGuardrail replaces the whole draft, clearing omitted policies, description and key; a renamed guardrail keeps its original name reserved for uniqueness. guardrailVersion is accepted only as DRAFT on GetGuardrail; numbered versions do not exist, so any number returns ResourceNotFoundException. ListGuardrails lists only DRAFT versions and returns an empty list for an unknown guardrailIdentifier. Application inference profiles copy exactly one foundation model ARN, which is not checked against a model catalog; copying a system-defined cross-Region profile is refused, no system-defined profile exists, and ListInferenceProfiles requires typeEquals APPLICATION. Nothing is ever invoked through a profile. The model invocation logging configuration is stored without writing any log to Amazon S3 or CloudWatch Logs. DeleteModelInvocationLoggingConfiguration returns ResourceNotFoundException with HTTP 404 when no configuration is stored, which the official operation does not model. Model invocation, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model listings and agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon Bedrock API (2023-04-20). Every other official operation returns HTTP 501 UnknownOperationException. Foundation model list and detail show only explicitly mapped local.\u003cname\u003e aliases, as regional IDs and accountless ARNs. This read-only inventory exposes no vendor, availability, model lifecycle or backend model name. Provider, customization, modality and inference filters are unsupported. It never contacts a model or probes its availability. Guardrails are stored DRAFT configuration that is READY at once: no prompt or model response is ever evaluated, filtered, masked or blocked, and ApplyGuardrail, guardrail versions, automated reasoning policies and cross-Region guardrail profiles are not implemented; automatedReasoningPolicyConfig and crossRegionConfig are refused. Policy configurations are stored in their official read form (for example topicPolicyConfig.topicsConfig is returned as topicPolicy.topics). kmsKeyId must be a KMS key ARN and is returned as kmsKeyArn without contacting AWS KMS. UpdateGuardrail replaces the whole draft, clearing omitted policies, description and key; a renamed guardrail keeps its original name reserved for uniqueness. guardrailVersion is accepted only as DRAFT on GetGuardrail; numbered versions do not exist, so any number returns ResourceNotFoundException. ListGuardrails lists only DRAFT versions and returns an empty list for an unknown guardrailIdentifier. Application inference profiles copy exactly one foundation model ARN, which is not checked against a model catalog; copying a system-defined cross-Region profile is refused, no system-defined profile exists, and ListInferenceProfiles requires typeEquals APPLICATION. Nothing is ever invoked through a profile. The model invocation logging configuration is stored without writing any log to Amazon S3 or CloudWatch Logs. DeleteModelInvocationLoggingConfiguration returns ResourceNotFoundException with HTTP 404 when no configuration is stored, which the official operation does not model. Managed model invocation jobs, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
   "title": "Amazon Bedrock (simulator catalog)",
   "version": "2023-04-20"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/foundation-models": {
+   "get": {
+    "description": "Reads local model aliases explicitly mapped by the operator. Only modelId and the request Region’s modelArn are returned. No vendor, lifecycle, model availability or execution is inferred. Filters are unsupported.",
+    "operationId": "bedrockListFoundationModels",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "bedrock",
+       "enum": [
+        "bedrock"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "modelSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/FoundationModelSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListFoundationModels",
+    "tags": [
+     "Amazon Bedrock"
+    ]
+   }
+  },
+  "/foundation-models/{modelIdentifier}": {
+   "get": {
+    "description": "Reads local model aliases explicitly mapped by the operator. Only modelId and the request Region’s modelArn are returned. No vendor, lifecycle, model availability or execution is inferred. Filters are unsupported.",
+    "operationId": "bedrockGetFoundationModel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "bedrock",
+       "enum": [
+        "bedrock"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "modelIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "modelDetails": {
+           "$ref": "#/components/schemas/FoundationModelDetails"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetFoundationModel",
+    "tags": [
+     "Amazon Bedrock"
+    ]
+   }
+  },
   "/guardrails": {
    "get": {
     "operationId": "bedrockListGuardrails",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -1419,10 +1708,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -1562,10 +1853,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -1622,10 +1915,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -1787,10 +2082,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -1927,10 +2224,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2011,10 +2310,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2109,10 +2410,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2162,10 +2465,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2273,10 +2578,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2346,10 +2653,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2389,10 +2698,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2436,10 +2747,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2498,10 +2811,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2571,10 +2886,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "bedrock",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "bedrock",
        "enum": [
         "bedrock"
        ],
@@ -2649,7 +2966,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Bedrock API (2023-04-20). Every other official operation returns HTTP 501 UnknownOperationException. Guardrails are stored DRAFT configuration that is READY at once: no prompt or model response is ever evaluated, filtered, masked or blocked, and ApplyGuardrail, guardrail versions, automated reasoning policies and cross-Region guardrail profiles are not implemented; automatedReasoningPolicyConfig and crossRegionConfig are refused. Policy configurations are stored in their official read form (for example topicPolicyConfig.topicsConfig is returned as topicPolicy.topics). kmsKeyId must be a KMS key ARN and is returned as kmsKeyArn without contacting AWS KMS. UpdateGuardrail replaces the whole draft, clearing omitted policies, description and key; a renamed guardrail keeps its original name reserved for uniqueness. guardrailVersion is accepted only as DRAFT on GetGuardrail; numbered versions do not exist, so any number returns ResourceNotFoundException. ListGuardrails lists only DRAFT versions and returns an empty list for an unknown guardrailIdentifier. Application inference profiles copy exactly one foundation model ARN, which is not checked against a model catalog; copying a system-defined cross-Region profile is refused, no system-defined profile exists, and ListInferenceProfiles requires typeEquals APPLICATION. Nothing is ever invoked through a profile. The model invocation logging configuration is stored without writing any log to Amazon S3 or CloudWatch Logs. DeleteModelInvocationLoggingConfiguration returns ResourceNotFoundException with HTTP 404 when no configuration is stored, which the official operation does not model. Model invocation, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model listings and agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon Bedrock API (2023-04-20). Every other official operation returns HTTP 501 UnknownOperationException. Foundation model list and detail show only explicitly mapped local.\u003cname\u003e aliases, as regional IDs and accountless ARNs. This read-only inventory exposes no vendor, availability, model lifecycle or backend model name. Provider, customization, modality and inference filters are unsupported. It never contacts a model or probes its availability. Guardrails are stored DRAFT configuration that is READY at once: no prompt or model response is ever evaluated, filtered, masked or blocked, and ApplyGuardrail, guardrail versions, automated reasoning policies and cross-Region guardrail profiles are not implemented; automatedReasoningPolicyConfig and crossRegionConfig are refused. Policy configurations are stored in their official read form (for example topicPolicyConfig.topicsConfig is returned as topicPolicy.topics). kmsKeyId must be a KMS key ARN and is returned as kmsKeyArn without contacting AWS KMS. UpdateGuardrail replaces the whole draft, clearing omitted policies, description and key; a renamed guardrail keeps its original name reserved for uniqueness. guardrailVersion is accepted only as DRAFT on GetGuardrail; numbered versions do not exist, so any number returns ResourceNotFoundException. ListGuardrails lists only DRAFT versions and returns an empty list for an unknown guardrailIdentifier. Application inference profiles copy exactly one foundation model ARN, which is not checked against a model catalog; copying a system-defined cross-Region profile is refused, no system-defined profile exists, and ListInferenceProfiles requires typeEquals APPLICATION. Nothing is ever invoked through a profile. The model invocation logging configuration is stored without writing any log to Amazon S3 or CloudWatch Logs. DeleteModelInvocationLoggingConfiguration returns ResourceNotFoundException with HTTP 404 when no configuration is stored, which the official operation does not model. Managed model invocation jobs, custom models (CreateCustomModel imports model weights), customization, import, copy, invocation and evaluation jobs, provisioned throughput, marketplace endpoints, foundation model agreements, prompt routers (whose official ARN pattern admits only default routers) and enforced guardrail configurations return UnknownOperationException with HTTP 501.",
    "name": "Amazon Bedrock"
   }
  ],

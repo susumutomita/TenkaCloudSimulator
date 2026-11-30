@@ -12,7 +12,9 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${table}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${table}", "TagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${db}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
-  {"op": "write_records", "args": {"DatabaseName": "fixture_db", "TableName": "metrics", "Records": [{"MeasureName": "cpu", "MeasureValue": "1", "Time": "1"}]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_endpoints", "expect":{"Endpoints#count":1}},
+  {"op": "write_records", "args":{"DatabaseName":"fixture_db","TableName":"metrics","Records":[{"MeasureName":"cpu","MeasureValue":"1","MeasureValueType":"BIGINT","Time":"${sample_millis}"}]}, "expect":{"RecordsIngested.MemoryStore":1,"RecordsIngested.Total":1}},
+  {"op": "query", "client":"timestream-query","args":{"QueryString":"SELECT measure_value::bigint FROM fixture_db.metrics"},"expect":{"Rows[0].Data[0].ScalarValue":"1"}},
   {"op": "describe_table", "args": {"DatabaseName": "fixture_db", "TableName": "missing"}, "error": "ResourceNotFoundException"},
   {"op": "delete_database", "args": {"DatabaseName": "fixture_db"}, "error": "ValidationException"},
   {"op": "list_tables", "args": {}, "error": "ValidationException"}
@@ -21,6 +23,7 @@
   {"op": "list_databases", "args": {}, "expect": {"Databases#count": 0}}
  ],
  "after_restart": [
+  {"op":"query","client":"timestream-query","args":{"QueryString":"SELECT measure_value::bigint FROM fixture_db.metrics"},"expect":{"Rows[0].Data[0].ScalarValue":"1"}},
   {"op": "describe_table", "args": {"DatabaseName": "fixture_db", "TableName": "metrics"}, "expect": {"Table.RetentionProperties.MemoryStoreRetentionPeriodInHours": 12}}
  ],
  "cleanup": [

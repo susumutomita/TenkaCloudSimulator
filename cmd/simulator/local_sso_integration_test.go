@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"html"
 	"io"
@@ -23,6 +26,13 @@ import (
 
 type localSSOReadyWriter struct{ ready chan string }
 
+type localSSODescriptorWriter struct{ ready chan string }
+
+func (w localSSODescriptorWriter) Write(b []byte) (int, error) {
+	w.ready <- string(b)
+	return len(b), nil
+}
+
 func (w localSSOReadyWriter) Write(b []byte) (int, error) {
 	if !bytes.Contains(b, []byte("Local SSO sample ready")) {
 		return 0, errors.New("unexpected launcher output")
@@ -36,6 +46,14 @@ var localSSOTestForm = regexp.MustCompile(`<form(?: id="return")? method="post" 
 var localSSOTestContinue = regexp.MustCompile(`<a id="callback" rel="noreferrer" href="([^"]+)">`)
 
 func TestLocalSSOActualSignedLoopbackFlow(t *testing.T) {
+	t.Run("built-in relying party", func(t *testing.T) { testLocalSSOSignedFlow(t, "") })
+	t.Run("one explicitly enrolled external relying party", func(t *testing.T) {
+		testLocalSSOSignedFlow(t, "https://127.0.0.1:49999/callback")
+	})
+}
+
+func testLocalSSOSignedFlow(t *testing.T, externalCallback string) {
+	t.Helper()
 	private := t.TempDir()
 	t.Setenv("TMPDIR", private)
 	t.Setenv("TMP", private)
@@ -48,7 +66,13 @@ func TestLocalSSOActualSignedLoopbackFlow(t *testing.T) {
 	var addresses []string
 	go func() {
 		defer close(done)
-		err = runLocalSSOWithListener(parent, nil, localSSOReadyWriter{ready}, func(network, address string) (net.Listener, error) {
+		var args []string
+		var writer io.Writer = localSSOReadyWriter{ready}
+		if externalCallback != "" {
+			args = []string{"--callback-url", externalCallback}
+			writer = localSSODescriptorWriter{ready}
+		}
+		err = runLocalSSOWithListener(parent, args, writer, func(network, address string) (net.Listener, error) {
 			l, e := net.Listen(network, address)
 			if e == nil {
 				addresses = append(addresses, l.Addr().String())
@@ -65,25 +89,43 @@ func TestLocalSSOActualSignedLoopbackFlow(t *testing.T) {
 		}
 	})
 	var lines []string
+	var descriptor map[string]string
 	select {
 	case output := <-ready:
 		lines = strings.Split(strings.TrimRight(output, "\n"), "\n")
+		if externalCallback != "" && json.Unmarshal([]byte(output), &descriptor) != nil {
+			t.Fatal("launcher did not return a valid JSON registration")
+		}
 	case <-done:
 		t.Fatalf("launcher stopped before delivering readiness: %v", err)
 	case <-time.After(15 * time.Second):
 		t.Fatal("launcher did not become ready")
 	}
-	if len(lines) != 5 || len(addresses) != 4 {
-		t.Fatal("unexpected local launcher readiness projection")
+	var root, caFile, codeFile string
+	var hasCA, hasCode bool
+	if externalCallback == "" {
+		if len(lines) != 5 || len(addresses) != 4 {
+			t.Fatal("unexpected local launcher readiness projection")
+		}
+		root = "https://" + addresses[3]
+		if lines[1] != "Open: "+root+"/" {
+			t.Fatal("browser origin is not the reserved sample listener")
+		}
+		caFile, hasCA = strings.CutPrefix(lines[2], "Trust this per-run CA only in an isolated browser profile: ")
+		codeFile, hasCode = strings.CutPrefix(lines[3], "One-shot Entra code file (private): ")
+	} else {
+		if len(addresses) != 3 || descriptor["callbackUrl"] != externalCallback ||
+			descriptor["scope"] != "openid email" || descriptor["identityProvider"] != "Entra" ||
+			!strings.HasPrefix(descriptor["issuer"], "https://"+addresses[1]+"/_simulator/cognito/") ||
+			!strings.HasSuffix(descriptor["email"], ".invalid") {
+			t.Fatal("unexpected external registration descriptor")
+		}
+		root = strings.TrimSuffix(externalCallback, "/callback")
+		caFile, codeFile = descriptor["caFile"], descriptor["loginCodeFile"]
+		hasCA, hasCode = caFile != "", codeFile != ""
 	}
-	root := "https://" + addresses[3]
 	cognito := "https://" + addresses[1]
 	idp := "https://" + addresses[2]
-	if lines[1] != "Open: "+root+"/" {
-		t.Fatal("browser origin is not the reserved sample listener")
-	}
-	caFile, hasCA := strings.CutPrefix(lines[2], "Trust this per-run CA only in an isolated browser profile: ")
-	codeFile, hasCode := strings.CutPrefix(lines[3], "One-shot Entra code file (private): ")
 	if !hasCA || !hasCode || filepath.Dir(caFile) != filepath.Dir(codeFile) ||
 		filepath.Dir(filepath.Dir(caFile)) != private {
 		t.Fatal("private material was not placed under the run directory")
@@ -187,12 +229,29 @@ func TestLocalSSOActualSignedLoopbackFlow(t *testing.T) {
 		}
 		return out
 	}
-	body, _ := call("sample", http.MethodGet, root+"/", nil, "", http.StatusOK)
-	if !strings.Contains(body, "Sign in with local Entra") {
-		t.Fatal("native sample start link absent")
+	var body string
+	var headers http.Header
+	var authorize string
+	nonce, verifier, state := localSSOEntropy(), localSSOEntropy(), localSSOEntropy()
+	if externalCallback == "" {
+		body, _ = call("sample", http.MethodGet, root+"/", nil, "", http.StatusOK)
+		if !strings.Contains(body, "Sign in with local Entra") {
+			t.Fatal("native sample start link absent")
+		}
+		_, headers = call("start", http.MethodGet, root+"/start", nil, "", http.StatusSeeOther)
+		authorize = target("start", headers.Get("Location"), cognito, "/oauth2/authorize")
+	} else {
+		digest := sha256.Sum256([]byte(verifier))
+		query := url.Values{
+			"response_type": {"code"}, "client_id": {descriptor["clientId"]}, "redirect_uri": {externalCallback},
+			"scope": {descriptor["scope"]}, "state": {state}, "nonce": {nonce}, "identity_provider": {"Entra"},
+			"code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}, "code_challenge_method": {"S256"},
+		}
+		query.Set("redirect_uri", root+"/other")
+		call("reject another callback", http.MethodGet, descriptor["issuer"]+"/oauth2/authorize?"+query.Encode(), nil, "", http.StatusBadRequest)
+		query.Set("redirect_uri", externalCallback)
+		authorize = descriptor["issuer"] + "/oauth2/authorize?" + query.Encode()
 	}
-	_, headers := call("start", http.MethodGet, root+"/start", nil, "", http.StatusSeeOther)
-	authorize := target("start", headers.Get("Location"), cognito, "/oauth2/authorize")
 	_, headers = call("Cognito authorize", http.MethodGet, authorize, nil, "", http.StatusFound)
 	login := target("authorize", headers.Get("Location"), idp, "/saml2")
 	body, _ = call("local sign-in prompt", http.MethodGet, login, nil, "", http.StatusOK)
@@ -203,14 +262,39 @@ func TestLocalSSOActualSignedLoopbackFlow(t *testing.T) {
 	consume := target("identity", markup("identity", body, localSSOTestForm), cognito, "/saml2/idpresponse")
 	body, _ = call("Cognito ACS", http.MethodPost, consume, fields("identity", body, "SAMLResponse", "RelayState"), idp, http.StatusOK)
 	callback := target("ACS", markup("ACS", body, localSSOTestContinue), root, "/callback")
-	body, headers = call("validated application callback", http.MethodGet, callback, nil, "", http.StatusOK)
-	if !strings.Contains(body, "Local sign-in verified") || headers.Get("Cache-Control") != "no-store" ||
-		strings.Contains(body, "id_token") || strings.Contains(body, code) {
-		t.Fatal("sample did not show only the verified acknowledgement")
-	}
-	body, _ = call("browser reload of finished callback", http.MethodGet, callback, nil, "", http.StatusBadRequest)
-	if strings.Contains(body, "Local sign-in verified") {
-		t.Fatal("a completed one-use callback was accepted again")
+	if externalCallback == "" {
+		body, headers = call("validated application callback", http.MethodGet, callback, nil, "", http.StatusOK)
+		if !strings.Contains(body, "Local sign-in verified") || headers.Get("Cache-Control") != "no-store" ||
+			strings.Contains(body, "id_token") || strings.Contains(body, code) {
+			t.Fatal("sample did not show only the verified acknowledgement")
+		}
+		body, _ = call("browser reload of finished callback", http.MethodGet, callback, nil, "", http.StatusBadRequest)
+		if strings.Contains(body, "Local sign-in verified") {
+			t.Fatal("a completed one-use callback was accepted again")
+		}
+	} else {
+		parsed, e := url.Parse(callback)
+		if e != nil || parsed.Query().Get("state") != state || parsed.Query().Get("code") == "" {
+			t.Fatal("external relying party did not receive its bound code")
+		}
+		form := url.Values{"grant_type": {"authorization_code"}, "client_id": {descriptor["clientId"]},
+			"redirect_uri": {externalCallback}, "code": {parsed.Query().Get("code")}, "code_verifier": {verifier}}
+		token, _ := call("external token exchange", http.MethodPost, descriptor["issuer"]+"/oauth2/token", form, "", http.StatusOK)
+		jwks, _ := call("external public key", http.MethodGet, descriptor["issuer"]+"/.well-known/jwks.json", nil, "", http.StatusOK)
+		var response struct {
+			Token string `json:"id_token"`
+		}
+		if json.Unmarshal([]byte(token), &response) != nil ||
+			!localSSOVerifyJWT([]byte(jwks), response.Token, descriptor["issuer"], descriptor["clientId"], nonce) {
+			t.Fatal("external relying party did not receive a valid signed ID token")
+		}
+		parts := strings.Split(response.Token, ".")
+		claimsRaw, e := base64.RawURLEncoding.DecodeString(parts[1])
+		var claims map[string]any
+		if e != nil || json.Unmarshal(claimsRaw, &claims) != nil || claims["email"] != descriptor["email"] {
+			t.Fatal("the signed token did not carry the enrolled synthetic email")
+		}
+		call("reject reused code", http.MethodPost, descriptor["issuer"]+"/oauth2/token", form, "", http.StatusBadRequest)
 	}
 	cancel()
 	select {
@@ -265,5 +349,30 @@ func TestLocalSSOReadinessOutputFailureTearsDownInitializedRun(t *testing.T) {
 			_ = conn.Close()
 			t.Errorf("failed readiness publication left listener %d", i)
 		}
+	}
+}
+
+func TestLocalSSOExternalCallbackRefusesUntrustedTargets(t *testing.T) {
+	for _, callback := range []string{
+		"http://127.0.0.1:8443/callback",
+		"https://localhost:8443/callback",
+		"https://127.0.0.2:8443/callback",
+		"https://example.invalid:8443/callback",
+		"https://127.0.0.1/callback",
+		"https://127.0.0.1:65536/callback",
+		"https://127.0.0.1:8443/callback?next=elsewhere",
+		"https://127.0.0.1:8443/callback#fragment",
+		"https://127.0.0.1:8443/another",
+	} {
+		t.Run(callback, func(t *testing.T) {
+			err := runLocalSSOWithListener(t.Context(), []string{"--callback-url", callback}, io.Discard,
+				func(_, _ string) (net.Listener, error) {
+					t.Fatal("an untrusted callback reached the listener")
+					return nil, errors.New("unexpected listener")
+				})
+			if err == nil {
+				t.Fatal("untrusted callback was accepted")
+			}
+		})
 	}
 }

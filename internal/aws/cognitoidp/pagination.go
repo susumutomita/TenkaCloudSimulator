@@ -17,8 +17,12 @@ type listCursor struct {
 }
 
 func (s *Store) sign(b []byte) []byte {
+	return s.cursorMAC("ListUserPools", b)
+}
+
+func (s *Store) cursorMAC(operation string, b []byte) []byte {
 	mac := hmac.New(sha256.New, s.cursorKey[:])
-	mac.Write([]byte("cognito-idp/ListUserPools/v1\x00"))
+	mac.Write([]byte("cognito-idp/" + operation + "/v1\x00"))
 	mac.Write(b)
 	return mac.Sum(nil)
 }

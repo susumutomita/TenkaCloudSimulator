@@ -1,6 +1,177 @@
 {
  "components": {
   "schemas": {
+   "Action": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "ActionThreshold": {
+      "$ref": "#/components/schemas/ActionThreshold"
+     },
+     "ActionType": {
+      "enum": [
+       "APPLY_IAM_POLICY",
+       "APPLY_SCP_POLICY",
+       "RUN_SSM_DOCUMENTS"
+      ],
+      "type": "string"
+     },
+     "ApprovalModel": {
+      "enum": [
+       "AUTOMATIC",
+       "MANUAL"
+      ],
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Definition": {
+      "$ref": "#/components/schemas/Definition"
+     },
+     "ExecutionRoleArn": {
+      "maxLength": 618,
+      "minLength": 32,
+      "type": "string"
+     },
+     "NotificationType": {
+      "enum": [
+       "ACTUAL",
+       "FORECASTED"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "STANDBY",
+       "PENDING",
+       "EXECUTION_IN_PROGRESS",
+       "EXECUTION_SUCCESS",
+       "EXECUTION_FAILURE",
+       "REVERSE_IN_PROGRESS",
+       "REVERSE_SUCCESS",
+       "REVERSE_FAILURE",
+       "RESET_IN_PROGRESS",
+       "RESET_FAILURE"
+      ],
+      "type": "string"
+     },
+     "Subscribers": {
+      "items": {
+       "$ref": "#/components/schemas/Subscriber"
+      },
+      "maxItems": 11,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ActionId",
+     "BudgetName",
+     "NotificationType",
+     "ActionType",
+     "ActionThreshold",
+     "Definition",
+     "ExecutionRoleArn",
+     "ApprovalModel",
+     "Status",
+     "Subscribers"
+    ],
+    "type": "object"
+   },
+   "ActionHistory": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionHistoryDetails": {
+      "$ref": "#/components/schemas/ActionHistoryDetails"
+     },
+     "EventType": {
+      "enum": [
+       "SYSTEM",
+       "CREATE_ACTION",
+       "DELETE_ACTION",
+       "UPDATE_ACTION",
+       "EXECUTE_ACTION"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "STANDBY",
+       "PENDING",
+       "EXECUTION_IN_PROGRESS",
+       "EXECUTION_SUCCESS",
+       "EXECUTION_FAILURE",
+       "REVERSE_IN_PROGRESS",
+       "REVERSE_SUCCESS",
+       "REVERSE_FAILURE",
+       "RESET_IN_PROGRESS",
+       "RESET_FAILURE"
+      ],
+      "type": "string"
+     },
+     "Timestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "Timestamp",
+     "Status",
+     "EventType",
+     "ActionHistoryDetails"
+    ],
+    "type": "object"
+   },
+   "ActionHistoryDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "$ref": "#/components/schemas/Action"
+     },
+     "Message": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Message",
+     "Action"
+    ],
+    "type": "object"
+   },
+   "ActionThreshold": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionThresholdType": {
+      "enum": [
+       "PERCENTAGE",
+       "ABSOLUTE_VALUE"
+      ],
+      "type": "string"
+     },
+     "ActionThresholdValue": {
+      "maximum": 15000000000000,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "ActionThresholdValue",
+     "ActionThresholdType"
+    ],
+    "type": "object"
+   },
    "AutoAdjustData": {
     "additionalProperties": false,
     "properties": {
@@ -219,6 +390,108 @@
     },
     "type": "object"
    },
+   "CreateBudgetActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionThreshold": {
+      "$ref": "#/components/schemas/ActionThreshold"
+     },
+     "ActionType": {
+      "enum": [
+       "APPLY_IAM_POLICY",
+       "APPLY_SCP_POLICY",
+       "RUN_SSM_DOCUMENTS"
+      ],
+      "type": "string"
+     },
+     "ApprovalModel": {
+      "enum": [
+       "AUTOMATIC",
+       "MANUAL"
+      ],
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Definition": {
+      "$ref": "#/components/schemas/Definition"
+     },
+     "ExecutionRoleArn": {
+      "maxLength": 618,
+      "minLength": 32,
+      "type": "string"
+     },
+     "NotificationType": {
+      "enum": [
+       "ACTUAL",
+       "FORECASTED"
+      ],
+      "type": "string"
+     },
+     "ResourceTags": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceTag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Subscribers": {
+      "items": {
+       "$ref": "#/components/schemas/Subscriber"
+      },
+      "maxItems": 11,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "NotificationType",
+     "ActionType",
+     "ActionThreshold",
+     "Definition",
+     "ExecutionRoleArn",
+     "ApprovalModel",
+     "Subscribers"
+    ],
+    "type": "object"
+   },
+   "CreateBudgetActionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "ActionId"
+    ],
+    "type": "object"
+   },
    "CreateBudgetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -257,6 +530,142 @@
     "properties": {},
     "type": "object"
    },
+   "CreateNotificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     },
+     "Subscribers": {
+      "items": {
+       "$ref": "#/components/schemas/Subscriber"
+      },
+      "maxItems": 11,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification",
+     "Subscribers"
+    ],
+    "type": "object"
+   },
+   "CreateNotificationResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "CreateSubscriberRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     },
+     "Subscriber": {
+      "$ref": "#/components/schemas/Subscriber"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification",
+     "Subscriber"
+    ],
+    "type": "object"
+   },
+   "CreateSubscriberResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "Definition": {
+    "additionalProperties": false,
+    "properties": {
+     "IamActionDefinition": {
+      "$ref": "#/components/schemas/IamActionDefinition"
+     },
+     "ScpActionDefinition": {
+      "$ref": "#/components/schemas/ScpActionDefinition"
+     },
+     "SsmActionDefinition": {
+      "$ref": "#/components/schemas/SsmActionDefinition"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteBudgetActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "ActionId"
+    ],
+    "type": "object"
+   },
+   "DeleteBudgetActionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Action": {
+      "$ref": "#/components/schemas/Action"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Action"
+    ],
+    "type": "object"
+   },
    "DeleteBudgetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -280,6 +689,231 @@
    "DeleteBudgetResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "DeleteNotificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification"
+    ],
+    "type": "object"
+   },
+   "DeleteNotificationResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteSubscriberRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     },
+     "Subscriber": {
+      "$ref": "#/components/schemas/Subscriber"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification",
+     "Subscriber"
+    ],
+    "type": "object"
+   },
+   "DeleteSubscriberResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeBudgetActionHistoriesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     },
+     "TimePeriod": {
+      "$ref": "#/components/schemas/TimePeriod"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "ActionId"
+    ],
+    "type": "object"
+   },
+   "DescribeBudgetActionHistoriesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionHistories": {
+      "items": {
+       "$ref": "#/components/schemas/ActionHistory"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ActionHistories"
+    ],
+    "type": "object"
+   },
+   "DescribeBudgetActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "ActionId"
+    ],
+    "type": "object"
+   },
+   "DescribeBudgetActionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Action": {
+      "$ref": "#/components/schemas/Action"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Action"
+    ],
+    "type": "object"
+   },
+   "DescribeBudgetActionsForBudgetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName"
+    ],
+    "type": "object"
+   },
+   "DescribeBudgetActionsForBudgetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Actions": {
+      "items": {
+       "$ref": "#/components/schemas/Action"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Actions"
+    ],
     "type": "object"
    },
    "DescribeBudgetRequest": {
@@ -354,6 +988,106 @@
       "maxLength": 2147483647,
       "minLength": 0,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeNotificationsForBudgetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName"
+    ],
+    "type": "object"
+   },
+   "DescribeNotificationsForBudgetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Notifications": {
+      "items": {
+       "$ref": "#/components/schemas/Notification"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSubscribersForNotificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification"
+    ],
+    "type": "object"
+   },
+   "DescribeSubscribersForNotificationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2147483647,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Subscribers": {
+      "items": {
+       "$ref": "#/components/schemas/Subscriber"
+      },
+      "maxItems": 11,
+      "minItems": 1,
+      "type": "array"
      }
     },
     "type": "object"
@@ -509,6 +1243,50 @@
     ],
     "type": "object"
    },
+   "IamActionDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "Groups": {
+      "items": {
+       "maxLength": 640,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "PolicyArn": {
+      "maxLength": 684,
+      "minLength": 25,
+      "type": "string"
+     },
+     "Roles": {
+      "items": {
+       "maxLength": 576,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Users": {
+      "items": {
+       "maxLength": 576,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "PolicyArn"
+    ],
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -623,6 +1401,31 @@
     ],
     "type": "object"
    },
+   "ScpActionDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyId": {
+      "maxLength": 130,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TargetIds": {
+      "items": {
+       "maxLength": 68,
+       "minLength": 12,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "PolicyId",
+     "TargetIds"
+    ],
+    "type": "object"
+   },
    "Spend": {
     "additionalProperties": false,
     "properties": {
@@ -640,6 +1443,39 @@
     "required": [
      "Amount",
      "Unit"
+    ],
+    "type": "object"
+   },
+   "SsmActionDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionSubType": {
+      "enum": [
+       "STOP_EC2_INSTANCES",
+       "STOP_RDS_INSTANCES"
+      ],
+      "type": "string"
+     },
+     "InstanceIds": {
+      "items": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Region": {
+      "maxLength": 20,
+      "minLength": 9,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ActionSubType",
+     "Region",
+     "InstanceIds"
     ],
     "type": "object"
    },
@@ -779,6 +1615,93 @@
     "properties": {},
     "type": "object"
    },
+   "UpdateBudgetActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ActionId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "ActionThreshold": {
+      "$ref": "#/components/schemas/ActionThreshold"
+     },
+     "ApprovalModel": {
+      "enum": [
+       "AUTOMATIC",
+       "MANUAL"
+      ],
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Definition": {
+      "$ref": "#/components/schemas/Definition"
+     },
+     "ExecutionRoleArn": {
+      "maxLength": 618,
+      "minLength": 32,
+      "type": "string"
+     },
+     "NotificationType": {
+      "enum": [
+       "ACTUAL",
+       "FORECASTED"
+      ],
+      "type": "string"
+     },
+     "Subscribers": {
+      "items": {
+       "$ref": "#/components/schemas/Subscriber"
+      },
+      "maxItems": 11,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "ActionId"
+    ],
+    "type": "object"
+   },
+   "UpdateBudgetActionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewAction": {
+      "$ref": "#/components/schemas/Action"
+     },
+     "OldAction": {
+      "$ref": "#/components/schemas/Action"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "OldAction",
+     "NewAction"
+    ],
+    "type": "object"
+   },
    "UpdateBudgetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -801,11 +1724,81 @@
     "additionalProperties": false,
     "properties": {},
     "type": "object"
+   },
+   "UpdateNotificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewNotification": {
+      "$ref": "#/components/schemas/Notification"
+     },
+     "OldNotification": {
+      "$ref": "#/components/schemas/Notification"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "OldNotification",
+     "NewNotification"
+    ],
+    "type": "object"
+   },
+   "UpdateNotificationResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateSubscriberRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "BudgetName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewSubscriber": {
+      "$ref": "#/components/schemas/Subscriber"
+     },
+     "Notification": {
+      "$ref": "#/components/schemas/Notification"
+     },
+     "OldSubscriber": {
+      "$ref": "#/components/schemas/Subscriber"
+     }
+    },
+    "required": [
+     "AccountId",
+     "BudgetName",
+     "Notification",
+     "OldSubscriber",
+     "NewSubscriber"
+    ],
+    "type": "object"
+   },
+   "UpdateSubscriberResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Budgets API (2016-10-20). Every other official operation returns HTTP 501 UnknownOperationException. Budgets are stored definitions: no cost, usage, reservation or Savings Plans data is read, so CalculatedSpend, forecasts and health status are never reported, and the time period, cost types and auto-adjustment are not filled in with service defaults. CalculatedSpend, HealthStatus, AutoAdjustData, FilterExpression, BillingViewArn, LastUpdatedTime and notifications with subscribers are refused; ShowFilterExpression is accepted because no filter expression is stored. UpdateBudget changes only the members supplied in NewBudget. Notifications, subscribers, budget actions, performance history and action histories return UnknownOperationException with HTTP 501, so no email or SNS notification is sent and no IAM, SCP or Systems Manager action runs.",
+  "description": "Bounded simulator subset of the official AWS Budgets API (2016-10-20). Every other official operation returns HTTP 501 UnknownOperationException. Monthly USAGE budgets in Bytes measure the current visible native S3 object bytes on successful budget creation and update. DescribeBudget returns the last saved ActualSpend. Other fixed or planned budget definitions store configuration only. Actual thresholds and local .test email subscribers record a local notification once per threshold per UTC month. Reads, unchanged reevaluations and later crossings in the same period do not repeat the notification. Manual APPLY_IAM_POLICY proposals for existing local resources track STANDBY and PENDING and their native history. The simulator sends no emails and performs no IAM, Organizations or instance actions. Cost, forecasts, byte-hour history, SNS delivery, automatic actions and AWS billing service defaults are outside the local measurement.",
   "title": "AWS Budgets (simulator catalog)",
   "version": "2016-10-20"
  },
@@ -823,13 +1816,27 @@
       "schema": {
        "enum": [
         "AWSBudgetServiceGateway.CreateBudget",
+        "AWSBudgetServiceGateway.CreateBudgetAction",
+        "AWSBudgetServiceGateway.CreateNotification",
+        "AWSBudgetServiceGateway.CreateSubscriber",
         "AWSBudgetServiceGateway.DeleteBudget",
+        "AWSBudgetServiceGateway.DeleteBudgetAction",
+        "AWSBudgetServiceGateway.DeleteNotification",
+        "AWSBudgetServiceGateway.DeleteSubscriber",
         "AWSBudgetServiceGateway.DescribeBudget",
+        "AWSBudgetServiceGateway.DescribeBudgetAction",
+        "AWSBudgetServiceGateway.DescribeBudgetActionHistories",
+        "AWSBudgetServiceGateway.DescribeBudgetActionsForBudget",
         "AWSBudgetServiceGateway.DescribeBudgets",
+        "AWSBudgetServiceGateway.DescribeNotificationsForBudget",
+        "AWSBudgetServiceGateway.DescribeSubscribersForNotification",
         "AWSBudgetServiceGateway.ListTagsForResource",
         "AWSBudgetServiceGateway.TagResource",
         "AWSBudgetServiceGateway.UntagResource",
-        "AWSBudgetServiceGateway.UpdateBudget"
+        "AWSBudgetServiceGateway.UpdateBudget",
+        "AWSBudgetServiceGateway.UpdateBudgetAction",
+        "AWSBudgetServiceGateway.UpdateNotification",
+        "AWSBudgetServiceGateway.UpdateSubscriber"
        ],
        "type": "string"
       }
@@ -843,16 +1850,60 @@
          "summary": "X-Amz-Target: AWSBudgetServiceGateway.CreateBudget",
          "value": {}
         },
+        "CreateBudgetAction": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.CreateBudgetAction",
+         "value": {}
+        },
+        "CreateNotification": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.CreateNotification",
+         "value": {}
+        },
+        "CreateSubscriber": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.CreateSubscriber",
+         "value": {}
+        },
         "DeleteBudget": {
          "summary": "X-Amz-Target: AWSBudgetServiceGateway.DeleteBudget",
+         "value": {}
+        },
+        "DeleteBudgetAction": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DeleteBudgetAction",
+         "value": {}
+        },
+        "DeleteNotification": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DeleteNotification",
+         "value": {}
+        },
+        "DeleteSubscriber": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DeleteSubscriber",
          "value": {}
         },
         "DescribeBudget": {
          "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeBudget",
          "value": {}
         },
+        "DescribeBudgetAction": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeBudgetAction",
+         "value": {}
+        },
+        "DescribeBudgetActionHistories": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeBudgetActionHistories",
+         "value": {}
+        },
+        "DescribeBudgetActionsForBudget": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeBudgetActionsForBudget",
+         "value": {}
+        },
         "DescribeBudgets": {
          "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeBudgets",
+         "value": {}
+        },
+        "DescribeNotificationsForBudget": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeNotificationsForBudget",
+         "value": {}
+        },
+        "DescribeSubscribersForNotification": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.DescribeSubscribersForNotification",
          "value": {}
         },
         "ListTagsForResource": {
@@ -869,6 +1920,18 @@
         },
         "UpdateBudget": {
          "summary": "X-Amz-Target: AWSBudgetServiceGateway.UpdateBudget",
+         "value": {}
+        },
+        "UpdateBudgetAction": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.UpdateBudgetAction",
+         "value": {}
+        },
+        "UpdateNotification": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.UpdateNotification",
+         "value": {}
+        },
+        "UpdateSubscriber": {
+         "summary": "X-Amz-Target: AWSBudgetServiceGateway.UpdateSubscriber",
          "value": {}
         }
        },
@@ -915,7 +1978,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Budgets API (2016-10-20). Every other official operation returns HTTP 501 UnknownOperationException. Budgets are stored definitions: no cost, usage, reservation or Savings Plans data is read, so CalculatedSpend, forecasts and health status are never reported, and the time period, cost types and auto-adjustment are not filled in with service defaults. CalculatedSpend, HealthStatus, AutoAdjustData, FilterExpression, BillingViewArn, LastUpdatedTime and notifications with subscribers are refused; ShowFilterExpression is accepted because no filter expression is stored. UpdateBudget changes only the members supplied in NewBudget. Notifications, subscribers, budget actions, performance history and action histories return UnknownOperationException with HTTP 501, so no email or SNS notification is sent and no IAM, SCP or Systems Manager action runs.",
+   "description": "Bounded simulator subset of the official AWS Budgets API (2016-10-20). Every other official operation returns HTTP 501 UnknownOperationException. Monthly USAGE budgets in Bytes measure the current visible native S3 object bytes on successful budget creation and update. DescribeBudget returns the last saved ActualSpend. Other fixed or planned budget definitions store configuration only. Actual thresholds and local .test email subscribers record a local notification once per threshold per UTC month. Reads, unchanged reevaluations and later crossings in the same period do not repeat the notification. Manual APPLY_IAM_POLICY proposals for existing local resources track STANDBY and PENDING and their native history. The simulator sends no emails and performs no IAM, Organizations or instance actions. Cost, forecasts, byte-hour history, SNS delivery, automatic actions and AWS billing service defaults are outside the local measurement.",
    "name": "AWS Budgets"
   }
  ],

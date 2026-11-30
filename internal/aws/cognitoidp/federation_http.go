@@ -14,16 +14,17 @@ const (
 	nativeDescribeIdentityProvider = "DescribeIdentityProvider"
 	nativeCreateUserPoolClient     = "CreateUserPoolClient"
 	nativeDescribeUserPoolClient   = "DescribeUserPoolClient"
+	nativeUpdateUserPoolClient     = "UpdateUserPoolClient"
 )
 
 // LocalFederationConfigOperations is the opt-in wire capability, not sign-in.
 func LocalFederationConfigOperations() []string {
-	return []string{nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient}
+	return []string{nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient, nativeUpdateUserPoolClient}
 }
 
 func localFederationOperation(op string) bool {
 	switch op {
-	case nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient:
+	case nativeCreateIdentityProvider, nativeDescribeIdentityProvider, nativeCreateUserPoolClient, nativeDescribeUserPoolClient, nativeUpdateUserPoolClient:
 		return true
 	default:
 		return false
@@ -127,6 +128,26 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 		if err == nil {
 			body = nativeClientView(id, cfg.Clients[0])
 		}
+	case nativeUpdateUserPoolClient:
+		clientID := clientString(fields["ClientId"])
+		if !only(fields, "UserPoolId", "ClientId", "ClientName", "CallbackURLs", "SupportedIdentityProviders",
+			"AllowedOAuthFlows", "AllowedOAuthScopes", "AllowedOAuthFlowsUserPoolClient") || !validFederationClientID(clientID) {
+			operationError(w, errInvalid)
+			return
+		}
+		// AWS Update is not a PATCH. Missing OAuth settings can reset them to
+		// defaults that this local hosted profile cannot represent. Require an
+		// explicit complete profile instead of merging omitted fields.
+		input, ok := wireFederationClientProfile(fields)
+		if !ok {
+			operationError(w, errInvalid)
+			return
+		}
+		var client federationClient
+		client, err = p.updateClient(ctx, id, clientID, input)
+		if err == nil {
+			body = nativeClientView(id, client)
+		}
 	default:
 		operationError(w, errInvalid)
 		return
@@ -171,11 +192,17 @@ func wireFederationMappings(fields map[string]json.RawMessage) (map[string]strin
 
 func wireFederationClient(fields map[string]json.RawMessage) (federationClientInput, bool) {
 	if !only(fields, "UserPoolId", "ClientName", "CallbackURLs", "SupportedIdentityProviders", "AllowedOAuthFlows",
-		"AllowedOAuthScopes", "AllowedOAuthFlowsUserPoolClient", "GenerateSecret") ||
-		string(fields["AllowedOAuthFlowsUserPoolClient"]) != "true" {
+		"AllowedOAuthScopes", "AllowedOAuthFlowsUserPoolClient", "GenerateSecret") {
 		return federationClientInput{}, false
 	}
 	if secret, present := fields["GenerateSecret"]; present && string(secret) != "false" {
+		return federationClientInput{}, false
+	}
+	return wireFederationClientProfile(fields)
+}
+
+func wireFederationClientProfile(fields map[string]json.RawMessage) (federationClientInput, bool) {
+	if string(fields["AllowedOAuthFlowsUserPoolClient"]) != "true" {
 		return federationClientInput{}, false
 	}
 	var flow []string

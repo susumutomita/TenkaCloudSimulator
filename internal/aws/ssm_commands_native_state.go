@@ -30,6 +30,14 @@ func (a *SSMCommandAPI) instanceTags(ctx context.Context, lease EC2GuestLease) (
 		return nil, err
 	}
 	defer tx.Rollback()
+	tags, err := managedInstanceTags(ctx, tx, lease)
+	if err != nil {
+		return nil, err
+	}
+	return tags, tx.Commit()
+}
+
+func managedInstanceTags(ctx context.Context, tx *sql.Tx, lease EC2GuestLease) (map[string]string, error) {
 	current, _, err := guestLeaseRead(ctx, tx, lease.Owner)
 	if err != nil || current != lease {
 		return nil, ErrSSMCommandInvalid
@@ -63,14 +71,7 @@ func (a *SSMCommandAPI) instanceTags(ctx context.Context, lease EC2GuestLease) (
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=? AND stack_id=?`, stackResourceNamespace(record.Region, found.Type), found.Type, found.PhysicalID, record.ID).Scan(&claims); err != nil || claims != 1 {
 		return nil, ErrSSMCommandInvalid
 	}
-	tags, err := networkTags(found.Properties["Tags"])
-	if err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	return tags, nil
+	return networkTags(found.Properties["Tags"])
 }
 
 type nativeCommandPage struct {

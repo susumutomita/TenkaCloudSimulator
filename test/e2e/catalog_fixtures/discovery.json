@@ -1,0 +1,176 @@
+{
+ "client": "discovery",
+ "denied": "AuthorizationErrorException",
+ "denied_status": 400,
+ "steps": [
+  {
+   "op": "describe_import_tasks",
+   "args": {
+    "filters": [
+     {
+      "name": "NAME",
+      "values": [
+       "discovery"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "tasks#count": 0
+   }
+  },
+  {
+   "op": "create_bucket",
+   "args": {
+    "Bucket": "discovery-source-inventory"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "put_object",
+   "args": {
+    "Bucket": "discovery-source-inventory",
+    "Key": "servers.csv",
+    "Body": "ExternalId,HostName,Applications\nasset-discovery,discovery.example,discovery application\n"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "start_import_task",
+   "args": {
+    "name": "discovery",
+    "importUrl": "s3://discovery-source-inventory/servers.csv",
+    "clientRequestToken": "discovery-source-import"
+   },
+   "save": {
+    "receipt": "task.importTaskId"
+   },
+   "expect": {
+    "task.status": "IMPORT_COMPLETE",
+    "task.serverImportSuccess": 1
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "SERVER",
+    "filters": [
+     {
+      "name": "server.hostName",
+      "condition": "EQUALS",
+      "values": [
+       "discovery.example"
+      ]
+     }
+    ]
+   },
+   "save": {
+    "server": "configurations[0][\"server.configurationId\"]"
+   },
+   "expect": {
+    "configurations#count": 1
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "APPLICATION",
+    "filters": [
+     {
+      "name": "application.name",
+      "condition": "EQUALS",
+      "values": [
+       "discovery application"
+      ]
+     }
+    ]
+   },
+   "save": {
+    "app": "configurations[0][\"application.configurationId\"]"
+   },
+   "expect": {
+    "configurations#count": 1
+   }
+  },
+  {
+   "op": "describe_configurations",
+   "args": {
+    "configurationIds": [
+     "${app}"
+    ]
+   },
+   "expect": {
+    "configurations[0][\"application.name\"]": "discovery application"
+   }
+  }
+ ],
+ "isolation": [
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "SERVER"
+   },
+   "expect": {
+    "configurations#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "describe_import_tasks",
+   "args": {
+    "filters": [
+     {
+      "name": "IMPORT_TASK_ID",
+      "values": [
+       "${receipt}"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "tasks[0].status": "IMPORT_COMPLETE"
+   }
+  },
+  {
+   "op": "describe_configurations",
+   "args": {
+    "configurationIds": [
+     "${server}"
+    ]
+   },
+   "expect": {
+    "configurations[0][\"server.hostName\"]": "discovery.example"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "op": "batch_delete_import_data",
+   "args": {
+    "importTaskIds": [
+     "${receipt}"
+    ],
+    "deleteHistory": true
+   },
+   "expect": {
+    "errors#count": 0
+   }
+  },
+  {
+   "op": "delete_object",
+   "args": {
+    "Bucket": "discovery-source-inventory",
+    "Key": "servers.csv"
+   },
+   "client": "s3"
+  },
+  {
+   "op": "delete_bucket",
+   "args": {
+    "Bucket": "discovery-source-inventory"
+   },
+   "client": "s3"
+  }
+ ]
+}

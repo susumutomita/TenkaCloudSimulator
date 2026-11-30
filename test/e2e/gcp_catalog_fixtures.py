@@ -28,7 +28,7 @@ class TokenHttp(httplib2.Http):
     """Adds the local access token and refuses anything but the owned origin."""
 
     def __init__(self, team, token):
-        super().__init__()
+        super().__init__(proxy_info=None)
         self.team, self.token = team, token
 
     def request(self, uri, method='GET', body=None, headers=None, **kwargs):

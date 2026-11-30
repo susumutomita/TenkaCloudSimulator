@@ -774,6 +774,176 @@ class EC2RouteTableReadControls(unittest.TestCase):
         self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, expected)
 
 
+class RegistryObligations:
+    def check_obligations(self, name):
+        registry = json.loads((ROOT / 'formal/models.json').read_bytes())
+        model = next(m for m in registry['models'] if m['id'] == name)
+        with tempfile.TemporaryDirectory() as directory, patch('formal_model_gate.BASE_MODELS', {name}):
+            root = Path(directory)
+            for path in [registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']]:
+                copy = root / path
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, copy)
+            record, config = root / 'formal/models.json', root / model['config']
+            original = config.read_text()
+            for field, message in [('properties', 'required invariant'), ('mutants', 'required mutation'),
+                                   ('source_scope', 'required exact source scope')]:
+                for index in range(len(model[field])):
+                    remaining = model[field][:index] + model[field][index+1:]
+                    changed = {**model, field: remaining}
+                    record.write_text(json.dumps({**registry, 'models': [changed]}))
+                    if field == 'properties':
+                        config.write_text(original.replace(' '.join(model[field]), ' '.join(remaining)))
+                    with self.subTest(field=field, index=index), self.assertRaisesRegex(GateError, message):
+                        load_registry(root)
+                    config.write_text(original)
+
+
+
+class KinesisVideoRegistryTests(RegistryObligations, unittest.TestCase):
+    def test_retention_obligations(self):
+        self.check_obligations('KinesisVideoRetention')
+
+    def test_console_obligations(self):
+        self.check_obligations('KinesisVideoConsole')
+
+
+class SSMInventoryRegistryTests(RegistryObligations, unittest.TestCase):
+    def test_snapshot_obligations(self):
+        self.check_obligations('SSMInventorySnapshots')
+
+
+class ServiceQuotaDiscoveryRegistryTests(unittest.TestCase):
+    def test_projection_controls_and_exact_source_scope_are_required(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == 'ServiceQuotaDiscovery')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, target)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                record.write_text(json.dumps(registry))
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, message in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        changed = {**model, field: [v for v in model[field] if v != item]}
+                        record.write_text(json.dumps({**registry, 'models': [changed]}))
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(changed[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, message):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class ProtectedModelControlAssertions:
+    def assert_protected_model_controls(self, model_id):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == model_id)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, path)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            record.write_text(json.dumps(registry))
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, error in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        modified = dict(model, **{field: [v for v in model[field] if v != item]})
+                        record.write_text(json.dumps({**registry, 'models': [modified]}))
+                        # Match the config to the shortened registry so the canonical pin is tested.
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(modified[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, error):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class CodeCommitGitRegistryTests(unittest.TestCase):
+    def test_codecommit_properties_mutants_and_source_scope_are_pinned(self):
+        self.assert_pinned_codecommit_model('CodeCommitGitReferences')
+
+    def test_git_console_intent_and_source_scope_are_pinned(self):
+        self.assert_pinned_codecommit_model('CodeCommitConsoleIntent')
+
+    def assert_pinned_codecommit_model(self, identifier):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == identifier)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (registry['tool']['checksum_file'], model['model'], model['config'], *model['source_scope']):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / relative, path)
+            record = root / 'formal/models.json'
+            config = root / model['config']
+            original = config.read_text()
+            registry['models'] = [model]
+            record.write_text(json.dumps(registry))
+            with patch('formal_model_gate.BASE_MODELS', {model['id']}):
+                self.assertEqual(load_registry(root)['models'], [model])
+                for field, error in (
+                    ('properties', 'required invariant was removed'),
+                    ('mutants', 'required mutation control was removed'),
+                    ('source_scope', 'required exact source scope changed'),
+                ):
+                    for item in model[field]:
+                        modified = dict(model, **{field: [v for v in model[field] if v != item]})
+                        record.write_text(json.dumps({**registry, 'models': [modified]}))
+                        if field == 'properties':
+                            config.write_text(original.replace('INVARIANTS ' + ' '.join(model[field]),
+                                                               'INVARIANTS ' + ' '.join(modified[field])))
+                        with self.subTest(field=field, item=item), self.assertRaisesRegex(GateError, error):
+                            load_registry(root)
+                        config.write_text(original)
+
+
+class CrossSiteNetworkRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_transaction_regressions_and_source_scope_are_required(self):
+        self.assert_protected_model_controls('CrossSiteNetworkMutation')
+
+
+class CloudControlParameterRequestTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_cloud_control_parameter_request_controls(self):
+        self.assert_protected_model_controls('CloudControlParameterRequest')
+
+
+class CloudTraceRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_trace_properties_mutations_and_source_scope_are_required(self):
+        self.assert_protected_model_controls('CloudTraceObservations')
+
+
+class CognitoParticipantConsoleRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_each_property_mutation_and_source_scope_is_required(self):
+        self.assert_protected_model_controls('CognitoParticipantConsole')
+
+
+class BedrockFoundationCatalogRegistryTests(ProtectedModelControlAssertions, unittest.TestCase):
+    def test_each_property_mutation_and_source_scope_is_required(self):
+        self.assert_protected_model_controls('BedrockFoundationCatalog')
+
+
 class FormalGateTests(unittest.TestCase):
     def setUp(self):
         self.output_capture = contextlib.redirect_stdout(io.StringIO())
@@ -1096,6 +1266,65 @@ class FormalGateTests(unittest.TestCase):
         changed['models'] = [m for m in changed['models'] if m['id'] != entry['id']]
         path.write_text(json.dumps(changed))
         with self.assertRaises(GateError):
+            load_registry(self.root)
+
+    def test_cloudwatch_metric_transaction_protects_model_properties_and_scope(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        registry = json.loads(original)
+        name = 'CloudWatchMetricTransaction'
+        model = next(m for m in registry['models'] if m['id'] == name)
+        config = self.root / model['config']
+        saved_config = config.read_text()
+        for field, message in [('properties', 'required invariant was removed'),
+                               ('source_scope', 'required exact source scope changed')]:
+            for item in model[field]:
+                with self.subTest(field=field, item=item):
+                    changed = json.loads(original)
+                    entry = next(m for m in changed['models'] if m['id'] == name)
+                    entry[field].remove(item)
+                    path.write_text(json.dumps(changed))
+                    if field == 'properties':
+                        config.write_text(saved_config.replace(' ' + item, '', 1))
+                    with self.assertRaisesRegex(GateError, message):
+                        load_registry(self.root)
+                    config.write_text(saved_config)
+        registry['models'].remove(model)
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required existing model was removed'):
+            load_registry(self.root)
+
+    def test_cloudwatch_alarm_evaluation_protected_contract(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        registry = json.loads(original)
+        name = 'CloudWatchAlarmEvaluation'
+        model = next(m for m in registry['models'] if m['id'] == name)
+        config = self.root / model['config']
+        saved_config = config.read_text()
+        for field, message in [('properties', 'required invariant was removed'),
+                               ('source_scope', 'required exact source scope changed')]:
+            for item in model[field]:
+                with self.subTest(field=field, item=item):
+                    changed = json.loads(original)
+                    next(m for m in changed['models'] if m['id'] == name)[field].remove(item)
+                    path.write_text(json.dumps(changed))
+                    if field == 'properties':
+                        config.write_text(saved_config.replace(' ' + item, '', 1))
+                    with self.assertRaisesRegex(GateError, message):
+                        load_registry(self.root)
+                    config.write_text(saved_config)
+        for control in model['mutants']:
+            with self.subTest(control=control['id']):
+                changed = json.loads(original)
+                entry = next(m for m in changed['models'] if m['id'] == name)
+                entry['mutants'] = [m for m in entry['mutants'] if m['id'] != control['id']]
+                path.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(GateError, 'required mutation control was removed'):
+                    load_registry(self.root)
+        registry['models'].remove(model)
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required existing model was removed'):
             load_registry(self.root)
 
     def test_autoscaling_plan_targets_required_contract(self):
@@ -1795,6 +2024,46 @@ class FormalGateTests(unittest.TestCase):
         finally:
             path.write_text(original)
             cfg.write_bytes(config)
+
+    def test_ses_mailbox_requires_exact_receipts_and_interrupted_frames(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        try:
+            removals = (
+                ('properties', 'UnpublishedFrame'),
+                ('mutants', 'EchoLostIdentifier'),
+                ('mutants', 'AttachPriorIdentifier'),
+                ('source_scope', 'internal/aws/catalog/ses_sink_receipts.go'),
+            )
+            for field, name in removals:
+                registry = json.loads(original)
+                entry = next(m for m in registry['models'] if m['id'] == 'SESLocalMailbox')
+                entry[field] = [v for v in entry[field] if (v['id'] if isinstance(v, dict) else v) != name]
+                path.write_text(json.dumps(registry))
+                with self.subTest(field=field, name=name), self.assertRaises(GateError):
+                    load_registry(self.root)
+        finally:
+            path.write_bytes(original)
+
+    def test_ses_local_domain_proof_requires_revocation_and_scoped_authority(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        try:
+            removals = (
+                ('properties', 'ReadCurrentProof'),
+                ('mutants', 'AdoptReplacementZone'),
+                ('mutants', 'BorrowOtherRegionSelectors'),
+                ('source_scope', 'internal/aws/route53_ses_identity.go'),
+            )
+            for field, name in removals:
+                registry = json.loads(original)
+                entry = next(m for m in registry['models'] if m['id'] == 'SESLocalDomainProof')
+                entry[field] = [v for v in entry[field] if (v['id'] if isinstance(v, dict) else v) != name]
+                path.write_text(json.dumps(registry))
+                with self.subTest(field=field, name=name), self.assertRaises(GateError):
+                    load_registry(self.root)
+        finally:
+            path.write_bytes(original)
 
     def test_route53_model_properties_six_controls_and_source_scopes_cannot_disappear(self):
         path = self.root / 'formal/models.json'
@@ -2518,7 +2787,7 @@ class FormalGateTests(unittest.TestCase):
         registry = load_registry(self.root)
         # Keep this inventory independent of the implementation's required set.
         # A newly registered model must be reviewed and named here explicitly.
-        self.assertEqual({model['id'] for model in registry['models']}, {'SupportCaseLifecycle', 'StoreConnectionLifetime', 'LocalSSOSyntheticLifecycle', 'EC2NativeSubnetTags', 'EC2NativeVPCTags', 'EC2DetachedNetworkACLRules', 'CognitoFederationNativeAdmission', 'CognitoFederationConfiguration', 'CognitoFederationPoolOwnership', 'SimpleDBSelectConsoleEpoch', 'SimpleDBSelectPage', 'SimpleDBAttributeDelete', 'SimpleDBDomainMetadata', 'SimpleDBLifecycle', 'SimpleDBPageCursor', 'SimpleDBQueryAdmission', 'CognitoUserPoolMetadata', 'SimpleDBConsoleEpoch', 'ScalingPlanConsole', 'RDSPrivatePostgresTopology', 'RDSOwnedPostgresRuntime', 'RDSOwnedGenerationFence', 'RDSOwnedOperatorComposition', 'RDSGuestPeerPreflight', 'SARPolicyAuthorizationTarget', 'AzureConditionalCRCRead', 'AzureStructuredReadAdmission', 'AzureBlobRowDownload', 'EC2VPCOwnership', 'CloudDNSAtomicChange', 'CloudDNSChildToken', 'CloudDNSConsoleScope', 'SakuraServerMetadata', 'SakuraServerReadEpoch', 'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzureQueueLifecycle', 'AzureQueueOwnerAccess', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2InternetGatewayLifecycle', 'EC2InternetGatewayAttachment', 'EC2InternetGatewayInventoryPages', 'EC2ReadDiscovery', 'EC2RouteTableConsoleEpoch', 'EC2NativeSubnetLifecycle', 'EC2NativeVPCChildren', 'EC2DetachedNetworkConsole', 'EC2NativeRouteAssociationLifecycle', 'EC2NativeRouteTableLifecycle', 'EC2TemplatePreviewEpoch', 'EntraVerificationFixture', 'EC2RouteTableRead', 'EC2SecurityGroupRead', 'EC2SecurityGroupConsoleEpoch', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartConsolePaging', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SNSSubscriptionReadback', 'SNSConsoleResponseAdmission', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDocumentVersionPage', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation', 'EC2NativeDefaultRouteLifecycle', 'EC2NativeIPv4RouteSet', 'EC2RouteTableInventoryPages', 'EC2NativeRouteAssociationReplacement', 'S3MultipartPartReceipt', 'EC2NativeSubnetPublicIPv4', 'EC2DetachedSecurityGroupRules', 'EC2NativeVPCMainRoute', 'EC2InstanceStackConsole', 'EC2LegacyNativeMainRepair', 'BattleDisruptionRoleCleanup', 'EC2RegionalSubnetConsole', 'EC2VPCCreateForm', 'EC2VpcConsoleNavigation', 'EC2VPCDNSAttributes', 'EC2VpcResourceMap'})
+        self.assertEqual({model['id'] for model in registry['models']}, {'TimestreamRecordLifecycle', 'MigrationHubTracking', 'MigrationHubInventoryView', 'CURReportDelivery', 'CostExplorerMeasuredQueries', 'BudgetUsageThreshold', 'BedrockFoundationCatalog', 'CloudMapHTTPRegistry', 'CloudControlParameterRequest', 'GCPInterconnectLocationDirectory', 'CrossSiteNetworkMutation', 'CFNWAFBinding', 'CFNCallbackLifecycle', 'CognitoParticipantConsole', 'CognitoPoolGroupLifecycle', 'CognitoDirectoryMembership', 'CognitoPasswordFamilies', 'KinesisVideoConsole', 'SSMInventorySnapshots', 'KinesisVideoRetention', 'SESLocalMailbox', 'SESLocalDomainProof', 'CloudWatchAlarmEvaluation', 'CloudWatchMetricTransaction', 'CodeStarBranchNotificationDelivery', 'NotificationRuleConsole', 'CodeCommitConsoleIntent', 'CodeCommitGitReferences', 'SNSNotificationPolicyLifetime', 'ALBNativePlacement', 'ALBConsoleWorkflow', 'KMSScheduledDeletion', 'KMSRoleGrantLifecycle', 'CloudFrontConsoleEpoch', 'CloudFrontLocalCache', 'ServiceQuotaRequestConsole', 'ServiceQuotaRequests', 'ServiceQuotaDiscovery', 'SupportCaseLifecycle', 'CloudTraceObservations', 'StoreConnectionLifetime', 'LocalSSOSyntheticLifecycle', 'EC2NativeSubnetTags', 'EC2NativeVPCTags', 'EC2DetachedNetworkACLRules', 'CognitoFederationNativeAdmission', 'CognitoFederationConfiguration', 'CognitoFederationPoolOwnership', 'SimpleDBSelectConsoleEpoch', 'SimpleDBSelectPage', 'SimpleDBAttributeDelete', 'SimpleDBDomainMetadata', 'SimpleDBLifecycle', 'SimpleDBPageCursor', 'SimpleDBQueryAdmission', 'CognitoUserPoolMetadata', 'SimpleDBConsoleEpoch', 'ScalingPlanConsole', 'RDSPrivatePostgresTopology', 'RDSOwnedPostgresRuntime', 'RDSOwnedGenerationFence', 'RDSOwnedOperatorComposition', 'RDSGuestPeerPreflight', 'SARPolicyAuthorizationTarget', 'AzureConditionalCRCRead', 'AzureStructuredReadAdmission', 'AzureBlobRowDownload', 'EC2VPCOwnership', 'CloudDNSAtomicChange', 'CloudDNSChildToken', 'CloudDNSConsoleScope', 'SakuraServerMetadata', 'SakuraServerReadEpoch', 'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzureQueueLifecycle', 'AzureQueueOwnerAccess', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2InternetGatewayLifecycle', 'EC2InternetGatewayAttachment', 'EC2InternetGatewayInventoryPages', 'EC2ReadDiscovery', 'EC2RouteTableConsoleEpoch', 'EC2NativeSubnetLifecycle', 'EC2NativeVPCChildren', 'EC2DetachedNetworkConsole', 'EC2NativeRouteAssociationLifecycle', 'EC2NativeRouteTableLifecycle', 'EC2TemplatePreviewEpoch', 'EntraVerificationFixture', 'EC2RouteTableRead', 'EC2SecurityGroupRead', 'EC2SecurityGroupConsoleEpoch', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartConsolePaging', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SNSSubscriptionReadback', 'SNSConsoleResponseAdmission', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDocumentVersionPage', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation', 'EC2NativeDefaultRouteLifecycle', 'EC2NativeIPv4RouteSet', 'EC2RouteTableInventoryPages', 'EC2NativeRouteAssociationReplacement', 'S3MultipartPartReceipt', 'EC2NativeSubnetPublicIPv4', 'EC2DetachedSecurityGroupRules', 'EC2NativeVPCMainRoute', 'EC2InstanceStackConsole', 'EC2LegacyNativeMainRepair', 'BattleDisruptionRoleCleanup', 'EC2RegionalSubnetConsole', 'EC2VPCCreateForm', 'EC2VpcConsoleNavigation', 'EC2VPCDNSAttributes', 'EC2VpcResourceMap', 'Cloud9Memberships'})
 
         for model in registry['models']:
             source = (self.root / model['model']).read_text()

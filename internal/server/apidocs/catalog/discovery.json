@@ -1,0 +1,481 @@
+{
+ "components": {
+  "schemas": {
+   "BatchDeleteImportDataError": {
+    "additionalProperties": false,
+    "properties": {
+     "errorCode": {
+      "enum": [
+       "NOT_FOUND",
+       "INTERNAL_SERVER_ERROR",
+       "OVER_LIMIT"
+      ],
+      "type": "string"
+     },
+     "errorDescription": {
+      "type": "string"
+     },
+     "importTaskId": {
+      "maxLength": 200,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchDeleteImportDataRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "deleteHistory": {
+      "type": "boolean"
+     },
+     "importTaskIds": {
+      "items": {
+       "maxLength": 200,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "importTaskIds"
+    ],
+    "type": "object"
+   },
+   "BatchDeleteImportDataResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/BatchDeleteImportDataError"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeConfigurationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "configurationIds": {
+      "items": {
+       "maxLength": 200,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "configurationIds"
+    ],
+    "type": "object"
+   },
+   "DescribeConfigurationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "configurations": {
+      "items": {
+       "additionalProperties": {
+        "maxLength": 10000,
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeImportTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filters": {
+      "items": {
+       "$ref": "#/components/schemas/ImportTaskFilter"
+      },
+      "type": "array"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeImportTasksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/ImportTask"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Filter": {
+    "additionalProperties": false,
+    "properties": {
+     "condition": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 10000,
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 1000,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "condition"
+    ],
+    "type": "object"
+   },
+   "ImportTask": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationImportFailure": {
+      "type": "integer"
+     },
+     "applicationImportSuccess": {
+      "type": "integer"
+     },
+     "clientRequestToken": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "errorsAndFailedEntriesZip": {
+      "type": "string"
+     },
+     "fileClassification": {
+      "enum": [
+       "MODELIZEIT_EXPORT",
+       "RVTOOLS_EXPORT",
+       "VMWARE_NSX_EXPORT",
+       "IMPORT_TEMPLATE"
+      ],
+      "type": "string"
+     },
+     "importCompletionTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "importDeletedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "importRequestTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "importTaskId": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "importUrl": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "serverImportFailure": {
+      "type": "integer"
+     },
+     "serverImportSuccess": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "IMPORT_IN_PROGRESS",
+       "IMPORT_COMPLETE",
+       "IMPORT_COMPLETE_WITH_ERRORS",
+       "IMPORT_FAILED",
+       "IMPORT_FAILED_SERVER_LIMIT_EXCEEDED",
+       "IMPORT_FAILED_RECORD_LIMIT_EXCEEDED",
+       "IMPORT_FAILED_UNSUPPORTED_FILE_TYPE",
+       "DELETE_IN_PROGRESS",
+       "DELETE_COMPLETE",
+       "DELETE_FAILED",
+       "DELETE_FAILED_LIMIT_EXCEEDED",
+       "INTERNAL_ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportTaskFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "IMPORT_TASK_ID",
+       "STATUS",
+       "NAME",
+       "FILE_CLASSIFICATION"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListConfigurationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "configurationType": {
+      "enum": [
+       "SERVER",
+       "PROCESS",
+       "CONNECTION",
+       "APPLICATION"
+      ],
+      "type": "string"
+     },
+     "filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "orderBy": {
+      "items": {
+       "$ref": "#/components/schemas/OrderByElement"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "configurationType"
+    ],
+    "type": "object"
+   },
+   "ListConfigurationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "configurations": {
+      "items": {
+       "additionalProperties": {
+        "maxLength": 10000,
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OrderByElement": {
+    "additionalProperties": false,
+    "properties": {
+     "fieldName": {
+      "maxLength": 1000,
+      "type": "string"
+     },
+     "sortOrder": {
+      "enum": [
+       "ASC",
+       "DESC"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "fieldName"
+    ],
+    "type": "object"
+   },
+   "StartImportTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "clientRequestToken": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "importUrl": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "importUrl"
+    ],
+    "type": "object"
+   },
+   "StartImportTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "task": {
+      "$ref": "#/components/schemas/ImportTask"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Application Discovery Service API (2015-11-01). Every other official operation returns HTTP 501 UnknownOperationException. The Migration Hub import dependency reads an actual authorized same-team S3 object in the local us-east-1 home Region. The CSV requires ExternalId, HostName and Applications columns, up to 100 unique server rows, 10 named applications per server and 64 KiB. Fresh imports cannot merge overlapping existing configurations. An import commits its inventory and membership before returning IMPORT_COMPLETE. Only imported SERVER and APPLICATION configurations are available. Supported query filters are documented in docs/aws-migration-hub.md. Imports retain idempotency receipts while their history exists. Deleting import data removes its configurations, application reports and task associations, while the S3 source remains owned by S3. No agent, export or external discovery source runs.",
+  "title": "AWS Application Discovery Service (simulator catalog)",
+  "version": "2015-11-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "discoveryJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AWSPoseidonService_V2015_11_01.BatchDeleteImportData",
+        "AWSPoseidonService_V2015_11_01.DescribeConfigurations",
+        "AWSPoseidonService_V2015_11_01.DescribeImportTasks",
+        "AWSPoseidonService_V2015_11_01.ListConfigurations",
+        "AWSPoseidonService_V2015_11_01.StartImportTask"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "BatchDeleteImportData": {
+         "summary": "X-Amz-Target: AWSPoseidonService_V2015_11_01.BatchDeleteImportData",
+         "value": {}
+        },
+        "DescribeConfigurations": {
+         "summary": "X-Amz-Target: AWSPoseidonService_V2015_11_01.DescribeConfigurations",
+         "value": {}
+        },
+        "DescribeImportTasks": {
+         "summary": "X-Amz-Target: AWSPoseidonService_V2015_11_01.DescribeImportTasks",
+         "value": {}
+        },
+        "ListConfigurations": {
+         "summary": "X-Amz-Target: AWSPoseidonService_V2015_11_01.ListConfigurations",
+         "value": {}
+        },
+        "StartImportTask": {
+         "summary": "X-Amz-Target: AWSPoseidonService_V2015_11_01.StartImportTask",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Application Discovery Service JSON 1.1 operations",
+    "tags": [
+     "AWS Application Discovery Service"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Application Discovery Service API (2015-11-01). Every other official operation returns HTTP 501 UnknownOperationException. The Migration Hub import dependency reads an actual authorized same-team S3 object in the local us-east-1 home Region. The CSV requires ExternalId, HostName and Applications columns, up to 100 unique server rows, 10 named applications per server and 64 KiB. Fresh imports cannot merge overlapping existing configurations. An import commits its inventory and membership before returning IMPORT_COMPLETE. Only imported SERVER and APPLICATION configurations are available. Supported query filters are documented in docs/aws-migration-hub.md. Imports retain idempotency receipts while their history exists. Deleting import data removes its configurations, application reports and task associations, while the S3 source remains owned by S3. No agent, export or external discovery source runs.",
+   "name": "AWS Application Discovery Service"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/discovery/2015-11-01/service-2.json",
+  "sha256": "0165edf8e4232b58ed08500ebd1a9456b06d9f7cd50f99aa21b4d577ee0fa401",
+  "license": "Apache-2.0"
+ }
+}

@@ -12,6 +12,9 @@ import (
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
+	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
+	CostExplorerMicrosPerByteDay int64
+
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error
 	battleCapabilities http.Handler

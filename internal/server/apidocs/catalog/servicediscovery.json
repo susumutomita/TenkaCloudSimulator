@@ -40,6 +40,62 @@
     },
     "type": "object"
    },
+   "CreateServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatorRequestId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "DnsConfig": {
+      "$ref": "#/components/schemas/DnsConfig"
+     },
+     "HealthCheckConfig": {
+      "$ref": "#/components/schemas/HealthCheckConfig"
+     },
+     "HealthCheckCustomConfig": {
+      "$ref": "#/components/schemas/HealthCheckCustomConfig"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "NamespaceId": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Type": {
+      "enum": [
+       "HTTP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name"
+    ],
+    "type": "object"
+   },
+   "CreateServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "type": "object"
+   },
    "DeleteNamespaceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -63,6 +119,174 @@
     },
     "type": "object"
    },
+   "DeleteServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "DeleteServiceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeregisterInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId",
+     "InstanceId"
+    ],
+    "type": "object"
+   },
+   "DeregisterInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DiscoverInstancesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "HealthStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY",
+       "ALL",
+       "HEALTHY_OR_ELSE_ALL"
+      ],
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NamespaceName": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "OptionalParameters": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "OwnerAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "QueryParameters": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "ServiceName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "NamespaceName",
+     "ServiceName"
+    ],
+    "type": "object"
+   },
+   "DiscoverInstancesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Instances": {
+      "items": {
+       "$ref": "#/components/schemas/HttpInstanceSummary"
+      },
+      "type": "array"
+     },
+     "InstancesRevision": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DiscoverInstancesRevisionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "NamespaceName": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "OwnerAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ServiceName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "NamespaceName",
+     "ServiceName"
+    ],
+    "type": "object"
+   },
+   "DiscoverInstancesRevisionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "InstancesRevision": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DnsConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "DnsRecords": {
+      "items": {
+       "$ref": "#/components/schemas/DnsRecord"
+      },
+      "type": "array"
+     },
+     "NamespaceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "RoutingPolicy": {
+      "enum": [
+       "MULTIVALUE",
+       "WEIGHTED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "DnsRecords"
+    ],
+    "type": "object"
+   },
    "DnsProperties": {
     "additionalProperties": false,
     "properties": {
@@ -72,6 +296,113 @@
      },
      "SOA": {
       "$ref": "#/components/schemas/SOA"
+     }
+    },
+    "type": "object"
+   },
+   "DnsRecord": {
+    "additionalProperties": false,
+    "properties": {
+     "TTL": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Type": {
+      "enum": [
+       "SRV",
+       "A",
+       "AAAA",
+       "CNAME"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "TTL"
+    ],
+    "type": "object"
+   },
+   "GetInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId",
+     "InstanceId"
+    ],
+    "type": "object"
+   },
+   "GetInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Instance": {
+      "$ref": "#/components/schemas/Instance"
+     },
+     "ResourceOwner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetInstancesHealthStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Instances": {
+      "items": {
+       "maxLength": 64,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId"
+    ],
+    "type": "object"
+   },
+   "GetInstancesHealthStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "Status": {
+      "additionalProperties": {
+       "enum": [
+        "HEALTHY",
+        "UNHEALTHY",
+        "UNKNOWN"
+       ],
+       "type": "string"
+      },
+      "type": "object"
      }
     },
     "type": "object"
@@ -98,6 +429,124 @@
     },
     "type": "object"
    },
+   "GetOperationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "OwnerAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OperationId"
+    ],
+    "type": "object"
+   },
+   "GetOperationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Operation": {
+      "$ref": "#/components/schemas/Operation"
+     }
+    },
+    "type": "object"
+   },
+   "GetServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "GetServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "type": "object"
+   },
+   "HealthCheckConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "FailureThreshold": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ResourcePath": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "HTTP",
+       "HTTPS",
+       "TCP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "HealthCheckCustomConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "FailureThreshold": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "HttpInstanceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "HealthStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "InstanceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "NamespaceName": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "ServiceName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "HttpNamespaceChange": {
     "additionalProperties": false,
     "properties": {
@@ -116,6 +565,100 @@
     "properties": {
      "HttpName": {
       "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Instance": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "CreatedByAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "CreatorRequestId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 64,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "InstanceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "CreatedByAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 64,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListInstancesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId"
+    ],
+    "type": "object"
+   },
+   "ListInstancesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Instances": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceSummary"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ResourceOwner": {
+      "maxLength": 12,
+      "minLength": 12,
       "type": "string"
      }
     },
@@ -154,6 +697,43 @@
      "NextToken": {
       "maxLength": 4096,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceFilter"
+      },
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "Services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceSummary"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -334,6 +914,108 @@
     },
     "type": "object"
    },
+   "Operation": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "OwnerAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "SUBMITTED",
+       "PENDING",
+       "SUCCESS",
+       "FAIL"
+      ],
+      "type": "string"
+     },
+     "Targets": {
+      "additionalProperties": {
+       "maxLength": 64,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "Type": {
+      "enum": [
+       "CREATE_NAMESPACE",
+       "DELETE_NAMESPACE",
+       "UPDATE_NAMESPACE",
+       "UPDATE_SERVICE",
+       "REGISTER_INSTANCE",
+       "DEREGISTER_INSTANCE"
+      ],
+      "type": "string"
+     },
+     "UpdateDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "RegisterInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "CreatorRequestId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "InstanceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId",
+     "InstanceId",
+     "Attributes"
+    ],
+    "type": "object"
+   },
+   "RegisterInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SOA": {
     "additionalProperties": false,
     "properties": {
@@ -346,6 +1028,164 @@
     "required": [
      "TTL"
     ],
+    "type": "object"
+   },
+   "Service": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "CreateDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatedByAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "CreatorRequestId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "DnsConfig": {
+      "$ref": "#/components/schemas/DnsConfig"
+     },
+     "HealthCheckConfig": {
+      "$ref": "#/components/schemas/HealthCheckConfig"
+     },
+     "HealthCheckCustomConfig": {
+      "$ref": "#/components/schemas/HealthCheckCustomConfig"
+     },
+     "Id": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "InstanceCount": {
+      "type": "integer"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "NamespaceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ResourceOwner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "HTTP",
+       "DNS_HTTP",
+       "DNS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Condition": {
+      "enum": [
+       "EQ",
+       "IN",
+       "BETWEEN",
+       "BEGINS_WITH"
+      ],
+      "type": "string"
+     },
+     "Name": {
+      "enum": [
+       "NAMESPACE_ID",
+       "RESOURCE_OWNER"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "ServiceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "CreateDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatedByAccount": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "DnsConfig": {
+      "$ref": "#/components/schemas/DnsConfig"
+     },
+     "HealthCheckConfig": {
+      "$ref": "#/components/schemas/HealthCheckConfig"
+     },
+     "HealthCheckCustomConfig": {
+      "$ref": "#/components/schemas/HealthCheckCustomConfig"
+     },
+     "Id": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "InstanceCount": {
+      "type": "integer"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "ResourceOwner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "HTTP",
+       "DNS_HTTP",
+       "DNS"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "Tag": {
@@ -456,11 +1296,37 @@
      }
     },
     "type": "object"
+   },
+   "UpdateInstanceCustomHealthStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceId",
+     "InstanceId",
+     "Status"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Cloud Map API (2017-03-14). Every other official operation returns HTTP 501 UnknownOperationException. Only HTTP namespaces are stored: no Route 53 hosted zone, DNS record, health check, service or instance exists, and CreatePrivateDnsNamespace, CreatePublicDnsNamespace, CreateService, RegisterInstance and DiscoverInstances return UnknownOperationException with HTTP 501. Namespace creation, update and deletion finish before the response. Each returns a new OperationId that names no stored operation; GetOperation and ListOperations return UnknownOperationException with HTTP 501, so use ListNamespaces to find a new namespace's Id. ServiceCount stays 0. ListNamespaces refuses Filters. Update requester IDs are accepted but not recorded. Validation failures detected by the simulator are reported as ValidationException, not the official InvalidInput code.",
+  "description": "Bounded simulator subset of the official AWS Cloud Map API (2017-03-14). Every other official operation returns HTTP 501 UnknownOperationException. HTTP namespaces own API-discoverable services and instance attributes in this team's regional SQLite store. DNS namespaces, DNS records and TTL, AWS Route 53 probes, auto-discovered EC2 addresses, and shared accounts are unsupported. Registration and deregistration commit with their operation receipt. GetOperation also reads newly created namespace-operation receipts; earlier releases never stored them. Successful custom health changes take effect after 30 seconds; health alone does not change the instance revision. At most 50 namespaces, 100 services per namespace, 100 instances per service; across the team, 10,000 instances with 16 MiB of attributes and 10,000 retained operation/request receipts per team. Receipts are retained for 24 hours. Native instance discovery uses randomized order with required and optional attribute filters; it makes no connection to a registered address.",
   "title": "AWS Cloud Map (simulator catalog)",
   "version": "2017-03-14"
  },
@@ -472,19 +1338,34 @@
     "operationId": "servicediscoveryJSONOperation",
     "parameters": [
      {
+      "example": "Route53AutoNaming_v20170314.ListNamespaces",
       "in": "header",
       "name": "X-Amz-Target",
       "required": true,
       "schema": {
+       "default": "Route53AutoNaming_v20170314.ListNamespaces",
        "enum": [
         "Route53AutoNaming_v20170314.CreateHttpNamespace",
+        "Route53AutoNaming_v20170314.CreateService",
         "Route53AutoNaming_v20170314.DeleteNamespace",
+        "Route53AutoNaming_v20170314.DeleteService",
+        "Route53AutoNaming_v20170314.DeregisterInstance",
+        "Route53AutoNaming_v20170314.DiscoverInstances",
+        "Route53AutoNaming_v20170314.DiscoverInstancesRevision",
+        "Route53AutoNaming_v20170314.GetInstance",
+        "Route53AutoNaming_v20170314.GetInstancesHealthStatus",
         "Route53AutoNaming_v20170314.GetNamespace",
+        "Route53AutoNaming_v20170314.GetOperation",
+        "Route53AutoNaming_v20170314.GetService",
+        "Route53AutoNaming_v20170314.ListInstances",
         "Route53AutoNaming_v20170314.ListNamespaces",
+        "Route53AutoNaming_v20170314.ListServices",
         "Route53AutoNaming_v20170314.ListTagsForResource",
+        "Route53AutoNaming_v20170314.RegisterInstance",
         "Route53AutoNaming_v20170314.TagResource",
         "Route53AutoNaming_v20170314.UntagResource",
-        "Route53AutoNaming_v20170314.UpdateHttpNamespace"
+        "Route53AutoNaming_v20170314.UpdateHttpNamespace",
+        "Route53AutoNaming_v20170314.UpdateInstanceCustomHealthStatus"
        ],
        "type": "string"
       }
@@ -498,21 +1379,90 @@
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.CreateHttpNamespace",
          "value": {}
         },
+        "CreateService": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.CreateService",
+         "value": {
+          "Name": "web",
+          "NamespaceId": "REPLACE_WITH_NAMESPACE_ID",
+          "Type": "HTTP"
+         }
+        },
         "DeleteNamespace": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.DeleteNamespace",
+         "value": {}
+        },
+        "DeleteService": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.DeleteService",
+         "value": {}
+        },
+        "DeregisterInstance": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.DeregisterInstance",
+         "value": {
+          "InstanceId": "web-1",
+          "ServiceId": "REPLACE_WITH_SERVICE_ID"
+         }
+        },
+        "DiscoverInstances": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.DiscoverInstances",
+         "value": {
+          "HealthStatus": "ALL",
+          "NamespaceName": "apps",
+          "ServiceName": "web"
+         }
+        },
+        "DiscoverInstancesRevision": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.DiscoverInstancesRevision",
+         "value": {}
+        },
+        "GetInstance": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.GetInstance",
+         "value": {}
+        },
+        "GetInstancesHealthStatus": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.GetInstancesHealthStatus",
          "value": {}
         },
         "GetNamespace": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.GetNamespace",
          "value": {}
         },
+        "GetOperation": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.GetOperation",
+         "value": {
+          "OperationId": "REPLACE_WITH_OPERATION_ID"
+         }
+        },
+        "GetService": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.GetService",
+         "value": {
+          "Id": "REPLACE_WITH_SERVICE_ID"
+         }
+        },
+        "ListInstances": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.ListInstances",
+         "value": {}
+        },
         "ListNamespaces": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.ListNamespaces",
+         "value": {}
+        },
+        "ListServices": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.ListServices",
          "value": {}
         },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.ListTagsForResource",
          "value": {}
+        },
+        "RegisterInstance": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.RegisterInstance",
+         "value": {
+          "Attributes": {
+           "color": "blue"
+          },
+          "InstanceId": "web-1",
+          "ServiceId": "REPLACE_WITH_SERVICE_ID"
+         }
         },
         "TagResource": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.TagResource",
@@ -524,6 +1474,10 @@
         },
         "UpdateHttpNamespace": {
          "summary": "X-Amz-Target: Route53AutoNaming_v20170314.UpdateHttpNamespace",
+         "value": {}
+        },
+        "UpdateInstanceCustomHealthStatus": {
+         "summary": "X-Amz-Target: Route53AutoNaming_v20170314.UpdateInstanceCustomHealthStatus",
          "value": {}
         }
        },
@@ -570,7 +1524,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Cloud Map API (2017-03-14). Every other official operation returns HTTP 501 UnknownOperationException. Only HTTP namespaces are stored: no Route 53 hosted zone, DNS record, health check, service or instance exists, and CreatePrivateDnsNamespace, CreatePublicDnsNamespace, CreateService, RegisterInstance and DiscoverInstances return UnknownOperationException with HTTP 501. Namespace creation, update and deletion finish before the response. Each returns a new OperationId that names no stored operation; GetOperation and ListOperations return UnknownOperationException with HTTP 501, so use ListNamespaces to find a new namespace's Id. ServiceCount stays 0. ListNamespaces refuses Filters. Update requester IDs are accepted but not recorded. Validation failures detected by the simulator are reported as ValidationException, not the official InvalidInput code.",
+   "description": "Bounded simulator subset of the official AWS Cloud Map API (2017-03-14). Every other official operation returns HTTP 501 UnknownOperationException. HTTP namespaces own API-discoverable services and instance attributes in this team's regional SQLite store. DNS namespaces, DNS records and TTL, AWS Route 53 probes, auto-discovered EC2 addresses, and shared accounts are unsupported. Registration and deregistration commit with their operation receipt. GetOperation also reads newly created namespace-operation receipts; earlier releases never stored them. Successful custom health changes take effect after 30 seconds; health alone does not change the instance revision. At most 50 namespaces, 100 services per namespace, 100 instances per service; across the team, 10,000 instances with 16 MiB of attributes and 10,000 retained operation/request receipts per team. Receipts are retained for 24 hours. Native instance discovery uses randomized order with required and optional attribute filters; it makes no connection to a registered address.",
    "name": "AWS Cloud Map"
   }
  ],

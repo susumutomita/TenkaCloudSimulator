@@ -1,0 +1,644 @@
+{
+ "components": {
+  "schemas": {
+   "CancelResourceRequestInput": {
+    "additionalProperties": false,
+    "properties": {
+     "RequestToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RequestToken"
+    ],
+    "type": "object"
+   },
+   "CancelResourceRequestOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressEvent": {
+      "$ref": "#/components/schemas/ProgressEvent"
+     }
+    },
+    "type": "object"
+   },
+   "CreateResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DesiredState": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TypeName",
+     "DesiredState"
+    ],
+    "type": "object"
+   },
+   "CreateResourceOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressEvent": {
+      "$ref": "#/components/schemas/ProgressEvent"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Identifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TypeName",
+     "Identifier"
+    ],
+    "type": "object"
+   },
+   "DeleteResourceOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressEvent": {
+      "$ref": "#/components/schemas/ProgressEvent"
+     }
+    },
+    "type": "object"
+   },
+   "GetResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TypeName",
+     "Identifier"
+    ],
+    "type": "object"
+   },
+   "GetResourceOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceDescription": {
+      "$ref": "#/components/schemas/ResourceDescription"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetResourceRequestStatusInput": {
+    "additionalProperties": false,
+    "properties": {
+     "RequestToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RequestToken"
+    ],
+    "type": "object"
+   },
+   "GetResourceRequestStatusOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "HooksProgressEvent": {
+      "items": {
+       "$ref": "#/components/schemas/HookProgressEvent"
+      },
+      "type": "array"
+     },
+     "ProgressEvent": {
+      "$ref": "#/components/schemas/ProgressEvent"
+     }
+    },
+    "type": "object"
+   },
+   "HookProgressEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "FailureMode": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HookEventTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "HookStatus": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HookStatusMessage": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HookTypeArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HookTypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "HookTypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InvocationPoint": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListResourceRequestsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceRequestStatusFilter": {
+      "$ref": "#/components/schemas/ResourceRequestStatusFilter"
+     }
+    },
+    "type": "object"
+   },
+   "ListResourceRequestsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceRequestStatusSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/ProgressEvent"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListResourcesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceModel": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TypeName"
+    ],
+    "type": "object"
+   },
+   "ListResourcesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceDescriptions": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceDescription"
+      },
+      "type": "array"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProgressEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "enum": [
+       "NotUpdatable",
+       "InvalidRequest",
+       "AccessDenied",
+       "UnauthorizedTaggingOperation",
+       "InvalidCredentials",
+       "AlreadyExists",
+       "NotFound",
+       "ResourceConflict",
+       "Throttling",
+       "ServiceLimitExceeded",
+       "NotStabilized",
+       "GeneralServiceException",
+       "ServiceInternalError",
+       "ServiceTimeout",
+       "NetworkFailure",
+       "InternalFailure"
+      ],
+      "type": "string"
+     },
+     "EventTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "HooksRequestToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Identifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Operation": {
+      "enum": [
+       "CREATE",
+       "DELETE",
+       "UPDATE"
+      ],
+      "type": "string"
+     },
+     "OperationStatus": {
+      "enum": [
+       "PENDING",
+       "IN_PROGRESS",
+       "SUCCESS",
+       "FAILED",
+       "CANCEL_IN_PROGRESS",
+       "CANCEL_COMPLETE"
+      ],
+      "type": "string"
+     },
+     "RequestToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceModel": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RetryAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StatusMessage": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "Identifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Properties": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceRequestStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationStatuses": {
+      "items": {
+       "enum": [
+        "PENDING",
+        "IN_PROGRESS",
+        "SUCCESS",
+        "FAILED",
+        "CANCEL_IN_PROGRESS",
+        "CANCEL_COMPLETE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Operations": {
+      "items": {
+       "enum": [
+        "CREATE",
+        "DELETE",
+        "UPDATE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Identifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PatchDocument": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TypeName": {
+      "maxLength": 196,
+      "minLength": 10,
+      "type": "string"
+     },
+     "TypeVersionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TypeName",
+     "Identifier",
+     "PatchDocument"
+    ],
+    "type": "object"
+   },
+   "UpdateResourceOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressEvent": {
+      "$ref": "#/components/schemas/ProgressEvent"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Cloud Control API API (2021-09-30). Every other official operation returns HTTP 501 UnknownOperationException. AWS::SSM::Parameter accepts explicitly named Standard String parameters. The native SSM API shares the same values and versions. ListResources returns identifiers. GetResource omits write-only properties. Create, update and delete persist asynchronous work and its final status. A client token is retained for 36 hours and finished requests for seven days. The local history holds at most 1024 requests per team. Request history is scoped to its submitting principal and Region. Update supports RFC 6902 test, add and replace on /Value. Other resource types, roles, type versions, tag operations and resource model filters are outside this local handler. Cloud Control actions require wildcard IAM permission as well as the native permissions used by the selected handler.",
+  "title": "AWS Cloud Control API (simulator catalog)",
+  "version": "2021-09-30"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "cloudcontrolJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "CloudApiService.CancelResourceRequest",
+        "CloudApiService.CreateResource",
+        "CloudApiService.DeleteResource",
+        "CloudApiService.GetResource",
+        "CloudApiService.GetResourceRequestStatus",
+        "CloudApiService.ListResourceRequests",
+        "CloudApiService.ListResources",
+        "CloudApiService.UpdateResource"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "CancelResourceRequest": {
+         "summary": "X-Amz-Target: CloudApiService.CancelResourceRequest",
+         "value": {}
+        },
+        "CreateResource": {
+         "summary": "X-Amz-Target: CloudApiService.CreateResource",
+         "value": {}
+        },
+        "DeleteResource": {
+         "summary": "X-Amz-Target: CloudApiService.DeleteResource",
+         "value": {}
+        },
+        "GetResource": {
+         "summary": "X-Amz-Target: CloudApiService.GetResource",
+         "value": {}
+        },
+        "GetResourceRequestStatus": {
+         "summary": "X-Amz-Target: CloudApiService.GetResourceRequestStatus",
+         "value": {}
+        },
+        "ListResourceRequests": {
+         "summary": "X-Amz-Target: CloudApiService.ListResourceRequests",
+         "value": {}
+        },
+        "ListResources": {
+         "summary": "X-Amz-Target: CloudApiService.ListResources",
+         "value": {}
+        },
+        "UpdateResource": {
+         "summary": "X-Amz-Target: CloudApiService.UpdateResource",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Cloud Control API JSON 1.0 operations",
+    "tags": [
+     "AWS Cloud Control API"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Cloud Control API API (2021-09-30). Every other official operation returns HTTP 501 UnknownOperationException. AWS::SSM::Parameter accepts explicitly named Standard String parameters. The native SSM API shares the same values and versions. ListResources returns identifiers. GetResource omits write-only properties. Create, update and delete persist asynchronous work and its final status. A client token is retained for 36 hours and finished requests for seven days. The local history holds at most 1024 requests per team. Request history is scoped to its submitting principal and Region. Update supports RFC 6902 test, add and replace on /Value. Other resource types, roles, type versions, tag operations and resource model filters are outside this local handler. Cloud Control actions require wildcard IAM permission as well as the native permissions used by the selected handler.",
+   "name": "AWS Cloud Control API"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/cloudcontrol/2021-09-30/service-2.json",
+  "sha256": "ed1a147853a43d7f35844731d5c8208b0d3bed8d5d7c5bf95da818103f1c0e89",
+  "license": "Apache-2.0"
+ }
+}
