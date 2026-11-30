@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "c927a4f7d7b2da4f25f08162028b9fd36f87d386",
+  "base_sha": "ff8110884c7d32a81f9b5d81ca21cc97549d3c56",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "0b3001ae39e6867cd33addcfdb04c582911bad6daad94291b66e1ee5fc929b00",
+      "sha256": "61d0656b0870c232cf7cb51492c36aab50c8e2ce0b5469722d200d20c71d874d",
       "disposition": "documentation",
       "reason": "Explain the bounded PCS queue ownership, availability refusal and historical cleanup without a provisioning claim; keep the existing main service entries.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c1afc49965b69ec4b6c6f2649e563481afcb6643dad4b1230b4e3cac9584aa89",
+      "sha256": "30a5dc4c36ec1d7733878456cc3890c7076084e10dad25a5bffdcd1b25ad7689",
       "disposition": "documentation",
       "reason": "Document canonical PCS IAM, pending status and the available historical detachment/storage path, distinct from all current main workflows.",
       "models": []

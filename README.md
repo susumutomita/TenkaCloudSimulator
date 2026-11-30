@@ -120,7 +120,7 @@ console, CloudFormation adapter or Challenge integration.
   [SQS](docs/sqs.md), [SNS](docs/sns.md) (local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
   [CloudWatch Logs](docs/cloudwatch-logs.md), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
 - [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
-- [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database.
+- [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database. A case can carry the AMS Advanced incident service code.
 - [Migration Hub](docs/aws-migration-hub.md) tracks task and application reports against a team’s local S3 inventory. Import the CSV through Application Discovery Service and read progress, history and server associations through Migration Hub.
 - [AWS Cloud Control API](docs/aws-cloud-control.md) creates, reads, updates and deletes native SSM Standard String parameters. Follow the returned request token to completion or cancel a pending change.
 - [Cloud9 environment sharing](docs/aws-cloud9.md) stores environment membership and permissions in the team database. Invite an active local STS session of a native IAM role through the Cloud9 Console, SDK or API reference.

@@ -8,7 +8,7 @@
 
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
-[AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。AWS やメールへの外部送信は行わない。
+[AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。作成時に指定された AMS Advanced のインシデント分類はケースと同じトランザクションで保存し、過去のケースには補完しない。AWS やメールへの外部送信は行わない。
 [AWS Migration Hub](../aws-migration-hub.md) はチームの S3 オブジェクトを Discovery の認可済み SQLite トランザクションで読み、実際の CSV からサーバー、アプリケーション、所属を登録する。移行タスクとその履歴はストリームが所有し、インポートの削除は参照元のアプリ報告とサーバー関連付けを同じトランザクションで消す。
 
 [AWS Cloud Control API](../aws-cloud-control.md) は、チームごとの SQLite に申請者・リージョン・要求と結果を保持する。作成・変更・削除を受け付けた後、ワーカーは申請者の現在の権限と CloudFormation スタックの所有権を確認し、ネイティブ SSM パラメータの変更と最終状態を同じトランザクションで確定する。再起動後は保留要求の処理を再開する。
