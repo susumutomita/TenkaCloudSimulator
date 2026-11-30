@@ -170,7 +170,7 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 		got := manifest.Services[federationService]
 		want := []string{"CreateUserPool", "DescribeUserPool", "ListUserPools", "DeleteUserPool", "CreateGroup", "GetGroup", "UpdateGroup", "DeleteGroup", "ListGroups", "AdminCreateUser", "AdminGetUser", "AdminDeleteUser", "AdminAddUserToGroup", "AdminRemoveUserFromGroup", "AdminListGroupsForUser", "ListUsersInGroup", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "AdminConfirmSignUp", "SignUp", "InitiateAuth", "GetUser", "RevokeToken"}
 		if enable {
-			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider")
+			want = append(want, "CreateIdentityProvider", "DescribeIdentityProvider", "UpdateUserPoolClient")
 		}
 		if got.Console || got.Scalar || !got.SignIn || got.MetadataOnly || !slices.Equal(got.Operations, want) ||
 			(got.LocalFederationConfiguration != nil) != enable {
@@ -238,20 +238,47 @@ func TestCognitoFederationConfigSignedNativeLifecycle(t *testing.T) {
 	badRegion := federationSignedRequest("DescribeUserPoolClient", selector, "", "us-west-2", federationService, peer, nil)
 	federationAssertResponse(t, native, badRegion, 400, "InvalidParameterException")
 
+	updateFields := make(map[string]any, len(clientFields))
+	for key, value := range clientFields {
+		updateFields[key] = value
+	}
+	delete(updateFields, "GenerateSecret") // Create-only in the AWS wire model.
+	updateFields["ClientId"] = result.UserPoolClient.ClientId
+	updateFields["ClientName"] = "updated fixture web"
+	updateBody := federationWireBody(t, updateFields)
+	call(native, "UpdateUserPoolClient", updateBody, "app-owner", 403, "AccessDeniedException")
+	federationFixtureIAM(t, native, "client-updater", []string{"cognito-idp:UpdateUserPoolClient"}, arn)
+	// Configure separate Update and Describe permissions; Update does not
+	// read back arbitrary clients or acquire provider management authority.
+	call(native, "DescribeUserPoolClient", selector, "client-updater", 403, "AccessDeniedException")
+	updated := call(native, "UpdateUserPoolClient", updateBody, "client-updater", 200, "")
+	if !strings.Contains(updated.Body.String(), `"ClientName":"updated fixture web"`) ||
+		!strings.Contains(updated.Body.String(), `"ClientId":"`+result.UserPoolClient.ClientId+`"`) {
+		t.Fatal("signed Update did not preserve the client identity and exact replacement")
+	}
+	if described := call(native, "DescribeUserPoolClient", selector, "app-owner", 200, ""); described.Body.String() != updated.Body.String() {
+		t.Fatal("signed Describe is not the same stored projection as Update")
+	}
+	call(native, "UpdateUserPoolClient", strings.Replace(updateBody, id, other, 1), "client-updater", 403, "AccessDeniedException")
+	call(native, "UpdateUserPoolClient", strings.Replace(updateBody, id, other, 1), "", 400, "ResourceNotFoundException")
+
 	// Reopening the same file never implicitly enables the feature.
 	disabled := localFederationFixture(t, database, false)
 	capability(disabled, false)
-	for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient"} {
+	for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "CreateUserPoolClient", "DescribeUserPoolClient", "UpdateUserPoolClient"} {
 		call(disabled, op, `{}`, "", 400, "UnknownOperationException")
 	}
 	fresh := localFederationFixture(t, database, true)
 	call(fresh, "DescribeIdentityProvider", providerSelector, "", 200, "")
-	call(fresh, "DescribeUserPoolClient", selector, "", 200, "")
+	if described := call(fresh, "DescribeUserPoolClient", selector, "", 200, ""); described.Body.String() != updated.Body.String() {
+		t.Fatal("Update lost its new revision after reopening the same SQLite file")
+	}
 	body := federationWireBody(t, map[string]any{"UserPoolId": id})
 	call(fresh, "DeleteUserPool", body, "", 200, "")
 	call(fresh, "DescribeIdentityProvider", providerSelector, "", 400, "ResourceNotFoundException")
 	call(fresh, "DescribeUserPoolClient", selector, "", 400, "ResourceNotFoundException")
-	for _, op := range []string{"DeleteIdentityProvider", "ListUserPoolClients", "UpdateUserPoolClient", "InitiateAuth", "CreateUserPoolDomain"} {
+	call(fresh, "UpdateUserPoolClient", updateBody, "", 400, "ResourceNotFoundException")
+	for _, op := range []string{"DeleteIdentityProvider", "ListUserPoolClients", "InitiateAuth", "CreateUserPoolDomain"} {
 		call(fresh, op, `{}`, "", 400, "UnknownOperationException")
 	}
 }

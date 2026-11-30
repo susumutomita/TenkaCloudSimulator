@@ -31,14 +31,14 @@ func cognitoUserPoolCapabilities(localFederation, participantUI bool) map[string
 	c["operations"] = append(ops, cognitoidp.PasswordPublicOperations()...)
 	c["passwordClient"] = map[string]any{"console": participantUI, "scalar": participantUI, "reference": "/_simulator/docs/cognito-password.html", "flows": []string{"USER_PASSWORD_AUTH", "REFRESH_TOKEN_AUTH"}, "confirmation": "signed AdminConfirmSignUp", "accessTokenSeconds": 3600, "idTokenSeconds": 3600, "refreshTokenDays": 30, "keyAlgorithm": "RS256", "groupClaims": true}
 	if localFederation {
-		c["operations"] = append(c["operations"].([]string), "CreateIdentityProvider", "DescribeIdentityProvider")
+		c["operations"] = append(c["operations"].([]string), "CreateIdentityProvider", "DescribeIdentityProvider", "UpdateUserPoolClient")
 		c["localFederationConfiguration"] = map[string]any{
 			"mode": "explicit signed numeric-loopback configuration only", "providerType": "SAML",
 			"providers": []string{"Keycloak", "Entra"}, "metadata": "synthetic inline MetadataFile only",
 			"publicClientProfile": "authorization_code, S256 configuration only",
 			"requestBytes":        cognitoidp.RequestLimit, "console": false, "scalar": false, "signIn": false,
 		}
-		c["unsupported"] = []string{"federation client/provider update, list and individual delete", "group IAM roles",
+		c["unsupported"] = []string{"federation provider update, client/provider list and individual delete", "app client settings outside the local public code profile", "group IAM roles",
 			"SAML and OAuth sign-in in the management profile", "MFA and password change challenges", "triggers", "active deletion protection"}
 	}
 	return c

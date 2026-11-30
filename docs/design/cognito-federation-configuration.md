@@ -2,7 +2,7 @@
 
 This [#253](https://github.com/susumutomita/TenkaCloudSimulator/issues/253)
 slice stores and inspects local test configuration. It does **not** enable
-federation sign-in. Normal launches support the [pool, group and administrator directory operations](cognito-user-pools.md).
+federation sign-in on its own. Normal launches support the [pool, group and administrator directory operations](cognito-user-pools.md).
 
 Launch the ordinary simulator with `--cognito-local-federation-config` to
 enable this configuration slice. The flag requires authenticated numeric
@@ -19,12 +19,20 @@ the intended input is a compact self-contained local test document.
 | `CreateIdentityProvider` | `UserPoolId`, `ProviderName` (`Keycloak` or `Entra`), `ProviderType: "SAML"`, `ProviderDetails: {"MetadataFile":"<xml>"}`, optional `AttributeMapping`. |
 | `DescribeIdentityProvider` | `UserPoolId` and `ProviderName`. Both provider operations return `IdentityProvider` with provider name/type, pool ID, supported optional mappings, and the one selected `SSORedirectBindingURI`. The source XML, certificate and private revision do not appear in a response. |
 | `CreateUserPoolClient` | `UserPoolId`, `ClientName`, `CallbackURLs`, `SupportedIdentityProviders`, `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. `GenerateSecret` may be omitted or exactly `false`. |
-| `DescribeUserPoolClient` | `UserPoolId` and the `ClientId` from creation. Both client operations return just the supported `UserPoolClient` metadata, not a secret or token. |
+| `DescribeUserPoolClient` | `UserPoolId` and the `ClientId` from creation. Each supported client operation returns just the supported `UserPoolClient` metadata, not a secret or token. |
+| [`UpdateUserPoolClient`](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UpdateUserPoolClient.html) | The existing client’s `UserPoolId` and `ClientId`, plus the **complete** supported profile: `ClientName`, `CallbackURLs`, `SupportedIdentityProviders`, `AllowedOAuthFlows: ["code"]`, `AllowedOAuthFlowsUserPoolClient: true`, and `AllowedOAuthScopes` including `openid`. Only existing federation clients and current named providers in the same pool qualify. |
 
-These four operations are advertised only when the option is enabled.
-Individual client/provider update, list and delete operations remain
+These five federation-profile operations are available only when the option is enabled.
+Provider update, client/provider list and individual deletes remain
 unsupported; existing `DeleteUserPool` removes the owned configuration.
-Nondefault fields are not silently ignored. The allowlisted protocol shape
+AWS Update can reset omitted settings to defaults. The local hosted profile
+cannot represent an omitted or disabled OAuth configuration, so incomplete
+requests are rejected rather than treated as partial updates. Use the
+supported settings from `DescribeUserPoolClient` with the desired changes.
+The simulator rejects unsupported fields even when a caller supplies an AWS
+default or an empty list (including `GenerateSecret`, `DefaultRedirectURI`,
+`LogoutURLs`, explicit non-hosted auth and token policy settings).
+The allowlisted protocol shape
 does not imply compatibility with broader Cognito tooling or provider configs.
 
 The publisher is constructed explicitly for the provider layer's trusted scope
@@ -44,6 +52,7 @@ commit one cross-layer transaction.
 | --- | --- |
 | Add provider | [CreateIdentityProvider](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateIdentityProvider.html) policy. Exact `Keycloak` or `Entra` label; one operator-supplied inline SAML metadata entity and IdP role with one current explicitly pinned public X.509 signing certificate. |
 | Add public client | [CreateUserPoolClient](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_CreateUserPoolClient.html) policy. Server-generated ID, 1–5 exact loopback callbacks, 1–2 existing providers from the same live pool, `openid` and optional `email` or `profile` only. The only representable profile is public authorization code with `S256` ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)). |
+| Replace public client profile | Its own `UpdateUserPoolClient` policy on the exact existing pool ARN. The scoped transaction verifies the old client and named providers and replaces just that client’s allowed settings without changing its ID. It commits a fresh canonical revision. Optional hosted authorization consumes the new profile on its next request, with all of its existing HTTPS, state and signature checks. |
 | Inspect binding | Both `DescribeUserPoolClient` and `DescribeIdentityProvider` policies. Match client ID, its registered provider, exact callback string, declared `S256`, requested scopes and current pin in the same pool/revision. A supplied prior revision must still be current. This is a configuration read, not authentication. |
 | Remove client/provider | The corresponding `DeleteUserPoolClient` or `DeleteIdentityProvider` policy. Provider removal fails while a client references it; it never deletes clients under the provider's policy. Pool deletion removes all configuration without a separate cleanup call. |
 
@@ -57,9 +66,10 @@ is an operator's trust input, not proof that the metadata document was signed.
 RSA pins require an odd 2048–4096-bit modulus and odd exponent from 3 through
 2³¹−1, matching the pinned Go verifier's accepted public key shape and the
 local size limit.
-A callback must be a canonical numeric-loopback HTTP origin with explicit
+A configured callback must be a canonical numeric-loopback HTTP(S) origin with explicit
 port and path and cannot preselect OAuth response parameters. Registered
-callback strings are compared without normalization.
+callback strings are compared without normalization. The separately enabled
+hosted browser profile still requires HTTPS on the same numeric loopback host.
 
 The versioned projection fits in the canonical pool's 64 KiB metadata slot,
 capped at two providers and ten clients per pool. A read or failed edit does
@@ -70,10 +80,9 @@ and revision expectations are copied before a policy callback so the checked
 and used inputs are the same. The implementation does not fetch configuration
 or send anything to a broker.
 
-Later work will need service-provider metadata, fully validated signed SAML
-and request correlation,
-real PKCE proof, replay/expiry, and scoped issuance checks before login is
-exposed. In particular, a future multi-step operation must check its original
-config revision and pool lifetime again in the transaction that commits it.
-No live Entra/Keycloak, SDK compatibility beyond the existing metadata
-profile, or ProtoShip sign-in is implied.
+The separately enabled local hosted browser uses this saved configuration.
+It still requires the existing signed trust registration (older metadata-only
+providers cannot sign in), validated SAML, PKCE, expiry, and the same original
+configuration revision. An update is not a login and does not make a pending
+browser operation valid under the new revision. No live Entra/Keycloak, SDK
+compatibility beyond this metadata profile, or ProtoShip sign-in is implied.
