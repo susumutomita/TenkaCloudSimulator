@@ -290,8 +290,13 @@ def browser_flow(browser, origin, token, bundle_sha, east, west, original, sibli
                 page.wait_for_timeout(10)
             expect(page.get_by_text(SAVED, exact=True)).to_have_count(0)
             expect(dialog).to_be_visible()
-            # The modal may hide its background from the accessibility tree.
-            expect(page.get_by_role('button', name='Services', exact=True, include_hidden=True)).to_be_disabled()
+            # Cloudscape can leave both ordinary and modal-background trigger
+            # copies in the DOM. Require that every present copy is locked.
+            services = page.get_by_role('button', name='Services', exact=True, include_hidden=True)
+            triggers = services.all()
+            assert triggers, 'Services trigger was not present during save'
+            for trigger in triggers:
+                expect(trigger).to_be_disabled()
             with page.expect_response(lambda result: named_describe(result.request, origin)) as native_read:
                 pending.pop().continue_()
             assert native_read.value.status == 200 and 'etag' not in native_read.value.all_headers()

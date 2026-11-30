@@ -245,7 +245,7 @@
     },
     {
       "path": "test/e2e/ecr_tag_mutability_console.py",
-      "sha256": "2230b15065ed1e1275d3766418ff2a88abe6dfe02a7384f2a380bff766548a08",
+      "sha256": "7e16e0ae909441adef3ebe14a21e32c08ab1d2022e628760e6f0921a783118d9",
       "disposition": "test-support",
       "reason": "Verify exact synthetic local HTTP/SQLite or browser contract.",
       "models": []
