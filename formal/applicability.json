@@ -51,6 +51,13 @@
       "models": []
     },
     {
+      "path": "cmd/simulator/local_saml_setup_test.go",
+      "sha256": "bf09fc5868f7d22c2841e6ef5ddf33b3ee8fc9b6ecf6b49d2f198cc18c8416b2",
+      "disposition": "test-support",
+      "reason": "Cover local sign-out setup and browser-session refusal, retention, and cleanup conditions without changing the runtime.",
+      "models": []
+    },
+    {
       "path": "docs/design/0001-go-standalone.md",
       "sha256": "950a8ad4f9b93dd3c152b35147de19ddb4af250465d67ac107bb5d13143996d6",
       "disposition": "documentation",
@@ -274,9 +281,9 @@
     },
     {
       "path": "internal/aws/cognitoidp/hosted_logout_test.go",
-      "sha256": "b456059960cc5d72665d6dd434a80a4ac26d1c22f85683116f845a261a4ce767",
+      "sha256": "1edafa709fb801b4e1354999eb3a50d14114a36d0baccdb873d3951b7ce561be",
       "disposition": "test-support",
-      "reason": "Exercise the explicit signed managed sign-out path and preserve established native setup and default startup behavior.",
+      "reason": "Cover local sign-out setup and browser-session refusal, retention, and cleanup conditions without changing the runtime.",
       "models": []
     },
     {

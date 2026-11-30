@@ -345,3 +345,141 @@ func TestLocalSAMLSetupReadySchemaContainsNoSecretOrPrivatePath(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalSAMLSetupRequiresAnExactDistinctLogoutPath(t *testing.T) {
+	root := localSAMLSetupTestRoot(t)
+	const callback = "https://127.0.0.1:18443/auth/callback"
+	const valid = "https://127.0.0.1:18443/signed-out"
+	for _, tc := range []struct {
+		name, value, wantError string
+	}{
+		{"normal", valid, ""},
+		{"same path", callback, "exact distinct sign-out URL"},
+		{"another application port", "https://127.0.0.1:18444/signed-out", "exact distinct sign-out URL"},
+		{"different scheme", "http://127.0.0.1:18443/signed-out", "exact distinct sign-out URL"},
+		{"duplicated slash", "https://127.0.0.1:18443/return//signed-out", "sign-out path is not canonical"},
+		{"relative path segment", "https://127.0.0.1:18443/return/../signed-out", "sign-out path is not canonical"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := append(localSAMLSetupTestArgs(root, callback), "--logout-url", tc.value)
+			opts, err := parseLocalSAMLSetup(a, io.Discard)
+			if tc.wantError == "" {
+				if err != nil || opts.logoutURL != valid {
+					t.Fatal("valid exact logout URL not retained", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatal("wrong result for an unsupported logout profile", err)
+			}
+		})
+	}
+}
+
+func TestLocalSAMLSetupPrivateInputFailuresBeforeBinding(t *testing.T) {
+	root := localSAMLSetupTestRoot(t)
+	const callback = "https://127.0.0.1:18443/callback"
+	good := localSAMLSetupTestArgs(root, callback)
+	private := []byte("unused-synthetic-operator-test-value-aaaaaaaaaa")
+	if err := os.WriteFile(good[1], private, 0600); err != nil {
+		t.Fatal(err)
+	}
+	openDir := filepath.Join(root, "open")
+	if err := os.Mkdir(openDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(openDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	nonprivateParentToken := filepath.Join(openDir, "operator")
+	if err := os.WriteFile(nonprivateParentToken, private, 0600); err != nil {
+		t.Fatal(err)
+	}
+	conflictingDir := filepath.Join(root, "existing")
+	if err := os.Mkdir(conflictingDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	badToken := filepath.Join(root, "short-token")
+	if err := os.WriteFile(badToken, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct {
+		name, expect string
+		ctx          context.Context
+		args         []string
+	}{
+		{"canceled", context.Canceled.Error(), canceled, good},
+		{"missing token", "existing private management token", t.Context(), []string{"--token-file", filepath.Join(root, "missing"), "--fixture-dir", good[3], "--callback-url", callback}},
+		{"nonprivate token parent", "existing private management token", t.Context(), []string{"--token-file", nonprivateParentToken, "--fixture-dir", good[3], "--callback-url", callback}},
+		{"invalid token", "invalid local SAML setup management token", t.Context(), []string{"--token-file", badToken, "--fixture-dir", good[3], "--callback-url", callback}},
+		{"nonprivate state parent", "existing private directory", t.Context(), []string{"--token-file", good[1], "--fixture-dir", filepath.Join(openDir, "fixture"), "--callback-url", callback}},
+		{"already existing state", "fixture directory must be new and private", t.Context(), []string{"--token-file", good[1], "--fixture-dir", conflictingDir, "--callback-url", callback}},
+		{"nonabsolute path", "requires explicit absolute", t.Context(), []string{"--token-file", "operator", "--fixture-dir", good[3], "--callback-url", callback}},
+		{"unrecognized trailing argument", "invalid local SAML setup arguments", t.Context(), append(slices.Clone(good), "extra")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := runLocalSAMLSetupWithListener(tc.ctx, tc.args, &out, func(string, string) (net.Listener, error) {
+				t.Fatal("unsuitable configuration reached a listener")
+				return nil, nil
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.expect) || strings.Contains(err.Error(), root) || out.Len() != 0 {
+				t.Fatal("launcher did not refuse unsuitable inputs before publishing availability", err)
+			}
+		})
+	}
+	if content, err := os.ReadFile(good[1]); err != nil || !bytes.Equal(content, private) {
+		t.Fatal("failed setup changed caller-owned management token", err)
+	}
+	if _, err := os.Stat(conflictingDir); err != nil {
+		t.Fatal("failed setup touched the existing directory", err)
+	}
+}
+
+func TestLocalSAMLSetupRejectsUnconfirmedPoolBeforeAppEnrollment(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		readErr       error
+	}{
+		{"native refusal", "could not create the local SAML setup pool", errors.New("synthetic pool operation refused")},
+		{"missing pool ID", "invalid local SAML setup pool", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, client, err := localSAMLSetupBootstrap(t.Context(), func(_ context.Context, op string, _, _ any) error {
+				if op != "CreateUserPool" {
+					t.Fatal("client enrolled before the native pool was confirmed")
+				}
+				return tc.readErr
+			}, "https://127.0.0.1:18443/callback", "https://127.0.0.1:18443/signed-out")
+			if pool != "" || client != "" || err == nil || err.Error() != tc.message {
+				t.Fatal("unconfirmed setup disclosed identifiers or failed to refuse", err)
+			}
+		})
+	}
+}
+
+func TestLocalSAMLSetupRefusesDuplicateListenerOrigins(t *testing.T) {
+	root := localSAMLSetupTestRoot(t)
+	args := localSAMLSetupTestArgs(root, "https://127.0.0.1:18443/callback")
+	if err := os.WriteFile(args[1], []byte("test-setup-only-abcdefghijklmnopqrstuvwxyz"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var set [2]localSAMLSetupTestListener
+	var count int
+	var out bytes.Buffer
+	err := runLocalSAMLSetupWithListener(t.Context(), args, &out, func(string, string) (net.Listener, error) {
+		if count >= len(set) {
+			t.Fatal("attempted a third listener after the origin collision")
+		}
+		x := &set[count]
+		count++
+		return x, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "listener origins must be distinct") || out.Len() != 0 ||
+		count != 2 || set[0].closed != 1 || set[1].closed != 1 {
+		t.Fatal("duplicate listeners did not refuse the launch and close both partial listeners", err)
+	}
+	if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("duplicate listener failure left fixture state")
+	}
+}
