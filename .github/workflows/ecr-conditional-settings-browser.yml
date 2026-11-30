@@ -1,0 +1,47 @@
+name: ECR conditional settings real browser
+on:
+  push:
+    branches: ['verify/ecr-tag-settings-4ca7d8b7b8']
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: ECR repository settings native and Chromium
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 4ca7d8b7b82041f71306e7916b2747ee378aedfd
+          persist-credentials: false
+      - uses: actions/setup-go@v6.5.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Build the exact simulator tree
+        run: |
+          test "$(git rev-parse HEAD)" = 4ca7d8b7b82041f71306e7916b2747ee378aedfd
+          test "$(git rev-parse HEAD^{tree})" = 7626815881bcc58d1086b8da8b76989c95345b9f
+          test -z "$(git status --porcelain)"
+          test "$(id -u)" -ne 0
+          echo 'f6797b71f0166b13b0b0e6d698c50e3e0e3742fc08be5566ce30d8a261b8459a  internal/server/web/app.js' | sha256sum --check
+          make build
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.revision=4ca7d8b7b82041f71306e7916b2747ee378aedfd'
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.modified=false'
+      - name: Provision pinned browser and SDK dependencies
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -c 'import sys; assert sys.version_info[:3] == (3, 12, 16)'
+          "$python" -m venv "$RUNNER_TEMP/ecr-env"
+          "$RUNNER_TEMP/ecr-env/bin/pip" install -r scripts/requirements-test.txt
+          "$RUNNER_TEMP/ecr-env/bin/pip" check
+          "$RUNNER_TEMP/ecr-env/bin/playwright" install --with-deps chromium
+      - name: Drive the real console and native AWS SDK on isolated loopback
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/ecr-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export CONSOLE_SHA256='f6797b71f0166b13b0b0e6d698c50e3e0e3742fc08be5566ce30d8a261b8459a'
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/ecr_tag_mutability_console.py' test "$python"
