@@ -2,6 +2,12 @@
 
 This is a source ledger for the menu and catalog entry points, not the console's route table, an authorization check, or a claim of AWS console parity. The ledger and tests do not change runtime behavior. The AWS product vocabulary follows the [AWS Cloud Practitioner in-scope category list](https://docs.aws.amazon.com/aws-certification/latest/cloud-practitioner-02/clf-02-in-scope-services.html), which is not an exhaustive service list. In particular, use the category labels Analytics, Business Applications, Cloud Financial Management, Frontend Web and Mobile, and Migration and Transfer rather than putting every catalog binding under Management and Governance.
 
+## Adding a model or route
+
+The normal CI gate reads the pinned AWS catalog selection, the AWS entries in the console service table and four canonical regional route builders. If a new identity is not covered, add a reviewed product or child mapping, or add an issue-backed `reference-only` or `tracked-gap` disposition to the [debt fixture](../test/console/fixtures/aws-navigation-debt.json). A model disposition must name a selected operation; a route disposition must use its exact registered path. Retire inherited gaps when they are resolved and remove obsolete explicit dispositions.
+
+The historical debt set records exact identities, not a number of missing screens. The gate does not cover deep links outside the enumerated registrations, same-ID subroutes, authorization, mounted visibility, or operation behavior. Exercise changed workflows separately in the authenticated console against the native service.
+
 ## Read the ledger
 
 [`aws-navigation-coverage.mjs`](../tools/console/src/aws-navigation-coverage.mjs) assigns each reviewed product an explicit primary landing and, when appropriate, child destinations. A primary landing is a proposed menu entry, not evidence of an existing menu card. A child may have a valid direct URL or native API while sharing its parent's product card. Examples:

@@ -1,0 +1,40 @@
+{
+  "baseline": {
+    "commit": "2e04eb4df7fd109a4e5edb7e9de364a138d775c4",
+    "tree": "6fd2601a53e69447038b85a03f6f8f2ebcfbceff",
+    "selectionSha256": "4412b2668879e38c1f480ba4150389bc9688545105020baeb97a4454309570ca"
+  },
+  "inherited": {
+    "models": [
+      "account", "acm-pca", "amp", "appfabric", "appflow", "appmesh", "apprunner", "appsync",
+      "artifact", "auditmanager", "autoscaling", "b2bi", "bedrock", "bedrock-agentcore-control",
+      "billingconductor", "braket", "chatbot", "chime-sdk-identity", "chime-sdk-media-pipelines",
+      "chime-sdk-voice", "cleanrooms", "cleanroomsml", "cloud9", "cloudcontrol", "clouddirectory",
+      "cloudsearch", "codeartifact", "codecommit", "codeconnections", "codedeploy", "codeguruprofiler",
+      "comprehend", "dataexchange", "datazone", "deadline", "detective", "devicefarm", "dlm", "drs",
+      "dsql", "entityresolution", "firehose", "fis", "fms", "forecast", "frauddetector", "gamelift",
+      "gameliftstreams", "grafana", "greengrassv2", "groundstation", "guardduty", "healthlake",
+      "inspector2", "iot", "iotfleetwise", "iotsitewise", "iottwinmaker", "iotwireless", "ivs",
+      "ivs-realtime", "ivschat", "kafka", "kendra", "keyspaces", "kinesisvideo", "lakeformation",
+      "lexv2-models", "license-manager", "location", "m2", "macie2", "managedblockchain",
+      "mediaconnect", "mediaconvert", "medialive", "mediapackage", "mediapackage-vod", "mediapackagev2",
+      "mediatailor", "medical-imaging", "memorydb", "mq", "mwaa", "network-firewall", "networkmanager",
+      "notifications", "odb", "omics", "outposts", "payment-cryptography", "pcs", "personalize",
+      "pinpoint", "pinpoint-sms-voice-v2", "polly", "proton", "qbusiness", "quicksight", "rekognition",
+      "repostspace", "resiliencehub", "resource-explorer-2", "resource-groups",
+      "route53-recovery-control-config", "rtbfabric", "sagemaker", "security-ir", "securityhub",
+      "securitylake", "serverlessrepo", "servicediscovery", "shield", "signer", "sso-admin",
+      "textract", "tnb", "transcribe", "transfer", "translate", "verifiedpermissions", "vpc-lattice",
+      "workmail", "workspaces", "workspaces-thin-client"
+    ],
+    "routes": [
+      ["aiops", "/cloudwatch-ai-operations"],
+      ["autoscaling-plans", "/autoscaling-plans"],
+      ["codestar-notifications", "/codestar-notifications"],
+      ["elasticloadbalancing", "/elasticloadbalancing"],
+      ["simpledb", "/simpledb"]
+    ]
+  },
+  "retired": [],
+  "tracked": []
+}
