@@ -235,7 +235,7 @@ def browser_flow(browser, origin, token, bundle_sha, east, west, original, sibli
         page = context.new_page()
         page.set_default_timeout(12_000)
         page.on('pageerror', lambda error: errors.append(type(error).__name__))
-        page.on('request', requests.append)
+        page.on('request', lambda request: requests.append(request))
         with page.expect_response(lambda result: result.url == origin + ASSET and result.status == 200) as script:
             page.goto(origin + CONSOLE)
         assert hashlib.sha256(script.value.body()).hexdigest() == bundle_sha, 'wrong served Console script'
