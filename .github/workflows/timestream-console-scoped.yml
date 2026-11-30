@@ -1,0 +1,50 @@
+name: Scoped Timestream console and native verification
+on:
+  push:
+    branches: ['verify/timestream-console-9e3ad6b1d7']
+permissions:
+  contents: read
+jobs:
+  timestream:
+    name: Timestream saved record, query and layout
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 9e3ad6b1d7032bcc938dde446eee980a9f8d895f
+          persist-credentials: false
+      - uses: actions/setup-go@v6.5.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Build the exact tree
+        run: |
+          test "$(git rev-parse HEAD)" = 9e3ad6b1d7032bcc938dde446eee980a9f8d895f
+          test "$(git rev-parse HEAD^{tree})" = 61c3ad0c14f11324d8d94a7f889c9e715f1141fa
+          test -z "$(git status --porcelain)"
+          test "$(id -u)" -ne 0
+          make build
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.revision=9e3ad6b1d7032bcc938dde446eee980a9f8d895f'
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.modified=false'
+      - name: Install pinned browser, SDK and accessibility dependencies
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -c 'import sys; assert sys.version_info[:3] == (3, 12, 16)'
+          "$python" -m venv "$RUNNER_TEMP/timestream-env"
+          "$RUNNER_TEMP/timestream-env/bin/pip" install -r scripts/requirements-test.txt
+          "$RUNNER_TEMP/timestream-env/bin/pip" check
+          "$RUNNER_TEMP/timestream-env/bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/timestream-env/bin/python" scripts/get-audit-tools.py "$RUNNER_TEMP/timestream-audit"
+      - name: Drive real Chromium, the AWS SDK and Scalar on isolated loopback
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/timestream-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export AXE_SCRIPT="$RUNNER_TEMP/timestream-audit/axe.min.js"
+          export SIMULATOR_REPORTS="$RUNNER_TEMP/timestream-reports"
+          export CHROMIUM_EXECUTABLE=$("$python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_EXECUTABLE"
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/timestream_records.py' test "$python"
