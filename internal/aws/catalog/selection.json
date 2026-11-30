@@ -509,6 +509,16 @@
     "UpdateEnvironment",
     "UpdateEnvironmentMembership"
   ],
+  "cloudcontrol": [
+    "CancelResourceRequest",
+    "CreateResource",
+    "DeleteResource",
+    "GetResource",
+    "GetResourceRequestStatus",
+    "ListResourceRequests",
+    "ListResources",
+    "UpdateResource"
+  ],
   "clouddirectory": [
     "CreateFacet",
     "CreateSchema",

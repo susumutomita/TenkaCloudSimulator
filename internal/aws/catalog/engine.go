@@ -25,6 +25,7 @@ type Config struct {
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
+	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
@@ -419,7 +420,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, invalid("Local foundation model catalog reads do not accept filters, query parameters or a body."))
 		return
 	}
-	if (b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
+	if (b.spec.Model == "cloudcontrol" || b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
 		e.fail(w, b, op, invalid("Expected one JSON request without duplicate fields."))
 		return
 	}
@@ -741,6 +742,10 @@ func (b *binding) status(code, kind string) int {
 	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "service-quotas" && code == "AccessDeniedException" {
 		return http.StatusBadRequest
+	}
+	// The Cloud Control API documents this named exception as HTTP 500.
+	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
+		return http.StatusInternalServerError
 	}
 	if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
 		return shape.Error.HTTPStatus

@@ -395,7 +395,7 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		if _, present := raw["Description"]; present {
 			description = &input.Description
 		}
-		version, err := g.Parameters.Put(region, input.Name, input.Type, input.Value, description, input.Overwrite)
+		version, err := g.Parameters.PutContext(r.Context(), region, input.Name, input.Type, input.Value, description, input.Overwrite)
 		if err != nil {
 			ssmError(w, err)
 			return

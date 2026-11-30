@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "8d95c9851fe5cb8e41938ea28f3efb368e5f01bf",
+  "base_sha": "3fcb0e8e02558ed230b5a0b761fe3cc812e947f2",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "a9eae3c0d6d16b0991e36911f428100cf2bc346da91de1a26bad32ba00d683dd",
+      "sha256": "87361b3509703e446ddebf432fabbc0be87198b0a60398fda84ff365040b2291",
       "disposition": "documentation",
       "reason": "Describe the signed opt-in app client Update boundary without claiming sign-in, issuance, Console or Scalar support.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "14901d78d33d41b7460b45ad3fe86228770a27bb54704d6ef7c50f8160794d98",
+      "sha256": "34c070a17fe79cd13dbb4ce4fcd962ca0ac89fe808a9858e7d04aa2851d17ae7",
       "disposition": "documentation",
       "reason": "Record the explicit numeric-loopback signed management profile, existing client identity and complete replacement, without enabling hosted login.",
       "models": []
@@ -65,7 +65,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "ab6ef6605a16d95e2e509c02247e1945b055e0cce734c6ad5ee9d3024a27fd6a",
+      "sha256": "de348e632707f6936f993d06ca1883ccb88a261860d11543dc5bcdb1545c8f67",
       "disposition": "formal-infrastructure",
       "reason": "Register the revised native admission bound, source scope, confirmed invariants and named sensitivity controls while retaining the previous inventory.",
       "models": []
@@ -138,7 +138,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6a8fd6394533b0fd5a3c204f9b80baea692b08a9ae55958ad2016b690110d516",
+      "sha256": "a1a37d1ddcbabd43ebcded975f954638a8943d3fc0dc71d165ce33aa6c835bea",
       "disposition": "formal-infrastructure",
       "reason": "Require the added named native Update/revision invariants and mutation inventory with their declared source scope; no simulator runtime behavior changes.",
       "models": []

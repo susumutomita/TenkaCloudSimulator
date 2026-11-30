@@ -15,6 +15,7 @@ import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import ServiceQuotas from './service-quotas.jsx';
 import CostExplorer from './cost-explorer.jsx';
+import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
 import {currentStream} from './kinesis-video-media.mjs';
@@ -165,6 +166,12 @@ function resourceGroupDetail(service, resource, detail, region) {
   return !!detail?.Name && detail.GroupArn === 'arn:aws:resource-groups:' + region + ':' + service.account + ':group/' + detail.Name;
 }
 
+export function catalogResource(service,kind){
+ const resources=service?.resources||[];
+ const selected=kind||(service?.model==='appstream'?'appBlock':'');
+ return resources.find(r=>r.kind===selected)||resources[0];
+}
+
 export default function CatalogView({region,request,mediaRequest,catalog,onSaving}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
@@ -183,7 +190,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  const [deregisterTarget,setDeregisterTarget]=useState(null);
  const revision=useRef(0),alive=useRef(true),writer=useRef(null);
  const service=(services||[]).find(s=>s.model===model);
- const resource=service?.resources?.find(r=>r.kind===(kind||(service?.model==='appstream'?'appBlock':'')))||service?.resources?.[0];
+ const resource=catalogResource(service,kind);
  const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
@@ -254,7 +261,7 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
-  if(!service||!resource||service.model==='service-quotas')return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  if(!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   if(!token)setPager({tokens:[''],index:0});
   try{
    let owner=preferred;if(parentResource){owner=await loadParents(epoch,preferred);if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
@@ -500,9 +507,14 @@ export default function CatalogView({region,request,mediaRequest,catalog,onSavin
   <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   <Button onClick={()=>{setModel('timestream-write');setKind('table')}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>
  </SpaceBetween>;
- if(service?.model==='service-quotas')return <SpaceBetween size="l">
-  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
-  {quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
+ if(['service-quotas','cloudcontrol'].includes(service?.model))return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
+   <CloudControl key={region} request={request} region={region} t={t} beginWrite={()=>{
+    if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+    return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
+   }}/> : <Alert type="info">{t('Cloud Control operations are unavailable.','Cloud Control の操作は利用できません。')}</Alert>) :
+   quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
  </SpaceBetween>;
  const singular=kindName(resource),many=appBlock?t('App blocks','App Block'):plural(singular);
  const createLabel=appBlock?t('Create app block','App Block を作成'):t('Create ','作成: ')+phrase(singular);

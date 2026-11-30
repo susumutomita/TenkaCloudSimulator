@@ -5397,6 +5397,66 @@ REQUIRED_SOURCE_SCOPES['StoreConnectionLifetime'] = {
     'internal/core/store.go', 'internal/core/store_connection_test.go',
 }
 
+BASE_MODELS.add('CloudControlParameterRequest')
+BASE_INVARIANTS['CloudControlParameterRequest'] = {
+    'TypeOK',
+    'Admission',
+    'DurableToken',
+    'PendingInvisible',
+    'RecoveryFrame',
+    'PeerIsolation',
+    'NativeEffect',
+    'TerminalResult',
+    'IdempotentReply',
+    'ReadBoundary',
+    'ProgressBoundary',
+    'WriteOnlyDescription',
+}
+REQUIRED_MUTANTS['CloudControlParameterRequest'] = {
+    'SkipControlAdmission',
+    'SkipNativeAdmission',
+    'PublishFailedSubmission',
+    'ForgetPendingToken',
+    'LosePendingAfterRestart',
+    'PublishRowDuringCommitFailure',
+    'CloseEventDuringCommitFailure',
+    'SkipWorkerRetry',
+    'RunWithoutCurrentControl',
+    'RunWithoutCurrentNative',
+    'AdoptStackOwnedResource',
+    'IgnoreResourceExistence',
+    'RunCanceledIntent',
+    'AcceptForeignCancellation',
+    'PublishFirstPatchBeforeFailedTest',
+    'PublishPeerResource',
+    'LoseSuccessfulRow',
+    'LoseTerminalReceipt',
+    'IncrementVersionTwice',
+    'ReturnConflictingClientToken',
+    'IssueAnotherRequestToken',
+    'ReadValueWithoutNativeGrant',
+    'ShowOtherPrincipalsRequest',
+    'ShowOtherRegionsRequest',
+    'ShowOtherTeamsRequest',
+    'DiscloseWriteOnlyDescription',
+}
+REQUIRED_SOURCE_SCOPES['CloudControlParameterRequest'] = {
+    'internal/aws/catalog/cloudcontrol.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/cloudcontrol_api.go',
+    'internal/aws/cloudcontrol_parameter.go',
+    'internal/aws/cloudcontrol_requests.go',
+    'internal/aws/parameters.go',
+    'internal/aws/ssm.go',
+    'internal/server/server.go',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloud-control.jsx',
+    'internal/aws/catalog/models/cloudcontrol.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/server/web/app.js',
+}
+
 BASE_MODELS.add('CrossSiteNetworkMutation')
 BASE_INVARIANTS['CrossSiteNetworkMutation'] = {
     'TypeOK', 'StageAdmission', 'StagedInvisible',
