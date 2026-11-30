@@ -1,0 +1,91 @@
+name: Scoped CloudWatch and Timestream console verification
+on:
+  push:
+    branches: ['verify/cloudwatch-timestream-ed018e375f']
+permissions:
+  contents: read
+jobs:
+  timestream:
+    name: Saved records, Logs navigation and layout
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ed018e375f65a7d9e825f5590f1e94fb013ce238
+          persist-credentials: false
+      - uses: actions/setup-go@v6.5.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Build the exact tree
+        run: |
+          test "$(git rev-parse HEAD)" = ed018e375f65a7d9e825f5590f1e94fb013ce238
+          test "$(git rev-parse HEAD^{tree})" = 6fd2601a53e69447038b85a03f6f8f2ebcfbceff
+          test -z "$(git status --porcelain)"
+          test "$(id -u)" -ne 0
+          make build
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.revision=ed018e375f65a7d9e825f5590f1e94fb013ce238'
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.modified=false'
+      - name: Install pinned browser, SDK and accessibility dependencies
+        id: prepare
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -c 'import sys; assert sys.version_info[:3] == (3, 12, 16)'
+          "$python" -m venv "$RUNNER_TEMP/timestream-env"
+          "$RUNNER_TEMP/timestream-env/bin/pip" install -r scripts/requirements-test.txt
+          "$RUNNER_TEMP/timestream-env/bin/pip" check
+          "$RUNNER_TEMP/timestream-env/bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/timestream-env/bin/python" scripts/get-audit-tools.py "$RUNNER_TEMP/timestream-audit"
+      - name: Japanese UI and native writes
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/timestream-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export AXE_SCRIPT="$RUNNER_TEMP/timestream-audit/axe.min.js"
+          export SIMULATOR_REPORTS="$RUNNER_TEMP/timestream-reports"
+          export CHROMIUM_EXECUTABLE=$("$python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_EXECUTABLE"
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/service_locale.py' test "$python"
+      - name: CloudWatch Logs lifecycle
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/timestream-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export AXE_SCRIPT="$RUNNER_TEMP/timestream-audit/axe.min.js"
+          export SIMULATOR_REPORTS="$RUNNER_TEMP/timestream-reports"
+          export CHROMIUM_EXECUTABLE=$("$python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_EXECUTABLE"
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/cloudwatch_logs_console.py' test "$python"
+      - name: Keyboard and single navigation
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/timestream-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export AXE_SCRIPT="$RUNNER_TEMP/timestream-audit/axe.min.js"
+          export SIMULATOR_REPORTS="$RUNNER_TEMP/timestream-reports"
+          export CHROMIUM_EXECUTABLE=$("$python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_EXECUTABLE"
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/navigation_single_commit.py' test "$python"
+      - name: Timestream native records and Scalar
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          set -eu
+          umask 077
+          python="$RUNNER_TEMP/timestream-env/bin/python"
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY" | cut -d' ' -f1)
+          export AXE_SCRIPT="$RUNNER_TEMP/timestream-audit/axe.min.js"
+          export SIMULATOR_REPORTS="$RUNNER_TEMP/timestream-reports"
+          export CHROMIUM_EXECUTABLE=$("$python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_EXECUTABLE"
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test/e2e/timestream_records.py' test "$python"
