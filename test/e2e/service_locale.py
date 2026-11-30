@@ -317,7 +317,12 @@ def run():
             expect(page.get_by_role('menuitem', name='CloudWatch', exact=True)).to_have_count(1)
             expect(page.get_by_role('menuitem', name='CloudWatch Logs', exact=True)).to_have_count(0)
             page.get_by_role('menuitem', name='CloudWatch', exact=True).click()
-            page.get_by_role('link', name='ロググループ', exact=True).click()
+            expect(page).to_have_url(re.compile(r'#/cloudwatch(?:/logs)?\?'))
+            log_groups = page.get_by_role('link', name='ロググループ', exact=True)
+            open_navigation = page.get_by_role('button', name='サービスナビゲーションを切り替え', exact=True)
+            if open_navigation.is_visible():
+                open_navigation.click()
+            log_groups.click()
             page.get_by_role('button', name='ロググループを作成', exact=True).click()
             group, stream = 'locale-log-group', 'locale-log-stream'
             page.get_by_label('ロググループ名', exact=True).fill(group)

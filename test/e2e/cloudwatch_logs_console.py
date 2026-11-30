@@ -54,7 +54,12 @@ def run():
                 expect(page.get_by_role("menuitem", name="CloudWatch", exact=True)).to_have_count(1)
                 expect(page.get_by_role("menuitem", name="CloudWatch Logs", exact=True)).to_have_count(0)
                 page.get_by_role("menuitem", name="CloudWatch", exact=True).click()
-                page.get_by_role("link", name="Log groups", exact=True).click()
+                expect(page).to_have_url(re.compile(r"#/cloudwatch(?:/logs)?\?"))
+                log_groups = page.get_by_role("link", name="Log groups", exact=True)
+                open_navigation = page.get_by_role("button", name="Toggle service navigation", exact=True)
+                if open_navigation.is_visible():
+                    open_navigation.click()
+                log_groups.click()
 
             open_logs()
             expect(page.get_by_role("heading", name=re.compile(r"^Log groups"))).to_be_visible()
