@@ -45,7 +45,12 @@ func testLocalSAMLSetupExactResaveProtected(t *testing.T, chromium *localSAMLSet
 			t.Error("relying-party fixture did not close")
 		}
 	})
-	root := localSAMLSetupTestRoot(t)
+	var root string
+	if chromium == nil {
+		root = localSAMLSetupTestRoot(t)
+	} else {
+		root = localSAMLSetupChromiumTestRoot(t)
+	}
 	callback := rp.origin() + "/callback"
 	args := localSAMLSetupTestArgs(root, callback)
 	secret := localSSOEntropy()

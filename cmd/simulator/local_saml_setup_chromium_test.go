@@ -81,6 +81,50 @@ type localSAMLSetupChromium struct {
 	simulator, node, script, certutil, playwright, chromium string
 }
 
+// The Linux Chrome singleton places a pathname socket under TMPDIR. Its
+// sockaddr_un permits at most 107 path bytes; testing.T.TempDir prefixes the
+// long Go test name before the browser/tmp directories even get appended.
+func localSAMLSetupChromiumSocketLength(root string) int {
+	return len(filepath.Join(root, "browser", "tmp", "org.chromium.Chromium.XXXXXX", "SingletonSocket"))
+}
+
+func localSAMLSetupChromiumTestRoot(t *testing.T) string {
+	t.Helper()
+	root, err := os.MkdirTemp("/tmp", "tcs-saml-")
+	if err != nil {
+		t.Fatal("could not create a short private Chromium fixture directory")
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error("could not remove the private Chromium fixture directory")
+		}
+	})
+	info, err := os.Lstat(root)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 || localSAMLSetupChromiumSocketLength(root) > 107 {
+		t.Fatal("Chromium fixture directory must be private and short enough for its Linux socket")
+	}
+	return root
+}
+
+func TestLocalSAMLSetupChromiumPrivateRootFitsSingletonSocket(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux Chromium pathname bound")
+	}
+	previous := "/tmp/TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium1/001"
+	if localSAMLSetupChromiumSocketLength(previous) <= 107 {
+		t.Fatal("expected the previous named Go fixture path to be too long even with one random digit")
+	}
+	var root string
+	if !t.Run("fixture", func(t *testing.T) { root = localSAMLSetupChromiumTestRoot(t) }) {
+		return
+	}
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("short private Chromium test directory was not removed on cleanup")
+	}
+	t.Logf("Linux Chromium socket path bound: previous minimum %d bytes, private root %d bytes (max 107)",
+		localSAMLSetupChromiumSocketLength(previous), localSAMLSetupChromiumSocketLength(root))
+}
+
 // Accept only one bounded line and never relay child stdout/stderr verbatim.
 // The child can write the single JSON descriptor in multiple pipe chunks.
 type localSAMLSetupChildLine struct {

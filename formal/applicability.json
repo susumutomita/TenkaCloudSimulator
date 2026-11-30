@@ -33,7 +33,7 @@
     },
     {
       "path": "cmd/simulator/local_saml_setup_chromium_test.go",
-      "sha256": "6cfdca6a9471b03d2b07e9783966a673e4e4be2b4d09f9398c1397970ac635ab",
+      "sha256": "70486d48964a3f1a6b828f22106338330d43fa6596330f4da42ba7716ef0a364",
       "disposition": "test-support",
       "reason": "Drive explicit first-party local SAML setup and the protected relying party in an opt-in, isolated Chromium process.",
       "models": []
@@ -54,7 +54,7 @@
     },
     {
       "path": "cmd/simulator/local_saml_setup_resave_acceptance_test.go",
-      "sha256": "bad0539ab741076b31a9e73513dd9ff4dfb02394265f822ce3787c4a8a815e92",
+      "sha256": "c4c6fe1a74124793e1f43a597210baaa942f77028f9c3f811974644d346db449",
       "disposition": "test-support",
       "reason": "Exercise the synthetic first-party setup and protected HTTPS relying party through strict local CA, actual approved SAML and native PKCE token verification, not a browser.",
       "models": []
