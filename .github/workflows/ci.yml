@@ -1,4 +1,4 @@
-name: First-party managed SAML browser diagnostics
+name: First-party managed SAML browser with isolated runner network
 on:
   push:
     branches: ['verify/managed-saml-334e016']
@@ -63,7 +63,29 @@ jobs:
           export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
           export LOCAL_SAML_EXPECT_VCS=334e01600f522e5fca63cf469369fb7baf5d944f
           export GOPROXY=off GOSUMDB=off
-          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test -p 1 ./cmd/simulator -run "^TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium$" -count=1 -v' saml "$(command -v go)" > "$RUNNER_TEMP/managed-saml-private.log" 2>&1 || { echo 'Isolated browser witness failed; private test stdout not published.'; grep -E '^    .*: (STOP at [A-Za-z -]+: [A-Za-z]+|managed SAML Chromium proof stopped at [A-Za-z -]+( \[[A-Za-z0-9=/ -]+\])?)$' "$RUNNER_TEMP/managed-saml-private.log" | head -8 || true; exit 1; }
+          ns="managed-saml-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          ip_bin="$(command -v ip)"
+          setpriv_bin="$(command -v setpriv)"
+          go_bin="$(command -v go)"
+          uid="$(id -u)"
+          gid="$(id -g)"
+          test "$uid" -ne 0
+          sudo "$ip_bin" netns add "$ns"
+          trap 'sudo "$ip_bin" netns del "$ns"' EXIT
+          sudo "$ip_bin" -netns "$ns" link set lo up
+          test "$(sudo "$ip_bin" -netns "$ns" -o link show | wc -l)" -eq 1
+          test -z "$(sudo "$ip_bin" -netns "$ns" route show default)"
+          test -z "$(sudo "$ip_bin" -netns "$ns" -6 route show default)"
+          if ! sudo "$ip_bin" netns exec "$ns" "$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs /usr/bin/env -i PATH="$PATH" HOME="$HOME" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPROXY=off GOSUMDB=off LOCAL_SAML_CHROMIUM_E2E=1 LOCAL_SAML_EXPECT_VCS="$LOCAL_SAML_EXPECT_VCS" SIMULATOR_BINARY="$SIMULATOR_BINARY" PLAYWRIGHT_MODULE="$PLAYWRIGHT_MODULE" CHROMIUM_BINARY="$CHROMIUM_BINARY" /bin/sh -eu -c 'test "$(id -u)" -ne 0; grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status; grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/self/status; exec "$1" test -p 1 ./cmd/simulator -run "^TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium$" -count=1 -v' saml "$go_bin" > "$RUNNER_TEMP/managed-saml-private.log" 2>&1; then
+            echo 'Isolated browser witness failed; private test stdout not published.'
+            grep -E '^    .*: managed SAML Chromium proof stopped at [A-Za-z -]+( \[[A-Za-z0-9=/ -]+\])?
+          grep -q '^--- PASS: TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium ' "$RUNNER_TEMP/managed-saml-private.log"
+          git apply --reverse "$RUNNER_TEMP/managed-saml-diag.patch"
+          test -z "$(git status --porcelain)"
+          printf '%s\n' 'Verified the isolated real Chromium managed SAML flow on the exact source and binary.'
+ "$RUNNER_TEMP/managed-saml-private.log" | head -8 || true
+            exit 1
+          fi
           grep -q '^--- PASS: TestLocalSAMLSetupExactResaveThroughProtectedRelyingPartyChromium ' "$RUNNER_TEMP/managed-saml-private.log"
           git apply --reverse "$RUNNER_TEMP/managed-saml-diag.patch"
           test -z "$(git status --porcelain)"
