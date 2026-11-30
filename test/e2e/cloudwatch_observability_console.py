@@ -167,7 +167,8 @@ def monitoring_reference(context, origin):
 
 
 def shown_log(page):
-    menu(page, 'CloudWatch Logs')
+    menu(page, 'CloudWatch')
+    page.get_by_role('link', name='Log groups', exact=True).click()
     page.get_by_role('link', name=LOG, exact=True).click()
     page.get_by_role('link', name=STREAM, exact=True).click()
     expect(page.get_by_text(MESSAGE, exact=True)).to_be_visible()

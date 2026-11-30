@@ -851,6 +851,34 @@
       "models": []
     },
     {
+      "path": "test/e2e/cloudwatch_logs_console.py",
+      "sha256": "24945b74ef3e8404a9fca13368640fc1c14ceeda917ad344a574e92350b03e65",
+      "disposition": "test-support",
+      "reason": "Exercise the simplified CloudWatch console navigation and preserve native behavior and keyboard assertions without changing production code.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloudwatch_observability_console.py",
+      "sha256": "de87270b3ec495c66224c8b1b2d10ad0e05f8422a52a8bcbde193ed513fd38fc",
+      "disposition": "test-support",
+      "reason": "Exercise the simplified CloudWatch console navigation and preserve native behavior and keyboard assertions without changing production code.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/navigation_single_commit.py",
+      "sha256": "b764b0a695a378a6c28c534bff75b58e6265fbf68a33285c9273e8395a040f04",
+      "disposition": "test-support",
+      "reason": "Exercise the simplified CloudWatch console navigation and preserve native behavior and keyboard assertions without changing production code.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/service_locale.py",
+      "sha256": "b377f0faabb5116be66171e80c35057f9fc0637b29a1695b1c2f133195530a2a",
+      "disposition": "test-support",
+      "reason": "Exercise the simplified CloudWatch console navigation and preserve native behavior and keyboard assertions without changing production code.",
+      "models": []
+    },
+    {
       "path": "test/e2e/timestream_records.py",
       "sha256": "c69eddc2a1c31a0353160d106866fb3d72af1088ac8975eff100f304aec09bba",
       "disposition": "test-support",

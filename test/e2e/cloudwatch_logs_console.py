@@ -49,8 +49,14 @@ def run():
             page.goto(endpoint + "/_simulator/console/")
             page.get_by_label("Access token", exact=True).fill(token)
             page.get_by_role("button", name="Open sandbox", exact=True).click()
-            page.get_by_role("button", name="Services", exact=True).click()
-            page.get_by_role("menuitem", name="CloudWatch Logs", exact=True).click()
+            def open_logs():
+                page.get_by_role("button", name="Services", exact=True).click()
+                expect(page.get_by_role("menuitem", name="CloudWatch", exact=True)).to_have_count(1)
+                expect(page.get_by_role("menuitem", name="CloudWatch Logs", exact=True)).to_have_count(0)
+                page.get_by_role("menuitem", name="CloudWatch", exact=True).click()
+                page.get_by_role("link", name="Log groups", exact=True).click()
+
+            open_logs()
             expect(page.get_by_role("heading", name=re.compile(r"^Log groups"))).to_be_visible()
             # Exercise the other merged native service, not merely its import/menu.
             page.get_by_role("button", name="Services", exact=True).click()
@@ -63,8 +69,7 @@ def run():
             expect(page.get_by_role("table", name="Customer managed keys", exact=True)).to_be_visible()
             expect(page.get_by_role("heading", name="No customer managed keys", exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="Refresh keys", exact=True)).to_be_enabled()
-            page.get_by_role("button", name="Services", exact=True).click()
-            page.get_by_role("menuitem", name="CloudWatch Logs", exact=True).click()
+            open_logs()
             expect(page.get_by_role("heading", name=re.compile(r"^Log groups"))).to_be_visible()
             # Sample the normal first180ms rather than disabling browser
             # animation or retrying a failed contrast assertion.

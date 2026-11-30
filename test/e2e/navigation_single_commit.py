@@ -14,7 +14,7 @@ def run():
         try:
             context = browser.new_context()
             page = context.new_page()
-            watched = {'AmazonSQS.ListQueues', 'Logs_20140328.DescribeLogGroups'}
+            watched = {'AmazonSQS.ListQueues', 'TrentService.ListKeys'}
             def operation(request):
                 return request.headers.get('x-amz-target', '')
             page.on('request', lambda request: requests.append(operation(request)) if operation(request) in watched else None)
@@ -33,22 +33,24 @@ def run():
             choose('SQS', 'AmazonSQS.ListQueues')
             expect(page.get_by_role('heading', name='Queues (0)', exact=True)).to_be_visible()
             assert len(requests) == len(responses) == 1 and not failed
-            choose('CloudWatch Logs', 'Logs_20140328.DescribeLogGroups')
-            expect(page.get_by_role('table', name='Log groups', exact=True)).to_be_visible()
+            # Use a direct product here; the separate Logs tests exercise the
+            # CloudWatch product-to-section route as two navigation actions.
+            choose('Key Management Service', 'TrentService.ListKeys')
+            expect(page.get_by_role('table', name='Customer managed keys', exact=True)).to_be_visible()
             assert len(requests) == len(responses) == 2 and not failed
             with page.expect_response(lambda response: operation(response.request) == 'AmazonSQS.ListQueues') as back:
                 page.go_back()
             assert back.value.status == 200
             expect(page.get_by_role('heading', name='Queues (0)', exact=True)).to_be_visible()
             assert len(requests) == len(responses) == 3 and not failed
-            with page.expect_response(lambda response: operation(response.request) == 'Logs_20140328.DescribeLogGroups') as forward:
+            with page.expect_response(lambda response: operation(response.request) == 'TrentService.ListKeys') as forward:
                 page.go_forward()
             assert forward.value.status == 200
-            expect(page.get_by_role('table', name='Log groups', exact=True)).to_be_visible()
+            expect(page.get_by_role('table', name='Customer managed keys', exact=True)).to_be_visible()
             assert len(requests) == len(responses) == 4 and not failed
             # Re-selecting the current service refreshes once without adding a
             # duplicate history entry. Back still returns to the previous SQS.
-            choose('CloudWatch Logs', 'Logs_20140328.DescribeLogGroups')
+            choose('Key Management Service', 'TrentService.ListKeys')
             assert len(requests) == len(responses) == 5 and not failed
             with page.expect_response(lambda response: operation(response.request) == 'AmazonSQS.ListQueues') as same_back:
                 page.go_back()

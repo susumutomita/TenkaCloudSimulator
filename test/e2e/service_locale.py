@@ -312,7 +312,12 @@ def run():
             for operation in ('CreateSecret', 'PutSecretValue', 'DeleteSecret'):
                 assert operations.count('secretsmanager.' + operation) == 1, 'A completed Secrets mutation was replayed'
 
-            service('CloudWatch Logs')
+            # Logs is a section of the single top-level CloudWatch product.
+            page.get_by_role('button', name='サービス', exact=True).click()
+            expect(page.get_by_role('menuitem', name='CloudWatch', exact=True)).to_have_count(1)
+            expect(page.get_by_role('menuitem', name='CloudWatch Logs', exact=True)).to_have_count(0)
+            page.get_by_role('menuitem', name='CloudWatch', exact=True).click()
+            page.get_by_role('link', name='ロググループ', exact=True).click()
             page.get_by_role('button', name='ロググループを作成', exact=True).click()
             group, stream = 'locale-log-group', 'locale-log-stream'
             page.get_by_label('ロググループ名', exact=True).fill(group)
