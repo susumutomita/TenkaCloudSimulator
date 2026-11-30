@@ -52,6 +52,8 @@ func TestLocalFederationNativeShapeAndScopeBeforeStorage(t *testing.T) {
 	}
 	xml := federationProviderFixture(t, "Keycloak").MetadataFile
 	p := makeProvider(xml)
+	u := jsonText(map[string]any{"UserPoolId": id, "ProviderName": "Keycloak", "AttributeMapping": map[string]string{},
+		"ProviderDetails": map[string]string{"MetadataFile": xml, "IDPInit": "false"}})
 	c := jsonText(map[string]any{
 		"UserPoolId": id, "ClientName": "fixture", "AllowedOAuthFlowsUserPoolClient": true, "AllowedOAuthFlows": []string{"code"},
 		"AllowedOAuthScopes": []string{"openid"}, "SupportedIdentityProviders": []string{"Keycloak"}, "CallbackURLs": []string{fixtureCallback},
@@ -68,8 +70,21 @@ func TestLocalFederationNativeShapeAndScopeBeforeStorage(t *testing.T) {
 		{"missing required value", nativeCreateIdentityProvider, strings.Replace(p, `"ProviderDetails":{`, `"OtherDetails":{`, 1)},
 		{"null optional mapping", nativeCreateIdentityProvider, `{"AttributeMapping":null,` + p[1:]},
 		{"ambiguous mapping", nativeCreateIdentityProvider, `{"AttributeMapping":{"email":"a","email":"b"},` + p[1:]},
+		{"create with IdP initiation", nativeCreateIdentityProvider, strings.Replace(p, `"ProviderDetails":{`, `"ProviderDetails":{"IDPInit":"true",`, 1)},
+		{"incomplete provider resave", "UpdateIdentityProvider", lookup},
+		{"missing resave mapping", "UpdateIdentityProvider", strings.Replace(u, `"AttributeMapping":{},`, "", 1)},
+		{"null resave mapping", "UpdateIdentityProvider", strings.Replace(u, `"AttributeMapping":{}`, `"AttributeMapping":null`, 1)},
+		{"provider type on resave", "UpdateIdentityProvider", `{"ProviderType":"SAML",` + u[1:]},
+		{"provider identifiers on resave", "UpdateIdentityProvider", `{"IdpIdentifiers":[],` + u[1:]},
+		{"ACR mapping on resave", "UpdateIdentityProvider", `{"AcrMapping":{},` + u[1:]},
+		{"resave metadata URL", "UpdateIdentityProvider", strings.Replace(u, `"MetadataFile"`, `"MetadataURL"`, 1)},
+		{"resave with IdP initiation", "UpdateIdentityProvider", strings.Replace(u, `"IDPInit":"false"`, `"IDPInit":"true"`, 1)},
+		{"resave requires a string flag", "UpdateIdentityProvider", strings.Replace(u, `"IDPInit":"false"`, `"IDPInit":false`, 1)},
 		{"enabled client secret", nativeCreateUserPoolClient, `{"GenerateSecret":true,` + c[1:]},
 		{"null client secret selector", nativeCreateUserPoolClient, `{"GenerateSecret":null,` + c[1:]},
+		{"omitted provider list", nativeCreateUserPoolClient, strings.Replace(c, `"SupportedIdentityProviders":["Keycloak"],`, "", 1)},
+		{"null provider list", nativeCreateUserPoolClient, strings.Replace(c, `"SupportedIdentityProviders":["Keycloak"]`, `"SupportedIdentityProviders":null`, 1)},
+		{"no local-user fallback", nativeCreateUserPoolClient, strings.Replace(c, `["Keycloak"]`, `["COGNITO"]`, 1)},
 		{"missing exact permission fields", nativeCreateUserPoolClient, strings.Replace(c, `"AllowedOAuthFlowsUserPoolClient":true,`, "", 1)},
 		{"unsupported OAuth flow", nativeCreateUserPoolClient, strings.Replace(c, `["code"]`, `["implicit"]`, 1)},
 		{"invalid client selector", nativeDescribeUserPoolClient, `{"ClientId":"whatever","UserPoolId":"` + id + `"}`},

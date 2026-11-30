@@ -147,6 +147,7 @@ func TestLocalFederationUpdateRejectsIncompleteUnsupportedOrAbsentConfiguration(
 	}{
 		{"AllowedOAuthFlowsUserPoolClient", false}, {"AllowedOAuthFlows", []string{"implicit"}}, {"AllowedOAuthScopes", []string{"email"}},
 		{"CallbackURLs", []string{"https://example.invalid/callback"}}, {"SupportedIdentityProviders", []string{"Unregistered"}},
+		{"SupportedIdentityProviders", []string{}}, {"SupportedIdentityProviders", nil},
 		{"SupportedIdentityProviders", []string{"Keycloak", "Keycloak"}}, {"GenerateSecret", false},
 		{"DefaultRedirectURI", hostedFixtureCallback}, {"LogoutURLs", []string{}}, {"ClientSecret", "not-used"}, {"AccessTokenValidity", 1},
 	} {

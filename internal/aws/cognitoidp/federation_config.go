@@ -53,6 +53,8 @@ type federationProvider struct {
 type federationClientInput struct {
 	Name      string
 	Callbacks []string
+	// An explicit empty list is a saved but unusable bootstrap client. Nil
+	// (including JSON null) is not a valid profile or stored representation.
 	Providers []string
 	Scopes    []string
 }
@@ -221,8 +223,10 @@ func validFederationScopes(scopes []string) bool {
 
 func (c federationClientInput) valid() bool {
 	if !validPoolName(c.Name) || strings.TrimSpace(c.Name) != c.Name ||
-		!uniqueBoundedStrings(c.Callbacks, maxFederationCallbacks) ||
-		!uniqueBoundedStrings(c.Providers, maxFederationProviders) || !validFederationScopes(c.Scopes) {
+		!uniqueBoundedStrings(c.Callbacks, maxFederationCallbacks) || !validFederationScopes(c.Scopes) {
+		return false
+	}
+	if c.Providers == nil || (len(c.Providers) != 0 && !uniqueBoundedStrings(c.Providers, maxFederationProviders)) {
 		return false
 	}
 	for _, n := range c.Providers {

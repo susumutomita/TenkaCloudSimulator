@@ -24667,20 +24667,27 @@
       "id": "CognitoFederationNativeAdmission",
       "model": "formal/CognitoFederationNativeAdmission.tla",
       "config": "formal/CognitoFederationNativeAdmission.cfg",
-      "bounds": "Four transitions, five signed-local configuration actions plus ordinary legacy/unsupported routing and one separate hosted pending capture/probe. One mutable account/Region/pool key and three peer keys; one blank or two valid seeded profiles, two named existing client slots and one absent ID. Independent flag, transport/proof, scope, complete profile, exact IAM, registered current pin and commit verdicts.",
+      "bounds": "Four transitions, six signed-local configuration actions, legacy/unsupported routing and one hosted pending capture/probe. One mutable account/Region/pool key and three unchanged peer keys, two allocated client slots plus an absent ID, and two independently named provider profiles. Directed complete or malformed request forms and independently varied proof, scope, authorization, settings, registration, pin, and effective provider fields.",
       "properties": [
         "TypeOK",
         "ExactNativeAdmission",
+        "ProviderListRefusal",
         "NativeProjection",
         "CanonicalFrame",
+        "DormantCommit",
         "UpdateCommit",
         "ExactClientView",
+        "ExactResaveOutcome",
+        "ExactResaveView",
+        "HostedCaptureGate",
         "HostedRevisionFence"
       ],
-      "limits": "Bounded native routing, exact selected pool/client frame, complete replacement, committed projected snapshot and one logical old-revision refusal. Profiles abstract name, provider, callback and scopes; fresh ordinal stands for a distinct random stored revision even on identical metadata. The hosted probe checks revision eligibility, not physical pending removal, authentication, callback processing, SAML/PKCE, replay, token issuance, expiry or browser behavior. No actual SigV4, IAM parsing, SQL/JSON/XML, concurrency, network or Go refinement proof.",
+      "limits": "The one-slot allocation abstracts random client IDs and quotas. An explicit empty provider list saves a complete dormant profile and projects [] (not null). First same-client attachment uses a current registered provider from the same row, changing only the binding and fresh revision. A provider resave reads one authorized, existing registered provider with a current pin and identical effective issuer, redirect, certificate, metadata expiry and mapping; it projects only the stored supported view and preserves the entire row, revision and logical pending eligibility while that binding remains live. Fresh ordinals abstract distinct application revisions despite otherwise identical metadata. This is not proof of physical write absence, real time expiry, complete wire parsing, SigV4, IAM, cryptographic pins, SQL isolation, concurrency or Go refinement. Hosted eligibility is not proof of physical pending removal, launcher, authentication, SAML, ACS, PKCE, JWT or browser behavior.",
       "source_scope": [
         "cmd/simulator/main.go",
+        "internal/aws/cognitoidp/federation_config.go",
         "internal/aws/cognitoidp/federation_http.go",
+        "internal/aws/cognitoidp/federation_provider_resave.go",
         "internal/aws/cognitoidp/federation_publisher.go",
         "internal/aws/cognitoidp/federation_store.go",
         "internal/aws/cognitoidp/hosted_browser.go",
@@ -24973,6 +24980,479 @@
             {
               "old": "!.count = @ + 1, !.hosted = None,\n                       !.last = [input",
               "new": "!.count = @ + 1, !.hosted = None,\n                       !.pending = IF r.op = \"UpdateClient\" /\\ result = \"ok\" /\\ s.pending # None\n                                    THEN [s.pending EXCEPT !.revision = next.revision] ELSE s.pending,\n                       !.last = [input",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "AcceptOmittedCreateProviderList",
+          "edits": [
+            {
+              "old": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\"} THEN \"input\"",
+              "new": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\", \"omitted\"} THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptNullCreateProviderList",
+          "edits": [
+            {
+              "old": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\"} THEN \"input\"",
+              "new": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\", \"null\"} THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "MislabelCreateProviderListRefusal",
+          "edits": [
+            {
+              "old": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\"} THEN \"input\"",
+              "new": "r.op = \"CreateClient\" /\\ r.providerList \\notin {\"named\", \"empty\"} THEN \"unsupported\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderListRefusal"
+        },
+        {
+          "id": "AcceptEmptyUpdateProviderList",
+          "edits": [
+            {
+              "old": "r.op = \"UpdateClient\" /\\ r.providerList # \"named\" THEN \"input\"",
+              "new": "r.op = \"UpdateClient\" /\\ r.providerList \\notin {\"named\", \"empty\"} THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptOmittedUpdateProviderList",
+          "edits": [
+            {
+              "old": "r.op = \"UpdateClient\" /\\ r.providerList # \"named\" THEN \"input\"",
+              "new": "r.op = \"UpdateClient\" /\\ r.providerList \\notin {\"named\", \"omitted\"} THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptNullUpdateProviderList",
+          "edits": [
+            {
+              "old": "r.op = \"UpdateClient\" /\\ r.providerList # \"named\" THEN \"input\"",
+              "new": "r.op = \"UpdateClient\" /\\ r.providerList \\notin {\"named\", \"null\"} THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "RejectDormantWithoutProvider",
+          "edits": [
+            {
+              "old": "IF r.commit THEN \"ok\" ELSE \"internal\"",
+              "new": "IF row.provider /\\ r.commit THEN \"ok\" ELSE \"internal\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DormantCommit"
+        },
+        {
+          "id": "AcknowledgeRejectedDormantCreate",
+          "edits": [
+            {
+              "old": "IF r.commit THEN \"ok\" ELSE \"internal\"",
+              "new": "\"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DormantCommit"
+        },
+        {
+          "id": "PublishUncommittedDormantClient",
+          "edits": [
+            {
+              "old": "IF result # \"ok\" THEN row",
+              "new": "IF result # \"ok\" /\\ ~(r.op = \"CreateClient\" /\\ r.providerList = \"empty\" /\\ result = \"internal\") THEN row",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "SkipFirstAttachmentRegistration",
+          "edits": [
+            {
+              "old": "ELSE IF FirstAttach(r,row) /\\ ~row.registered[r.profile] THEN \"missing\"",
+              "new": "ELSE IF FALSE THEN \"missing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "IgnoreSavedAttachName",
+          "edits": [
+            {
+              "old": "/\\ r.settings.name = saved.name",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "IgnoreSavedAttachCallbacks",
+          "edits": [
+            {
+              "old": "/\\ r.settings.callbacks = saved.callbacks",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "IgnoreSavedAttachScopes",
+          "edits": [
+            {
+              "old": "/\\ r.settings.scopes = saved.scopes",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "RejectExactFirstAttachment",
+          "edits": [
+            {
+              "old": "ELSE IF FirstAttach(r,row) /\\ ~PreservesSavedSettings(r,row.settings[r.client]) THEN \"input\"",
+              "new": "ELSE IF FirstAttach(r,row) THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateCommit"
+        },
+        {
+          "id": "FirstAttachRekeysClient",
+          "edits": [
+            {
+              "old": "[row EXCEPT !.clients[r.client] = r.profile, !.revision = fresh]",
+              "new": "[row EXCEPT !.clients[IF FirstAttach(r,row) THEN MissingClient ELSE r.client] = r.profile, !.revision = fresh]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "RegisterProviderAutoAttaches",
+          "edits": [
+            {
+              "old": "[row EXCEPT !.provider = TRUE, !.registered[\"first\"] = TRUE, !.revision = fresh]",
+              "new": "[row EXCEPT !.provider = TRUE, !.registered[\"first\"] = TRUE, !.clients[Primary] = IF @ = Dormant THEN \"first\" ELSE @, !.revision = fresh]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "DormantProjectsNullProviderList",
+          "edits": [
+            {
+              "old": "IF binding = Dormant THEN <<>> ELSE <<binding>>",
+              "new": "IF binding = Dormant THEN None ELSE <<binding>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactClientView"
+        },
+        {
+          "id": "CaptureDormantClient",
+          "edits": [
+            {
+              "old": "LET allowed == HostedBinding(s.rows[Local],Primary)",
+              "new": "LET allowed == HostedBinding(s.rows[Local],Primary) \\/ s.rows[Local].clients[Primary] = Dormant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostedCaptureGate"
+        },
+        {
+          "id": "FirstAttachRewritesSavedSettings",
+          "edits": [
+            {
+              "old": "[row EXCEPT !.settings[r.client] = r.settings]\n  ELSE row",
+              "new": "[row EXCEPT !.settings[r.client] = r.settings]\n  ELSE IF result = \"ok\" /\\ r.op = \"UpdateClient\" /\\ FirstAttach(r,previous) THEN\n    [row EXCEPT !.settings[r.client].name = \"birch\"]\n  ELSE row",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "DisableExactProviderResave",
+          "edits": [
+            {
+              "old": "ELSE \"ok\"\n\nUpdateProviderReady(r, row)",
+              "new": "ELSE IF r.op = \"ResaveProvider\" THEN \"unsupported\" ELSE \"ok\"\n\nUpdateProviderReady(r, row)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AllowDescribeOnlyProviderResave",
+          "edits": [
+            {
+              "old": "r.iam # \"exact\" THEN \"denied\"",
+              "new": "r.iam # \"exact\" /\\ ~(r.op = \"ResaveProvider\" /\\ r.iam = \"wrongAction\") THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "RequireDescribeGrantForProviderResave",
+          "edits": [
+            {
+              "old": "r.iam # \"exact\" THEN \"denied\"",
+              "new": "(r.iam # \"exact\" \\/ (r.op = \"ResaveProvider\" /\\ ~r.describeGrant)) THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptResaveMissingMetadata",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape \\notin {\"complete\",\"missingMetadata\"} \\/ r.idpInit = \"true\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptResaveMissingMapping",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape \\notin {\"complete\",\"missingMapping\"} \\/ r.idpInit = \"true\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptResaveMetadataURL",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape \\notin {\"complete\",\"metadataURL\"} \\/ r.idpInit = \"true\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AcceptResaveProviderType",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape \\notin {\"complete\",\"providerType\"} \\/ r.idpInit = \"true\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "AllowInitiatedResave",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "RefuseResaveExplicitFalse",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit # \"omitted\") THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactNativeAdmission"
+        },
+        {
+          "id": "MislabelResaveInputRefusal",
+          "edits": [
+            {
+              "old": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"input\"",
+              "new": "r.op = \"ResaveProvider\" /\\ (r.resaveShape # \"complete\" \\/ r.idpInit = \"true\") THEN \"unsupported\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "ResaveMissingProviderAsSuccess",
+          "edits": [
+            {
+              "old": "IF stored = None THEN \"missing\"",
+              "new": "IF stored = None THEN \"ok\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "ResaveUnregisteredProvider",
+          "edits": [
+            {
+              "old": "ELSE IF ~row.registered[r.profile] \\/ ~r.pin THEN \"input\"",
+              "new": "ELSE IF ~r.pin THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "ResaveExpiredProviderPin",
+          "edits": [
+            {
+              "old": "ELSE IF ~row.registered[r.profile] \\/ ~r.pin THEN \"input\"",
+              "new": "ELSE IF ~row.registered[r.profile] THEN \"input\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "IgnoreResaveIssuer",
+          "edits": [
+            {
+              "old": "/\\ proposed.issuer = stored.issuer",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "IgnoreResaveRedirect",
+          "edits": [
+            {
+              "old": "/\\ proposed.redirect = stored.redirect",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "IgnoreResaveCertificate",
+          "edits": [
+            {
+              "old": "/\\ proposed.certificate = stored.certificate",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "IgnoreResaveExpiry",
+          "edits": [
+            {
+              "old": "/\\ proposed.expiry = stored.expiry",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "IgnoreResaveMapping",
+          "edits": [
+            {
+              "old": "/\\ proposed.mapping = stored.mapping",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveOutcome"
+        },
+        {
+          "id": "ResaveProjectsWrongProvider",
+          "edits": [
+            {
+              "old": "[pool |-> Local, name |-> r.profile, kind |-> \"SAML\",\n        redirect |-> stored.redirect, mapping |-> stored.mapping, idpInit |-> FALSE]",
+              "new": "[pool |-> Local, name |-> \"first\", kind |-> \"SAML\",\n        redirect |-> stored.redirect, mapping |-> stored.mapping, idpInit |-> FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveView"
+        },
+        {
+          "id": "ResaveProjectsRawProfile",
+          "edits": [
+            {
+              "old": "[pool |-> Local, name |-> r.profile, kind |-> \"SAML\",\n        redirect |-> stored.redirect, mapping |-> stored.mapping, idpInit |-> FALSE]",
+              "new": "RawProvider",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveView"
+        },
+        {
+          "id": "ResaveProjectsInitiatedLogin",
+          "edits": [
+            {
+              "old": "[pool |-> Local, name |-> r.profile, kind |-> \"SAML\",\n        redirect |-> stored.redirect, mapping |-> stored.mapping, idpInit |-> FALSE]",
+              "new": "[pool |-> Local, name |-> r.profile, kind |-> \"SAML\",\n        redirect |-> stored.redirect, mapping |-> stored.mapping, idpInit |-> TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactResaveView"
+        },
+        {
+          "id": "ResaveAdvancesRevision",
+          "edits": [
+            {
+              "old": "[] OTHER -> row\nSaveSettings",
+              "new": "[] r.op = \"ResaveProvider\" -> [row EXCEPT !.revision = fresh]\n          [] OTHER -> row\nSaveSettings",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "ResaveRewritesProviderProfile",
+          "edits": [
+            {
+              "old": "[] OTHER -> row\nSaveSettings",
+              "new": "[] r.op = \"ResaveProvider\" -> [row EXCEPT !.effective[r.profile].issuer = \"issuerB\"]\n          [] OTHER -> row\nSaveSettings",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanonicalFrame"
+        },
+        {
+          "id": "ResaveRetiresPending",
+          "edits": [
+            {
+              "old": "!.count = @ + 1, !.hosted = None,\n                       !.last = [input",
+              "new": "!.count = @ + 1, !.hosted = None,\n                       !.pending = IF r.op = \"ResaveProvider\" /\\ result = \"ok\" THEN None ELSE s.pending,\n                       !.last = [input",
               "count": 1
             }
           ],
@@ -29654,6 +30134,228 @@
               "count": 1
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "LocalSAMLManagedSetup",
+      "model": "formal/LocalSAMLManagedSetup.tla",
+      "config": "formal/LocalSAMLManagedSetup.cfg",
+      "bounds": "One explicit managed run, seven steps, three distinct local listener roles, one saved public client, one synthetic provider and a directed set of normalized proof, role, authorization and exact-profile alternatives.",
+      "properties": [
+        "TypeOK",
+        "ExplicitManagedOnly",
+        "ReadyFromVerifiedSetup",
+        "PrivateDescriptor",
+        "SeparateManagementAuthority",
+        "NativeActionFrame",
+        "OriginalClientRequiresAttachment",
+        "HostedRequiresAttached",
+        "CleanupOnlyOwnedRun"
+      ],
+      "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate.",
+      "source_scope": [
+        "cmd/simulator/local_saml_setup.go",
+        "cmd/simulator/main.go"
+      ],
+      "mutants": [
+        {
+          "id": "OrdinaryCreatesManagedState",
+          "edits": [
+            {
+              "old": "!.phase = IF mode = \"managed\" THEN \"boot\" ELSE \"other\"]",
+              "new": "!.phase = IF mode = \"managed\" THEN \"boot\" ELSE \"other\", !.elements = IF mode = \"ordinary\" THEN {\"state\"} ELSE {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExplicitManagedOnly"
+        },
+        {
+          "id": "PublishUnverifiedManagedSetup",
+          "edits": [
+            {
+              "old": "/\\ s.phase = \"boot\" /\\ proof = \"exact\"",
+              "new": "/\\ s.phase = \"boot\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyFromVerifiedSetup"
+        },
+        {
+          "id": "ExposeManagedPrivatePath",
+          "edits": [
+            {
+              "old": "!.published = Public, !.clientId = \"original\"]",
+              "new": "!.published = Public \\cup {\"privatePath\"}, !.clientId = \"original\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateDescriptor"
+        },
+        {
+          "id": "ManagedStartupContactsCallback",
+          "edits": [
+            {
+              "old": "!.published = Public, !.clientId = \"original\"]",
+              "new": "!.published = Public, !.clientId = \"original\", !.contact = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyFromVerifiedSetup"
+        },
+        {
+          "id": "ManagedStartupPrewiresProvider",
+          "edits": [
+            {
+              "old": "!.published = Public, !.clientId = \"original\"]",
+              "new": "!.published = Public, !.clientId = \"original\", !.provider = TRUE, !.bound = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OriginalClientRequiresAttachment"
+        },
+        {
+          "id": "AcceptBrowserCodeAsOperator",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.role = \"manager\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "AcceptForwardedManagement",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "AcceptUntrustedManagementTLS",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.inPool /\\ r.grant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "AcceptSiblingPoolManagement",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.grant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "AcceptMissingManagedActionGrant",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "ManageFromHostedListener",
+          "edits": [
+            {
+              "old": "r.role = \"manager\" /\\ r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "new": "r.actor = \"operatorSigned\" /\\ r.direct /\\ r.tls /\\ r.inPool /\\ r.grant",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SeparateManagementAuthority"
+        },
+        {
+          "id": "AttachOtherManagedClient",
+          "edits": [
+            {
+              "old": "s.provider /\\ ~s.bound /\\ r.id = \"original\" /\\ r.identical",
+              "new": "s.provider /\\ ~s.bound /\\ r.identical",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeActionFrame"
+        },
+        {
+          "id": "AttachWithChangedManagedSettings",
+          "edits": [
+            {
+              "old": "s.provider /\\ ~s.bound /\\ r.id = \"original\" /\\ r.identical",
+              "new": "s.provider /\\ ~s.bound /\\ r.id = \"original\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeActionFrame"
+        },
+        {
+          "id": "ResaveImplicitlyBindsManagedClient",
+          "edits": [
+            {
+              "old": "!.bound = @ \\/ attach,",
+              "new": "!.bound = @ \\/ attach \\/ (ok /\\ r.op = \"Resave\"),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeActionFrame"
+        },
+        {
+          "id": "AttachReplacesNativeManagedID",
+          "edits": [
+            {
+              "old": "!.bound = @ \\/ attach,",
+              "new": "!.bound = @ \\/ attach,\n                       !.clientId = IF attach THEN \"other\" ELSE s.clientId,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeActionFrame"
+        },
+        {
+          "id": "HostedCapturesDormantManagedClient",
+          "edits": [
+            {
+              "old": "/\\ s.phase = \"ready\" /\\ s.bound",
+              "new": "/\\ s.phase = \"ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostedRequiresAttached"
+        },
+        {
+          "id": "ManagedCleanupKeepsListener",
+          "edits": [
+            {
+              "old": "!.phase = \"closed\", !.verified = None, !.listeners = {},",
+              "new": "!.phase = \"closed\", !.verified = None, !.listeners = {\"manager\"},",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupOnlyOwnedRun"
+        },
+        {
+          "id": "ManagedCleanupRemovesOperatorToken",
+          "edits": [
+            {
+              "old": "!.phase = \"closed\", !.verified = None, !.listeners = {},",
+              "new": "!.phase = \"closed\", !.verified = None, !.listeners = {}, !.ownerToken = FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupOnlyOwnedRun"
         }
       ]
     },

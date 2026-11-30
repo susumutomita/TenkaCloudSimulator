@@ -371,7 +371,7 @@ func TestFederationPublisherCapacityAndDefaultSurface(t *testing.T) {
 	h := NewHTTPHandler(s, scope, Actor{"test", "fixture"}, federationAllow)
 	rejectManagement := func() {
 		t.Helper()
-		for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "DeleteIdentityProvider", "ListIdentityProviders", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "InitiateAuth"} {
+		for _, op := range []string{"CreateIdentityProvider", "DescribeIdentityProvider", "UpdateIdentityProvider", "DeleteIdentityProvider", "ListIdentityProviders", "CreateUserPoolClient", "DescribeUserPoolClient", "DeleteUserPoolClient", "InitiateAuth"} {
 			poolRequest(t, h, op, `{}`, 400, "UnknownOperationException")
 		}
 	}

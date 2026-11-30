@@ -225,10 +225,11 @@ func copyFederationClientInput(input federationClientInput) (federationClientInp
 	return input, nil
 }
 
-func (c federationConfig) admitsClientProviders(names []string, now time.Time) bool {
+func (c federationConfig) admitsClientProviders(names []string, now time.Time, requireRegistration bool) bool {
 	for _, name := range names {
 		i := c.providerIndex(name)
-		if i < 0 || !c.Providers[i].currentPin(now) {
+		if i < 0 || !c.Providers[i].currentPin(now) ||
+			requireRegistration && !validFederationRegistrationID(c.Providers[i].RegistrationID) {
 			return false
 		}
 	}
@@ -245,7 +246,7 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 		if len(cfg.Clients) >= maxFederationClients {
 			return errFederationLimit
 		}
-		if !cfg.admitsClientProviders(input.Providers, time.Now()) {
+		if !cfg.admitsClientProviders(input.Providers, time.Now(), false) {
 			return errFederationNotFound
 		}
 		var suffix [12]byte
@@ -265,7 +266,7 @@ func (p *federationPublisher) addClient(ctx context.Context, id string, input fe
 }
 
 func (p *federationPublisher) updateClient(ctx context.Context, id, clientID string, input federationClientInput) (federationClient, error) {
-	if !validFederationClientID(clientID) {
+	if !validFederationClientID(clientID) || len(input.Providers) == 0 {
 		return federationClient{}, errInvalid
 	}
 	input, err := copyFederationClientInput(input)
@@ -275,8 +276,23 @@ func (p *federationPublisher) updateClient(ctx context.Context, id, clientID str
 	updated := federationClient{clientID, input}
 	err = p.change(ctx, updateFederationClient, id, func(cfg *federationConfig) error {
 		i := cfg.clientIndex(clientID)
-		if i < 0 || !cfg.admitsClientProviders(input.Providers, time.Now()) {
+		if i < 0 {
 			return errFederationNotFound
+		}
+		previous := cfg.Clients[i]
+		firstAttach := len(previous.Providers) == 0
+		if !cfg.admitsClientProviders(input.Providers, time.Now(), firstAttach) {
+			return errFederationNotFound
+		}
+		if firstAttach {
+			// Activate only the saved profile; metadata-only registrations do
+			// not qualify and no other setting can drift on this transition.
+			if previous.Name != input.Name || !slices.Equal(previous.Callbacks, input.Callbacks) ||
+				!slices.Equal(previous.Scopes, input.Scopes) {
+				return errInvalid
+			}
+			updated = previous
+			updated.Providers = input.Providers
 		}
 		// The scoped row and provider registrations were read in this same
 		// transition. No client/key creation or provider edit is possible.

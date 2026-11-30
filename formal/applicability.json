@@ -1,40 +1,369 @@
 {
   "version": 1,
-  "base_sha": "1f0e10c5fa3748fb0d7603b7b35bc4b1e9f320cb",
+  "base_sha": "4ccdd80efd69ac3a6cb50fd0ffacdc2e6a844360",
   "changes": [
     {
-      "path": ".github/workflows/actions.lock",
-      "sha256": "5c84f5271f8b55f95b910974401049bd4d5d3760bf37c6296aa2d7548716faf0",
-      "disposition": "formal-infrastructure",
-      "reason": "Updates the pinned setup-go action reference and commit only; no simulator or model inputs change.",
+      "path": "README.md",
+      "sha256": "475537568ce8ff48373a7c2ee2d181be26e70b6564fb2a24d7702619233fb4fe",
+      "disposition": "documentation",
+      "reason": "Link the distinct, local-only configured first-party Entra workflow without claiming private app integration or production cloud.",
       "models": []
     },
     {
-      "path": ".github/workflows/battle-hosts.yml",
-      "sha256": "8084329ad19564054fe9ee7a3ec0aa06e6e453ca275c7cfcc13cda9beb417963",
-      "disposition": "formal-infrastructure",
-      "reason": "Updates only the setup-go action version; the Go toolchain, Battle test commands and runner targets remain unchanged.",
+      "path": "cmd/simulator/local_saml_setup.go",
+      "sha256": "c4de4dd0fce8f202ab402d55385060b9f116d9e11f6ea21e3c58ea0b16cf2294",
+      "disposition": "modeled",
+      "reason": "Implement explicit private setup of three separate loopback HTTPS roles over one process-owned in-memory store. Confirm canonical dormant settings, preserve signed management authority and clean up only owned fixture files.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent. Logical state is not an on-disk database; tests verify exact CA/code files and separation from ordinary state."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup_chromium_test.go",
+      "sha256": "70486d48964a3f1a6b828f22106338330d43fa6596330f4da42ba7716ef0a364",
+      "disposition": "test-support",
+      "reason": "Drive explicit first-party local SAML setup and the protected relying party in an opt-in, isolated Chromium process.",
       "models": []
     },
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "3b27f73a9d4ab130fbeb24002786612143c9cd4fa2850ca134dd6b7d4fa2e58b",
-      "disposition": "formal-infrastructure",
-      "reason": "Updates only the setup-go action version in existing jobs; Go version pins and validation commands do not change.",
+      "path": "cmd/simulator/local_saml_setup_native_test.go",
+      "sha256": "2b8ff22b6e5498014b01be0d2fcdfc5ebf026bd163436ca07c4b70ed41adb94b",
+      "disposition": "test-support",
+      "reason": "Exercise signed native dormant settings, real provider registration, attached same ID and non-managed launch with local test listeners. Independently verify only CA/code files exist and ordinary SQLite is unchanged.",
       "models": []
     },
     {
-      "path": ".github/workflows/release.yml",
-      "sha256": "ba84b62efa9c4fa22daa807e36d585e50cfa6c20147af438e74c9914d038db52",
-      "disposition": "formal-infrastructure",
-      "reason": "Updates only the setup-go action version; artifact build commands and release model remain unchanged.",
+      "path": "cmd/simulator/local_saml_setup_projection_test.go",
+      "sha256": "37a87770ba37604be578e3a78db2db10e08f0dd5be163a88924390193208b754",
+      "disposition": "test-support",
+      "reason": "Require fresh complete native response decoding and guard against omitted settings, stale fields or changed selector false greens.",
       "models": []
     },
     {
-      "path": ".github/workflows/sakura-sdk.yml",
-      "sha256": "4a3b422449b8fee7e5fea06be3635514216b0af328510cfe7db05fa411ab5097",
+      "path": "cmd/simulator/local_saml_setup_resave_acceptance_test.go",
+      "sha256": "c4c6fe1a74124793e1f43a597210baaa942f77028f9c3f811974644d346db449",
+      "disposition": "test-support",
+      "reason": "Exercise the synthetic first-party setup and protected HTTPS relying party through strict local CA, actual approved SAML and native PKCE token verification, not a browser.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup_test.go",
+      "sha256": "aafaaebf16de4ad2806f8060e08742e5ffb2d00fda8da71a5ee68060150bd8b4",
+      "disposition": "test-support",
+      "reason": "Protect explicit local CLI mode, private arguments, ownership cleanup, distinct setup roles and refusal of incomplete readiness. Preserve unrelated files including SQLite-shaped names.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "3acb1d83e71b1770dc746ec53a465f40d77454186aad07139c675675094a4799",
+      "disposition": "modeled",
+      "reason": "Route only the exact new setup command to its own lifecycle. Preserve ordinary/default and existing pre-enrolled demo routing.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup"
+          ],
+          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly"
+          ],
+          "limits": "Existing pre-enrolled demo dispatch and explicit mode only. Its retired private management port is not a constraint on the new managed setup listener, and the model does not execute the new launcher, user interface or application."
+        }
+      ]
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "87cdfbfbc378c07acd004508b0e86071f3df81da39eda395951e05d4511b10f8",
+      "disposition": "documentation",
+      "reason": "Describe opt-in local configuration and managed launch, scoped native signing, exact corrective resaves and deliberate authority separation.",
+      "models": []
+    },
+    {
+      "path": "docs/design/cognito-federation-configuration.md",
+      "sha256": "7cf22d69811f663e168c412d58f73323b64f7483ff832ba67a3444fdd943ae8f",
+      "disposition": "documentation",
+      "reason": "Explain dormant and attached app client profiles, exact provider resaves and the older-binary downgrade caveat.",
+      "models": []
+    },
+    {
+      "path": "docs/local-saml-setup.md",
+      "sha256": "863e6356d06b01d06e8deb46452e27068d081f34a59707e4c1376eeea997c0c6",
+      "disposition": "documentation",
+      "reason": "Provide checked launch, CA, signed management, same-ID attachment and normal teardown instructions for this local synthetic profile. Clarify that the shared SQLite state is process-memory only and cannot resume.",
+      "models": []
+    },
+    {
+      "path": "formal/CognitoFederationNativeAdmission.cfg",
+      "sha256": "7e48a6ea45285765dc47136483ed8526d3e4837fdbe04c59145ad0669ff9c4e9",
+      "disposition": "modeled",
+      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ProviderListRefusal",
+            "NativeProjection",
+            "CanonicalFrame",
+            "DormantCommit",
+            "UpdateCommit",
+            "ExactClientView",
+            "ExactResaveOutcome",
+            "ExactResaveView",
+            "HostedCaptureGate",
+            "HostedRevisionFence"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "formal/CognitoFederationNativeAdmission.tla",
+      "sha256": "4416410ca1341221be4ccfd969e47c3a47d2ac18a022398f196a179b459ecc0b",
+      "disposition": "modeled",
+      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ProviderListRefusal",
+            "NativeProjection",
+            "CanonicalFrame",
+            "DormantCommit",
+            "UpdateCommit",
+            "ExactClientView",
+            "ExactResaveOutcome",
+            "ExactResaveView",
+            "HostedCaptureGate",
+            "HostedRevisionFence"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "formal/LocalSAMLManagedSetup.cfg",
+      "sha256": "03339ab01b57cbf1916a1adfcb147c94a42d0d58ed871f6414e705e77c18677b",
+      "disposition": "modeled",
+      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
+        }
+      ]
+    },
+    {
+      "path": "formal/LocalSAMLManagedSetup.tla",
+      "sha256": "ced562e4bd642ef539b1a0314292632cdc329210957a72d72550c189609740af",
+      "disposition": "modeled",
+      "reason": "Select and check the finite exact native admission or managed launcher scope with named expected invariants.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
+            "OriginalClientRequiresAttachment",
+            "HostedRequiresAttached",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "Seven symbolic steps in one explicit isolated managed launch and post-ready setup, distinct listener roles, confirmed dormant client, projected descriptor and owned cleanup. Private bootstrap listener scheduling, real filesystem/TLS/network/auth paths, SQLite, browser consent, SAML/ACS/JWT and Go are independent."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "1e97b3410664d64bfb66f9a28efd70ec33414dc8e6f260a3647ea0e1daa998a3",
       "disposition": "formal-infrastructure",
-      "reason": "Updates only the setup-go action version; the Go toolchain and Sakura SDK validation commands do not change.",
+      "reason": "Extend the exact native Cognito model and register an independent managed-launcher model while preserving current Cloud Control, Support, PCS and demo entries.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_client_bootstrap_test.go",
+      "sha256": "0fdfdc57e33f99e5891af77696d6d91ebc3a15eba095ef908a2a70e43cdc5896",
+      "disposition": "test-support",
+      "reason": "Check signed local dormant creation and exact first attachment, persisted scope, rollback and hosted refusal before attachment.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_client_update_test.go",
+      "sha256": "1dc532df2f7b8ac551290ce89d4b72dd370ac858780ab65e7a7c9342c2371666",
+      "disposition": "test-support",
+      "reason": "Retain old signed client update behavior and add empty and null provider-list refusals.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_config.go",
+      "sha256": "34e611147af6a4f7d4d7934737b15fa9be11f75b501834374faa80f2d6640c63",
+      "disposition": "modeled",
+      "reason": "Distinguish an explicit empty provider array for a dormant client from null/omitted; preserve exact stored profile representation.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ProviderListRefusal",
+            "DormantCommit",
+            "ExactClientView"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_config_test.go",
+      "sha256": "fe5d7ef5c1241fcd148e9e1888cf79b13767bc82f45949071248d42c32b34896",
+      "disposition": "test-support",
+      "reason": "Update the named native federation operation inventory assertion without changing default authorization.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_http.go",
+      "sha256": "0fbfaa0323bc3cccb07e4c4b2ed2d17cb0c22dc84d35e4906c305a5e733d333a",
+      "disposition": "modeled",
+      "reason": "Keep signed opt-in native scope; accept only the bounded complete first attach or exact same-provider resave wire classes and project selected values.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ProviderListRefusal",
+            "NativeProjection",
+            "ExactClientView",
+            "ExactResaveOutcome",
+            "ExactResaveView"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_http_test.go",
+      "sha256": "253164e6efe9834b4d163121352b53c5192a18f099b60f568186a38cdd3c07b0",
+      "disposition": "test-support",
+      "reason": "Exercise bounded request shape and provider fields, and cross-surface failure handling with owned fixtures.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_provider_resave.go",
+      "sha256": "52c9c0bb97e60e689eb0ea21528a51e19b0408a735093f1beb24c6d7a608ea11",
+      "disposition": "modeled",
+      "reason": "Acknowledge the exact current stored registration under its own signed update action without changing the pool row, pin, revision or logical pending eligibility.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "CanonicalFrame",
+            "ExactResaveOutcome",
+            "ExactResaveView",
+            "HostedRevisionFence"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_provider_resave_test.go",
+      "sha256": "5b407404184d2c86c5b1a6913725130c75e028092a2364b50ddc54a6a6f6ced3",
+      "disposition": "test-support",
+      "reason": "Assert exact same-provider resave preserves revision and eligible existing pending login, rejecting changed or unavailable bindings.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cognitoidp/federation_publisher.go",
+      "sha256": "d02ca7f2bc50a7752ada367757128c7c09421c2cd9c7a0eca420f73aa105f701",
+      "disposition": "modeled",
+      "reason": "Allow dormant creation and first same-ID attachment only with the exact saved settings and a current signed provider registration in the same scope.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "CanonicalFrame",
+            "DormantCommit",
+            "UpdateCommit",
+            "ExactClientView",
+            "HostedCaptureGate",
+            "HostedRevisionFence"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/cognito_federation_config_test.go",
+      "sha256": "770268d34f652b83a33a6f645cdded411581882172e47a76e35cc15561617af3",
+      "disposition": "test-support",
+      "reason": "Exercise the existing scoped signed gateway for error/refusal, resave, exact stored client and opt-in isolation.",
+      "models": []
+    },
+    {
+      "path": "internal/server/cognito_user_pools_capabilities.go",
+      "sha256": "b5119ae060ed78dc73e6995ee6601cfa2aaf806f93adf1525d4b416ee2570d4e",
+      "disposition": "modeled",
+      "reason": "Advertise the exact signed opt-in configuration operation set and same-profile no-op only; do not advertise new Console, Scalar or browser authority.",
+      "models": [
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ExactResaveOutcome"
+          ],
+          "limits": "Finite normalized signed/scope/action, stored effective profile and transaction verdicts for explicit dormant creation, same-ID attachment, resave no-op and logical current-revision eligibility. No SigV4, real authorization, parsing, WAL/SQLite or concurrency refinement, expiry scheduling, launcher or browser/SAML/ACS/JWT proof."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "f6f6b049202d3dae9514d8922d072db55f6ac4b28b097d228c9fca2f7a89f3d4",
+      "disposition": "formal-infrastructure",
+      "reason": "Require the two scoped model suites and their directed controls without changing gate execution, thresholds or other provider policy.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "7ae2071a5359aa8f855c2255614bf8271d0b399a9ead4897b8d55e1a1d2111c2",
+      "disposition": "formal-infrastructure",
+      "reason": "Assert the complete required model inventory also contains the managed launcher model, without dropping or loosening any baseline expectation.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/local_saml_setup_chromium.cjs",
+      "sha256": "7bc98185d3d659aec0dd10e5030149a834b40e87aaeeb99efcb003651514ca37",
+      "disposition": "test-support",
+      "reason": "Drive explicit first-party local SAML setup and the protected relying party in an opt-in, isolated Chromium process.",
       "models": []
     }
   ]

@@ -1,0 +1,115 @@
+# Set up local SAML for a test application
+
+Use `local-saml-setup` to test setting up sign-in, not just signing in. The
+command creates a new Cognito user pool and a public app client before the
+pool has a SAML provider. An operator registers the built-in Entra test
+identity provider, then attaches it to the existing client. Your test app
+owns the HTTPS callback. Unlike the [local SSO sample](local-sso.md), this
+command does not start a sample app or register the provider in Cognito for
+you. It does not start or contact the callback app.
+
+## Start an isolated run
+
+Use a [binary built from source](releases.md) that includes this command.
+Run `./dist/tenkacloud-simulator local-saml-setup --help` to see its three
+required inputs. For example, replacing these paths and callback as needed:
+
+```sh
+./dist/tenkacloud-simulator local-saml-setup \
+  --token-file /absolute/private/saml-operator-token \
+  --fixture-dir /absolute/private/new-saml-run \
+  --callback-url https://127.0.0.1:18443/callback
+```
+
+- `--token-file` is the absolute path to an existing private regular file,
+  such as mode `0600`, containing a dedicated local operator token of 32–256
+  URL-safe characters. Keep it in a private directory, such as mode `0700`.
+  The launcher does not create or change it.
+- `--fixture-dir` must be a new absolute path under an existing private
+  directory. Keep this directory for this run only.
+- `--callback-url` is the test app's exact `https://127.0.0.1:PORT/PATH`
+  callback, with an explicit port and canonical nonempty path. The URL must
+  not contain a query or fragment. Host aliases and HTTP are not supported.
+
+Wait for one JSON object on stdout. It contains `managementUrl`, `issuer`,
+`userPoolId`, `clientId`, `clientName`, `callbackUrl`, `identityProvider`,
+`scope`, `spMetadataUrl`, `entraMetadataUrl`, and `attributeMapping`.
+Readiness confirms the stored, inactive client and that both metadata
+endpoints respond. It does **not** confirm that an IdP was saved, that the
+app can be reached, or that sign-in succeeded. The output does not include
+the operator token, login code, signing keys or private file paths.
+
+The run uses three separate `127.0.0.1` HTTPS origins: signed Cognito
+management, Cognito hosted sign-in, and the Entra fixture. Use that run's
+`local-ca.pem` to verify their TLS certificates in your isolated test
+client and browser trust stores. Do not install the CA in system or daily
+browser trust, disable certificate verification, or forward the ports. The
+test app brings its own trusted HTTPS listener at the selected callback.
+
+## Register Entra and attach the existing client
+
+Use direct, header-signed SigV4 `POST /` requests to `managementUrl` for the
+[bounded Cognito configuration API](design/cognito-federation-configuration.md).
+Use `us-east-1`, service `cognito-idp`, and the local SDK access key
+`TCSIMOPERATOR`. The dedicated token-file value is the matching secret key;
+read it privately inside the local operator client. Do not use a real AWS
+profile or the browser login code. Browser, forwarded and bearer requests
+are not accepted by the management listener.
+
+1. Read `DescribeUserPoolClient` for the returned `userPoolId` and `clientId`.
+   Its `SupportedIdentityProviders` is `[]`. Neither that empty list nor
+   saving the provider alone lets the client sign in.
+2. Fetch the XML from `entraMetadataUrl` over the run's trusted TLS. Send
+   signed `CreateIdentityProvider` for this pool with `ProviderName: "Entra"`,
+   `ProviderType: "SAML"`, `ProviderDetails.MetadataFile` containing the
+   inline XML (not the URL), and the returned `attributeMapping`. The
+   `spMetadataUrl` is the other side's public metadata; do not use it as IdP
+   input. Check the saved provider with `DescribeIdentityProvider`.
+3. Send signed `UpdateUserPoolClient` with the **same** pool and client ID.
+   Keep the name and exact callback from Describe, with
+   `AllowedOAuthFlowsUserPoolClient: true`, `AllowedOAuthFlows: ["code"]`,
+   and `AllowedOAuthScopes: ["openid", "email"]`. Replace
+   `SupportedIdentityProviders` with `["Entra"]`. Read the client back and
+   confirm that the ID is unchanged and now lists `Entra`.
+
+If you save the same provider again using `UpdateIdentityProvider`, send the
+original approved inline metadata and explicit unchanged mapping; omit
+`ProviderType`, which is Create-only. The stored settings and current
+signing pin must still match. This operation only acknowledges the existing
+settings. It does not attach the client, renew validity, or update trust;
+certificate rotation is not supported. `DescribeIdentityProvider` does not
+return the inline XML needed for the re-save.
+
+## Sign in and stop
+
+Configure the test app with the returned issuer, client ID, exact callback,
+scope and `Entra` provider. Use authorization code with PKCE S256. The issuer's
+explicit endpoints are `/oauth2/authorize`, `/oauth2/token`, and
+`/.well-known/jwks.json` appended to the issuer URL. Your app still checks
+state, nonce, and token signature, issuer, audience and expiry. Requesting
+`openid email` includes the mapped synthetic email in the ID token, not a
+verified mailbox.
+
+Start sign-in from your app. Enter the value of the private `login-code`
+file only on that run's Entra sign-in form. The fixture represents one
+synthetic user and accepts its code once; it grants no management access.
+Keep the code and operator token out of URLs, logs, screenshots, and chat.
+The Entra sign-in request expires within two minutes. If the code has already
+been used, start a new run rather than reusing its files.
+
+The launcher stops after ten minutes, or you can stop it with **Ctrl+C**.
+The signed management and hosted endpoints share one process-memory SQLite
+database. No database file is created or opened, and this state cannot be
+resumed. Normal shutdown closes the listeners and discards the in-memory
+state. The run directory contains only `local-ca.pem` and `login-code`;
+normal shutdown removes those files and removes the directory only if
+empty. The caller's token file and ordinary Simulator workspace are never
+modified. A forced stop or host crash may leave the CA and login-code
+files; after the process stops, remove only those run files. Clean up the
+app's own test session and isolated trust separately. On restart use a new
+run directory and reconfigure the app with the new endpoints, IDs and trust.
+
+This profile is for disposable local testing only. It does not connect to
+AWS or Microsoft, replace a production identity provider, or imply browser
+or host compatibility. The [protocol acceptance test](../cmd/simulator/local_saml_setup_resave_acceptance_test.go)
+uses a strict HTTPS test client and a synthetic protected app, not a browser.
