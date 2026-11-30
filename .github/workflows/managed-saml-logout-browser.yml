@@ -1,0 +1,58 @@
+name: Managed Cognito SAML single logout browser acceptance
+on:
+  push:
+    branches: ['verify/managed-saml-logout-b24d0db20c']
+permissions:
+  contents: read
+jobs:
+  login:
+    name: Managed SAML sign-out and protected application
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: b24d0db20c44775fd64821d4a599e788b0670099
+          persist-credentials: false
+      - uses: actions/setup-go@v6.5.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Build the exact clean Simulator candidate
+        run: |
+          test "$(git rev-parse HEAD)" = b24d0db20c44775fd64821d4a599e788b0670099
+          test "$(git rev-parse HEAD^{tree})" = 36b307dbd8f2bbf3b7826c7a03cfb691d7405da4
+          test -z "$(git status --porcelain)"
+          test "$(go env GOVERSION)" = go1.26.11
+          test "$(id -u)" -ne 0
+          make build
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.revision=b24d0db20c44775fd64821d4a599e788b0670099'
+          go version -m dist/tenkacloud-simulator | grep -F 'vcs.modified=false'
+      - name: Install the same pinned Playwright Chromium and browser trust tooling
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -c 'import sys; assert sys.version_info[:3] == (3, 12, 16)'
+          "$python" -m venv "$RUNNER_TEMP/saml-python"
+          "$RUNNER_TEMP/saml-python/bin/pip" install -r scripts/requirements-test.txt
+          "$RUNNER_TEMP/saml-python/bin/pip" check
+          "$RUNNER_TEMP/saml-python/bin/playwright" install --with-deps chromium
+          if ! command -v certutil >/dev/null; then sudo apt-get update -qq; sudo apt-get install -y libnss3-tools; fi
+          export PLAYWRIGHT_MODULE=$("$RUNNER_TEMP/saml-python/bin/python" -c 'import pathlib, playwright; print(pathlib.Path(playwright.__file__).parent / "driver" / "package")')
+          export CHROMIUM_BINARY=$("$RUNNER_TEMP/saml-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM_BINARY"
+          node -e 'const p = process.env.PLAYWRIGHT_MODULE; if (require(p + "/package.json").version !== "1.62.0" || !require(p).chromium) process.exit(1)'
+          echo "PLAYWRIGHT_MODULE=$PLAYWRIGHT_MODULE" >> "$GITHUB_ENV"
+          echo "CHROMIUM_BINARY=$CHROMIUM_BINARY" >> "$GITHUB_ENV"
+      - name: Warm Go dependencies before leaving the default network
+        run: go test -p 1 ./cmd/simulator -run '^TestLocalSAMLSetupRealSingleLogout$' -count=1
+      - name: Drive the actual local CLI flow in real Chromium, synthetic loopback only
+        run: |
+          umask 077
+          export LOCAL_SAML_CHROMIUM_E2E=1
+          export SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          export LOCAL_SAML_EXPECT_VCS=b24d0db20c44775fd64821d4a599e788b0670099
+          export GOPROXY=off GOSUMDB=off
+          unshare --user --map-current-user --net --keep-caps sh -eu -c 'ip link set lo up; exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all "$1" test -p 1 ./cmd/simulator -run "^TestLocalSAMLSetupRealSingleLogoutChromium$" -count=1 -v' saml "$(command -v go)" > "$RUNNER_TEMP/managed-saml-private.log" 2>&1 || { echo 'Isolated browser witness failed; private test stdout not published.'; grep -E '^    .*: (STOP at [A-Za-z -]+: [A-Za-z]+|managed SAML Chromium proof stopped at [A-Za-z -]+)$' "$RUNNER_TEMP/managed-saml-private.log" | head -8 || true; exit 1; }
+          grep -q '^--- PASS: TestLocalSAMLSetupRealSingleLogoutChromium ' "$RUNNER_TEMP/managed-saml-private.log"
+          test -z "$(git status --porcelain)"
+          printf '%s\n' 'Verified the isolated real Chromium managed SAML flow on the exact source and binary.'
