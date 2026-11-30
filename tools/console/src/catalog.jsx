@@ -1,3 +1,4 @@
+import ECRTagMutability,{ecrTagMutabilityRepository} from './ecr-tag-mutability.jsx';
 import TimestreamRecords from './timestream-records.jsx';
 import {timestreamCatalogAdmission,timestreamCatalogInitialSelection,timestreamCatalogLandingHref,timestreamCatalogTableHref} from './timestream-catalog-route.mjs';
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -184,7 +185,7 @@ export default function CatalogView(props){
  return <CatalogViewBody key={scope==='named'?JSON.stringify([model,resource,region]):'catalog'} {...props}/>;
 }
 
-function CatalogViewBody({region,request,mediaRequest,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog}){
+function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettingsRequest,authenticationRequired,principal,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
  // served separately so the capability document stays bounded.
@@ -644,6 +645,15 @@ function CatalogViewBody({region,request,mediaRequest,catalog,onSaving,capabilit
    return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json">{JSON.stringify(v,null,2)}</pre></Container>;
   };
   const pairs=tagPairs(tags);
+  const ecrRepository=!loading&&page==='detail'&&service.model==='ecr'&&resource.kind==='repository'
+    ?ecrTagMutabilityRepository(detail,region):null;
+  const ecrEpoch=revision.current;
+  const matchesECRDetail=verified=>verified?.repositoryArn===ecrRepository?.repositoryArn&&verified?.createdAt===ecrRepository?.createdAt;
+  const projectVerifiedECR=verified=>{
+   if(!ecrRepository||!valid(ecrEpoch)||!matchesECRDetail(verified))return;
+   const update=row=>matchesECRDetail(row)?{...row,imageTagMutability:verified.mode}:row;
+   setDetail(update);setSelected(update);setItems(rows=>rows.map(update));
+  };
   return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
      {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
@@ -655,6 +665,14 @@ function CatalogViewBody({region,request,mediaRequest,catalog,onSaving,capabilit
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
+    {ecrRepository&&<ECRTagMutability repository={ecrRepository} region={region} principal={principal}
+      capabilities={capabilities} authenticationRequired={authenticationRequired}
+      request={ecrNativeRequest} settingsRequest={ecrSettingsRequest} scopeKey={ecrEpoch} writeBlocked={busy}
+      onVerified={projectVerifiedECR} acquireWrite={()=>{
+        if(busy||writer.current||!valid(ecrEpoch))return null;
+        const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{if(writer.current!==owner)return;endCatalogWrite(owner);if(alive.current)setBusy(false)};
+      }}/>}
     {!loading&&service.model==='servicediscovery'&&resource.kind==='service'&&detail?.Id&&
       <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

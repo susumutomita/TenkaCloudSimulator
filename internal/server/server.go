@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -42,6 +43,10 @@ func NewWithProviders(path string, options ProviderConfig) (http.Handler, func()
 }
 
 func newWithProviders(path string, options ProviderConfig, prepareCognito func(*cognitoidp.Store) error) (http.Handler, func() error, error) {
+	return newWithProviderProfile(path, options, prepareCognito, netip.AddrPort{})
+}
+
+func newWithProviderProfile(path string, options ProviderConfig, prepareCognito func(*cognitoidp.Store) error, ecrListener netip.AddrPort) (http.Handler, func() error, error) {
 	sakuraScope, err := validatedSakuraScope(options.SakuraDisks)
 	if err != nil {
 		return nil, nil, err
@@ -293,7 +298,11 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 		}
 	}
 	gateway.Catalog, gateway.CatalogOwns = catalogEngine, catalogEngine.Owns
+	ecrSettings := standaloneECRSettings(catalogEngine, ecrListener)
 	mux := http.NewServeMux()
+	if ecrSettings != nil {
+		mux.Handle(ecrTagMutabilityPath, ecrSettings)
+	}
 	if options.battleCapabilities != nil {
 		mux.Handle("/_simulator/v1/battle-capabilities/", options.battleCapabilities)
 	}
@@ -366,6 +375,9 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 			"conditionalPut": true,
 		}
 		addAzureQueueConsoleCapability(r, capabilities, cloudConfig)
+		if ecrSettings != nil && ecrSettings.admitted(r) {
+			capabilities["services"].(map[string]any)["catalog"].(map[string]any)["ecrTagMutabilityProfile"] = ecrTagMutabilityProfile
+		}
 		_ = json.NewEncoder(w).Encode(capabilities)
 	})
 	mux.HandleFunc(catalogDescriptorsPath, catalogDescriptors(catalogEngine))
@@ -394,7 +406,8 @@ func newWithProviders(path string, options ProviderConfig, prepareCognito func(*
 			http.Error(w, "Cross-site requests are not allowed", 403)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}
