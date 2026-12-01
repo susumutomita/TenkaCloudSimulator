@@ -1,57 +1,58 @@
 {
   "version": 1,
-  "base_sha": "02abc75fc150c33c1635974e6b0e57b04fabf91c",
+  "base_sha": "851b21ff3c56d55cccf5563ba3aa76591253710e",
   "changes": [
     {
-      "path": "docs/azure-console.md",
-      "sha256": "fbf4e077a0665b360f3db32ec6e8d19874274471334881d1faedb96277c8958c",
-      "disposition": "documentation",
-      "reason": "Document the optional metadata on Put Blob and the local limits; retain existing provider and precondition behavior.",
+      "path": "internal/server/gcp_dns_handler_test.go",
+      "sha256": "509f3c1052d925ff69e465c8ffb59313017e1e2949e3c1ac252fcbd811e242b7",
+      "disposition": "test-support",
+      "reason": "Asserts the exact owner-scoped capability, existing change history response, outsider refusal and deletion in the native HTTP test.",
       "models": []
     },
     {
-      "path": "internal/server/web/app.css",
-      "sha256": "b396e365db35249b922404fa20fa1154694853458584288d1912fd7022fcc06f",
-      "disposition": "presentation",
-      "reason": "Regenerated styles contain the Azure upload metadata form; no API authority effect.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.js",
-      "sha256": "51c93e34044ad3d0084d6aca845a62e8d2aac252d6f5e5946175afdc213d4e91",
+      "path": "internal/server/server.go",
+      "sha256": "178685195004685a3a9e87a60830c36331758f52fc6bb1edb1d6ab8fd0e44966",
       "disposition": "modeled",
-      "reason": "Regenerated shared console bundles the optional upload metadata fields while preserving the bounded Azure row-download contract.",
+      "reason": "Advertise the existing change-list operation in the trusted GCP project owner\u2019s capability only; no route or authority addition.",
       "models": [
         {
-          "id": "AzureBlobRowDownload",
+          "id": "CloudDNSConsoleScope",
           "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery"
           ],
-          "limits": "Existing bounded row download only. This binding does not prove native metadata storage, upload conditions or authorization, browser rendering, or JavaScript/HTTP refinement."
+          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
         }
       ]
     },
     {
-      "path": "test/console/azure-blob-upload-metadata.test.mjs",
-      "sha256": "a4a48148951837b91d310298e2ae216aed21be250b426442bdfa33a56dcf8301",
-      "disposition": "test-support",
-      "reason": "Exact name/value/header encoding and 32-field/8-KiB metadata boundary checks.",
-      "models": []
+      "path": "internal/server/web/app.js",
+      "sha256": "a72d1c7f58e6e10c484c7d398ae062b37756ca0bef49508fd86d5617caaf1200",
+      "disposition": "modeled",
+      "reason": "Regenerate the shared UI for the Cloud DNS history pane while preserving the existing discovery and current-read contract.",
+      "models": [
+        {
+          "id": "CloudDNSConsoleScope",
+          "properties": [
+            "OnlyCurrentReadVisible",
+            "NoStaleContinuation"
+          ],
+          "limits": "Existing finite discovery/read epochs and retired continuation only. Does not prove the actual changes.list transport/response schema, project authorization refinement, rendered HTML or workload DNS behavior."
+        }
+      ]
     },
     {
-      "path": "test/console/azure_blob_upload_metadata_dom.cjs",
-      "sha256": "ec1c8dcdb5198f63d8ceb9e2d588ecdf177d3b9f8f43294ae1db5d95ae94d6b6",
+      "path": "test/console/gcp_dns_history_dom.cjs",
+      "sha256": "8cdf79e7908fc28be316c76ec1378f40d0cf0990e0f24c5ba99c69614105704a",
       "disposition": "test-support",
-      "reason": "Mounted component with authenticated real local API checks existing blob conditions, native metadata round-trip and removal, refusal, and cleanup without real Azure.",
+      "reason": "Mount the real view with a bounded HTTP fixture to check opt-in history, scoped request/page, and retirement/denial.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d8e1919ff78f4def6d40f21a9e73074664735fb7875e0edf847eaaa25af18b33",
+      "sha256": "c5892417efa75eadc43d7d4b14ba07894e209dccc376d2a9461bd2212616ea19",
       "disposition": "modeled",
-      "reason": "Build metadata binds the regenerated app and CSS digests. Existing ECR setting logic is unchanged.",
+      "reason": "Bind artifacts changed by the generated Cloud DNS pane; existing ECR logic and model unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -59,15 +60,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared asset scope only. This binding does not model asset generation, Azure metadata, API/transport, JSON encoding, or browser behavior."
+          "limits": "Existing shared generated artifact scope only. This binding does not model bundling, DNS changes, pagination, scope refinement or browser behavior."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c4a67bd8112941295cca6a4599a4651193f7eeda6bf568b57cad81a58cce4056",
+      "sha256": "a929573b578f708cac39af7971315a2dc5e5eb3f03f53f2cc4fbd2fbb3739cbf",
       "disposition": "modeled",
-      "reason": "Build metadata binds the new console source and existing pinned dependency inputs. Existing ECR setting logic is unchanged.",
+      "reason": "Record the two exact new view inputs without adding package dependencies; existing ECR logic and model unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -75,56 +76,85 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared asset scope only. This binding does not model asset generation, Azure metadata, API/transport, JSON encoding, or browser behavior."
+          "limits": "Existing shared generated artifact scope only. This binding does not model bundling, DNS changes, pagination, scope refinement or browser behavior."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-blob-upload-metadata.css",
-      "sha256": "6362086595c65d14396a8d074266178def684c1370da66d43aa760ed40dabf4d",
-      "disposition": "presentation",
-      "reason": "Layout and input wrapping for the extra optional metadata row controls.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/azure-blob-upload-metadata.jsx",
-      "sha256": "00b78b016b441913f9785f21a5a112296937224829a7d2bd0f4c8ea2a74cdc81",
-      "disposition": "presentation",
-      "reason": "Optional local input rows, validation messages and controls; no transport or identity grant.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/azure-blob-upload-metadata.mjs",
-      "sha256": "c1acfc13987068d7e1f51e59fe1ccbe38d6fc573b7943d5e3027891132bf9844",
-      "disposition": "presentation",
-      "reason": "UI-only fail-closed validation and construction of optional x-ms-meta fields; native provider validation/authorization stay authoritative.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/azure-blob.jsx",
-      "sha256": "f67092c3b7f9b14e32891e4e0ba98ed6d264c68089a1f6a0a05e145333a87738",
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "09017302ee6a96ca7d0d55d0df9c17f67da28d6ea3a856bf1d4a0a23ebdb5229",
       "disposition": "modeled",
-      "reason": "Optional validated metadata travels with the exact existing conditional upload; scope, HEAD epochs and row downloads remain intact.",
+      "reason": "Recognize the advertised optional Cloud DNS changes.list capability without widening routes or identities.",
       "models": [
         {
-          "id": "AzurePropertiesEpoch",
+          "id": "CloudDNSConsoleScope",
           "properties": [
-            "AcceptedOnlyCurrent",
-            "ClearedWhenClosed",
-            "SuccessfulOnly"
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery"
           ],
-          "limits": "Existing properties lifecycle only. Bytes/HEAD, metadata identity and caps, and this upload UI are checked through focused loopback tests, not this model."
-        },
-        {
-          "id": "AzureBlobRowDownload",
-          "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
-          ],
-          "limits": "Existing bounded row download only. This binding does not prove native metadata storage, upload conditions or authorization, browser rendering, or JavaScript/HTTP refinement."
+          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
         }
       ]
+    },
+    {
+      "path": "tools/console/src/gcp-dns-history.jsx",
+      "sha256": "bce0eee75faf6796c2e93df4c798b4c3554fa6e2e1420e22794c5fbc3ec81ded",
+      "disposition": "presentation",
+      "reason": "Opt-in, read-only current-project change history for one selected zone. No authority from UI visibility.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/gcp-dns-history.mjs",
+      "sha256": "a021eda6ccd145a4b0d2179fbae5aea5bd3d7b77505f5c4aa924651901a281ee",
+      "disposition": "presentation",
+      "reason": "Bound and validate native change-list results/cursors for the mounted console; no backend or write policy.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/gcp-dns.jsx",
+      "sha256": "ac8bf583707bc72296ff3afe310d9a7cf4f70b3d26f545564d59c6d3b1993d9f",
+      "disposition": "modeled",
+      "reason": "Display history only on the currently mounted zone view and only when advertised.",
+      "models": [
+        {
+          "id": "CloudDNSConsoleScope",
+          "properties": [
+            "OnlyCurrentReadVisible",
+            "NoStaleContinuation"
+          ],
+          "limits": "Existing finite discovery/read epochs and retired continuation only. Does not prove the actual changes.list transport/response schema, project authorization refinement, rendered HTML or workload DNS behavior."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "d1d581eb25ad27372b4dc5fccfc159a2cf42e6f0a0f5eaf0b149f1f35eee7b82",
+      "disposition": "modeled",
+      "reason": "Bind current-principal capability into the existing GCP DNS pane without changing provider selection.",
+      "models": [
+        {
+          "id": "CloudDNSConsoleScope",
+          "properties": [
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery"
+          ],
+          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/gcp-dns-history.test.mjs",
+      "sha256": "dd0146605f1959ea7a25ad5b7e69b57bdc7e2c0ed3a83f56c0ffac34a271876e",
+      "disposition": "presentation",
+      "reason": "Node regression for exact bounded history request, projection and refusal.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/gcp-dns-navigation.test.mjs",
+      "sha256": "76cfe06a925dd6b99f952c076bd7915fd26993fc3bfd009ac6dc306ad9ced36c",
+      "disposition": "presentation",
+      "reason": "Node regression on capability scope and deduplication.",
+      "models": []
     }
   ]
 }

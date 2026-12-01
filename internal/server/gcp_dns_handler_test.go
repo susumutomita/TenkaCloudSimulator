@@ -225,12 +225,21 @@ func TestGCPDNSHandlerConsoleCapability(t *testing.T) {
 	h := dnsHandlerStart(t, "project-one", "a")
 	const path = "/_simulator/v1/capabilities"
 	owner, outsider := h.mint(t, "learner"), h.mint(t, "other")
+	h.create(t, owner)
+	zone := h.call(t, http.MethodGet, h.root()+"/handler-zone", owner, "", nil, http.StatusOK)
+	zoneID, ok := zone["id"].(string)
+	if !ok || zoneID == "" {
+		t.Fatal("expected numeric immutable zone identity", zone)
+	}
+	changePath := h.root() + "/" + zoneID + "/changes"
+	record := dnsCompositionA("192.0.2.42")
+	receipt := h.call(t, http.MethodPost, changePath, owner, "", dnsCompositionChange([]any{record}, nil), http.StatusOK)
 	want := map[string]any{
 		"console":    true,
 		"api":        "dns.v1",
 		"project":    h.project,
 		"endpoint":   h.root(),
-		"operations": []string{"managedZones.list", "managedZones.create", "managedZones.get", "resourceRecordSets.list", "changes.create"},
+		"operations": []string{"managedZones.list", "managedZones.create", "managedZones.get", "resourceRecordSets.list", "changes.create", "changes.list"},
 	}
 	for _, tc := range []struct {
 		name, token, selected string
@@ -256,13 +265,26 @@ func TestGCPDNSHandlerConsoleCapability(t *testing.T) {
 					t.Fatalf("wrong gcpDns descriptor: %v", value)
 				}
 				out := h.call(t, http.MethodGet, want["endpoint"].(string), tc.token, tc.selected, nil, http.StatusOK)
-				if dnsCompositionJSON(out["managedZones"]) != "[]" {
+				if dnsCompositionJSON(out["managedZones"]) != dnsCompositionJSON([]any{zone}) {
 					t.Fatalf("advertised endpoint did not list zones: %v", out)
 				}
+				history := h.call(t, http.MethodGet, changePath, tc.token, tc.selected, nil, http.StatusOK)
+				if dnsCompositionJSON(history["changes"]) != dnsCompositionJSON([]any{receipt}) {
+					t.Fatalf("advertised history did not match saved change: %v", history)
+				}
+			} else {
+				h.call(t, http.MethodGet, changePath, tc.token, tc.selected, nil, http.StatusForbidden)
 			}
 		})
 	}
 	h.call(t, http.MethodGet, path, "", "learner", nil, http.StatusUnauthorized)
+	h.call(t, http.MethodGet, changePath, "", "learner", nil, http.StatusUnauthorized)
+	h.call(t, http.MethodPost, changePath, owner, "", dnsCompositionChange(nil, []any{record}), http.StatusOK)
+	h.call(t, http.MethodDelete, h.root()+"/"+zoneID, owner, "", nil, http.StatusOK)
+	h.call(t, http.MethodGet, changePath, owner, "", nil, http.StatusNotFound)
+	if dnsCompositionJSON(h.call(t, http.MethodGet, h.root(), owner, "", nil, http.StatusOK)["managedZones"]) != "[]" {
+		t.Fatal("history scope cleanup retained zone")
+	}
 }
 
 func TestGCPDNSConsoleCapabilityTrustedContext(t *testing.T) {
