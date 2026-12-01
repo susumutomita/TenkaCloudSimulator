@@ -93,8 +93,9 @@ function dnsConfigured(cap) {
   return cap?.console === true && cap.api === 'dns.v1'
     && typeof cap.project === 'string' && /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(cap.project)
     && cap.endpoint === '/_simulator/providers/gcp/dns/v1/projects/' + cap.project + '/managedZones'
-    && Array.isArray(cap.operations) && cap.operations.length === dnsOperations.length + (cap.operations.includes('changes.create') ? 1 : 0)
-    && dnsOperations.every(op => cap.operations.includes(op));
+    && Array.isArray(cap.operations) && new Set(cap.operations).size === cap.operations.length
+    && dnsOperations.every(op => cap.operations.includes(op))
+    && cap.operations.every(op => dnsOperations.includes(op) || op === 'changes.create' || op === 'changes.list');
 }
 export function dnsCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;

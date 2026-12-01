@@ -3,15 +3,17 @@ import {useLocale} from './i18n.jsx';
 import {GCPConsoleContext} from './gcp-console-shell.jsx';
 import {cloudDNS, saveAndReadSRV, zoneBody} from './gcp-dns-requests.mjs';
 import SRVForm from './gcp-dns-srv-form.jsx';
+import GCPDNSHistory from './gcp-dns-history.jsx';
 import './gcp-storage.css';
 
 const blankZone = {name: '', dnsName: '', description: ''};
 
-export default function GCPDNSView({request, project, canEditSRV = false}) {
-  return <ZoneScreen key={JSON.stringify([project, canEditSRV])} request={request} project={project} canEditSRV={canEditSRV}/>;
+export default function GCPDNSView({request, project, canEditSRV = false, canReadHistory = false}) {
+  return <ZoneScreen key={JSON.stringify([project, canEditSRV, canReadHistory])} request={request} project={project}
+    canEditSRV={canEditSRV} canReadHistory={canReadHistory}/>;
 }
 
-function ZoneScreen({request, project, canEditSRV}) {
+function ZoneScreen({request, project, canEditSRV, canReadHistory}) {
   const {t} = useLocale();
   const id = useId();
   const shell = useContext(GCPConsoleContext);
@@ -218,6 +220,7 @@ function ZoneScreen({request, project, canEditSRV}) {
             </tr>)}</tbody>
           </table>
         </div>
+        {canReadHistory && <GCPDNSHistory key={detail.zone.id} request={request} project={project} zone={detail.zone}/>}
       </>}
     </>}
   </section>;
