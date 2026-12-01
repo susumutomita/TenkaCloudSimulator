@@ -324,6 +324,38 @@ jobs:
           grep -F "vcs.revision=$EXPECTED_REVISION" "$RUNNER_TEMP/ssm-documents-build.txt"
           grep -F 'vcs.modified=false' "$RUNNER_TEMP/ssm-documents-build.txt"
           /tmp/simulator-ssm-tests/bin/python -B test/e2e/ssm_documents_console.py
+      - name: Check saved Cloud Trace ID lookup with sandboxed Chromium
+        timeout-minutes: 5
+        env:
+          EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+          SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator"
+          go version -m "$SIMULATOR_BINARY" > "$RUNNER_TEMP/gcp-trace-build.txt"
+          grep -F "vcs.revision=$EXPECTED_REVISION" "$RUNNER_TEMP/gcp-trace-build.txt"
+          grep -F 'vcs.modified=false' "$RUNNER_TEMP/gcp-trace-build.txt"
+          SIMULATOR_BINARY_SHA256=$(sha256sum "$SIMULATOR_BINARY")
+          SIMULATOR_BINARY_SHA256=${SIMULATOR_BINARY_SHA256%% *}
+          CHROMIUM_EXECUTABLE=$(/tmp/simulator-ssm-tests/bin/python -B - <<'PY'
+          import os
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as playwright:
+              executable = Path(playwright.chromium.executable_path).resolve(strict=True)
+              if not executable.is_file() or not os.access(executable, os.X_OK):
+                  raise RuntimeError("Installed Playwright Chromium is not executable")
+              print(executable)
+          PY
+          )
+          export SIMULATOR_BINARY SIMULATOR_BINARY_SHA256 CHROMIUM_EXECUTABLE
+          /tmp/simulator-ssm-tests/bin/python -B test/e2e/gcp_trace_console.py > "$RUNNER_TEMP/gcp-trace-console.json"
+          jq -se --arg digest "$SIMULATOR_BINARY_SHA256" '
+            length == 1 and (.[0] |
+            .ok == true and .binarySha256 == $digest and .sdkSeededTraces == 26 and
+            .directTraceLookup == true and .participantHidden == true and
+            .peerUnchanged == true and .restart == true and .cleanup == true and .externalCloud == false)
+          ' "$RUNNER_TEMP/gcp-trace-console.json"
+          cat "$RUNNER_TEMP/gcp-trace-console.json"
 
   ci:
     name: ci

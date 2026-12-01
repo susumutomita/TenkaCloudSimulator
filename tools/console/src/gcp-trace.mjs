@@ -16,6 +16,14 @@ export function traceConfiguration(scope) {
 function validTraceID(value) {
   return typeof value === 'string' && traceID.test(value) && value !== '0'.repeat(32);
 }
+
+// Normalize pasted identifiers only at the UI boundary. The wire and read-back
+// validators still expect the same exact canonical lowercase identity.
+export function traceIDFromInput(value) {
+  const id = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return validTraceID(id) ? id : null;
+}
+
 function decimalID(value) {
   return typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value)
     && (value.length < maxSpanID.length || value <= maxSpanID);

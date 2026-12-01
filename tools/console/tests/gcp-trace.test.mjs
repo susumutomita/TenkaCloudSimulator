@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudTrace, spanObservations, traceConfiguration} from '../src/gcp-trace.mjs';
+import {cloudTrace, spanObservations, traceConfiguration, traceIDFromInput} from '../src/gcp-trace.mjs';
 import {serviceAvailable, servicesForProvider, serviceFromHash, providerForService, traceCapabilitiesForPrincipal} from '../src/console-navigation.mjs';
 
 const project = 'trace-local';
@@ -69,6 +69,15 @@ test('full get binds the selected identity and retains duplicate span observatio
   assert.deepEqual(result.observations[0].labels, span.labels);
   assert.notEqual(result.observations[0].labels, span.labels);
   assert.equal(full.spans.length, 2);
+});
+
+test('trace lookup accepts a pasted hex ID without relaxing the strict wire identity', async () => {
+  assert.equal(traceIDFromInput('  '+id.toUpperCase()+'\n'), id);
+  for (const missing of [undefined, 1, '', '0'.repeat(32), id.slice(1), id+'a', 'a b'+id.slice(3), 'g'+id.slice(1)]) {
+    assert.equal(traceIDFromInput(missing), null);
+  }
+  const api = cloudTrace(() => assert.fail('noncanonical direct wire ID reached the server'), cap);
+  await assert.rejects(api.get(id.toUpperCase()), /Invalid trace ID/);
 });
 
 test('malformed IDs, precision-losing numbers, cross-project responses and bad paging fail closed', async () => {
