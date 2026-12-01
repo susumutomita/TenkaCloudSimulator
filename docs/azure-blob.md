@@ -243,6 +243,10 @@ clean main `f5dba05`; the subsequent combined GCP/Azure run passed against the
 root integration working binary. These focused results do not establish the
 final committed integration's full regression/formal/hosted CI status.
 
+## Download from the console
+
+Both the toolbar and the blob row's menu download the revision from the current list. The console sends that row's quoted ETag in `If-Match` on [Get Blob](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob). If another client replaces the blob, the simulator returns `412`: nothing is saved and the console asks you to refresh. The console also refuses to save when it cannot confirm an exact matching ETag. It does not retry without the condition, fetch earlier versions, or change the stored blob.
+
 ## Single-range download subset
 
 GET Blob accepts the documented `bytes=start-end` and `bytes=start-` forms in

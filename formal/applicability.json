@@ -1,131 +1,100 @@
 {
   "version": 1,
-  "base_sha": "9c2488b61ca03f50e73a3d6d60926b8578f244be",
+  "base_sha": "9afec07592a2b89c6483b9dbe864461e39473924",
   "changes": [
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "a2722f8d147bd220d86d72eb3ce4d734655b6127859668dd17d8dcf51a7c1a0c",
-      "disposition": "formal-infrastructure",
-      "reason": "Add the exact read helper test to the existing pinned console build step; no changed permissions, dependencies, triggers, commands for existing tests, or gate bypass.",
+      "path": "README.md",
+      "sha256": "b76ce89c1397789fd0ccb07bb0fee960bfa2f8fac47b8943817ee2a66e510b6a",
+      "disposition": "documentation",
+      "reason": "Point to the Azure operator behavior, including the selected-revision download guide.",
       "models": []
     },
     {
-      "path": "README.md",
-      "sha256": "9304262e4c6c80eb0cee5824682e6f0206f89d4f306fbbca33b7a674d036b2c3",
+      "path": "docs/azure-blob.md",
+      "sha256": "5119cab16e477c13a24ecd04bb800319cabaab1e06cbb3a40fae73221491d5af",
       "disposition": "documentation",
-      "reason": "Describe the operator-facing read-only Configuration tab and metadata-only location explicitly.",
+      "reason": "Record the same supported Get Blob condition, refresh notice and no unconditional retry/version-history limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1d6e263cad371c5550ce567f016678494f6c65acfbd6f11f7192fb896fa62c96",
+      "sha256": "17c429960d97c33875746e5375b678e30259807799e09500bf6ce822d8d2e457",
       "disposition": "documentation",
-      "reason": "Describe existing native owner read path, exact response scope and unchanged storage and authorization architecture.",
-      "models": []
-    },
-    {
-      "path": "docs/gcp-console.md",
-      "sha256": "9a64908fbba3384c8656884501cec23511ff835de3327c5b7133d9a64e229159",
-      "disposition": "documentation",
-      "reason": "Separate the default Objects and opt-in Configuration tab, official bucket metadata references, supported values and observed evidence.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.css",
-      "sha256": "17690d516a1578fc4372d40ebee28f5eb3b206a7d133bc3c5e938cac32ef6125",
-      "disposition": "presentation",
-      "reason": "Generate the isolated GCS bucket tab styles with no styling or runtime input changes outside that view.",
+      "reason": "Explain selected row version read in the existing console/native/storage layers and no authority or write change.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "24e857692cf1b1b1932f208e62b5ccd9330d3febbc03da631e8dcab44954a2cc",
+      "sha256": "a218b9ca534722e8b18092ab09c6f71e30020bc11f68eb1a749c32341383248f",
       "disposition": "modeled",
-      "reason": "Regenerate the standalone console with the new opt-in GCS metadata view; keep the existing Cloud DNS view and all native provider authorization unchanged.",
+      "reason": "Regenerate the owned console with the same active view and scoped row download frame and exact source inputs.",
       "models": [
         {
-          "id": "CloudDNSConsoleScope",
+          "id": "AzureBlobRowDownload",
           "properties": [
-            "OnlyCurrentReadVisible",
-            "NoStaleContinuation"
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
           ],
-          "limits": "Applies only to the existing Cloud DNS view in the shared regenerated bundle, whose source is unchanged. No model proof of Cloud Storage GET, metadata projection, project auth, DOM, or real cloud."
+          "limits": "Existing finite selected row target, current epoch and successful abstract response frame only. Does not model exact ETag matching, conditional HTTP, bytes, cache, session authorization, DOM, or Go/JS refinement; test these independently."
         }
       ]
     },
     {
-      "path": "test/console/gcp_storage_bucket_configuration_dom.cjs",
-      "sha256": "7d365e17e5d0c2260da8c4caf16ba3833ec58e6054fa08c882c64c8f372e228c",
+      "path": "test/console/azure_blob_download_etag_dom.cjs",
+      "sha256": "2aa4a1c5419f7491b8768e17d837e53ecfe2dc64c0eedb93dc82acbb0168e1b3",
       "disposition": "test-support",
-      "reason": "Mount the real view with controlled request timing to assert default Objects, keyboard focus, exact read/refusal/refresh, locale frame, and retiring earlier project/request scope.",
+      "reason": "Exercise real local 412 on prior-list ETag, both toolbar/row actions, exact post-refresh native bytes, malformed listing and response refusal, no fallback, and cleanup.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "df75da597b7a896598b891d326ba054dba0f4ca8e4f1cf263fea1beed6087924",
+      "sha256": "ca4ca87ddcd5e88f72dc9ef0a12c73b56c1097ed470fa797b2d19726e13804ca",
       "disposition": "modeled",
-      "reason": "Bind regenerated JS and CSS; retain exact existing locked dependencies, package scopes and original notices.",
+      "reason": "Bind rebuilt JavaScript without CSS, notices or locked dependency changes.",
       "models": [
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "ECRTagMutabilitySetting",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly"
+            "CurrentViewOnly",
+            "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
+          "limits": "Inherited shared artifact graph scope for unchanged ECR behavior only. Not a test/proof of Azure protocol/ETag, generated bytes, or another provider implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6e627fdba8b97bfa6bc31353beb365bf4371ed8c17cccefec8044d6e3036dee1",
+      "sha256": "08680ea5dbfbb5ba68177f8bfd2f3bb59d385799f09ea9bc3076771ad6a2a09a",
       "disposition": "modeled",
-      "reason": "Bind exact new GCS leaf inputs and original shared provider graph; Interconnect unchanged.",
+      "reason": "Bind the verified new Azure JSX leaf in the unchanged locked and shared input graph.",
       "models": [
         {
-          "id": "GCPInterconnectLocationDirectory",
+          "id": "ECRTagMutabilitySetting",
           "properties": [
-            "ReadAgreement",
-            "PublishedOnly"
+            "CurrentViewOnly",
+            "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
+          "limits": "Inherited shared artifact graph scope for unchanged ECR behavior only. Not a test/proof of Azure protocol/ETag, generated bytes, or another provider implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-storage-bucket-configuration.jsx",
-      "sha256": "cf6d238adfb4a9c18d4ab7d722635834471cde963b0b669b51ebe1798ab3037c",
-      "disposition": "presentation",
-      "reason": "Render a read-only scoped native receipt, bounded visible error, explicit refresh and stale-result suppression.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-storage-bucket-configuration.mjs",
-      "sha256": "1e04f0121344879749126e5351f2cefee7bc5697c6972e6e866f491efaf31a9b",
-      "disposition": "presentation",
-      "reason": "Issue only native bucket get through the existing transport and project/name-check a bounded returned field projection; no storage/authorization change.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-storage.css",
-      "sha256": "9125818bf653e390b00c9c4c8b80e14ee1ab36eb4f4cd378c22416b7b72ea4cc",
-      "disposition": "presentation",
-      "reason": "Style only the Objects/Configuration tabs in the Google Cloud Storage surface.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-storage.jsx",
-      "sha256": "939dff6dcd5978a3239dfcdb0879a50bc4bb7d5b16fac91ac9e4ecaf40a2a13d",
-      "disposition": "presentation",
-      "reason": "Keep the current bucket Objects flow and add one keyboard-operable Configuration tab; retire old view on bucket/project/transport change. Does not alter backend authority.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/gcp-storage-bucket-configuration.test.mjs",
-      "sha256": "04e82298662b46b9e7c709a05d248b780682b6e25e90253c837e83ed5ec731d5",
-      "disposition": "presentation",
-      "reason": "Static request/response helper checks for same-origin GET, selected project and field admissibility, refusal, and no authority expansion.",
-      "models": []
+      "path": "tools/console/src/azure-blob.jsx",
+      "sha256": "e94175b08a249e15cf4679c1aa5da331b6ec9bbb649bbbaa9858bf032aa4f9f9",
+      "disposition": "modeled",
+      "reason": "Retain the explicit active Azure row/successful bounded byte gate and require exact existing native version confirmation before a download; no backend/auth changes.",
+      "models": [
+        {
+          "id": "AzureBlobRowDownload",
+          "properties": [
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
+          ],
+          "limits": "Existing finite selected row target, current epoch and successful abstract response frame only. Does not model exact ETag matching, conditional HTTP, bytes, cache, session authorization, DOM, or Go/JS refinement; test these independently."
+        }
+      ]
     }
   ]
 }
