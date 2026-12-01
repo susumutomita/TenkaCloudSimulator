@@ -35758,12 +35758,38 @@
       ],
       "format": "esm"
     },
+    "src/azure-arm-cosmos-regions.mjs": {
+      "bytes": 2499,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/azure-arm-cosmos-regions.jsx": {
+      "bytes": 1636,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/azure-arm-cosmos-regions.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-cosmos-regions.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/azure-arm.css": {
-      "bytes": 2484,
+      "bytes": 2538,
       "imports": []
     },
     "src/azure-arm.jsx": {
-      "bytes": 24800,
+      "bytes": 25614,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35779,6 +35805,16 @@
           "path": "src/azure-arm-nsg-rules.jsx",
           "kind": "import-statement",
           "original": "./azure-arm-nsg-rules.jsx"
+        },
+        {
+          "path": "src/azure-arm-cosmos-regions.jsx",
+          "kind": "import-statement",
+          "original": "./azure-arm-cosmos-regions.jsx"
+        },
+        {
+          "path": "src/azure-arm-cosmos-regions.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-cosmos-regions.mjs"
         },
         {
           "path": "src/azure-arm-nsg-rules.mjs",
@@ -40350,7 +40386,7 @@
           "bytesInOutput": 439
         },
         "node_modules/@cloudscape-design/components/table/internal.js": {
-          "bytesInOutput": 14344
+          "bytesInOutput": 14345
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-mouse-down-target.js": {
           "bytesInOutput": 347
@@ -40707,10 +40743,10 @@
           "bytesInOutput": 347
         },
         "node_modules/@cloudscape-design/components/table/selection/use-group-selection.js": {
-          "bytesInOutput": 2156
+          "bytesInOutput": 2157
         },
         "node_modules/@cloudscape-design/components/table/skeleton-rows.js": {
-          "bytesInOutput": 1351
+          "bytesInOutput": 1354
         },
         "node_modules/@cloudscape-design/components/skeleton/internal.js": {
           "bytesInOutput": 387
@@ -40725,10 +40761,10 @@
           "bytesInOutput": 1040
         },
         "node_modules/@cloudscape-design/components/table/thead.js": {
-          "bytesInOutput": 5812
+          "bytesInOutput": 5813
         },
         "node_modules/@cloudscape-design/components/table/column-groups/split-utils.js": {
-          "bytesInOutput": 532
+          "bytesInOutput": 533
         },
         "node_modules/@cloudscape-design/components/table/header-cell/index.js": {
           "bytesInOutput": 4595
@@ -40743,7 +40779,7 @@
           "bytesInOutput": 6844
         },
         "node_modules/@cloudscape-design/components/dropdown/context.js": {
-          "bytesInOutput": 235
+          "bytesInOutput": 238
         },
         "node_modules/@cloudscape-design/components/dropdown/styles.scoped.css": {
           "bytesInOutput": 0
@@ -42780,13 +42816,19 @@
           "bytesInOutput": 553
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 22257
+          "bytesInOutput": 22670
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2959
         },
         "src/azure-arm-nsg-rules.mjs": {
           "bytesInOutput": 1845
+        },
+        "src/azure-arm-cosmos-regions.jsx": {
+          "bytesInOutput": 2013
+        },
+        "src/azure-arm-cosmos-regions.mjs": {
+          "bytesInOutput": 1093
         },
         "src/azure-arm.css": {
           "bytesInOutput": 0
@@ -43068,7 +43110,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3291566
+      "bytes": 3295095
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -43616,7 +43658,7 @@
           "bytesInOutput": 415
         },
         "src/azure-arm.css": {
-          "bytesInOutput": 2231
+          "bytesInOutput": 2284
         },
         "src/sakura-console.css": {
           "bytesInOutput": 6165
@@ -43649,7 +43691,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1336795
+      "bytes": 1336848
     }
   }
 }

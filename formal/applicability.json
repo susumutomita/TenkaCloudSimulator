@@ -1,12 +1,131 @@
 {
   "version": 1,
-  "base_sha": "9466cefa41f4668031078862430f7941536a66ba",
+  "base_sha": "ba0c6111c5356e64e504cff3ab3b21bc3958baaf",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "38491231031f49e4df06f192c47e42504b97c90fcee7a95a1146718d276a4f33",
+      "sha256": "3c3402048eb8514a3dfe6c08ec5c5139c7ca456112f18561d57ef7a142a99501",
       "disposition": "formal-infrastructure",
-      "reason": "Pin only the platform audit to the supported Ubuntu 24.04 hosted image; the CI jobs, required checks, dependencies, and browser and sandbox test commands are unchanged.",
+      "reason": "Add one focused ordinary Azure Cosmos regions Node gate. Preserve the existing platform-audit Ubuntu 24.04 runner, browser steps, security, jobs and pins.",
+      "models": []
+    },
+    {
+      "path": "README.md",
+      "sha256": "8825ec034c9ac82c37c5fc845fa8ec07568cf1a8c853ab0daf5633f9e7a3344f",
+      "disposition": "documentation",
+      "reason": "Link the existing Azure Resource Manager console with separately scoped saved Cosmos account region settings, not a new provider or operation.",
+      "models": []
+    },
+    {
+      "path": "docs/azure-catalog.md",
+      "sha256": "448ca052c00a5a104c930fbcc4f94ec27bb57afc63ad2863bbd164cfa73081d7",
+      "disposition": "documentation",
+      "reason": "Document exact single-account stored region settings, retained raw JSON, explicit missing values and existing differences from live Azure.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "c6dcb473ca88ab5107bdc2a3a57efd8a2b824f6ca55b75619d8078017d058026",
+      "disposition": "documentation",
+      "reason": "Document the existing selected account Get path, saved region metadata with absent values, and no effective role/failover/database execution.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.css",
+      "sha256": "74079de5f1505d589e4a39353e76793dba313e53ce71ac7b970196686f227353",
+      "disposition": "presentation",
+      "reason": "Rebuild shared CSS with the one approved Cosmos saved-regions table selector; prior styles unchanged.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "d4cf5f08f1d2de6af33f9b4a4d8aa65ebbf75163117ebf149bd05e0f498602c3",
+      "disposition": "modeled",
+      "reason": "Deterministically rebuild combined console including scoped read-only Cosmos pane, retaining unchanged modeled Azure Blob access.",
+      "models": [
+        {
+          "id": "AzureBlobRowDownload",
+          "properties": [
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
+          ],
+          "limits": "Existing shared embedded JavaScript artifact only for unchanged Azure Blob access and row-target properties. No proof of the new Azure ARM Cosmos metadata, DOM, browser timing, raw provider data, auth or JavaScript refinement."
+        }
+      ]
+    },
+    {
+      "path": "test/console/azure_arm_cosmos_regions_dom.cjs",
+      "sha256": "a0f3b097dc49672ddbad0de87a65fea6f83cc2ecd9b7232695997c4d9a937ff4",
+      "disposition": "test-support",
+      "reason": "Local signed retained-native persistent fixture for selected Cosmos saved metadata with explicit omission, denied/missing/mismatch/stale scope, no UI writes and cleanup.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "36a8ddf1ed52065a4a2a4a5da1c967eae3080a97f33a2965dcce91fad8aa5be1",
+      "disposition": "modeled",
+      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "PublishedOnly",
+            "ScopedLinks"
+          ],
+          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "99f10a148e3e05b83ff57aa19548bed77353f3e8b81bbe2cd18d75421bd18054",
+      "disposition": "modeled",
+      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
+      "models": [
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "PublishedOnly",
+            "ScopedLinks"
+          ],
+          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/azure-arm-cosmos-regions.jsx",
+      "sha256": "1a9d4dfe46f8e2b938aad809206317b0b3434bb673c1cb0a2aaff802b5972453",
+      "disposition": "presentation",
+      "reason": "Render exact saved region spelling and optionally specified priority and zone redundancy, not a write operation, effective role or borrowed data.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-arm-cosmos-regions.mjs",
+      "sha256": "092acaa14b034e9d18a546d3ddb99fe0f56f8ced134c0ec5d62c0447d03299a6",
+      "disposition": "presentation",
+      "reason": "Validate selected resource ID/name/type/subscription/group and saved regions/case/numeric/zone shape, not backend authorization or configuration.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-arm.css",
+      "sha256": "a13680ad50e8987a0d6a80e851d9e7d82d1ad989ee3c66b484fbb5eea4cbf640",
+      "disposition": "presentation",
+      "reason": "Set automatic width for the saved Cosmos table first column only; all existing ARM and NSG rules remain.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-arm.jsx",
+      "sha256": "81a856ef68b5e55b0fe27f83d76674a8f6b784f0389827715ea379dc131496a2",
+      "disposition": "presentation",
+      "reason": "Add scoped read-only saved Cosmos account detail using the existing native request and selection; stale loading scope and mismatched raw resource do not publish a Cosmos view.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/azure-arm-cosmos-regions.test.mjs",
+      "sha256": "4e66811cb371367aac084ff8f47f6333ae68bb2e54d1e5fa5318d1fffc14e234",
+      "disposition": "presentation",
+      "reason": "Development-only tests for exact selected Cosmos account and saved regional metadata including zero and absent fields.",
       "models": []
     }
   ]
