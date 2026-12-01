@@ -38332,8 +38332,29 @@
       ],
       "format": "esm"
     },
+    "src/gcp-apphosting-source.jsx": {
+      "bytes": 1322,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/gcp-apphosting-source.mjs": {
+      "bytes": 3052,
+      "imports": [],
+      "format": "esm"
+    },
     "src/gcp-catalog.jsx": {
-      "bytes": 23313,
+      "bytes": 25740,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38364,6 +38385,16 @@
           "path": "src/gcp-logging-sink.mjs",
           "kind": "import-statement",
           "original": "./gcp-logging-sink.mjs"
+        },
+        {
+          "path": "src/gcp-apphosting-source.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-apphosting-source.jsx"
+        },
+        {
+          "path": "src/gcp-apphosting-source.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-apphosting-source.mjs"
         },
         {
           "path": "src/gcp-storage.css",
@@ -40721,10 +40752,10 @@
           "bytesInOutput": 1718
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/live-announcement.js": {
-          "bytesInOutput": 1178
+          "bytesInOutput": 1179
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/utils.js": {
-          "bytesInOutput": 1127
+          "bytesInOutput": 1131
         },
         "node_modules/@cloudscape-design/components/table/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -40931,7 +40962,7 @@
           "bytesInOutput": 533
         },
         "node_modules/@cloudscape-design/components/table/header-cell/index.js": {
-          "bytesInOutput": 4594
+          "bytesInOutput": 4597
         },
         "node_modules/@cloudscape-design/components/table/header-cell/sort-menu.js": {
           "bytesInOutput": 1685
@@ -43208,7 +43239,7 @@
           "bytesInOutput": 2557
         },
         "src/gcp-catalog.jsx": {
-          "bytesInOutput": 17038
+          "bytesInOutput": 17998
         },
         "src/gcp-compute-operations.jsx": {
           "bytesInOutput": 7146
@@ -43221,6 +43252,12 @@
         },
         "src/gcp-logging-sink.mjs": {
           "bytesInOutput": 1461
+        },
+        "src/gcp-apphosting-source.jsx": {
+          "bytesInOutput": 1659
+        },
+        "src/gcp-apphosting-source.mjs": {
+          "bytesInOutput": 1677
         },
         "src/gcp-appengine.jsx": {
           "bytesInOutput": 24913
@@ -43298,7 +43335,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3311080
+      "bytes": 3315384
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

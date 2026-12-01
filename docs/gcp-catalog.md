@@ -249,6 +249,20 @@ operation. The panel shows the stored settings and the original JSON. It
 does not open the destination, evaluate filters, preview logs or route any
 data. It does not add editing, sink enable/disable actions or writer identities.
 
+In **Service catalog → Firebase App Hosting → backends**, choose a location
+and open a saved backend to review its deployment source. The read-only
+section uses the existing regional
+[`projects.locations.backends.get`](https://firebase.google.com/docs/reference/apphosting/rest/v1/projects.locations.backends/get)
+to show the saved Developer Connect repository reference and optional root
+directory alongside the original JSON. An omitted root is shown as unset.
+The reference must have the
+[documented resource-name shape](https://firebase.google.com/docs/reference/apphosting/rest/v1/projects.locations.backends#Backend.Codebase);
+malformed values remain in the original JSON, not the new section.
+This is the stored part of
+[Firebase's deployment settings](https://firebase.google.com/docs/app-hosting/configure),
+not a connection check. The reference is never opened or resolved. No code
+is fetched, no rollout is shown, and no Cloud Run service or traffic is involved.
+
 In **Service catalog → Compute Engine → Global operations**, you can review
 the saved operation records for the local project. The console reads the
 Global list 20 at a time, and choosing an operation reads its saved details
