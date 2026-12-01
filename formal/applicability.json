@@ -1,50 +1,51 @@
 {
   "version": 1,
-  "base_sha": "79ca9ff3c47c69127189427d6e16b95c08e268c9",
+  "base_sha": "29ed232d1ddb3abc42917d8413f2cfe283741b6e",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "69c33110e0855e0856e3bcd9f3193a120cbec04d782fdbff9a24ad2d4b67f35d",
+      "sha256": "be803f7fa7b36e1b736c99f1d3ed1ca4a2b19e4006547ddea01a07fa55e68a3e",
       "disposition": "formal-infrastructure",
-      "reason": "Add only one relevant ordinary Firebase App Hosting helper check, preserving prior Logging, Key Vault, CodePipeline, SSM/Trace, job set and runner/pin policy.",
+      "reason": "Add one focused S3 XML/location path parser step to the existing static check job; preserve all other jobs, gates, runner policies and dependency pins.",
       "models": []
     },
     {
-      "path": "docs/gcp-catalog.md",
-      "sha256": "36784f996d0a433fd6cd463d2dca0a376c3f2d3e0b17cce1715b6373aa92b78c",
+      "path": "docs/s3.md",
+      "sha256": "070dc9e3e198a8cb447f872d136160c65c63ec643631fd6597ecf06c3d00456c",
       "disposition": "documentation",
-      "reason": "Explain existing scoped GetBackend saved Developer Connect source read and no build, account, credentials, probe, rollout or traffic scope.",
+      "reason": "Describe the authorized selected bucket Properties read, unavailable/default handling, no additional object API/byte read, and unchanged legacy native internal metadata lookup.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3e848a20b43c0d639b07f7423dbe84e78c72556f4c242a74e6ba6281a71573db",
+      "sha256": "ab82b72120a73e4bdae0f8cad302c4d01b25ffba09e6d677dbee85b829c3cd10",
       "disposition": "modeled",
-      "reason": "Keep existing shared catalog reply epoch and prior independent Azure console asset behavior, adding only an already-authorized saved Firebase projection.",
+      "reason": "Regenerate the exact pinned shipped bundle for the read-only S3 pane while preserving the unrelated S3 multipart listing behavior under the existing bundle/source declaration.",
       "models": [
         {
-          "id": "AzureBlobRowDownload",
+          "id": "S3MultipartConsolePaging",
           "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
+            "OnlyCanonicalRows",
+            "OnlyProgressingCursor",
+            "OnlyCompleteListing",
+            "NoReadAfterStop"
           ],
-          "limits": "Existing generated artifact scope for unchanged Azure Blob row/read behavior only, not new Firebase App Hosting source display, networking, authority or refinement."
+          "limits": "Existing finite S3 multipart listing declaration for the generated app and unchanged multipart area only. No proof of S3 bucket-location lookup, XML/React/HTTP/SQLite/IAM or implementation refinement."
         }
       ]
     },
     {
-      "path": "test/console/gcp_apphosting_source_dom.cjs",
-      "sha256": "de2187ac725b56a0d63cd7941a510e6f10fa9e1f8f32f445066cb2f3155ed67e",
+      "path": "test/console/s3_bucket_location_dom.cjs",
+      "sha256": "0652f32d787c2f8feae9a04c85ce6382c4254a22eac211ee66a8efa20081d67f",
       "disposition": "test-support",
-      "reason": "Scoped retained localhost native persistence and denial checks, approved UID/current-scope and non-link/malformed projection witnesses, no rollout or actual repo action.",
+      "reason": "Developer-only scoped mounted selected bucket Properties exercise with disposable retained native loopback state, retained result cancellation, existing sign-in and refusal checks, and no native object transfer.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1826cabcfcb2638fe59cd1a0c2f6a5cd75db85a3874d0a191d106b99e8955f1a",
+      "sha256": "e1a9fdc909e6208917c408bf79c4fa4d950e0db79a48d2d85bc0a9ecc944776a",
       "disposition": "modeled",
-      "reason": "Bind two new pre-approved presentation modules and exact current catalog bundle to existing dependency graph and same output membership.",
+      "reason": "Bind the current combined asset bytes after including the new S3-only display; preserve prior shared catalog dependency/asset ownership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -52,15 +53,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof."
+          "limits": "Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "15f0b7cf6f5b169d448ff8ab502d8984c459505e9b8db4e4ec50365ab68218bd",
+      "sha256": "89419b7efa1cb2b629ed78b09e3e5068b6d35f39197e0a5cdcf4676c20948595",
       "disposition": "modeled",
-      "reason": "Bind two new pre-approved presentation modules and exact current catalog bundle to existing dependency graph and same output membership.",
+      "reason": "Bind the exact pinned combined source/input graph including two new S3-only display modules; retain prior dependency/asset ownership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -68,45 +69,36 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof."
+          "limits": "Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-apphosting-source.jsx",
-      "sha256": "24f2220d5e1f7b1bb6f9aad011d2f2531342c00f96e069ed7aa012afd0d2ea84",
+      "path": "tools/console/src/s3-bucket-location.jsx",
+      "sha256": "56300e37eda906c7bc3d934a1f6d2bb89848a0766427267d789b3309997f0649",
       "disposition": "presentation",
-      "reason": "Render matching saved Developer Connect reference and optional root as literal text, no navigation, lookup, rollout or runtime access.",
+      "reason": "Mount one existing selected-principal bucket Properties read, display only validated saved location and retire stale current-view reads; no new native authorization, mutation or object reads.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-apphosting-source.mjs",
-      "sha256": "f53e48d51f9d1129c231425265e5518568542ae8a85db0da5880c1447d6d2145",
+      "path": "tools/console/src/s3-bucket-location.mjs",
+      "sha256": "836188e51b1c7cfafaedb3d844d42747e3bae408c7a1192893ba4fcfc79b4479",
       "disposition": "presentation",
-      "reason": "Check current selected regional existing native descriptor and backend UID, validate saved Developer Connect reference shape, and project primitive declarations only.",
+      "reason": "Construct the exact selected bucket location selector and project only canonical native XML to a supported saved region; no fallback for nonmatching/native errors.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-catalog.jsx",
-      "sha256": "70c749253c2bd0947a86d3be0ecab4d9746a5c4a0444f21dcf9d12bf81ac47e6",
-      "disposition": "modeled",
-      "reason": "Keep existing shared catalog reply epoch and prior independent Azure console asset behavior, adding only an already-authorized saved Firebase projection.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite shared catalog reply/unmount claims only. No proof of Firebase list UID, projection retention, native authorization, HTTP, DOM, deallocation, or engine refinement."
-        }
-      ]
+      "path": "tools/console/src/s3-settings.jsx",
+      "sha256": "bfa8bbdc69a7df5e096b1f1ca028a64cd920e056a20d2177907eb5b58f7078f5",
+      "disposition": "presentation",
+      "reason": "Compose the read-only selected bucket location pane under the existing Properties arm; leave existing versioning, tagging, permissions and settings actions intact.",
+      "models": []
     },
     {
-      "path": "tools/console/test/gcp-apphosting-source.test.mjs",
-      "sha256": "5c6b29e45fbf3b0d0e9c43c5809f55ba90775ce386dc5d7b5b6aa60a6ed0e45d",
+      "path": "tools/console/test/s3-bucket-location.test.mjs",
+      "sha256": "8f876eb84dbdda01106020991d5077f62f0a01f87a326653ee7022127ebf3598",
       "disposition": "presentation",
-      "reason": "Development-only bounded regional backend/reference/absence/shape parser tests.",
+      "reason": "Developer-only focused bounded S3 selected path and canonical LocationConstraint XML parser contract assertions.",
       "models": []
     }
   ]
