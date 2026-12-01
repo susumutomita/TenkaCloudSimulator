@@ -1,47 +1,47 @@
 {
   "version": 1,
-  "base_sha": "e90043aacd47f6a7f455123d07603437a694b493",
+  "base_sha": "e4cd8bbcdc731ba91459064e326a0f37f7c667e4",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "de1d42370edf252ec60e5b071d9f27f12523265c7e3951b4c9cf58bd60b6b28e",
+      "sha256": "bab74d128a0b50e5e2054014f36b2184cb47e2abae6b911ca229ac47503117d4",
       "disposition": "formal-infrastructure",
-      "reason": "Register exactly one focused ordinary Node gate in the existing console job without replacing jobs, model checks, locks, permissions or pins.",
+      "reason": "Keep focused SSM Node checks and move only the exact current embedded Chromium SSM fixture to the repository-proven sandbox-capable hosted image with mandatory aggregate success; existing broader jobs, permissions and tool versions remain unchanged.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "5d5063e4f9a5b9c80bb3ff1fc569ef6172ece5d14e730557d34498a0e073b04f",
+      "sha256": "c0cef34d5a7dd62c4d06560237c07e96f32f274df94421b17c07356eca0e1ab8",
       "disposition": "documentation",
-      "reason": "Link the narrow read-only local Azure ARM NSG custom-rules pane without changing advertised provider capabilities.",
-      "models": []
-    },
-    {
-      "path": "docs/azure-catalog.md",
-      "sha256": "235d18da18af05d5280a1c1e853ae96a97d9e8ab4257d7bf35a306efbf927aa5",
-      "disposition": "documentation",
-      "reason": "Document scoped selected Azure ARM NSG custom rule reads and preserved raw response; no default or effective rule or runtime claim.",
+      "reason": "Link the existing local Systems Manager Documents view with separate saved metadata and version-content reading, without execution, provisioning or broader capability claims.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e9e0707f3eec01ca619b509f958ae89984c6d88f028573a2a418a4c266f19cc8",
+      "sha256": "55b4e0d416b64293325712660fceb603679fd20f39c5b5679161a05f7a0def5d",
       "disposition": "documentation",
-      "reason": "Describe existing authenticated stored-rule presentation, literal and missing field semantics, and exclusion of default/effective rules, edits, and packet behavior.",
+      "reason": "Document using the selected region and request-bound SSM document ARN for the separate native metadata read; unchanged shared store and IAM.",
+      "models": []
+    },
+    {
+      "path": "docs/ssm-documents.md",
+      "sha256": "1a4ad5299f4c7a71ef84090b7c4be10869307c164ee8c89295b6f864f4d1e104",
+      "disposition": "documentation",
+      "reason": "Document fixed default-version Describe request, shown stored metadata, independent Content flow and no definition execution.",
       "models": []
     },
     {
       "path": "internal/server/web/app.css",
-      "sha256": "d62e54ec561c2cd98966342b4c510bd2059bf6ac16db5118af2817cade22f676",
+      "sha256": "3ad06677efdb325f699c4ac9014ee0d6845edc703246bf42c2a825df4bf8ef3c",
       "disposition": "presentation",
-      "reason": "Rebuild shared CSS with only the approved NSG selectors; no application state or capability is affected.",
+      "reason": "Rebuild shared CSS with just the reviewed SSM saved hash style.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "fa1d99556456798f334ccc6ed59a39f646ecff1b3c98375f95f7db7586a73757",
+      "sha256": "a4e76b2286b7862cffe3f45bbc3d9d177265b72d8f37754c29926dd490f81f95",
       "disposition": "modeled",
-      "reason": "Regenerate the shared embedded app for the new scoped read-only ARM metadata pane, preserving already modeled Azure Blob access within the same artifact.",
+      "reason": "Regenerate the shared embedded app for separately read SSM default metadata, preserving already modeled Azure Blob access; no SSM delivery, authorization or state refinement proof.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -50,22 +50,50 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing shared generated artifact binding of unchanged Azure Blob row-target and read-scope behavior only. No proof of new Resource Manager NSG scope, rule validation, ABI, auth, DOM, CSS or JavaScript refinement."
+          "limits": "Existing shared generated artifact binding of unchanged Azure Blob row-target and read-scope behavior only. No proof of new SSM console contents, runtime authorization, browser lifecycle or JavaScript refinement."
         }
       ]
     },
     {
-      "path": "test/console/azure_arm_nsg_rules_dom.cjs",
-      "sha256": "35aed07f39efb0283aaad4a1b0194fc37aa4e2e17678dd9d096290f988182b86",
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "c7104c473e6633f775fa764586cbb93eb619ea3abb0a9ec48cf7d03c442cec55",
       "disposition": "test-support",
-      "reason": "Signed retained-native, disposable SQLite mounted verification of persisted rules, same-name peer separation, old scope, malformed, owner denied/missing, and cleanup without writes from UI.",
+      "reason": "Offline regression that the existing CI aggregate requires a separate sandbox-enabled SSM browser job using pinned provisioning. Existing release checks retain their original assertions plus the exact added Go pin.",
+      "models": []
+    },
+    {
+      "path": "test/console/ssm_document_content_tabs_dom.cjs",
+      "sha256": "aff3dabcca834c5b49cc30b9d1f1ae106df596e3d29a72f926a2194f50e079d6",
+      "disposition": "test-support",
+      "reason": "Deterministic mounted Cloudscape request contract proving comparison selections stay bound to matching bodies across tabs and clear on new document/region.",
+      "models": []
+    },
+    {
+      "path": "test/console/ssm_document_details_dom.cjs",
+      "sha256": "5ee92b0dfb12b39eba246d22f271dc95e33ed9b0cca04b540cc9e97593fb1ea7",
+      "disposition": "test-support",
+      "reason": "Disposable signed retained native SQLite metadata pane fixture covering persisted data, independent permissions, missing resources, known delayed/canceled requests and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ssm_documents_console.py",
+      "sha256": "238713ff28018c72ddbeb7505561d30edd134b2ae7f3ddf7efa9dd36846540f4",
+      "disposition": "test-support",
+      "reason": "Run the existing exact embedded SSM browser fixture with the installed Playwright Chromium by default and a required sandbox, checking separate read-only default metadata, preserved comparison and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_s3_multipart_paging_launcher.py",
+      "sha256": "dbefb5bdb57a76f75c00e01caccc89686175c5ed0f295bc2379a2f1907c49a4f",
+      "disposition": "test-support",
+      "reason": "Reflect the additive required aggregate dependency in the existing offline S3 entry-point check; no S3 runtime, fixture, permissions or isolation changes.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e7436d9987eb2422792784a20e54336b1433b5810f69b9b2c2a65f84de3e94d2",
+      "sha256": "963b6ef610936a976a371fb3506ccc20361b1f2f1d335fbc7091fd4e51b25b22",
       "disposition": "modeled",
-      "reason": "Bind the reviewed JS/CSS output changes and both new NSG modules to exact existing build inputs without changing dependencies or other provider sources.",
+      "reason": "Bind exact SSM read-only presentation rebuild without added production/public dependency or provider change.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -73,15 +101,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate."
+          "limits": "Existing catalog directory/links in the pinned graph only; no modeled SSM metadata, IAM, network, browser, or build-system refinement."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "7abcb18a676a60954a0027f4547b27f4ed80f00219bcd9dbb78b1ba90f2ef553",
+      "sha256": "b5d95bc046358f9bafc00260234f5d59edf7c024135fc1badaf6bb9d1c13b19f",
       "disposition": "modeled",
-      "reason": "Bind the reviewed JS/CSS output changes and both new NSG modules to exact existing build inputs without changing dependencies or other provider sources.",
+      "reason": "Bind exact SSM read-only presentation rebuild without added production/public dependency or provider change.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -89,43 +117,36 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate."
+          "limits": "Existing catalog directory/links in the pinned graph only; no modeled SSM metadata, IAM, network, browser, or build-system refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-arm-nsg-rules.jsx",
-      "sha256": "ad80c974a0ca928e453480b025b2b6b7a228ba234d06cf3cced59f734b35e86c",
+      "path": "tools/console/src/ssm-document-client.mjs",
+      "sha256": "3cd198e52c1f3862301290ec97b2e3fc8c1c477472672588b87caa9a6f743859",
       "disposition": "presentation",
-      "reason": "Render saved custom rule directions, precise table values and empty or malformed states, with no new runtime request or action.",
+      "reason": "Decode and verify a fixed regional default-version Describe response without granting access or guessing content; keep existing version and content client behavior.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm-nsg-rules.mjs",
-      "sha256": "ebdebc8d3adc773e1c6b474421f75ef3a22c3ac6846dc77cbbbd345b8ff76dcd",
+      "path": "tools/console/src/ssm-documents.css",
+      "sha256": "01890daa413b2fd09ddb351274c510b5cb9da3eccc2502a5f82a63642f3f1edd",
       "disposition": "presentation",
-      "reason": "Validate exact selected resource/namespace/subscription/group and saved scalar/array rule metadata for display, without policy inference or native mutations.",
+      "reason": "Add one bounded class for the saved SHA-256 label, with existing content rendering unchanged.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm.css",
-      "sha256": "6b9595e1f1e7912fd4efacf771c146912d03c9a40855f5e2e51c58ed7dfd8c2e",
+      "path": "tools/console/src/ssm-documents.jsx",
+      "sha256": "0c24f82f2f58b8cb1e4c503df15ae873d3bd8ee8bbfc8729e523111ba81cc512",
       "disposition": "presentation",
-      "reason": "Scope wider NSG detail pane and contained horizontal tables to the local ARM view, preserving existing styles and endpoints.",
+      "reason": "Add lazily mounted, read-only selected metadata and retire its request on close, while preserving the existing mounted Content selection and matching results.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm.jsx",
-      "sha256": "39202a9f40377e733e05d3c104296012e157066c43517bcf859aa10d1fce0f6d",
+      "path": "tools/console/test/ssm-document-client.test.mjs",
+      "sha256": "e7564d3d5413918d34ff25d95680045d38386758b229230cc44979ac4c6bac5b",
       "disposition": "presentation",
-      "reason": "Add read-only custom rules for the one exact selected saved NSG response and disable obsolete rows during scoped refresh; other ARM/native requests and authorization remain unchanged.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/azure-arm-nsg-rules.test.mjs",
-      "sha256": "95edd2a0464863b3c9f985f00dfe6500bfa2f46996728265ac7867c03a541d6b",
-      "disposition": "presentation",
-      "reason": "Development-only tests for selected identity/scope and saved custom rule metadata, omission and malformed-vs-empty.",
+      "reason": "Exercise current selected document metadata parser, bounds, refusal/abort and existing version and content read contracts.",
       "models": []
     }
   ]

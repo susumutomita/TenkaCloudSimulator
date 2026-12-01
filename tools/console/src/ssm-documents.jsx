@@ -6,13 +6,14 @@ import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import {useLocale} from './i18n.jsx';
-import {getDocumentVersion, listDocumentVersions, listOwnedDocuments} from './ssm-document-client.mjs';
+import {describeDefaultDocument, getDocumentVersion, listDocumentVersions, listOwnedDocuments} from './ssm-document-client.mjs';
 import './ssm-documents.css';
 
 function useRead(load) {
@@ -76,8 +77,36 @@ function ComparisonChoices({versions, get, choose}) {
   </SpaceBetween>;
 }
 
+function DefaultDocumentMetadata({name, request, region}) {
+  const {t, locale} = useLocale();
+  const load = useCallback(signal => describeDefaultDocument(request, region, signal, name), [request, region, name]);
+  const result = useRead(load);
+  return <Result result={result}>{doc => {
+    const created = new Date(doc.created * 1000);
+    const fields = [
+      [t('Default version','デフォルトバージョン'), doc.defaultVersion],
+      [t('Latest version','最新バージョン'), doc.latestVersion],
+      [t('Created','作成日時'), <time dateTime={created.toISOString()}>{created.toLocaleString(locale === 'ja' ? 'ja-JP' : 'en-US')}</time>],
+      [t('Owner','所有者'), doc.owner],
+      [t('Document type','ドキュメントタイプ'), doc.type],
+      [t('Document format','ドキュメント形式'), doc.format],
+      [t('Schema version','スキーマバージョン'), doc.schema],
+      [t('Status','ステータス'), doc.status],
+    ];
+    return <Container header={<Header variant="h2">{t('Default version metadata','デフォルトバージョンの情報')}</Header>}>
+      <SpaceBetween size="m">
+        <KeyValuePairs columns={2} items={fields.map(([label, value]) => ({label, value}))}/>
+        <KeyValuePairs columns={1} items={[{label:'SHA-256', value:<code className="ssm-metadata-hash">{doc.sha256}</code>}]}/>
+        <Box color="text-body-secondary">{t('Active means the definition is saved. This view does not run it.',
+          'Active は定義が保存済みであることを示します。この画面では実行されません。')}</Box>
+      </SpaceBetween>
+    </Container>;
+  }}</Result>;
+}
+
 function DocumentDetails({name, request, region, onClose}) {
   const {t} = useLocale();
+  const [tab, setTab] = useState('content');
   const [showHistory, setShowHistory] = useState(false);
   const [opened, setOpened] = useState(null);
   const loadVersions = useCallback(signal => listDocumentVersions(request, region, signal, name), [request, region, name]);
@@ -87,15 +116,22 @@ function DocumentDetails({name, request, region, onClose}) {
   const get = useRead(opened ? loadContent : null);
   return <SpaceBetween size="m">
     <Header variant="h1" actions={<Button onClick={onClose}>{t('Back to documents','ドキュメント一覧へ戻る')}</Button>}>{name}</Header>
-    <Tabs activeTabId="content" tabs={[{id:'content', label:t('Content','コンテンツ'), content:
-      <SpaceBetween size="m">
-        <Alert type="info">{t('These are stored document definitions. Opening them does not run their commands.','保存済みのドキュメント定義です。表示してもコマンドは実行されません。')}</Alert>
-        <Button variant="primary" disabled={versions.loading} onClick={() => {setOpened(null); if (showHistory) versions.retry(); else setShowHistory(true);}}>
-          {t('Compare versions','バージョンを比較')}
-        </Button>
-        <Result result={versions}>{items => <ComparisonChoices versions={items} get={get} choose={setOpened} />}</Result>
-      </SpaceBetween>
-    }]} />
+    <Tabs ariaLabel={t('Document views','ドキュメントの表示')} activeTabId={tab}
+      onChange={({detail}) => setTab(detail.activeTabId)} tabs={[
+        {id:'details', label:t('Details','詳細'), content:
+          tab === 'details' ? <DefaultDocumentMetadata name={name} request={request} region={region}/> : null},
+        // Keep the selected comparison paired with its already loaded content
+        // while the separate Details tab is open.
+        {id:'content', label:t('Content','コンテンツ'), contentRenderStrategy:'lazy', content:
+          <SpaceBetween size="m">
+            <Alert type="info">{t('These are stored document definitions. Opening them does not run their commands.','保存済みのドキュメント定義です。表示してもコマンドは実行されません。')}</Alert>
+            <Button variant="primary" disabled={versions.loading} onClick={() => {setOpened(null); if (showHistory) versions.retry(); else setShowHistory(true);}}>
+              {t('Compare versions','バージョンを比較')}
+            </Button>
+            <Result result={versions}>{items => <ComparisonChoices versions={items} get={get} choose={setOpened} />}</Result>
+          </SpaceBetween>
+        },
+      ]} />
   </SpaceBetween>;
 }
 

@@ -1,7 +1,7 @@
 """Exercise the actual Systems Manager Documents comparison against local saved versions."""
 import json
 import os
-import shutil
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -27,8 +27,11 @@ def run():
         created = True
         try:
             sdk.update_document(Name=name, DocumentVersion='1', Content=definition(markers[1]))
-            executable = os.environ.get('CHROMIUM_EXECUTABLE') or shutil.which('chromium')
-            with p.chromium.launch(executable_path=executable, chromium_sandbox=True) as browser:
+            # Use the browser installed by the pinned Playwright package, not a system wrapper.
+            executable = Path(os.environ.get('CHROMIUM_EXECUTABLE') or p.chromium.executable_path)
+            if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
+                raise RuntimeError('Install the pinned Playwright Chromium or set CHROMIUM_EXECUTABLE to an absolute executable.')
+            with p.chromium.launch(executable_path=str(executable), chromium_sandbox=True) as browser:
                 context = browser.new_context(locale='en-US', viewport={'width': 1440, 'height': 1000},
                                               service_workers='block')
                 assert context.request.post(endpoint + '/_simulator/login', form={'token': token},
@@ -47,7 +50,8 @@ def run():
 
                 def remember(request):
                     target = request.headers.get('x-amz-target')
-                    if target in ('AmazonSSM.ListDocuments', 'AmazonSSM.ListDocumentVersions', 'AmazonSSM.GetDocument'):
+                    if target in ('AmazonSSM.ListDocuments', 'AmazonSSM.ListDocumentVersions',
+                                  'AmazonSSM.GetDocument', 'AmazonSSM.DescribeDocument'):
                         assert not request.headers.get('x-simulator-token')
                         actions.append((target, request.post_data_json))
 
@@ -60,7 +64,22 @@ def run():
                 page.goto(endpoint + '/_simulator/console/#/parameters')
                 page.get_by_role('link', name='Documents', exact=True).click()
                 page.get_by_role('button', name=name, exact=True).click()
-                expect(page.get_by_role('tab', name='Content', exact=True)).to_be_visible()
+                expect(page.get_by_role('tab', name='Content', exact=True)).to_have_attribute('aria-selected', 'true')
+                assert not any(target == 'AmazonSSM.DescribeDocument' for target, _ in actions)
+                with page.expect_response(lambda r: r.request.headers.get('x-amz-target') ==
+                                          'AmazonSSM.DescribeDocument') as described:
+                    page.get_by_role('tab', name='Details', exact=True).click()
+                assert described.value.status == 200
+                request = described.value.request.post_data_json
+                assert request == {'Name': name, 'DocumentVersion': '$DEFAULT'}
+                saved = sdk.describe_document(Name=name, DocumentVersion='$DEFAULT')['Document']
+                assert (saved['DocumentVersion'], saved['DefaultVersion'], saved['LatestVersion']) == ('1', '1', '2')
+                expect(page.get_by_role('heading', name='Default version metadata')).to_be_visible()
+                expect(page.locator('.ssm-metadata-hash')).to_have_text(saved['Hash'])
+                assert not any(target in ('AmazonSSM.GetDocument', 'AmazonSSM.ListDocumentVersions')
+                               for target, _ in actions)
+                page.get_by_role('tab', name='Content', exact=True).click()
+                expect(page.locator('.ssm-metadata-hash')).to_have_count(0)
                 with page.expect_response(version_read) as response:
                     page.get_by_role('button', name='Compare versions', exact=True).click()
                 assert response.value.status == 200

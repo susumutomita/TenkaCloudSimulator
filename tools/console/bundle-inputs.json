@@ -38574,16 +38574,16 @@
       "format": "esm"
     },
     "src/ssm-document-client.mjs": {
-      "bytes": 3877,
+      "bytes": 5422,
       "imports": [],
       "format": "esm"
     },
     "src/ssm-documents.css": {
-      "bytes": 123,
+      "bytes": 174,
       "imports": []
     },
     "src/ssm-documents.jsx": {
-      "bytes": 7453,
+      "bytes": 9751,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38624,6 +38624,11 @@
           "path": "node_modules/@cloudscape-design/components/header/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
         },
         {
           "path": "node_modules/@cloudscape-design/components/select/index.js",
@@ -40738,7 +40743,7 @@
           "bytesInOutput": 6843
         },
         "node_modules/@cloudscape-design/components/dropdown/context.js": {
-          "bytesInOutput": 233
+          "bytesInOutput": 234
         },
         "node_modules/@cloudscape-design/components/dropdown/styles.scoped.css": {
           "bytesInOutput": 0
@@ -40747,7 +40752,7 @@
           "bytesInOutput": 1134
         },
         "node_modules/@cloudscape-design/components/dropdown/dropdown-fit-handler.js": {
-          "bytesInOutput": 4133
+          "bytesInOutput": 4136
         },
         "node_modules/@cloudscape-design/components/dropdown/dropdown-position.js": {
           "bytesInOutput": 510
@@ -40888,7 +40893,7 @@
           "bytesInOutput": 191
         },
         "node_modules/@cloudscape-design/components/button-dropdown/item-element/index.js": {
-          "bytesInOutput": 4446
+          "bytesInOutput": 4447
         },
         "node_modules/@cloudscape-design/components/internal/components/option/highlight-match.js": {
           "bytesInOutput": 763
@@ -43033,10 +43038,10 @@
           "bytesInOutput": 0
         },
         "src/ssm-documents.jsx": {
-          "bytesInOutput": 5473
+          "bytesInOutput": 7484
         },
         "src/ssm-document-client.mjs": {
-          "bytesInOutput": 2410
+          "bytesInOutput": 3411
         },
         "src/ssm-documents.css": {
           "bytesInOutput": 0
@@ -43063,7 +43068,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3287328
+      "bytes": 3290345
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -43638,13 +43643,13 @@
           "bytesInOutput": 166
         },
         "src/ssm-documents.css": {
-          "bytesInOutput": 103
+          "bytesInOutput": 145
         },
         "src/simpledb.css": {
           "bytesInOutput": 60
         }
       },
-      "bytes": 1336753
+      "bytes": 1336795
     }
   }
 }

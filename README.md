@@ -130,10 +130,10 @@ console, CloudFormation adapter or Challenge integration.
   `PutObject` and `CreateMultipartUpload`; archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
-- **Systems Manager documents:** [definition and version history](docs/ssm-documents.md).
+- **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
+  In the local console, Details reads saved metadata without loading the definition.
+  Content lists versions and compares selected definitions. Neither tab executes them.
 - An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
-  List versions through the native read-only API or compare saved definitions in the console.
-  This does not execute the documents.
 - **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md)
   ([view the saved deployment for a REST stage](docs/apigateway.md#console-and-evidence)),
   [SQS](docs/sqs.md), [SNS](docs/sns.md) ([Standard topic creation in the console](docs/sns.md#standard-topics-in-the-console), local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),

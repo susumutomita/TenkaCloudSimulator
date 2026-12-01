@@ -90,6 +90,16 @@ and runtime permission grants.
 
 ## Read-only entry points
 
+In **Systems Manager → Documents**, a selected owned document has a
+[Details tab](https://docs.aws.amazon.com/fis/latest/userguide/actions-ssm-agent.html)
+for its saved default version. Opening the tab issues one regional
+`DescribeDocument(Name, DocumentVersion="$DEFAULT")` request and needs
+`ssm:DescribeDocument` on that document ARN. The view shows the saved creation
+time, SHA-256, format, schema, owner and definition status, and distinguishes the
+default version from the latest version. It does not read the definition
+content, reveal sharing settings or execute anything. The Content tab remains
+independent and available when this metadata request is denied.
+
 The Systems Manager Documents comparison uses the
 [AWS sequence](https://docs.aws.amazon.com/systems-manager/latest/userguide/comparing-versions.html):
 Documents, select an owned document, then Content and Compare versions. The
