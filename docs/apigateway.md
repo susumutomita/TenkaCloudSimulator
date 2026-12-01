@@ -75,6 +75,17 @@ One environment has at most100 APIs,100 resources per API,100 deployment snapsho
 
 Official Cloudscape components implement APIs, Regional REST creation, Resources/Methods, Lambda proxy selection, deployment and stage invocation. Creating a console method adds an API/method-scoped Lambda service permission; function service access is controlled separately by its execution role. Multi-request creation can partially succeed: failures remain visible and the UI tells the operator to refresh before retrying. Console editing of an existing integration is not implemented yet; use native PutIntegration/AddPermission to complete a partial method, or delete the API and retry. API deletion leaves Lambda functions and their separately managed resource policies unchanged.
 
+In **Stages**, enter a stage name and choose **Open stage**. **Active
+deployment** reads the immutable deployment referenced by that stage, using
+the existing authenticated [GetDeployment](https://docs.aws.amazon.com/apigateway/latest/api/API_GetDeployment.html)
+in the selected Region and identity. It shows the saved deployment
+description (if set) and its creation time in UTC. These are not the stage's
+own description or creation time. Opening another stage or leaving the tab
+discards the old metadata read. If the separate deployment read is denied
+or fails, the stage still opens, and opening it again retries the read.
+There is no deployment history, change to stage pointers, or change to
+invocation behavior.
+
 The actual authenticated AWS console was not available. Public primary guides determine names and flow; the resource table and stage lookup/test panel are still local adaptations, not a claim of pixel-equivalent AWS tree navigation or full console parity. PC/mobile browser tests exercise create→integration→scoped permission→deploy→actual answer42→delete, SDK readback, strict reflow, zero outside requests and zero page errors. API/SDK tests additionally execute saved-role SSM reads, immutable deployment after configuration edit/deletion, permission revocation, protected HTML/header handling and two actual isolated processes with identical names. Cross-team token401 and API404 are required.
 
 The initial Kumo MIT selected routing/event adaptation is historical / superseded (`metadataHistorical`). Exact source hashes and original copyright/permission remain in [kumo-apigateway.json](../third_party/kumo-apigateway.json) and [KUMO-LICENSE.txt](../third_party/KUMO-LICENSE.txt). Current matching compiles literal/capture/cardinality constraints before extraction, and the closed event projection validates native text, copies application values, excludes transport authority and enforces the encoded event cap. REST state has explicit JSON projections retaining omission/null/zero semantics and old SQLite document readability. Existing deployment SQL, permission/trust and invocation containment are retained. Kumo informs registry/protocol/SDK endpoint/service wiring design; no upstream HTTP dispatcher or runtime engine is imported. This describes the bounded replacement, not authorship, clean-room or full-CI certification.
