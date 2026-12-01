@@ -8,19 +8,22 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Link from '@cloudscape-design/components/link';
 import Modal from '@cloudscape-design/components/modal';
 import Pagination from '@cloudscape-design/components/pagination';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {isLocalTopicArn, snsClient, SNS_ENDPOINT_PROTOCOLS} from './sns-client.mjs';
+import {isLocalTopicArn, isStandardTopicName, isTopicDisplayName, snsClient, SNS_ENDPOINT_PROTOCOLS} from './sns-client.mjs';
 import './sns.css';
 
 const noOp = () => {};
 const pageSize = 20;
+const emptyTopicDraft = {name: '', displayName: ''};
 const identifier = value => <span className="sns-identifier">{value}</span>;
 
 export default function SNSView({region, request, onSaving = noOp}) {
@@ -36,7 +39,9 @@ export default function SNSView({region, request, onSaving = noOp}) {
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const [creating, setCreating] = useState(false);
+  const [createMode, setCreateMode] = useState(null);
+  const [topicDraft, setTopicDraft] = useState(emptyTopicDraft);
+  const [topicDetails, setTopicDetails] = useState(null);
   const [protocol, setProtocol] = useState('https');
   const [endpoint, setEndpoint] = useState('');
   const [error, setError] = useState('');
@@ -46,7 +51,7 @@ export default function SNSView({region, request, onSaving = noOp}) {
     if (active.current) return;
     const controller = new AbortController();
     const signal = controller.signal;
-    const mutating = name === 'subscribe' || name === 'unsubscribe';
+    const mutating = name === 'subscribe' || name === 'unsubscribe' || name === 'create-topic';
     const operation = {controller, mutating};
     const valid = () => active.current === operation && !signal.aborted;
     active.current = operation;
@@ -97,10 +102,57 @@ export default function SNSView({region, request, onSaving = noOp}) {
   function loadTopic(arn) {
     return run('list', async signal => {
       setTopic(arn); setList(null); setPage(1); setSelection(null);
+      setTopicDetails(previous => previous?.arn === arn ? previous : null);
       setError(''); setNotice(null);
       const fresh = await api.listSubscriptions(arn, signal);
       signal.throwIfAborted();
       setList(fresh);
+    });
+  }
+
+  async function verifyTopic({arn, requestedDisplayName}, signal) {
+    try {
+      const attributes = await api.getTopicAttributes(arn, signal);
+      signal.throwIfAborted();
+      setTopicDetails({arn, requestedDisplayName, attributes});
+    } catch (cause) {
+      signal.throwIfAborted();
+      setTopicDetails({arn, requestedDisplayName, problem: cause.message});
+    }
+  }
+
+  function refreshTopicDetails() {
+    if (!topicDetails) return;
+    const {arn, requestedDisplayName} = topicDetails;
+    return run('topic-details', async signal => {
+      setTopicDetails({arn, requestedDisplayName});
+      await verifyTopic({arn, requestedDisplayName}, signal);
+    });
+  }
+
+  function createTopic(event) {
+    event.preventDefault();
+    if (active.current) return;
+    const {name, displayName} = topicDraft;
+    if (!isStandardTopicName(name)) {
+      setError(t('Enter 1–256 letters, digits, hyphens or underscores.',
+        'トピック名は英数字、ハイフン、アンダースコアで 1〜256 文字にしてください。'));
+      return;
+    }
+    if (!isTopicDisplayName(displayName)) {
+      setError(t('Enter a display name of at most 100 characters without unsupported controls.',
+        '表示名は 100 文字以内とし、未対応の制御文字を含めないでください。'));
+      return;
+    }
+    return run('create-topic', async signal => {
+      setError(''); setNotice(null);
+      const arn = await api.createStandardTopic(name, displayName, signal);
+      signal.throwIfAborted();
+      const acknowledged = {arn, requestedDisplayName: displayName};
+      setCreateMode(null); setTopicDraft(emptyTopicDraft);
+      setLookup(arn); setTopic(''); setList(null); setSelection(null); setPage(1);
+      setTopicDetails(acknowledged);
+      await verifyTopic(acknowledged, signal);
     });
   }
 
@@ -132,7 +184,7 @@ export default function SNSView({region, request, onSaving = noOp}) {
       setError(''); setNotice(null);
       const arn = await api.subscribe(topic, protocol, endpoint, signal);
       signal.throwIfAborted();
-      setCreating(false); setEndpoint('');
+      setCreateMode(null); setEndpoint('');
       await verifyChange(signal, fresh => fresh.findIndex(row =>
         row.arn === arn && row.protocol === protocol && row.endpoint === endpoint) + 1,
       t('Subscription saved locally.', 'サブスクリプションをローカルに保存しました。'),
@@ -165,16 +217,44 @@ export default function SNSView({region, request, onSaving = noOp}) {
     </SpaceBetween>
   </Alert>;
   const createTitle = t('Create subscription', 'サブスクリプションを作成');
+  const topicCreateTitle = t('Create topic', 'トピックを作成');
+  const savedTopic = topicDetails?.attributes;
 
   return <div className="sns-console">
-    <ContentLayout header={<Header variant="h1">{creating ? createTitle : t('Subscriptions', 'サブスクリプション')}</Header>}>
+    <ContentLayout header={<Header variant="h1">{createMode === 'topic' ? topicCreateTitle : createMode === 'subscription' ? createTitle : t('Subscriptions', 'サブスクリプション')}</Header>}>
       <SpaceBetween size="l">
         {localOnly}
         {notice && <Alert type={notice.type}>{notice.text}</Alert>}
-        {creating ? (
+        {createMode === 'topic' ? (
+          <form onSubmit={createTopic}>
+            <Form errorText={error} actions={<SpaceBetween direction="horizontal" size="xs">
+              <Button formAction="none" disabled={busy} onClick={() => {setCreateMode(null); setError('');}}>{t('Cancel', 'キャンセル')}</Button>
+              <Button variant="primary" formAction="submit" disabled={!topicDraft.name || busy}
+                loading={pending === 'create-topic'}>{topicCreateTitle}</Button>
+            </SpaceBetween>}>
+              <Container header={<Header variant="h2">{t('Details', '詳細')}</Header>}>
+                <SpaceBetween size="m">
+                  <FormField label={t('Type', 'タイプ')} description={t('Only Standard topics can be created here.', 'ここではスタンダードトピックのみ作成できます。')}>
+                    <Box>{t('Standard', 'スタンダード')}</Box>
+                  </FormField>
+                  <FormField label={t('Topic name', 'トピック名')} constraintText={t(
+                    '1–256 ASCII letters, digits, hyphens or underscores. Do not include sensitive information.',
+                    '英数字、ハイフン、アンダースコアで 1〜256 文字。機密情報は含めないでください。')}>
+                    <Input autoFocus value={topicDraft.name} disabled={busy}
+                      onChange={({detail}) => setTopicDraft(draft => ({...draft, name: detail.value}))}/>
+                  </FormField>
+                  <FormField label={t('Display name', '表示名')} description={t('Optional, up to 100 characters.', '任意。最大 100 文字。')}>
+                    <Input value={topicDraft.displayName} disabled={busy}
+                      onChange={({detail}) => setTopicDraft(draft => ({...draft, displayName: detail.value}))}/>
+                  </FormField>
+                </SpaceBetween>
+              </Container>
+            </Form>
+          </form>
+        ) : createMode === 'subscription' ? (
           <form onSubmit={subscribe}>
             <Form errorText={error} actions={<SpaceBetween direction="horizontal" size="xs">
-              <Button formAction="none" disabled={busy} onClick={() => {setCreating(false); setError('');}}>{t('Cancel', 'キャンセル')}</Button>
+              <Button formAction="none" disabled={busy} onClick={() => {setCreateMode(null); setError('');}}>{t('Cancel', 'キャンセル')}</Button>
               <Button variant="primary" formAction="submit" disabled={!endpoint || busy} loading={pending === 'subscribe'}>{createTitle}</Button>
             </SpaceBetween>}>
               <Container header={<Header variant="h2">{t('Details', '詳細')}</Header>}>
@@ -195,7 +275,12 @@ export default function SNSView({region, request, onSaving = noOp}) {
           </form>
         ) : <>
           <Container header={<Header variant="h2" actions={
-            <Button formAction="none" disabled={busy} loading={pending === 'topics'} onClick={loadTopics}>{t('Refresh topics', 'トピックを更新')}</Button>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button formAction="none" disabled={busy} loading={pending === 'topics'} onClick={loadTopics}>{t('Refresh topics', 'トピックを更新')}</Button>
+              <Button formAction="none" variant="primary" disabled={busy} onClick={() => {
+                setCreateMode('topic'); setTopicDraft(emptyTopicDraft); setError(''); setNotice(null);
+              }}>{topicCreateTitle}</Button>
+            </SpaceBetween>
           }>{t('Choose a topic', 'トピックを選択')}</Header>}>
             <form onSubmit={openTopic}>
               <SpaceBetween size="m">
@@ -213,6 +298,27 @@ export default function SNSView({region, request, onSaving = noOp}) {
               <div className="sns-form-actions"><Button formAction="submit" disabled={!lookup.trim() || busy}>{t('Open topic', 'トピックを開く')}</Button></div>
             </form>
           </Container>
+          {topicDetails && <Container header={<Header variant="h2" description={identifier(topicDetails.arn)} actions={
+            <Button formAction="none" disabled={busy} loading={pending === 'topic-details'} onClick={refreshTopicDetails}>
+              {t('Refresh topic details', 'トピックの詳細を更新')}
+            </Button>
+          }>{t('Topic details', 'トピックの詳細')}</Header>}>
+            {savedTopic ? <SpaceBetween size="m">
+              <StatusIndicator type="success">{t('Topic verified in this simulator.', 'シミュレーターに保存されたトピックを確認しました。')}</StatusIndicator>
+              <KeyValuePairs columns={2} items={[
+                {label: t('Type', 'タイプ'), value: t('Standard', 'スタンダード')},
+                {label: t('Display name', '表示名'), value: savedTopic.displayName || '—'},
+              ]}/>
+              {savedTopic.displayName !== topicDetails.requestedDisplayName && <Alert type="info">
+                {t('The saved display name differs. Creating a topic with the same name does not overwrite its settings.',
+                  '保存されている表示名が入力と異なります。同じ名前でトピックを作成しても既存の設定は上書きされません。')}
+              </Alert>}
+            </SpaceBetween> : topicDetails.problem ? <Alert type="warning" header={t(
+              'Create request accepted, but saved topic details could not be verified.',
+              '作成リクエストは受け付けられましたが、保存されたトピックの詳細は確認できませんでした。')}>
+              {topicDetails.problem}
+            </Alert> : <StatusIndicator type="loading">{t('Verifying the saved topic', '保存されたトピックを確認中')}</StatusIndicator>}
+          </Container>}
           {!!error && !deleting && <Alert type="error">{error}</Alert>}
           {!!topic && <Table variant="container" trackBy="arn" items={currentPage}
             loading={pending === 'list' || pending === 'subscribe' || pending === 'unsubscribe'}
@@ -229,7 +335,7 @@ export default function SNSView({region, request, onSaving = noOp}) {
               <SpaceBetween direction="horizontal" size="xs">
                 <Button formAction="none" disabled={busy} onClick={() => loadTopic(topic)}>{t('Refresh subscriptions', 'サブスクリプションを更新')}</Button>
                 <Button formAction="none" disabled={busy || !selection} onClick={() => {setError(''); setDeleting(selection);}}>{t('Delete subscription', 'サブスクリプションを削除')}</Button>
-                <Button formAction="none" variant="primary" disabled={busy} onClick={() => {setCreating(true); setProtocol('https'); setEndpoint(''); setError(''); setNotice(null);}}>{createTitle}</Button>
+                <Button formAction="none" variant="primary" disabled={busy} onClick={() => {setCreateMode('subscription'); setProtocol('https'); setEndpoint(''); setError(''); setNotice(null);}}>{createTitle}</Button>
               </SpaceBetween>
             }>{t('Saved subscriptions', '保存済みサブスクリプション')}</Header>}
             columnDefinitions={[
