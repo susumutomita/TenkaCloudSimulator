@@ -4,6 +4,7 @@ import {timestreamCatalogAdmission,timestreamCatalogInitialSelection,timestreamC
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
+import SESTemplatePreview from './ses-template-preview.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BudgetUsage from './budget-usage.jsx';
@@ -673,6 +674,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         const owner=beginCatalogWrite();setBusy(true);
         return ()=>{if(writer.current!==owner)return;endCatalogWrite(owner);if(alive.current)setBusy(false)};
       }}/>}
+    {!loading&&page==='detail'&&service.model==='sesv2'&&resource.kind==='emailTemplate'&&
+      <SESTemplatePreview request={mediaRequest} scopeKey={revision.current} disabled={busy}
+        capabilities={capabilities} authenticationRequired={authenticationRequired}
+        region={region} service={service} resource={resource} selected={selected} detail={detail}/>}
     {!loading&&service.model==='servicediscovery'&&resource.kind==='service'&&detail?.Id&&
       <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

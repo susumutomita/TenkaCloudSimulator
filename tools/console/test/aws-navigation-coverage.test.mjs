@@ -226,16 +226,26 @@ test('reference-only differs from an official operation or model not selected lo
 test('reference-only cases are not named actions in their reviewed console panels', () => {
   const catalog = readSource('catalog.jsx');
   const records = readSource('timestream-records.jsx');
-  const ses = readSource('ses-mail.jsx') + readSource('ses-mail.mjs');
   // Positive witnesses keep the selected panel source checks from passing if
   // the wrong source is accidentally read. No UI or operation is executed.
   assert.match(catalog, /<TimestreamRecords\b/);
-  assert.match(catalog, /<SESMail\b/);
   assert.match(records, /call\('Query'/);
   assert.match(records, /call\('WriteRecords'/);
   for (const {model, operation} of AWS_NAVIGATION_LIMITS.filter(limit => limit.disposition === 'reference-only')) {
-    assert.ok(!(catalog + (model === 'sesv2' ? ses : records)).includes(operation), `${model}:${operation}`);
+    assert.ok(!(catalog + records).includes(operation), `${model}:${operation}`);
   }
+});
+
+test('stored SES templates expose the reviewed native preview only inside their detail', () => {
+  const catalog = readSource('catalog.jsx');
+  const preview = readSource('ses-template-preview.jsx') + readSource('ses-template-preview.mjs');
+  assert.ok(nativeSelection.sesv2.includes('TestRenderEmailTemplate'));
+  assert.ok(!AWS_NAVIGATION_LIMITS.some(limit => limit.model === 'sesv2' && limit.operation === 'TestRenderEmailTemplate'));
+  assert.match(catalog, /!loading&&page==='detail'&&service\.model==='sesv2'&&resource\.kind==='emailTemplate'&&\s*<SESTemplatePreview\b/);
+  assert.match(preview, /TestRenderEmailTemplate/);
+  assert.match(preview, /<pre[^>]*>\{result\.mime\}<\/pre>/);
+  assert.doesNotMatch(preview, /SendEmail|dangerouslySetInnerHTML/);
+  assert.match(catalog, /<SESMail\b/); // existing delivery panel remains separate
 });
 
 test('current registered CloudWatch surfaces share one discoverable product', () => {

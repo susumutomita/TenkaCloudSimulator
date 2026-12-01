@@ -1,58 +1,42 @@
 {
   "version": 1,
-  "base_sha": "851b21ff3c56d55cccf5563ba3aa76591253710e",
+  "base_sha": "c79a8db14ec484ee0599a9935b70b32e7038cd9d",
   "changes": [
     {
-      "path": "internal/server/gcp_dns_handler_test.go",
-      "sha256": "509f3c1052d925ff69e465c8ffb59313017e1e2949e3c1ac252fcbd811e242b7",
-      "disposition": "test-support",
-      "reason": "Asserts the exact owner-scoped capability, existing change history response, outsider refusal and deletion in the native HTTP test.",
+      "path": "docs/aws-console-navigation-coverage.md",
+      "sha256": "35b195142377a3b9355a848509cd7aaf764feb6181f418fff3af1f34b45200ff",
+      "disposition": "documentation",
+      "reason": "Document the exact supported preview, native authorization and explicit no-send/no-mutation boundaries.",
       "models": []
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "178685195004685a3a9e87a60830c36331758f52fc6bb1edb1d6ab8fd0e44966",
-      "disposition": "modeled",
-      "reason": "Advertise the existing change-list operation in the trusted GCP project owner\u2019s capability only; no route or authority addition.",
-      "models": [
-        {
-          "id": "CloudDNSConsoleScope",
-          "properties": [
-            "CapabilityAuthorized",
-            "OnlyCurrentDiscovery"
-          ],
-          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
-        }
-      ]
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "a72d1c7f58e6e10c484c7d398ae062b37756ca0bef49508fd86d5617caaf1200",
+      "sha256": "15c5e33deba93e0e4ae0abc6378cdb2caec42ee790b860fedc5445d4e1bc9e62",
       "disposition": "modeled",
-      "reason": "Regenerate the shared UI for the Cloud DNS history pane while preserving the existing discovery and current-read contract.",
+      "reason": "Regenerate the shipped catalog with an opt-in preview for a current, exact SES template; other catalog actions and authority are unchanged.",
       "models": [
         {
-          "id": "CloudDNSConsoleScope",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "OnlyCurrentReadVisible",
-            "NoStaleContinuation"
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
           ],
-          "limits": "Existing finite discovery/read epochs and retired continuation only. Does not prove the actual changes.list transport/response schema, project authorization refinement, rendered HTML or workload DNS behavior."
+          "limits": "Existing finite catalog mount/current-reply sequencing only. Does not prove the exact SES request/response, native authorization, MIME rendering or React lifecycle refinement; focused UI/native checks cover those selected cases."
         }
       ]
     },
     {
-      "path": "test/console/gcp_dns_history_dom.cjs",
-      "sha256": "8cdf79e7908fc28be316c76ec1378f40d0cf0990e0f24c5ba99c69614105704a",
+      "path": "test/console/ses_template_preview_dom.cjs",
+      "sha256": "89b80e60c07bb1234b3c135b63a03a5e79b9d1cd364f71e7b496eb4be12e08c9",
       "disposition": "test-support",
-      "reason": "Mount the real view with a bounded HTTP fixture to check opt-in history, scoped request/page, and retirement/denial.",
+      "reason": "Exercise the actual catalog with an authenticated local backend and exact served assets, including wrong values, region retirement, text-only MIME and fixture cleanup. It refuses sending calls.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "c5892417efa75eadc43d7d4b14ba07894e209dccc376d2a9461bd2212616ea19",
+      "sha256": "e0be2e4689ea551d7672abdab5aabb07fb19225fda2b65990aba4a7777fd7b00",
       "disposition": "modeled",
-      "reason": "Bind artifacts changed by the generated Cloud DNS pane; existing ECR logic and model unchanged.",
+      "reason": "Bind the regenerated console digest while retaining the existing ECR interaction.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -60,15 +44,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared generated artifact scope only. This binding does not model bundling, DNS changes, pagination, scope refinement or browser behavior."
+          "limits": "Existing shared generated-artifact scope only; does not model this SES preview, build generation, transport, permission, MIME or browser behavior."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "a929573b578f708cac39af7971315a2dc5e5eb3f03f53f2cc4fbd2fbb3739cbf",
+      "sha256": "0a2ddc084f1a8808ccbbb009b43d7f6600a8560489b3580a0bb1250480edf053",
       "disposition": "modeled",
-      "reason": "Record the two exact new view inputs without adding package dependencies; existing ECR logic and model unchanged.",
+      "reason": "Bind the two new exact source inputs; no dependency or existing ECR semantics change.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -76,84 +60,59 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared generated artifact scope only. This binding does not model bundling, DNS changes, pagination, scope refinement or browser behavior."
+          "limits": "Existing shared generated-artifact scope only; does not model this SES preview, build generation, transport, permission, MIME or browser behavior."
         }
       ]
     },
     {
-      "path": "tools/console/src/console-navigation.mjs",
-      "sha256": "09017302ee6a96ca7d0d55d0df9c17f67da28d6ea3a856bf1d4a0a23ebdb5229",
-      "disposition": "modeled",
-      "reason": "Recognize the advertised optional Cloud DNS changes.list capability without widening routes or identities.",
-      "models": [
-        {
-          "id": "CloudDNSConsoleScope",
-          "properties": [
-            "CapabilityAuthorized",
-            "OnlyCurrentDiscovery"
-          ],
-          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/gcp-dns-history.jsx",
-      "sha256": "bce0eee75faf6796c2e93df4c798b4c3554fa6e2e1420e22794c5fbc3ec81ded",
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "1e63df78f3900cfd8a3b8f8a9a31ff7bb318de69687311e4172886d3d0786b87",
       "disposition": "presentation",
-      "reason": "Opt-in, read-only current-project change history for one selected zone. No authority from UI visibility.",
+      "reason": "The operation has a catalog detail action and is no longer navigation reference-only; model and discovery authority are unchanged.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-dns-history.mjs",
-      "sha256": "a021eda6ccd145a4b0d2179fbae5aea5bd3d7b77505f5c4aa924651901a281ee",
-      "disposition": "presentation",
-      "reason": "Bound and validate native change-list results/cursors for the mounted console; no backend or write policy.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-dns.jsx",
-      "sha256": "ac8bf583707bc72296ff3afe310d9a7cf4f70b3d26f545564d59c6d3b1993d9f",
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "a801945ba3dc00d40a80679c9da23962541052f5869f59c4f76bb2dc1b7e2af3",
       "disposition": "modeled",
-      "reason": "Display history only on the currently mounted zone view and only when advertised.",
+      "reason": "Mount the narrow preview only on the current selected SES template detail; preserve ownership, busy state and view retirement.",
       "models": [
         {
-          "id": "CloudDNSConsoleScope",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "OnlyCurrentReadVisible",
-            "NoStaleContinuation"
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
           ],
-          "limits": "Existing finite discovery/read epochs and retired continuation only. Does not prove the actual changes.list transport/response schema, project authorization refinement, rendered HTML or workload DNS behavior."
+          "limits": "Existing finite catalog mount/current-reply sequencing only. Does not prove the exact SES request/response, native authorization, MIME rendering or React lifecycle refinement; focused UI/native checks cover those selected cases."
         }
       ]
     },
     {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "d1d581eb25ad27372b4dc5fccfc159a2cf42e6f0a0f5eaf0b149f1f35eee7b82",
-      "disposition": "modeled",
-      "reason": "Bind current-principal capability into the existing GCP DNS pane without changing provider selection.",
-      "models": [
-        {
-          "id": "CloudDNSConsoleScope",
-          "properties": [
-            "CapabilityAuthorized",
-            "OnlyCurrentDiscovery"
-          ],
-          "limits": "Existing finite discovery/authorization scope only. No model proof of changes.list HTTP/JSON, provider implementation, pagination content or rendering."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/gcp-dns-history.test.mjs",
-      "sha256": "dd0146605f1959ea7a25ad5b7e69b57bdc7e2c0ed3a83f56c0ffac34a271876e",
+      "path": "tools/console/src/ses-template-preview.jsx",
+      "sha256": "74463f1c0bb5a9466634b121debff893fba6100cf8825d006cbbf1f373eab6db",
       "disposition": "presentation",
-      "reason": "Node regression for exact bounded history request, projection and refusal.",
+      "reason": "Present example-input and returned MIME as inert text; stale or exited views do not display a reply. No native permission or storage policy changes.",
       "models": []
     },
     {
-      "path": "tools/console/test/gcp-dns-navigation.test.mjs",
-      "sha256": "76cfe06a925dd6b99f952c076bd7915fd26993fc3bfd009ac6dc306ad9ced36c",
+      "path": "tools/console/src/ses-template-preview.mjs",
+      "sha256": "bb503a20182dec4904ac21495d3d9dba45d5aad29f73478c029556b8fb780da1",
       "disposition": "presentation",
-      "reason": "Node regression on capability scope and deduplication.",
+      "reason": "Validate the mounted view and bounded example JSON, then call the selected native Preview operation only; the existing native IAM and routing remain authoritative.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
+      "sha256": "4d69c1ca0260cde8f5d198892fde4fa8efaa27f3c54c44ad813b57ceeefca93e",
+      "disposition": "presentation",
+      "reason": "Catalog coverage checks the visible preview, exact active placement and continued read/no-send distinction.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ses-template-preview.test.mjs",
+      "sha256": "542b2da01aa0455802ed9ff6b8c3b84850fe881781ea32081854c60babf1f0a2",
+      "disposition": "presentation",
+      "reason": "Verify descriptor/identity scope, request shape, bounded input and response, retired requests and explicit refusal.",
       "models": []
     }
   ]
