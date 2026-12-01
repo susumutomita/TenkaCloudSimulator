@@ -3,6 +3,8 @@ import {useLocale} from './i18n.jsx';
 import AzureNSGRules from './azure-arm-nsg-rules.jsx';
 import AzureCosmosRegions from './azure-arm-cosmos-regions.jsx';
 import {COSMOS_ACCOUNT_TYPE, cosmosAccountInScope, cosmosAccountMatches} from './azure-arm-cosmos-regions.mjs';
+import AzureServiceBusQueueSettings from './azure-arm-servicebus-queue-settings.jsx';
+import {SERVICE_BUS_QUEUE, serviceBusQueueInScope, serviceBusQueueMatches} from './azure-arm-servicebus-queue-settings.mjs';
 import {NETWORK_SECURITY_GROUP, networkSecurityGroupInScope, networkSecurityGroupMatches} from './azure-arm-nsg-rules.mjs';
 import './azure-blob.css';
 import './azure-arm.css';
@@ -18,7 +20,7 @@ const JA_TITLES = {
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
-  'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', 'Microsoft.ServiceBus/namespaces/queues': 'キュー',
+  'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', [SERVICE_BUS_QUEUE]: 'キュー',
   [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };
 
@@ -193,8 +195,11 @@ export default function AzureARMView({request, catalog}) {
   const nsgDetail = pane === 'detail' && isNetworkSecurityGroup;
   const isCosmosAccount = type?.type === COSMOS_ACCOUNT_TYPE;
   const cosmosDetail = pane === 'detail' && isCosmosAccount;
+  const isServiceBusQueue = type?.type === SERVICE_BUS_QUEUE;
+  const queueDetail = pane === 'detail' && isServiceBusQueue;
   const detailMismatch = nsgDetail && detail && !networkSecurityGroupMatches(detail, selected, sub, group);
   const cosmosMismatch = cosmosDetail && detail && !cosmosAccountMatches(detail, selected, sub, group);
+  const queueMismatch = queueDetail && detail && !serviceBusQueueMatches(detail, selected, sub, group, parent);
   const canCreate = type && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
@@ -260,7 +265,8 @@ export default function AzureARMView({request, catalog}) {
             <td>{type.type === GROUP_TYPE ? <a className="azure-row-link" href="#group" onClick={e => { e.preventDefault(); if (!busy) inspect(item); }}>{item.name}</a>
               : <button type="button" className="azure-row-link"
                 disabled={busy || (isNetworkSecurityGroup && (loading || !networkSecurityGroupInScope(item, sub, group))) ||
-                  (isCosmosAccount && (loading || !cosmosAccountInScope(item, sub, group)))}
+                  (isCosmosAccount && (loading || !cosmosAccountInScope(item, sub, group))) ||
+                  (isServiceBusQueue && (loading || !serviceBusQueueInScope(item, sub, group, parent)))}
                 onClick={() => inspect(item)}>{item.name}</button>}</td>
             {scoped && <td>{groupOf(item.id)}</td>}<td>{item.location || '—'}</td></tr>)}</tbody>
         </table></div>
@@ -284,11 +290,13 @@ export default function AzureARMView({request, catalog}) {
         {error && <p className="azure-message azure-error" role="alert">{error}</p>}
         {detailMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected network security group.', '選択したネットワーク セキュリティ グループと応答が一致しませんでした。')}</p>}
         {cosmosMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected Azure Cosmos DB account.', '選択した Azure Cosmos DB アカウントと応答が一致しませんでした。')}</p>}
-        {detail && !detailMismatch && !cosmosMismatch && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
+        {queueMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected Service Bus queue.', '選択した Service Bus キューと応答が一致しませんでした。')}</p>}
+        {detail && !detailMismatch && !cosmosMismatch && !queueMismatch && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
           {detail.location && <><dt>{t('Location', '場所')}</dt><dd>{detail.location}</dd></>}
           {detail.properties?.provisioningState && <><dt>{t('Provisioning state', 'プロビジョニング状態')}</dt><dd>{detail.properties.provisioningState}</dd></>}</dl>
           {nsgDetail && <AzureNSGRules detail={detail}/>}
           {cosmosDetail && <AzureCosmosRegions detail={detail}/>}
+          {queueDetail && <AzureServiceBusQueueSettings detail={detail}/>}
           <h3>JSON</h3><pre className="azure-arm-json" tabIndex={0} aria-label={t('Resource JSON', 'リソースの JSON')}>{JSON.stringify(detail, null, 2)}</pre></>}
       </div><footer><button type="button" disabled={busy} onClick={closePane}>{t('Close', '閉じる')}</button></footer></>
         : pane === 'create' ? <form onSubmit={create}><div className="azure-pane-body">
