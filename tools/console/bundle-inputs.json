@@ -10573,12 +10573,12 @@
       "format": "esm"
     },
     "src/appconfig-applications.mjs": {
-      "bytes": 10480,
+      "bytes": 10800,
       "imports": [],
       "format": "esm"
     },
     "src/appconfig-applications.jsx": {
-      "bytes": 8304,
+      "bytes": 8438,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40637,7 +40637,7 @@
           "bytesInOutput": 439
         },
         "node_modules/@cloudscape-design/components/table/internal.js": {
-          "bytesInOutput": 14355
+          "bytesInOutput": 14356
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-mouse-down-target.js": {
           "bytesInOutput": 346
@@ -40793,7 +40793,7 @@
           "bytesInOutput": 496
         },
         "node_modules/@cloudscape-design/components/table/use-column-widths.js": {
-          "bytesInOutput": 3088
+          "bytesInOutput": 3089
         },
         "node_modules/@cloudscape-design/components/table/column-widths-utils.js": {
           "bytesInOutput": 421
@@ -41363,10 +41363,10 @@
           "bytesInOutput": 5221
         },
         "src/appconfig-applications.jsx": {
-          "bytesInOutput": 6334
+          "bytesInOutput": 6349
         },
         "src/appconfig-applications.mjs": {
-          "bytesInOutput": 5996
+          "bytesInOutput": 6098
         },
         "src/timestream-catalog-route.mjs": {
           "bytesInOutput": 5413
@@ -43397,7 +43397,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3317316
+      "bytes": 3317435
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

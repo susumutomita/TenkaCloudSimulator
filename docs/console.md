@@ -293,7 +293,7 @@ and reconnecting after a disconnect is an explicit **Reconnect**; **Terminate**
 ends the guest session. No pasted code and no TenkaCloud URL registration or
 scoring is involved. This is not the AWS session-manager-plugin protocol.
 
-The Systems Manager menu adds AppConfig only for an authenticated local operator. Its dedicated view lists regional applications and the selected application's environments and configuration profiles. It does not run deployments or retrieve configuration payloads. Other console sessions keep their existing scoped surfaces.
+The Systems Manager menu adds AppConfig only for an authenticated local operator. Its dedicated view lists regional applications and the selected application's environments and configuration profiles. If a saved application name contains only whitespace, its visible link and details title use the application ID without changing the saved name. The view does not run deployments or retrieve configuration payloads. Other console sessions keep their existing scoped surfaces.
 
 CloudTrail is listed once for an authenticated local operator. Its dedicated Trails view lists only the chosen home Region and shows saved details for the selected trail. It does not start logging, query events or deliver logs. The generic service catalog remains available independently.
 

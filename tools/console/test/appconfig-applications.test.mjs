@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {
-  appConfigApplicationsAvailable, appConfigApplicationsClient, appConfigApplicationsHref, appConfigApplicationsRoute,
+  appConfigApplicationLabel, appConfigApplicationsAvailable, appConfigApplicationsClient, appConfigApplicationsHref, appConfigApplicationsRoute,
   appConfigNativeDescriptor, appConfigReadSequence, appendAppConfigPage,
 } from '../src/appconfig-applications.mjs';
 
@@ -172,6 +172,18 @@ test('same display names stay distinct and detail validates the read ID before l
   assert.throws(() => api.childPage(detail.application,'deployments','page-2',signal()),/Invalid AppConfig/);
   assert.deepEqual(calls,[descriptorPath,'/applications?max_results=20','/applications/'+second,
     '/applications/'+second+'/environments?max_results=20','/applications/'+second+'/configurationprofiles?max_results=20']);
+});
+
+test('whitespace-only saved application names get a visible ID without changing the native value', () => {
+  for (const name of [' ', ' \t ', '\u00a0\u3000']) {
+    const app = Object.freeze({name, id:'abc1234'});
+    assert.deepEqual(appConfigApplicationLabel(app), {text:'abc1234', identity:'(abc1234)'});
+    assert.equal(app.name, name);
+  }
+  const named = Object.freeze({name:'  候補 app  ', id:'def5678'});
+  assert.deepEqual(appConfigApplicationLabel(named), {text:named.name, identity:named.name + ' (' + named.id + ')'});
+  const peer = Object.freeze({name:'  ', id:'ghi9012'});
+  assert.deepEqual(appConfigApplicationLabel(peer), {text:'ghi9012', identity:'(ghi9012)'});
 });
 
 test('a missing application, mismatched application ID or wrong parent cannot become a detail result', async () => {
