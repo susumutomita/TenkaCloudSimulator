@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "base_sha": "898ed26952d2fada2631eb88dae7653da5b78614",
+  "base_sha": "545a359fc482da527696a4d199cad55e8de95dcd",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "9d0b8d8bc1eda6e202b226610c9c1051d8796c6e4f7a6b2e4799e0a7638207d1",
+      "sha256": "500231617f88727b17156142d3c04c9f412c476317d067fdac80e660b249c868",
       "disposition": "formal-infrastructure",
-      "reason": "Add one scoped ordinary saved Logging sink parser step. Keep existing Service Bus/Cosmos, Cloud Trace/Compute checks, Ubuntu 24.04 and every previous aggregate dependency/security pin.",
+      "reason": "Add one scoped ordinary CodePipeline helper test, preserving all existing Logging and Azure gates, supported runner and every aggregate dependency.",
       "models": []
     },
     {
-      "path": "docs/gcp-catalog.md",
-      "sha256": "855cc58b6e61083700bd99deaa80d4bfb2663ca0e41217996aadd8e5c0b96605",
+      "path": "docs/aws-catalog.md",
+      "sha256": "363c72d2021ad6621d0eb9ced547ec36ed835f69a22479b5b19e5c36fdf35f24",
       "disposition": "documentation",
-      "reason": "Explain existing native project sink Get and saved view boundaries without adding actions, destination access or routing.",
+      "reason": "Explain existing GetPipeline-based saved stage/action grouping with limitations and preserve native raw JSON.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "82e1b7d86ed564dda1ba6b2e391d5bfc7d6fb9e98cfb2bc165795747371eaba5",
+      "sha256": "7fb024a44c73b24c86a963802bef94a810e9e2a8aa0a71f4e94cad732bd66c38",
       "disposition": "modeled",
-      "reason": "Keep existing catalog reply epoch and independent Azure console artifact behavior while adding scoped saved Logging sink display.",
+      "reason": "Keep prior shared catalog reply epoch and independent Azure artifact behavior while adding only an already-authorized current CodePipeline saved projection.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -29,22 +29,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing generated JavaScript scope of unrelated unchanged Azure Blob row/download behavior only, not new GCP Logging UI, authorization, HTTP or semantic proof."
+          "limits": "Existing generated JavaScript scope for unchanged Azure Blob reads/downloads only, not CodePipeline scope, runtime, target access or projection/refinement."
         }
       ]
     },
     {
-      "path": "test/console/gcp_logging_sink_detail_dom.cjs",
-      "sha256": "b87e4fa0d740456a976bf2fdbf9b054b2772a7e4edd697a40931edf18c7381ae",
+      "path": "test/console/codepipeline_stages_dom.cjs",
+      "sha256": "869c00989b4a98bca657f516023b95e0454f554ba941dc13041cd93dd100bd28",
       "disposition": "test-support",
-      "reason": "Authentic scoped retained loopback Logging HTTP/SQLite and distinct controlled invalid-response tests with prior project exclusions.",
+      "reason": "Scoped retained native persisted CodePipeline HTTP/SQLite with independent denial/current sorted scope and mounted state-shape witnesses; no runtime actuation.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "04bcac34a13403f3642aab557fe0bdec5228ee57be91a7bc1d9c3586e9486f99",
+      "sha256": "b1f66d2c71a69b514bc5e3e670d97c6208860b2a18ac342a3176f01930f28107",
       "disposition": "modeled",
-      "reason": "Bind exact new catalog rendering modules and compiled bundle to the existing locked graph/digests, without changes to provider registration or dependencies.",
+      "reason": "Bind two new scoped asset inputs and existing combined assets with the pinned graph without dependency, registration or manifest membership changes.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -52,15 +52,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement."
+          "limits": "Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e598443f6a3b4806eb33a26999dd14e2ffbe1273ee49e6db9b757b57fa8ab380",
+      "sha256": "ebe4f03bad9fde9a5a422fd83d69b5702afebcf26c3ecc3a9ba899150577ac0c",
       "disposition": "modeled",
-      "reason": "Bind exact new catalog rendering modules and compiled bundle to the existing locked graph/digests, without changes to provider registration or dependencies.",
+      "reason": "Bind two new scoped asset inputs and existing combined assets with the pinned graph without dependency, registration or manifest membership changes.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -68,15 +68,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement."
+          "limits": "Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-catalog.jsx",
-      "sha256": "512e458140bdc3f88fc8930598284555a33a058c3915a48e184a94aa8b8ea9cb",
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "f5ce16604b772a382ebab03c9b9f3b36ab65976aa8c76330065d46b50272f81a",
       "disposition": "modeled",
-      "reason": "Keep existing catalog reply epoch and independent Azure console artifact behavior while adding scoped saved Logging sink display.",
+      "reason": "Keep prior shared catalog reply epoch and independent Azure artifact behavior while adding only an already-authorized current CodePipeline saved projection.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -84,29 +84,29 @@
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies"
           ],
-          "limits": "Existing finite current-reply and unmount scope for the shared catalog view; no proof of Logging identity matching, stored fields, IAM, native persistence, React, DOM, HTTP or engine refinement."
+          "limits": "Existing finite current-reply and unmount scope for the AWS shared catalog view. No proof of CodePipeline projection retention/deallocation, native authorization, model properties, React, DOM, HTTP or engine refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-logging-sink.jsx",
-      "sha256": "46a5f78bef2da3b07da89c30e8b4835ab02666a9a04e468beb6268941d4328f4",
+      "path": "tools/console/src/codepipeline-stages.jsx",
+      "sha256": "777217f2425a9611ad9777f8547333af8989a7ef5956177e8550e8abf23bac4a",
       "disposition": "presentation",
-      "reason": "Present only matching saved sink fields/literal filters with explicit omission and invalid shape, never a destination link or route execution.",
+      "reason": "Render a literal scoped subset of already saved stage/action metadata with omission explicit, without authority or diagnostic raw changes.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-logging-sink.mjs",
-      "sha256": "06c67c8963f5cc8c2e1319d695db5e97c21cc171a86e0192bae1b6bd1761676b",
+      "path": "tools/console/src/codepipeline-stages.mjs",
+      "sha256": "1c17df1f4005c43ef4d281d5626922ac11e18219d380d5bfd4bcbc8a5c8569b9",
       "disposition": "presentation",
-      "reason": "Provide presentation-only selected-project native descriptor and response guards and saved field projection, not IAM or provider behavior.",
+      "reason": "Validate existing regional pipeline declaration/read identity and build the allowed stage/action projection only; no execution or native storage.",
       "models": []
     },
     {
-      "path": "tools/console/test/gcp-logging-sink.test.mjs",
-      "sha256": "4bd186f6258d68927414753486cad5d5fdc7b8b2dddb7eba63b2d67fc7c5137a",
+      "path": "tools/console/test/codepipeline-stages.test.mjs",
+      "sha256": "dafba3b5432092a5548c47dda7f2081e671d0b7b6a398fb672dfef96ddcdd865",
       "disposition": "presentation",
-      "reason": "Development-only narrow parser/selected-project tests including absent, malformed and false values.",
+      "reason": "Development-only narrow parser/selection and safe projected data tests.",
       "models": []
     }
   ]

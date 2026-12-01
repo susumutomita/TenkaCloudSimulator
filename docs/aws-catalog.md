@@ -345,6 +345,16 @@ native requests and reads every result back from the service.
   carries no ARN is tagged by the simulator ARN the descriptor's
   `arnTemplate` gives.
 
+For **AWS CodePipeline**, choose a pipeline in the selected Region to see
+**Saved stages and actions**. The existing `GetPipeline` read shows the
+saved stage and action order, action categories and providers, and any
+explicit `runOrder`. The summary does not insert defaults or include action
+configuration, commands or artifacts. The existing native JSON remains
+available. This is the saved declaration only: it does not read execution
+history, validate targets, invoke actions or show stage transition status.
+See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
+and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
+
 The console cannot clear an optional value in an edit (an empty field is
 refused; use an SDK), does not pre-fill members the description names
 differently (RDS `SubnetIds` against `Subnets`), offers one update operation
