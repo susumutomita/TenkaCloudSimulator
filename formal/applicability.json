@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "base_sha": "1ccfeaa6178ffa1f5ef6e9e8ecec8dd6a3027fef",
+  "base_sha": "7ff0fbc7115d59f1e1ffe09180b3c246a83e9cdd",
   "changes": [
     {
       "path": "internal/server/web/app.js",
-      "sha256": "02048c6d1e2b0a658b609ff885d514c7f71161da7d820a93b3391abff7500f6e",
+      "sha256": "2f15b5912206e8252f08e13cbb8e94a347d7b82e717a58abb67e3f0e75280a9f",
       "disposition": "modeled",
-      "reason": "Regenerated embedded application preserves the already-scoped catalog epoch and adds only a read-only SQS display projection.",
+      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -14,29 +14,15 @@
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies"
           ],
-          "limits": "The existing catalog view dispatch is unchanged. The new selected SQS attribute projection is covered by SQSConsoleEpoch source binding and the served isolated SDK/DOM test, not the catalog model."
+          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
         }
       ]
     },
     {
-      "path": "test/console/sqs_message_attributes.cjs",
-      "sha256": "1512610afdd9bbc653817fd9b4fb2fd37df73ca680ec7b335d1d598e952e7da4",
-      "disposition": "test-support",
-      "reason": "Authenticate to an isolated standalone binary and inspect actual SDK fixture data in the exact shipped console via JSDOM, without changing native or runtime code.",
-      "models": []
-    },
-    {
-      "path": "test/console/sqs_message_attributes.py",
-      "sha256": "00b7bc4b678b68806cc0a061b9067b9f147c8629f44fbb25705b290bf87737cf",
-      "disposition": "test-support",
-      "reason": "Authenticate to an isolated standalone binary and inspect actual SDK fixture data in the exact shipped console via JSDOM, without changing native or runtime code.",
-      "models": []
-    },
-    {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0bb661889d1110992f2d70e5da8224620f8b1cb8afcfb564c127abad9237851a",
+      "sha256": "735253874490c38ae97754a56810b3327dce28b88ed2155af41d03351803167c",
       "disposition": "modeled",
-      "reason": "Regenerated exact bundle receipt preserves the already-scoped ECR editor and does not change its actions or authority.",
+      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -44,15 +30,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "This existing source scope covers ECR only. The new read-only SQS message attributes view is not an ECR feature."
+          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "1c31019533e63e903d2f67c71153ac178407add913a4c3a56e279c9ddc353038",
+      "sha256": "f02442829a0d39c4db7b61943b0d78059359609ccc9d5b4b8a17180999691e3b",
       "disposition": "modeled",
-      "reason": "Regenerated exact bundle receipt preserves the already-scoped ECR editor and does not change its actions or authority.",
+      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -60,32 +46,31 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "This existing source scope covers ECR only. The new read-only SQS message attributes view is not an ECR feature."
+          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
         }
       ]
     },
     {
-      "path": "tools/console/src/sqs.jsx",
-      "sha256": "23601c503a02888d2dd67b4e0f00c7c0e042177380238fe484227a5f4ea9b961",
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "28377cc2a196806c470b1e2fa668318038645e1d5ef7fe6873a27f08688a51dc",
       "disposition": "modeled",
-      "reason": "Attribute data enters the existing current poll epoch and current selected row; no change to response acceptance or opaque receipt custody.",
+      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
       "models": [
         {
-          "id": "SQSConsoleEpoch",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "OnlyCurrentReplies",
-            "RawReceiptsPrivate",
-            "ReceiptCustodyBound"
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
           ],
-          "limits": "Existing finite acceptance and receipt model remains unchanged. It does not model typed wire values, locale, table rendering, or React DOM; the exact served-UI regression checks those."
+          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
         }
       ]
     },
     {
-      "path": "tools/console/test/sqs-locale.test.mjs",
-      "sha256": "0fc26d0f3020439cddc750b0395c75d27824f3b7ff836c5dcb6965d7c7d29fe8",
+      "path": "tools/console/test/cloudwatch-navigation.test.mjs",
+      "sha256": "08f8e7f191b8e297423f3b7c1a96e1d7a023a646309e8280da21fe04207da105",
       "disposition": "presentation",
-      "reason": "Preserve the existing exact translation-only source fingerprint, freeze the reviewed read-only attribute projection, and assert its data typing/selection seams.",
+      "reason": "Checks exact CloudWatch product/child selection, scope and previous route behavior.",
       "models": []
     }
   ]
