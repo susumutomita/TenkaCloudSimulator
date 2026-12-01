@@ -213,6 +213,11 @@ func (c *OwnedPrivatePostgres) currentMatching(ctx context.Context, match func(c
 		return false
 	}
 	check := func(ctx context.Context, tx *sql.Tx, refs RDSPrivatePostgresRefs) error {
+		// A reused name/ARN and even the same subnet IDs do not make a
+		// replacement subnet group the dependency this owner reserved.
+		if refs.group != c.group {
+			return rdsruntime.ErrNotReady
+		}
 		if err := c.engine.cfg.ValidateRDSPrivatePostgres(ctx, tx, refs); err != nil || match == nil {
 			return err
 		}
@@ -297,9 +302,11 @@ func (c *OwnedPrivatePostgres) retireCurrent() error {
 	return nil
 }
 
-// Probe rechecks the exact canonical instance and native private topology, then
-// runs only the workload's fixed authenticated proof. No request inputs or
-// connection credentials cross this boundary.
+// Probe checks the exact DB generation and the same revision of its original
+// DB subnet group on both sides of the workload's fixed authenticated proof.
+// It independently revalidates native private topology at both observations,
+// not continuity of EC2 topology or policy. It grants no later I/O authority.
+// No request inputs or credentials cross this boundary.
 func (c *OwnedPrivatePostgres) Probe(ctx context.Context) error {
 	if c == nil || ctx == nil {
 		return rdsruntime.ErrNotReady
@@ -317,10 +324,28 @@ func (c *OwnedPrivatePostgres) Probe(ctx context.Context) error {
 	if err := bounded.Err(); err != nil {
 		return err
 	}
-	if !c.current(bounded) {
+	// A later call may revalidate an in-place revision of the original group,
+	// but a single observation must not join two different revisions.
+	var revision int64
+	sameRevision := func(_ context.Context, _ *sql.Tx, refs RDSPrivatePostgresRefs) error {
+		if revision != 0 && refs.groupGeneration != revision {
+			return rdsruntime.ErrNotReady
+		}
+		revision = refs.groupGeneration
+		return nil
+	}
+	if !c.currentMatching(bounded, sameRevision) {
 		return errors.Join(rdsruntime.ErrNotReady, c.retireCurrent())
 	}
-	return c.child.Probe(bounded)
+	// The independent catalog/topology writers are not held by this owner's
+	// mutex. No SQLite transaction survives while the process is probed.
+	if err := c.child.Probe(bounded); err != nil {
+		return err
+	}
+	if !c.currentMatching(bounded, sameRevision) || bounded.Err() != nil {
+		return errors.Join(rdsruntime.ErrNotReady, bounded.Err())
+	}
+	return nil
 }
 
 // Close confirms bounded physical teardown before the provider may discard
