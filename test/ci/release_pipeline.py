@@ -151,11 +151,30 @@ class TagTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_go_security_patch_pin_is_consistent(self):
-        for name, count in [('ci.yml', 8), ('release.yml', 1)]:
+        for name, count in [('ci.yml', 9), ('release.yml', 1)]:
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
             self.assertEqual(pins, ["go-version: '1.26.11'"] * count)
+
+    def test_ssm_browser_remains_an_independent_required_sandbox_gate(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        job = workflow.split('\n  ssm-documents-browser:\n', 1)[1].split('\n  ci:\n', 1)[0]
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        fixture = (ROOT / 'test/e2e/ssm_documents_console.py').read_text()
+        self.assertIn('    runs-on: ubuntu-22.04\n', job)
+        self.assertNotIn('    if:', job)
+        self.assertNotIn('continue-on-error:', job)
+        self.assertNotIn('sysctl', job)
+        self.assertNotIn('apparmor', job)
+        self.assertIn('playwright install --with-deps chromium', job)
+        self.assertIn('test/e2e/ssm_documents_console.py', job)
+        self.assertEqual(workflow.count('test/e2e/ssm_documents_console.py'), 1)
+        self.assertIn('chromium_sandbox=True', fixture)
+        self.assertNotIn('--no-sandbox', fixture)
+        self.assertIn('needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]', final)
+        self.assertIn('SSM_DOCUMENTS_BROWSER: ${{ needs.ssm-documents-browser.result }}', final)
+        self.assertIn('test "$SSM_DOCUMENTS_BROWSER" = success', final)
 
     def test_release_publication_retains_all_gates_and_draft_first(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()

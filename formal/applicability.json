@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1dde226c1fa36422f936982d172b96766a1595427147eb9d9a29c298d20e679c",
+      "sha256": "bab74d128a0b50e5e2054014f36b2184cb47e2abae6b911ca229ac47503117d4",
       "disposition": "formal-infrastructure",
-      "reason": "Add only focused SSM Node and existing exact embedded Chromium harness steps to the approved ordinary checks, using existing jobs, provisioning, permissions and pins.",
+      "reason": "Keep focused SSM Node checks and move only the exact current embedded Chromium SSM fixture to the repository-proven sandbox-capable hosted image with mandatory aggregate success; existing broader jobs, permissions and tool versions remain unchanged.",
       "models": []
     },
     {
@@ -55,6 +55,13 @@
       ]
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "c7104c473e6633f775fa764586cbb93eb619ea3abb0a9ec48cf7d03c442cec55",
+      "disposition": "test-support",
+      "reason": "Offline regression that the existing CI aggregate requires a separate sandbox-enabled SSM browser job using pinned provisioning. Existing release checks retain their original assertions plus the exact added Go pin.",
+      "models": []
+    },
+    {
       "path": "test/console/ssm_document_content_tabs_dom.cjs",
       "sha256": "aff3dabcca834c5b49cc30b9d1f1ae106df596e3d29a72f926a2194f50e079d6",
       "disposition": "test-support",
@@ -73,6 +80,13 @@
       "sha256": "238713ff28018c72ddbeb7505561d30edd134b2ae7f3ddf7efa9dd36846540f4",
       "disposition": "test-support",
       "reason": "Run the existing exact embedded SSM browser fixture with the installed Playwright Chromium by default and a required sandbox, checking separate read-only default metadata, preserved comparison and cleanup.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_s3_multipart_paging_launcher.py",
+      "sha256": "dbefb5bdb57a76f75c00e01caccc89686175c5ed0f295bc2379a2f1907c49a4f",
+      "disposition": "test-support",
+      "reason": "Reflect the additive required aggregate dependency in the existing offline S3 entry-point check; no S3 runtime, fixture, permissions or isolation changes.",
       "models": []
     },
     {

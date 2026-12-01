@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+REQUIRED_CI_JOBS = 'needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]'
 spec = importlib.util.spec_from_file_location('s3_paging_launcher', HERE / 'run_s3_multipart_paging.py')
 launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
@@ -33,7 +34,7 @@ def entrypoints(workflow, aggregate, fixture):
     assert 'continue-on-error:' not in console and 'sudo' not in console and 'sysctl' not in console
     step = console.split('      - name: Check S3 multipart launcher refusals offline\n', 1)[1].split('      - name:', 1)[0]
     assert 'if:' not in step and 'run: ' + offline in step
-    assert 'needs: [console-acceptance, checks, go-test, platform-audit]' in workflow
+    assert REQUIRED_CI_JOBS in workflow
     tree = ast.parse(aggregate)
     conformance = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Conformance')
     method = next(node for node in conformance.body if isinstance(node, ast.FunctionDef) and
@@ -169,7 +170,7 @@ class LauncherTests(unittest.TestCase):
             (workflow.replace('      - name: Check native discovery',
                               '      - run: python test/e2e/s3_multipart_paging.py\n      - name: Check native discovery'),
              aggregate, fixture),
-            (workflow.replace('needs: [console-acceptance, checks, go-test, platform-audit]', 'needs: [checks]'), aggregate, fixture),
+            (workflow.replace(REQUIRED_CI_JOBS, 'needs: [checks]'), aggregate, fixture),
             (workflow.replace('      - name: Check S3 multipart launcher refusals offline\n',
                               '      - name: Check S3 multipart launcher refusals offline\n        if: false\n'), aggregate, fixture),
             (workflow, aggregate.replace("'run_s3_multipart_paging.py'", "'another.py'"), fixture),
