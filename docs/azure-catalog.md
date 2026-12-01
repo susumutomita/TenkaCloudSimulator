@@ -118,6 +118,15 @@ deletes with an inline confirmation. It uses the same native ARM requests and
 descriptors. At 390 px the type menu collapses behind a disclosure button.
 Complex official members remain available through SDKs and the API reference.
 
+For **Key vaults**, open a saved vault to see **Configured network settings**.
+The section uses the existing [Vaults Get](https://github.com/Azure/azure-rest-api-specs/blob/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2026-05-15/openapi.json)
+metadata read at `2026-05-15`. It shows the saved public network access mode,
+firewall default action, and firewall bypass from Azure's
+[Networking settings](https://learn.microsoft.com/en-us/azure/key-vault/general/network-security).
+Omitted fields read **Not set**, not an Azure default. The section neither lists
+rule members nor evaluates network access, and does not access the vault data
+plane. The existing resource JSON stays available below.
+
 In **Network security groups**, opening a saved group shows **Inbound security
 rules** and **Outbound security rules**, ordered by numeric priority within
 each direction. These read-only tables show the custom rules from the selected
