@@ -11,6 +11,7 @@ import {
   SERVICES, hashForService, isSystemsManagerRoute, providerForService, serviceFromHash, serviceProduct,
   servicesForProvider, systemsManagerSections,
 } from '../src/console-navigation.mjs';
+import {amplifyAppsAvailable,amplifyAppsHref,amplifyAppsRoute} from '../src/amplify-apps.mjs';
 import {appConfigApplicationsAvailable, appConfigApplicationsHref, appConfigApplicationsRoute} from '../src/appconfig-applications.mjs';
 import {cloudTrailTrailsHref, cloudTrailTrailsRoute} from '../src/cloudtrail-trails.mjs';
 import {kinesisDataStreamsHref, kinesisDataStreamsRoute} from '../src/kinesis-data-streams.mjs';
@@ -31,6 +32,7 @@ const registeredRegional = new Map([
   ['ssm-appconfig', {build:appConfigApplicationsHref, parse:appConfigApplicationsRoute, component:'AppConfigApplications', guard:'appConfigCurrent'}],
   ['imagebuilder', {build:imageBuilderDefinitionsHref, parse:imageBuilderDefinitionsRoute, component:'ImageBuilderDefinitions', guard:'imageBuilderCurrent'}],
   ['kinesis', {build:kinesisDataStreamsHref, parse:kinesisDataStreamsRoute, component:'KinesisDataStreams', guard:'kinesisCurrent', guardSelectsService:true}],
+  ['amplify', {build:amplifyAppsHref, parse:amplifyAppsRoute, component:'AmplifyApps', guard:'amplifyCurrent', guardSelectsService:true}],
 ]);
 const nativeSelection = readCatalog('selection.json');
 const categoryIds = Object.keys(AWS_REVIEWED_NAVIGATION_CATEGORIES);
@@ -283,29 +285,35 @@ const audit = (entries, childEntries = [], options = {}) => auditAWSNavigation({
 
 // Evaluate the actual shell visibility and left-navigation expressions with
 // the actual regional builders. This is a source fixture, not DOM/native IO.
-function sidebar(service, capabilities = scope, region = west, actor = browser) {
+function sidebarItems(service, capabilities, region, actor, hash = '') {
+  const amplify = main.match(/^  const amplifyRoute=[\s\S]*?(?=^  const kinesisRoute=)/m)?.[0];
+  const amplifyLabel = main.match(/^  const amplifyApplications=.*$/m)?.[0];
   const appConfigVisible = main.match(/^  const appConfigVisible=.*$/m)?.[0];
   const sections = main.match(/^  const ssmSections=[\s\S]*?(?=^  const ssmActive=)/m)?.[0];
   const sideNavigation = main.split('\n').find(line => line.includes('navigation={<SideNavigation'));
   const items = sideNavigation?.match(/ items=\{(\[.*\])\}\/?>/)?.[1];
-  assert.ok(appConfigVisible && sections && items, 'read the actual SSM sidebar expressions');
-  const links = runInNewContext(`${appConfigVisible}\n${sections}\n${items}`, {
+  assert.ok(amplify && amplifyLabel && appConfigVisible && sections && items, 'read the actual AWS sidebar expressions');
+  return Array.from(runInNewContext([amplify,amplifyLabel,appConfigVisible,sections,items].join('\n'), {
     service, capabilities, region, identitySelection:capabilities.identitySelection === true,
-    authenticationRequired:actor.authenticationRequired, principal:actor.principal, t:en => en,
-    isSystemsManagerRoute, systemsManagerSections, appConfigApplicationsHref,
+    authenticationRequired:actor.authenticationRequired, principal:actor.principal, location:{hash}, t:en => en,
+    isSystemsManagerRoute, systemsManagerSections, appConfigApplicationsHref, amplifyAppsHref, amplifyAppsRoute,
+    amplifyAppsAvailable:(caps, auth, selectedRegion, principal) =>
+      amplifyAppsAvailable(caps, auth, selectedRegion, principal, actor.origin),
     appConfigApplicationsAvailable:(caps, auth, selectedRegion, principal) =>
       appConfigApplicationsAvailable(caps, auth, selectedRegion, principal, actor.origin),
-  });
-  return Array.from(links).filter(link => link.type === 'link' && serviceFromHash(link.href) !== service)
+  }));
+}
+function sidebar(service, capabilities = scope, region = west, actor = browser) {
+  return sidebarItems(service,capabilities,region,actor).filter(link => link.type === 'link' && serviceFromHash(link.href) !== service)
     .map(link => ({provider:'aws', parentId:'ssm', id:serviceFromHash(link.href), href:link.href}));
 }
 
-test('actual selector results keep CloudTrail, Kinesis Data Streams and named Timestream independent of generic search', () => {
+test('regional product landings remain distinct from generic catalog search and existing providers', () => {
   for (const region of [east,west]) {
     const results = browse('',scope,region);
     const found = audit(results);
     assert.equal(found.genericCatalogVisible,true);
-    assert.deepEqual(found.discoveredProducts,['cloudtrail','kinesis','systems-manager','timestream-liveanalytics']);
+    assert.deepEqual(found.discoveredProducts,['amplify','cloudtrail','kinesis','systems-manager','timestream-liveanalytics']);
     assert.deepEqual(found.duplicateProducts,[]);
     assert.deepEqual(found.categoryMismatches,[]);
     assert.deepEqual(found.regionalLandings,[
@@ -313,6 +321,7 @@ test('actual selector results keep CloudTrail, Kinesis Data Streams and named Ti
         region,href:timestreamCatalogLandingHref(scope,region)},
       {productId:'cloudtrail',id:'cloudtrail',routeId:'cloudtrail',region,href:cloudTrailTrailsHref(region)},
       {productId:'kinesis',id:'kinesis',routeId:'kinesis',region,href:kinesisDataStreamsHref(region)},
+      {productId:'amplify',id:'amplify',routeId:'amplify',region,href:amplifyAppsHref(region)},
     ]);
     const ts = results.find(item => item.id === TIMESTREAM_PRODUCT_ID), trail = results.find(item => item.id === 'cloudtrail');
     assert.equal(serviceFromHash(ts.href),'catalog');
@@ -329,7 +338,7 @@ test('actual selector results keep CloudTrail, Kinesis Data Streams and named Ti
     assert.deepEqual(browse(query).map(row => [row.id,row.href]),[[TIMESTREAM_PRODUCT_ID,timestreamCatalogLandingHref(scope,west)]],query);
   }
   assert.deepEqual(browse('Kinesis').map(({id,href})=>[id,href]),[['kinesis','#/kinesis?region='+west]]);
-  for (const query of ['AppConfig','Timestream for Live','Amplify']) {
+  for (const query of ['AppConfig','Timestream for Live']) {
     const result = audit(browse(query));
     assert.equal(result.genericCatalogVisible,true,query);
     assert.deepEqual(result.discoveredProducts,[],query);
@@ -344,6 +353,44 @@ test('actual selector results keep CloudTrail, Kinesis Data Streams and named Ti
   }
   assert.match(main, /initialTimestreamModel=\{timestreamCatalogModelFromHash\(location.hash\)\}/);
   assert.match(readSource('catalog.jsx'), /timestreamCatalogInitialSelection\(\{\.\.\.namedAuthority,descriptors:list,/);
+});
+
+test('Amplify has one authenticated Frontend Web and Mobile landing, using only the native app reads', () => {
+  const route=known('route','amplify'), model=known('model','amplify');
+  assert.equal(route.primary,true);
+  assert.equal(model.primary,false);
+  assert.deepEqual(route.nativeRead,{model:'amplify',operations:['ListApps','GetApp']});
+  assert.deepEqual(AWS_NAVIGATION_LIMITS.find(item=>item.model==='amplify'),{model:'amplify',operation:'StartJob',disposition:'not-selected'});
+  assert.match(readSource('console-home.jsx'),/amplify: \{category:'frontend'/);
+  assert.match(readSource('global-navigation.jsx'),/\['frontend','Frontend Web and Mobile'/);
+  assert.match(main,/amplify!==undefined\?amplify\?\.region:kinesis!==undefined\?kinesis\?\.region/);
+  assert.match(main,/amplifyVisible&&amplifyRoute\?\.region===region/);
+  for (const query of ['Amplify','AWS Amplify','Ａｍｐｌｉｆｙ','アンプリファイ']) {
+    assert.deepEqual(browse(query).map(({id,href})=>[id,href]),[['amplify',amplifyAppsHref(west)]],query);
+  }
+  assert.equal(browse('',null,west).some(item=>item.id==='amplify'),false);
+  const noModel={...scope,services:{...scope.services,catalog:{...scope.services.catalog,
+    services:scope.services.catalog.services.filter(entry=>entry.model!=='amplify')}}};
+  for (const [caps,actor] of [[noModel,browser],[scope,{...browser,principal:'learner'}],
+    [scope,{...browser,authenticationRequired:false}],[{...scope,consoleScope:{region:west,parameterName:'/scoped'}},browser]]) {
+    assert.equal(browse('Amplify',caps,west,actor).some(item=>item.id==='amplify'),false);
+  }
+  assert.equal(servicesForProvider('gcp',scope,'Amplify',west,browser).some(item=>item.id==='amplify'),false);
+  assert.equal(audit(browse()).genericCatalogVisible,true);
+});
+
+
+test('the AWS sidebar retains one scoped Applications link and does not lend CloudFormation Stacks', () => {
+  const links = (...args) => sidebarItems(...args).filter(item => item.type === 'link').map(item => [item.text,item.href]);
+  for (const region of [east,west]) {
+    const hash=amplifyAppsHref(region);
+    assert.deepEqual(links('amplify',scope,region,browser,hash),[['Applications',hash]]);
+    assert.deepEqual(links('amplify',scope,region,{...browser,principal:'learner'},hash),[]);
+    assert.deepEqual(links('amplify',scope,region,{...browser,authenticationRequired:false},hash),[]);
+    assert.deepEqual(links('amplify',{...scope,consoleScope:{region}},region,browser,hash),[]);
+    assert.deepEqual(links(null,scope,region,browser,'#/amplify?region='+region+'&region='+east),[]);
+  }
+  assert.deepEqual(links('amplify',scope,east,browser,amplifyAppsHref(west)),[]);
 });
 
 test('AppConfig is a mounted regional child of Systems Manager only for the signed-in selected owner', () => {
@@ -422,7 +469,7 @@ test('current scope registers the actual regional routes without confusing nativ
   const actualFilters = Array.from(runInNewContext(menuLiteral), ([id]) => id);
   const receipt = audit(browse(),[],{categoryIds:actualFilters});
   const previouslyStatic = SERVICES.filter(service => service.provider === 'aws' && known('route',service.id)).map(service => service.id);
-  assert.deepEqual(receipt.registeredReviewedRoutes.filter(id => !previouslyStatic.includes(id)),['cloudtrail','imagebuilder','kinesis','ssm-appconfig']);
+  assert.deepEqual(receipt.registeredReviewedRoutes.filter(id => !previouslyStatic.includes(id)),['amplify','cloudtrail','imagebuilder','kinesis','ssm-appconfig']);
   assert.equal(receipt.reviewedSelectedModels.length + receipt.unmappedModels.length,Object.keys(nativeSelection).length);
   assert.ok(receipt.unmappedModels.includes('account'));
   assert.ok(!receipt.reviewedSelectedModels.includes(TIMESTREAM_PRODUCT_ID));

@@ -1,40 +1,198 @@
 {
   "version": 1,
-  "base_sha": "1034b93afe64aadaca6ae82860433cd3fbbde210",
+  "base_sha": "1911105f16be4ce8c5a980923423ffce6ff7b9a4",
   "changes": [
     {
-      "path": "internal/aws/catalog/rds_owned_runtime_linux_amd64.go",
-      "sha256": "e38ba45b50613bef5ba45858c74d002eed01844c61cb552d05975334e84a8e72",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "d6952641506010c9283b187313e6fa57153e52b61258e609d7b076bcc521b630",
+      "disposition": "formal-infrastructure",
+      "reason": "Run the focused Amplify request/route tests in the existing static CI step; no changed workflow authority, dependencies, gates or runners.",
+      "models": []
+    },
+    {
+      "path": "README.md",
+      "sha256": "8fe2e11e0a3a45e0b776ca1920c084a10a9c95e6791da94e3a0596fbee04a90c",
+      "disposition": "documentation",
+      "reason": "List the bounded regional Amplify console entry and explicit no-build/host/deploy limits.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-console-navigation-coverage.md",
+      "sha256": "b1d5476a0624350102bed6f4bd9da5a977b3635ea5fdbee804c6ec06351d13d0",
+      "disposition": "documentation",
+      "reason": "Document the reviewed Amplify regional menu, canonical breadcrumb/sidebar, limited native operations, and separate generic catalog.",
+      "models": []
+    },
+    {
+      "path": "docs/console.md",
+      "sha256": "969f0910475d6c79dfeca95c906133e1330f7da64f52ddd2f6b06ffdda825ec5",
+      "disposition": "documentation",
+      "reason": "Describe the actual service menu, SDK/Scalar shared state and read-only limits.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "5f74e4c2037a71a30a1ea81e9073925229a448a953198aefd284ffd1fc2c254f",
+      "disposition": "documentation",
+      "reason": "Describe the phase-limited read-only pane and unchanged provider SQLite/authentication separation.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "4c28f604652c353bee056836f4fa4a2b381f55a5f1225b5cd7f3d0dab7cf0daf",
       "disposition": "modeled",
-      "reason": "Represent the fixed owned PostgreSQL observation only when the exact DB generation and same revision of its originally reserved DB subnet group pass committed lookups on both sides; the shared selection still validates private topology separately. No endpoint, permit, or API shape is exposed.",
+      "reason": "Regenerated local console includes the exact Amplify read pane beside the unchanged catalog and other provider views.",
       "models": [
         {
-          "id": "RDSOwnedGenerationFence",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "AttachNeedsCurrent",
-            "FencedGenerationCannotChange",
-            "UncertainCleanupRemainsFenced",
-            "NoPublishedEndpoint"
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
           ],
-          "limits": "Existing symbolic exact ownership, retirement and no endpoint boundaries for the owned device. It does not model the new host Probe separately, prove actual Go/SQLite refinement or exercise a database, guest, DNS, or SQL."
-        },
-        {
-          "id": "RDSGuestPeerPreflight",
-          "properties": [
-            "OriginalGroupBeforeProbe",
-            "OriginalGroupAtFinalSnapshot",
-            "MatchingGroupSnapshotRevisions",
-            "ObservationOnly"
-          ],
-          "limits": "The existing peer preflight uses the shared owner read and models bounded group identity/revision across a fixed observation. This does not prove equivalence to the standalone host Probe, continuous EC2/SG policy, unseen intervening topology changes, authentic TLS/SQL, or permission for later I/O."
+          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/rds_owner_topology_probe_linux_amd64_test.go",
-      "sha256": "1709f44f5d48cff9c7b59625357b867d03a0b366a248eefe7ef536d267247c03",
+      "path": "test/console/amplify_apps_dom.cjs",
+      "sha256": "5abd38d6dd3e50b2a22a8159820f8a0f0589b20879972ac1c5f765f3d83c67eb",
       "disposition": "test-support",
-      "reason": "Drive real RDS Query and SQLite changes during a synthetic host proof; distinguish stable original revision, replacement and in-place revision drift, preserve cleanup and ordinary metadata without an endpoint. No real PostgreSQL or guest is implied.",
+      "reason": "Use authenticated native fixtures with cleanup to mount the real Amplify pane and complete Cloudscape shell; verify canonical selected-Region sidebar and breadcrumb, actual navigation, malformed refusal, retired reads, and no writes.",
+      "models": []
+    },
+    {
+      "path": "test/console/aws-navigation-regression.test.mjs",
+      "sha256": "10f6033618a93579bfbfa48530e47a3a2850058f3df0b4c478b9e67f48ab29e1",
+      "disposition": "test-support",
+      "reason": "Enumerate the exact canonical Amplify route in the existing strict navigation-debt gate.",
+      "models": []
+    },
+    {
+      "path": "test/console/cloudwatch-metrics.test.mjs",
+      "sha256": "17d4e3182fc80cae17eff243f96ad4f3d3f853a2d60d5c1f2547dda8dae57bdb",
+      "disposition": "test-support",
+      "reason": "Normalize only the exact new Amplify-only shell fragments when asserting the unchanged CloudWatch and unrelated navigation fingerprint.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "0ad8659995f48f0baa4c4606df8ba5df2fa43b28a3d826d91d51eed3dd9af551",
+      "disposition": "modeled",
+      "reason": "Bind the new app digest while preserving existing ECR and other console inputs.",
+      "models": [
+        {
+          "id": "ECRTagMutabilitySetting",
+          "properties": [
+            "CurrentViewOnly",
+            "VerifiedNeedsPrivateAndNative"
+          ],
+          "limits": "Existing shared generated-artifact scope only; no proof of bundling, Amplify API or DOM presentation."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "05adf499a6fd49abb414c5c0337aa7700aa6944baf6096f3e4737b7b9f0a6017",
+      "disposition": "modeled",
+      "reason": "Bind the new source inputs without dependency changes; existing ECR behavior is unchanged.",
+      "models": [
+        {
+          "id": "ECRTagMutabilitySetting",
+          "properties": [
+            "CurrentViewOnly",
+            "VerifiedNeedsPrivateAndNative"
+          ],
+          "limits": "Existing shared generated-artifact scope only; no proof of bundling, Amplify API or DOM presentation."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/amplify-apps.jsx",
+      "sha256": "5f9efe72cd20bb959db6372b80289c170cb1d1c9552a14e8a7089f1fa66e02a8",
+      "disposition": "presentation",
+      "reason": "Render one optional client-scoped inventory and selected metadata action; label an invisible native name with its App ID. No native identity or mutations.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/amplify-apps.mjs",
+      "sha256": "ed5ba60d9183ec8b1d5d13567479e5b50940afad6e69fc618e01f700e23bfb74",
+      "disposition": "presentation",
+      "reason": "Strictly recognize the view and bounded native regional List/Get response projection. Native permission and selector authority are unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "cadb61c351da8c7b2d3f888f3a18c18604aa7a18e67f0d5ff583161aece8c035",
+      "disposition": "presentation",
+      "reason": "Link one Amplify route to its two selected read witnesses and preserve the generic model coverage.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/console-home.jsx",
+      "sha256": "b2536c56229091161be9721bb067cdea6bad63447ea78bf831f12bc2a0b55b61",
+      "disposition": "modeled",
+      "reason": "Present the existing gated Amplify discovery entry under Frontend Web and Mobile. Existing CloudFront card and content code are unchanged.",
+      "models": [
+        {
+          "id": "CloudFrontConsoleEpoch",
+          "properties": [
+            "CurrentContent"
+          ],
+          "limits": "Existing finite CloudFront contents only. An additional capability-admitted Home card does not model Amplify or change CloudFront resource behavior."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console-navigation.mjs",
+      "sha256": "3354a263f09b2ba89bac4dfff8abc7a2793dd2a0927a91ab4b98f6544cc671ab",
+      "disposition": "modeled",
+      "reason": "Expose a single exact operator-only regional Amplify link and separate the generic catalog; retain existing catalog navigation.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/global-navigation.jsx",
+      "sha256": "796253579c6d047eed567677dac299396878138e7b674e1aec5a4c842a127415",
+      "disposition": "presentation",
+      "reason": "Expose Frontend Web and Mobile only when an eligible entry in that category is present.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "ff04f3221de291eeae7e0ed1cbcc4605334522adb1d74972f018286b14fa3e51",
+      "disposition": "modeled",
+      "reason": "Mount one bounded regional Amplify view and wire its product label, canonical breadcrumb and one sidebar link after the same current local capability check; preserve unrelated views and raw same-origin native refusal semantics.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/amplify-apps.test.mjs",
+      "sha256": "687be9e6ffb4189434ede9268c515927759a3bdeda585bc4bd03796a92a0889d",
+      "disposition": "presentation",
+      "reason": "Assert native descriptor/list/get and eligibility, fail-closed exact output, retired request and input-bound regressions.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
+      "sha256": "e307e6aa23bc75786c6ae1b1408b1e85d6db5303f78e7ccdc5093020cbb26c1c",
+      "disposition": "presentation",
+      "reason": "Exercise current Amplify discovery, exact regional Applications and withheld sidebar under malformed/ordinary/restricted scopes; keep native operation and unrelated route witnesses.",
       "models": []
     }
   ]

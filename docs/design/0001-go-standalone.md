@@ -246,6 +246,10 @@ CloudWatch metric alarms store one standard-resolution metric configuration and 
 
 The CloudWatch alarm console reads the configured series and evaluation minute through the native monitoring Query endpoint. The authenticated API reference uses the same endpoint for its five metric and alarm examples. CloudWatch Logs events remain independently sourced.
 
+### Local Amplify applications
+
+The regional Cloudscape **Applications** pane uses the existing Amplify REST JSON `ListApps` and `GetApp` bindings, only for an authenticated operator selecting the local owner on numeric loopback. It projects selected app identity and configuration flags from the same native SQLite-backed resources used by SDK and Scalar calls. The pane does not grant authorization, write resources, display environment variables or credentials, or run a build, hosted site or deployment. [Console scope](../console.md#aws-amplify)
+
 ### Local Kinesis Data Streams configuration
 
 The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. It adds no SDK operation, new storage, or shard runtime. The browser bookmark does not grant permission.

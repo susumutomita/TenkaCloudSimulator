@@ -94,7 +94,7 @@ jobs:
           git diff --exit-code -- internal/server/web internal/legal/assets/CONSOLE-NOTICES.txt third_party/CONSOLE-NOTICES.txt third_party/console-packages.json tools/console/bundle-inputs.json tools/console/bundle-digests.json
           npm audit --prefix tools/console --audit-level=high
       - name: Check new AWS console coverage dispositions
-        run: node --test test/console/aws-navigation-regression.test.mjs tools/console/test/aws-navigation-coverage.test.mjs
+        run: node --test test/console/aws-navigation-regression.test.mjs tools/console/test/aws-navigation-coverage.test.mjs tools/console/test/amplify-apps.test.mjs
       - name: Check conditional ECR console settings
         run: node --test tools/console/test/ecr-tag-mutability.test.mjs tools/console/test/ecr-tag-mutability-render.test.mjs
       - name: Check secret description console and preserved disclosure contracts

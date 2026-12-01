@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import {auditAWSNavigation, AWS_NAVIGATION_COVERAGE} from '../../tools/console/src/aws-navigation-coverage.mjs';
 import {SERVICES, providerForService, serviceFromHash} from '../../tools/console/src/console-navigation.mjs';
+import {amplifyAppsHref} from '../../tools/console/src/amplify-apps.mjs';
 import {appConfigApplicationsHref} from '../../tools/console/src/appconfig-applications.mjs';
 import {cloudTrailTrailsHref} from '../../tools/console/src/cloudtrail-trails.mjs';
 import {imageBuilderDefinitionsHref} from '../../tools/console/src/image-builder-definitions.mjs';
@@ -29,7 +30,7 @@ const pathPattern = /^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
 const region = 'us-west-2';
 
 function registeredAWSRoutes() {
-  // This enumerates the real SERVICES table plus its four canonical regional
+  // This enumerates the real SERVICES table plus its five canonical regional
   // builders outside the table. Add future special registrations here as part
   // of their review until there is a single enumerable production registry.
   // Paths for the same ID (aliases/sections), visibility and operations are
@@ -41,6 +42,7 @@ function registeredAWSRoutes() {
     ['cloudtrail', cloudTrailTrailsHref(region)],
     ['imagebuilder', imageBuilderDefinitionsHref(region)],
     ['kinesis', kinesisDataStreamsHref(region)],
+    ['amplify', amplifyAppsHref(region)],
   );
   const routes = new Map(), paths = new Set();
   for (const [id, href] of sources) {

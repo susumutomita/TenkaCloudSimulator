@@ -4,7 +4,7 @@ This is a source ledger for the menu and catalog entry points, not the console's
 
 ## Adding a model or route
 
-The normal CI gate reads the pinned AWS catalog selection, the AWS entries in the console service table and four canonical regional route builders. If a new identity is not covered, add a reviewed product or child mapping, or add an issue-backed `reference-only` or `tracked-gap` disposition to the [debt fixture](../test/console/fixtures/aws-navigation-debt.json). A model disposition must name a selected operation; a route disposition must use its exact registered path. Retire inherited gaps when they are resolved and remove obsolete explicit dispositions.
+The normal CI gate reads the pinned AWS catalog selection, the AWS entries in the console service table and five canonical regional route builders. If a new identity is not covered, add a reviewed product or child mapping, or add an issue-backed `reference-only` or `tracked-gap` disposition to the [debt fixture](../test/console/fixtures/aws-navigation-debt.json). A model disposition must name a selected operation; a route disposition must use its exact registered path. Retire inherited gaps when they are resolved and remove obsolete explicit dispositions.
 
 The historical debt set records exact identities, not a number of missing screens. The gate does not cover deep links outside the enumerated registrations, same-ID subroutes, authorization, mounted visibility, or operation behavior. Exercise changed workflows separately in the authenticated console against the native service.
 
@@ -71,7 +71,11 @@ Runtime `44b7e8d91ce37cf1b4daacfb9b4effd51e6ce2f3` adds one [Amazon Kinesis Data
 
 Exact authenticated loopback acceptance with the served Cloudscape bundle in JSDOM observed 25 + 1 West rows, a same-name East row, both exact saved configurations, and all 27 local fixtures removed. It did not run shards, process records, or verify Chromium layout.
 
-With Kinesis, eight menu category filters are declared and nine headings remain absent from the reviewed taxonomy. It leaves **124 selected models unreviewed** (125 before reviewing Image Builder), including `account`, `acm-pca`, `amp`, `appmesh`, `appsync` and `auditmanager`. Among registered route IDs, `autoscaling-plans`, `codestar-notifications`, `elasticloadbalancing` and `simpledb` remain outside this sample. Amplify still has only a generic catalog title hit in the source fixture. Unmapped means not reviewed here, not unsupported. No coverage percentage divides these different units.
+With Kinesis, eight menu category filters are declared and nine headings remain absent from the reviewed taxonomy. It leaves **124 selected models unreviewed** (125 before reviewing Image Builder), including `account`, `acm-pca`, `amp`, `appmesh`, `appsync` and `auditmanager`. Among registered route IDs, `autoscaling-plans`, `codestar-notifications`, `elasticloadbalancing` and `simpledb` remain outside this sample. Unmapped means not reviewed here, not unsupported. No coverage percentage divides these different units.
+
+### AWS Amplify regional apps
+
+One **Frontend Web and Mobile** product uses `#/amplify?region=…` for an authenticated local owner on numeric loopback. Exact Amplify search, the AWS Amplify breadcrumb, and the Applications sidebar link reach the same regional route. Selecting a different Region updates both navigation links. The generic Service catalog remains independently available. The dedicated pane reads only native `ListApps` and exact selected `GetApp`; it does not host, build, deploy, or change any saved application.
 
 ## Repeat the check
 

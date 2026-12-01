@@ -9,6 +9,7 @@ import {cloudWatchLandingHref, hashForService, isSystemsManagerRoute, servicesFo
 
 // Presentation only. These categories and original glyphs confer no API access.
 export const SERVICE_PRESENTATION = Object.freeze({
+  amplify: {category:'frontend', color:'purple', icon:'stack', en:'Browse saved regional applications', ja:'リージョンに保存されたアプリを確認'},
   kinesis: {category:'analytics', color:'blue', icon:'logs', en:'Browse saved regional data stream configuration', ja:'リージョンに保存されたデータストリームの設定を確認'},
   imagebuilder: {category:'compute', color:'orange', icon:'compute', en:'Browse saved image distribution and lifecycle settings', ja:'保存済みのイメージ配信設定とライフサイクルポリシーを確認'},
   ec2: {category:'compute', color:'orange', icon:'compute', en:'Inspect CloudFormation-managed instances', ja:'CloudFormation 管理のインスタンスを確認'},

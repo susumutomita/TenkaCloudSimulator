@@ -106,6 +106,11 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
   // Normalize only the exact expressions for the reviewed named views
   // before checking the original unrelated navigation fingerprint.
   const unchanged = [
+    ["href:amplifyHref||kinesisHref", "href:kinesisHref"],
+    ["activeHref={amplifyPage?amplifyHref:", "activeHref={"],
+    ["amplifyPage?(amplifyHref?[{type:'link',text:amplifyApplications,href:amplifyHref}]:[]):", ""],
+    ["items={amplifyPage?amplifyBreadcrumbs():", "items={"],
+    ["else if(amplifyPage){if(href==='#/home')navigate('home');else if(amplifyHref&&href===amplifyHref)navigate('amplify')}", ""],
     ["href:kinesisHref||ssmSections", "href:ssmSections"],
     ["activeHref={service==='kinesis'?kinesisHref:", "activeHref={"],
     ["service==='kinesis'?(kinesisHref?[{type:'link',text:t('Data streams','データストリーム'),href:kinesisHref}]:[]):", ""],

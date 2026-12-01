@@ -20,6 +20,12 @@ capabilities.
 
 公式Cloudscape React components/global stylesを実importし、Goバイナリへbundleする。S3、Systems Manager、CloudFormationという実サービス名を使用し、非公式Simulatorであることを常時表示。AWS商標ロゴは使わない。
 
+## AWS Amplify
+
+A signed-in local operator can open **Services → Frontend Web and Mobile → AWS Amplify** or search for **Amplify**. The bookmark keeps the selected Region. The pane reads up to 25 saved regional applications through [ListApps](https://docs.aws.amazon.com/amplify/latest/APIReference/API_ListApps.html) and shows each selected application's metadata through [GetApp](https://docs.aws.amazon.com/amplify/latest/APIReference/API_GetApp.html). If a saved name contains only whitespace or other non-visible characters, its App ID identifies the detail action.
+
+This pane uses the same native API and store as the SDK and Scalar reference. It does not expose environment variables, credentials, or repository and build parameters. It does not write, run builds, host sites, or deploy. The ordinary Service catalog and the simulator's native authorization are unchanged.
+
 ## Kinesis Data Streams
 
 A signed-in local operator can open **Services → Analytics → Amazon Kinesis Data Streams**, or search for **Kinesis**. The numeric-loopback console keeps the currently selected Region in the link. **Data streams** lists at most 50 saved streams; selecting a stream shows its ARN, recorded capacity mode, retention period and encryption type. The [AWS console guide](https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html) describes the corresponding regional list and configuration view.
