@@ -10,7 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import {useLocale} from './i18n.jsx';
-import {appConfigApplicationsAvailable, appConfigApplicationsClient, appConfigReadSequence, appendAppConfigPage} from './appconfig-applications.mjs';
+import {appConfigApplicationLabel, appConfigApplicationsAvailable, appConfigApplicationsClient, appConfigReadSequence, appendAppConfigPage} from './appconfig-applications.mjs';
 
 export default function AppConfigApplications({request, capabilities, authenticationRequired, region, principal, origin = globalThis.location?.origin}) {
   const {t} = useLocale();
@@ -101,15 +101,18 @@ function ApplicationsPane({request, capabilities, authenticationRequired, region
       {view.busy && <Box role="status">{t('Loading AppConfig data…', 'AppConfig データを読み込み中…')}</Box>}
       {!view.selected && applications && <>
         <Table ariaLabels={{tableLabel:title}} trackBy="id" items={applications.items} columnDefinitions={[
-          {id:'name', header:names, cell:row => <Button variant="inline-link" onClick={() => open(row)}
-            ariaLabel={t('View application', 'アプリケーションを表示') + ' ' + row.name + ' (' + row.id + ')'}>{row.name}</Button>},
+          {id:'name', header:names, cell:row => {
+            const label = appConfigApplicationLabel(row);
+            return <Button variant="inline-link" onClick={() => open(row)}
+              ariaLabel={t('View application', 'アプリケーションを表示') + ' ' + label.identity}>{label.text}</Button>;
+          }},
           id, {id:'description', header:description, cell:row => row.description || '—'},
         ]} empty={<Box textAlign="center">{t('No applications in this Region', 'このリージョンにアプリケーションはありません')}</Box>}/>
         {!!applications.next && <Button disabled={view.busy} onClick={() => browse(applications)}>
           {t('Load more applications', 'さらにアプリケーションを読み込む')}
         </Button>}
       </>}
-      {detail && <Container header={<Header variant="h2">{detail.application.name}</Header>}>
+      {detail && <Container header={<Header variant="h2">{appConfigApplicationLabel(detail.application).text}</Header>}>
         <SpaceBetween size="m">
           <KeyValuePairs columns={2} items={[
             {label:t('Application ID', 'アプリケーション ID'), value:<code className="resource-identifier">{detail.application.id}</code>},

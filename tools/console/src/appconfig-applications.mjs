@@ -115,6 +115,12 @@ function row(value, kind, parent) {
   return Object.freeze(result);
 }
 
+// Native application names may contain only whitespace. Keep the saved
+// value unchanged; the Applications link and title still need a visible name.
+export function appConfigApplicationLabel({name, id}) {
+  return name.trim() ? {text: name, identity: name + ' (' + id + ')'} : {text: id, identity: '(' + id + ')'};
+}
+
 function validToken(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 2048;
 }

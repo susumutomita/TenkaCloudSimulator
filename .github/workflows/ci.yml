@@ -97,6 +97,10 @@ jobs:
         run: node --test test/console/aws-navigation-regression.test.mjs tools/console/test/aws-navigation-coverage.test.mjs tools/console/test/amplify-apps.test.mjs
       - name: Check native S3 selected bucket location parsing
         run: node --test tools/console/test/s3-bucket-location.test.mjs
+      - name: Check saved AppConfig Applications rendering and regional read contracts
+        run: >-
+          node --test tools/console/test/appconfig-applications.test.mjs
+          tools/console/test/appconfig-applications-render.test.mjs
       - name: Check saved CodePipeline stage and action declarations
         run: node --test tools/console/test/codepipeline-stages.test.mjs
       - name: Check conditional ECR console settings

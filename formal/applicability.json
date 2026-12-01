@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "base_sha": "29ed232d1ddb3abc42917d8413f2cfe283741b6e",
+  "base_sha": "1ad58c1c5690bb7f170ab0c2e6d6fb08520be469",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "be803f7fa7b36e1b736c99f1d3ed1ca4a2b19e4006547ddea01a07fa55e68a3e",
+      "sha256": "de354cca96e9ec64fcbbe832b045e160540fa8e40f4840196c71d8a52b3ca1e2",
       "disposition": "formal-infrastructure",
-      "reason": "Add one focused S3 XML/location path parser step to the existing static check job; preserve all other jobs, gates, runner policies and dependency pins.",
+      "reason": "Register only the AppConfig client and actual component-render files in one existing static checks step; retain all current runner, required job and browser boundaries.",
       "models": []
     },
     {
-      "path": "docs/s3.md",
-      "sha256": "070dc9e3e198a8cb447f872d136160c65c63ec643631fd6597ecf06c3d00456c",
+      "path": "docs/console.md",
+      "sha256": "cdd577903029e01fe5a849eea1d61a1e2a650dad61aeed892bedf21a07fb52a1",
       "disposition": "documentation",
-      "reason": "Describe the authorized selected bucket Properties read, unavailable/default handling, no additional object API/byte read, and unchanged legacy native internal metadata lookup.",
+      "reason": "Explain the nonmutating application-ID display when the stored app name contains only whitespace; keep native and scoped behavior unchanged.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "ab82b72120a73e4bdae0f8cad302c4d01b25ffba09e6d677dbee85b829c3cd10",
+      "sha256": "e870ca21a1428393662bd91172d4f6977e3ef51a1c29ae56e4f168d10799be4c",
       "disposition": "modeled",
-      "reason": "Regenerate the exact pinned shipped bundle for the read-only S3 pane while preserving the unrelated S3 multipart listing behavior under the existing bundle/source declaration.",
+      "reason": "Bind the pinned exact built console with two presentation edits and preserve existing unrelated generated S3 multipart listing behavior.",
       "models": [
         {
           "id": "S3MultipartConsolePaging",
@@ -30,22 +30,15 @@
             "OnlyCompleteListing",
             "NoReadAfterStop"
           ],
-          "limits": "Existing finite S3 multipart listing declaration for the generated app and unchanged multipart area only. No proof of S3 bucket-location lookup, XML/React/HTTP/SQLite/IAM or implementation refinement."
+          "limits": "Limit the declaration to unchanged S3 multipart paging in the embedded package; no proof of AppConfig visibility, auth/IAM, React, HTTP or implementation refinement."
         }
       ]
     },
     {
-      "path": "test/console/s3_bucket_location_dom.cjs",
-      "sha256": "0652f32d787c2f8feae9a04c85ce6382c4254a22eac211ee66a8efa20081d67f",
-      "disposition": "test-support",
-      "reason": "Developer-only scoped mounted selected bucket Properties exercise with disposable retained native loopback state, retained result cancellation, existing sign-in and refusal checks, and no native object transfer.",
-      "models": []
-    },
-    {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e1a9fdc909e6208917c408bf79c4fa4d950e0db79a48d2d85bc0a9ecc944776a",
+      "sha256": "dab7170418363f8b2e3c8bcffff23d0adcc16a1ff311b4bb5289b80282bfa774",
       "disposition": "modeled",
-      "reason": "Bind the current combined asset bytes after including the new S3-only display; preserve prior shared catalog dependency/asset ownership.",
+      "reason": "Bind complete pinned built console after the existing AppConfig-only rendering change, preserving dependency/artifact membership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -53,15 +46,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code."
+          "limits": "Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "89419b7efa1cb2b629ed78b09e3e5068b6d35f39197e0a5cdcf4676c20948595",
+      "sha256": "9a14059b04b89bd573e0da24cb74fdf8781113433cdaac6130c9fe0d98a719fd",
       "disposition": "modeled",
-      "reason": "Bind the exact pinned combined source/input graph including two new S3-only display modules; retain prior dependency/asset ownership.",
+      "reason": "Bind the retained console dependency graph and exact input/output sizing after the existing AppConfig rendering change.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -69,36 +62,29 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code."
+          "limits": "Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/s3-bucket-location.jsx",
-      "sha256": "56300e37eda906c7bc3d934a1f6d2bb89848a0766427267d789b3309997f0649",
+      "path": "tools/console/src/appconfig-applications.jsx",
+      "sha256": "457b7f262f2e8b2382f59ccb5e0f1a866954c8538ba3e1b57703fa5b4a94f8e2",
       "disposition": "presentation",
-      "reason": "Mount one existing selected-principal bucket Properties read, display only validated saved location and retire stale current-view reads; no new native authorization, mutation or object reads.",
+      "reason": "Render a nonempty saved-application label and details heading only. Preserve the existing selected row, guarded reload, region, descriptor, read flow and selected principal.",
       "models": []
     },
     {
-      "path": "tools/console/src/s3-bucket-location.mjs",
-      "sha256": "836188e51b1c7cfafaedb3d844d42747e3bae408c7a1192893ba4fcfc79b4479",
+      "path": "tools/console/src/appconfig-applications.mjs",
+      "sha256": "4a35ae05d85213fc21bc865ae30afebc7ad083092309cd8f00259b47f7c65c0e",
       "disposition": "presentation",
-      "reason": "Construct the exact selected bucket location selector and project only canonical native XML to a supported saved region; no fallback for nonmatching/native errors.",
+      "reason": "Pure display label selection from already validated saved name and application ID, with no state mutation, wire changes, authorization, scope or new action.",
       "models": []
     },
     {
-      "path": "tools/console/src/s3-settings.jsx",
-      "sha256": "bfa8bbdc69a7df5e096b1f1ca028a64cd920e056a20d2177907eb5b58f7078f5",
+      "path": "tools/console/test/appconfig-applications.test.mjs",
+      "sha256": "ab9e7495753daca3ddce28e5ad43d37f522e65bff389ac15a06c0917d03f368d",
       "disposition": "presentation",
-      "reason": "Compose the read-only selected bucket location pane under the existing Properties arm; leave existing versioning, tagging, permissions and settings actions intact.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/s3-bucket-location.test.mjs",
-      "sha256": "8f876eb84dbdda01106020991d5077f62f0a01f87a326653ee7022127ebf3598",
-      "disposition": "presentation",
-      "reason": "Developer-only focused bounded S3 selected path and canonical LocationConstraint XML parser contract assertions.",
+      "reason": "Existing developer Node tests extend only literal display/whitespace fallback assertions, with pre-existing native view contract tests unchanged.",
       "models": []
     }
   ]
