@@ -1,6 +1,7 @@
 import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import {GCPConsoleContext} from './gcp-console-shell.jsx';
+import GCPBucketConfiguration from './gcp-storage-bucket-configuration.jsx';
 import './gcp-storage.css';
 
 const API = '/_simulator/providers/gcp/storage/v1';
@@ -53,6 +54,11 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
   const client = useRef(request); client.current = request;
   const live = useRef(true), controller = useRef(new AbortController()), epoch = useRef(0);
   const [bucket, setBucket] = useState(null), [rows, setRows] = useState([]);
+  const [scope, setScope] = useState({project, request});
+  const scopeCurrent = scope.project === project && scope.request === request;
+  const [configuration, setConfiguration] = useState(null);
+  const configurationActive = configuration !== null && configuration.bucket === bucket &&
+    configuration.project === project && configuration.request === request;
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [error, setError] = useState(null), [notice, setNotice] = useState(null);
   const [pageTokens, setPageTokens] = useState(['']), [next, setNext] = useState('');
@@ -69,12 +75,16 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
   useEffect(() => {
     live.current = true;
     const currentController = new AbortController(); controller.current = currentController;
-    setBucket(null); setObject(null); setRows([]); setPanel(null); setPageTokens(['']); setError(null); setNotice(null); setBusy(false);
+    setScope({project, request});
+    setBucket(null); setConfiguration(null); setObject(null); setRows([]); setPanel(null); setPageTokens(['']); setError(null); setNotice(null); setBusy(false);
     ++epoch.current;
     return () => { live.current = false; currentController.abort(); ++epoch.current; };
-  }, [project]);
+  }, [project, request]);
 
   useEffect(() => {
+    // When reused by a caller, wait for the old selection/page to be reset
+    // before issuing a list under a new project or authenticated transport.
+    if (!scopeCurrent) return;
     const revision = ++epoch.current, abort = new AbortController();
     const params = new URLSearchParams({maxResults: '100'});
     if (!bucket) params.set('project', project);
@@ -92,12 +102,20 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
       } finally { if (live.current && revision === epoch.current) setLoading(false); }
     })();
     return () => abort.abort();
-  }, [bucket, project, pageToken, refresh]);
+  }, [bucket, project, request, pageToken, refresh, scopeCurrent]);
 
   function navigate(value) {
-    ++epoch.current; setObject(null); setBucket(value); setPageTokens(['']); setPanel(null); setRows([]); setError(null); setNotice(null); setRefresh(n => n + 1);
+    ++epoch.current; setObject(null); setBucket(value); setConfiguration(null); setPageTokens(['']); setPanel(null); setRows([]); setError(null); setNotice(null); setRefresh(n => n + 1);
   }
   navigateRef.current = navigate;
+  function focusBucketTab(event) {
+    const controls = event.currentTarget.parentElement.children;
+    const current = event.currentTarget === controls[0] ? 0 : 1;
+    const next = {ArrowLeft: 1 - current, ArrowRight: 1 - current, Home: 0, End: 1}[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    controls[next].focus(); // Manual activation avoids starting a read on arrow navigation.
+  }
   function open(value, item = null) {
     opener.current = document.activeElement;
     setStep(0); setLocationType('multi-region'); setPanel(value); setTarget(item); setConfirmation(''); setName(''); setFile(null); setLocation('US'); setError(null); setNotice(null);
@@ -173,11 +191,14 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
   const disabled = loading || busy;
   const deleting = panel === 'delete-object' || panel === 'delete-bucket';
   const availableLocations = locations.filter(value => locationType === 'multi-region' ? ['US', 'EU'].includes(value) : !['US', 'EU'].includes(value));
+  if (!scopeCurrent) return <section className="gcp-storage" aria-label="Cloud Storage" aria-busy="true">
+    <p role="status">{t('Loading…', '読み込み中…')}</p>
+  </section>;
   return <section className="gcp-storage" aria-label="Cloud Storage" aria-busy={busy}>
     <nav aria-label={t('Cloud Storage breadcrumbs', 'Cloud Storage パンくず')} className="gcp-storage-breadcrumbs">
       <button type="button" disabled={busy} onClick={() => navigate(null)}>Cloud Storage</button><span aria-hidden="true">/</span>
       <button type="button" disabled={busy} onClick={() => navigate(null)} aria-current={!bucket && !panel ? 'page' : undefined}>{t('Buckets', 'バケット')}</button>
-      {bucket && <><span aria-hidden="true">/</span><button type="button" disabled={busy} onClick={() => {setObject(null); setPanel(null); setError(null);}} aria-current={!object && !panel ? 'page' : undefined}>{bucket.name}</button></>}
+      {bucket && <><span aria-hidden="true">/</span><button type="button" disabled={busy} onClick={() => {setObject(null); setPanel(null); setConfiguration(null); setError(null);}} aria-current={!object && !panel ? 'page' : undefined}>{bucket.name}</button></>}
       {object && <><span aria-hidden="true">/</span><span aria-current="page">{object.name}</span></>}
     </nav>
     <div className="gcp-storage-title"><h1 ref={title} tabIndex={-1}>{panel === 'create' ? t('Create a bucket', 'バケットを作成') : object ? t('Object details', 'オブジェクトの詳細') : bucket ? t('Bucket details', 'バケットの詳細') : t('Buckets', 'バケット')}</h1><span className="gcp-storage-badge">{t('Independent simulation', '独立シミュレーター')}</span></div>
@@ -206,7 +227,21 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
       <h2 className="gcp-storage-name">{object.name}</h2><div className="gcp-storage-toolbar"><button disabled={busy} onClick={() => download(object)}>{t('Download', 'ダウンロード')}</button><button disabled={busy} onClick={() => open('delete-object', object)}>{t('Delete', '削除')}</button><button disabled={busy} onClick={() => setObject(null)}>{t('Back to objects', 'オブジェクト一覧に戻る')}</button></div>
       <h3>{t('Metadata', 'メタデータ')}</h3><dl className="gcp-storage-metadata">{[[t('Name', '名前'), object.name], [t('Bucket', 'バケット'), object.bucket], [t('Size', 'サイズ'), displayBytes(object.size)], [t('Content type', 'コンテンツタイプ'), object.contentType], [t('Generation', '世代'), object.generation], [t('Created', '作成日時'), object.timeCreated], [t('Updated', '更新日時'), object.updated]].map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></React.Fragment>)}</dl><p>{t('Read-only live metadata. Metadata editing, access grants and previous versions are unavailable.', '実データの読み取り専用メタデータです。編集、アクセス権付与、旧世代の操作は未対応です。')}</p>
     </> : <>
-      {bucket && <><h2 className="gcp-storage-name">{bucket.name}</h2><div className="gcp-storage-summary"><span>{t('Location', 'ロケーション')}: {bucket.location}</span><span>{t('Storage class', 'ストレージクラス')}: Standard</span></div><h3 className="gcp-storage-section">{t('Objects', 'オブジェクト')}</h3></>}
+      {bucket && <><h2 className="gcp-storage-name">{bucket.name}</h2>
+        <div className="gcp-storage-bucket-tabs" role="tablist" aria-label={t('Bucket details', 'バケットの詳細')}>
+          <button type="button" role="tab" id={`${id}-objects-tab`} aria-controls={`${id}-objects-panel`}
+            aria-selected={!configurationActive} tabIndex={configurationActive ? -1 : 0} disabled={busy} onKeyDown={focusBucketTab}
+            onClick={() => setConfiguration(null)}>{t('Objects', 'オブジェクト')}</button>
+          <button type="button" role="tab" id={`${id}-configuration-tab`} aria-controls={`${id}-configuration-panel`}
+            aria-selected={configurationActive} tabIndex={configurationActive ? 0 : -1} disabled={busy} onKeyDown={focusBucketTab}
+            onClick={() => setConfiguration({bucket, project, request})}>{t('Configuration', '構成')}</button>
+        </div></>}
+      {bucket && <section role="tabpanel" id={`${id}-configuration-panel`} aria-labelledby={`${id}-configuration-tab`} hidden={!configurationActive} tabIndex={0}>
+        {configurationActive && <GCPBucketConfiguration request={request} bucket={bucket} onBack={() => {navigate(null); title.current?.focus();}}/>}
+      </section>}
+      <div role={bucket ? 'tabpanel' : undefined} id={bucket ? `${id}-objects-panel` : undefined}
+        aria-labelledby={bucket ? `${id}-objects-tab` : undefined} hidden={configurationActive}>
+      {bucket && <><h3 className="gcp-storage-section">{t('Objects', 'オブジェクト')}</h3><div className="gcp-storage-summary"><span>{t('Location', 'ロケーション')}: {bucket.location}</span><span>{t('Storage class', 'ストレージクラス')}: Standard</span></div></>}
       <div className="gcp-storage-toolbar">{bucket ? <details className="gcp-storage-upload-menu"><summary>{t('Upload', 'アップロード')}</summary><button type="button" disabled={disabled} onClick={event => {event.currentTarget.closest('details').open = false; open('upload');}}>{t('Upload files', 'ファイルをアップロード')}</button></details> : <button className="gcp-storage-primary" disabled={disabled} onClick={() => open('create')}>{t('Create bucket', 'バケットを作成')}</button>}<button disabled={disabled} onClick={() => setRefresh(n => n + 1)}>{t('Refresh', '更新')}</button>{bucket && <button disabled={disabled} onClick={() => navigate(null)}>{t('Back to buckets', 'バケット一覧に戻る')}</button>}</div>
       <p role="status">{loading ? t('Loading…', '読み込み中…') : t(`${rows.length} ${bucket ? 'objects' : 'buckets'} on this page`, `このページに${rows.length}件の${bucket ? 'オブジェクト' : 'バケット'}`)}</p>
       <div className="gcp-storage-table-scroll" role="region" aria-label={bucket ? t('Objects table', 'オブジェクト一覧') : t('Buckets table', 'バケット一覧')} tabIndex={0}>
@@ -216,6 +251,7 @@ export default function GCPStorageView({request, project = 'tenkacloud-local'}) 
       </div>
       {!loading && !error && rows.length === 0 && <p>{bucket ? t('No objects to display. Upload a text file to get started.', '表示するオブジェクトがありません。テキストファイルをアップロードしてください。') : t('No buckets to display. Create a bucket to get started.', '表示するバケットがありません。バケットを作成してください。')}</p>}
       <nav className="gcp-storage-pagination" aria-label={bucket ? t('Object pages', 'オブジェクトのページ') : t('Bucket pages', 'バケットのページ')}><button disabled={disabled || pageTokens.length === 1} onClick={() => setPageTokens(tokens => tokens.slice(0, -1))}>{t('Previous page', '前のページ')}</button><span>{t(`Page ${pageTokens.length}`, `${pageTokens.length}ページ`)}</span><button disabled={disabled || !next} onClick={() => setPageTokens(tokens => [...tokens, next])}>{t('Next page', '次のページ')}</button></nav>
+      </div>
     </>}
   </section>;
 }

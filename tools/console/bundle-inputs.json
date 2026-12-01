@@ -35469,7 +35469,7 @@
       "format": "esm"
     },
     "src/gcp-storage.css": {
-      "bytes": 8522,
+      "bytes": 8954,
       "imports": []
     },
     "src/gcp-console-shell.jsx": {
@@ -35493,8 +35493,34 @@
       ],
       "format": "esm"
     },
+    "src/gcp-storage-bucket-configuration.mjs": {
+      "bytes": 1968,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gcp-storage-bucket-configuration.jsx": {
+      "bytes": 3308,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-storage-bucket-configuration.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-storage-bucket-configuration.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/gcp-storage.jsx": {
-      "bytes": 26143,
+      "bytes": 28917,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35510,6 +35536,11 @@
           "path": "src/gcp-console-shell.jsx",
           "kind": "import-statement",
           "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/gcp-storage-bucket-configuration.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-storage-bucket-configuration.jsx"
         },
         {
           "path": "src/gcp-storage.css",
@@ -40632,7 +40663,7 @@
           "bytesInOutput": 1278
         },
         "node_modules/@cloudscape-design/components/button-dropdown/items-list.js": {
-          "bytesInOutput": 2360
+          "bytesInOutput": 2361
         },
         "node_modules/@cloudscape-design/components/button-dropdown/category-elements/category-element.js": {
           "bytesInOutput": 1500
@@ -40683,7 +40714,7 @@
           "bytesInOutput": 191
         },
         "node_modules/@cloudscape-design/components/button-dropdown/item-element/index.js": {
-          "bytesInOutput": 4439
+          "bytesInOutput": 4440
         },
         "node_modules/@cloudscape-design/components/internal/components/option/highlight-match.js": {
           "bytesInOutput": 759
@@ -40716,10 +40747,10 @@
           "bytesInOutput": 1115
         },
         "node_modules/@cloudscape-design/components/button-dropdown/utils/filter-items.js": {
-          "bytesInOutput": 477
+          "bytesInOutput": 484
         },
         "node_modules/@cloudscape-design/components/button-dropdown/utils/use-button-dropdown.js": {
-          "bytesInOutput": 2678
+          "bytesInOutput": 2679
         },
         "node_modules/@cloudscape-design/components/internal/components/options-list/utils/use-open-state.js": {
           "bytesInOutput": 273
@@ -42522,13 +42553,19 @@
           "bytesInOutput": 1761
         },
         "src/gcp-storage.jsx": {
-          "bytesInOutput": 27754
+          "bytesInOutput": 29576
         },
         "src/gcp-console-shell.jsx": {
           "bytesInOutput": 2944
         },
         "src/gcp-storage.css": {
           "bytesInOutput": 0
+        },
+        "src/gcp-storage-bucket-configuration.jsx": {
+          "bytesInOutput": 3297
+        },
+        "src/gcp-storage-bucket-configuration.mjs": {
+          "bytesInOutput": 1047
         },
         "src/azure-queue.jsx": {
           "bytesInOutput": 19360
@@ -42828,7 +42865,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3241833
+      "bytes": 3248009
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -43364,7 +43401,7 @@
           "bytesInOutput": 2526
         },
         "src/gcp-storage.css": {
-          "bytesInOutput": 8184
+          "bytesInOutput": 8526
         },
         "src/azure-queue.css": {
           "bytesInOutput": 2749
@@ -43409,7 +43446,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1336158
+      "bytes": 1336500
     }
   }
 }

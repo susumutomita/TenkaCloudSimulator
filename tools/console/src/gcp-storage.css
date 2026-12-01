@@ -52,6 +52,10 @@
 .gcp-storage-step-content{padding:16px 0}
 .gcp-storage-actions{margin-top:24px}
 .gcp-storage-summary{color:var(--gcp-muted);font-size:13px;margin-bottom:20px}
+/* Bucket details retain the shared Google shell, including keyboard focus styling. */
+.gcp-storage-bucket-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--gcp-border)}
+.gcp-storage .gcp-storage-bucket-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:#fff}
+.gcp-storage .gcp-storage-bucket-tabs button[aria-selected=true]{border-bottom-color:var(--gcp-blue);font-weight:600}
 .gcp-storage-section{border-bottom:2px solid var(--gcp-blue);width:max-content;max-width:100%;padding:10px 16px;color:var(--gcp-blue);font-weight:600}
 .gcp-storage-toolbar{padding:20px 0 8px}
 .gcp-storage-upload-menu{position:relative}
