@@ -12,6 +12,28 @@ test('browse and log search surface one CloudWatch product', () => {
   assert.deepEqual(servicesForProvider('aws',cap,'ログ').map(s=>s.id), ['cloudwatch']);
   assert.deepEqual(servicesForProvider('gcp',cap,'cloudwatch'), []);
 });
+test('a named CloudWatch search opens the requested pane, not the default landing', () => {
+  const region = 'us-west-2';
+  const catalog = {services:[{title:'Amazon CloudWatch Logs', serviceId:'CloudWatch Logs'}]};
+  const both = {services:{cloudwatch:metrics, logs:{}, catalog}};
+  const matches = (cap,query) => servicesForProvider('aws',cap,query,region);
+  // AWS CloudWatch > Log Management > Log Groups:
+  // https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html
+  for (const query of ['CloudWatch Logs','Amazon CloudWatch Logs','ＡＷＳ CloudWatch Logs','Log Management','Log groups','ロググループ','CloudWatch ログ']) {
+    assert.deepEqual(matches(both,query).map(({id,targetId,route}) => [id,targetId,route]),
+      [['cloudwatch','logs','/cloudwatch/logs']],query);
+    assert.deepEqual(matches({services:{logs:{}}},query).map(s => s.targetId),['logs'],query);
+    assert.deepEqual(matches({services:{cloudwatch:metrics}},query),[],query);
+    assert.deepEqual(matches({...both,consoleScope:{parameterName:'assigned'}},query),[],query);
+  }
+  assert.equal(matches(both,'CloudWatch')[0].targetId,undefined,'the product itself retains its normal landing');
+  assert.deepEqual(matches({services:{cloudwatch:metrics,catalog}},'Amazon CloudWatch Logs').map(s => s.id),
+    ['catalog'],'a real matching catalog is still discoverable when the named pane is unavailable');
+  for (const query of ['CloudWatch metrics','CloudWatch alarms','CloudWatch メトリクス','CloudWatch アラーム']) {
+    assert.deepEqual(matches(both,query).map(s => s.id),['cloudwatch'],query);
+    assert.deepEqual(matches({services:{logs:{}}},query),[],query);
+  }
+});
 test('each nested route retains its own capability and region', () => {
   const both = {services:{cloudwatch:metrics,logs:{}}};
   const logs = {services:{logs:{}}};

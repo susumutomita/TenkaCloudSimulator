@@ -75,7 +75,14 @@ A pass shows, for the binary and bundle named in `report.json`:
   route and original execution window. A successful observation must arrive
   before its execution deadline, even if settlement takes longer. A failed command,
   cancellation, unallocated route (including expiry before start), or missing
-  settlement fails the rehearsal without adding a round. A completed probe on
+  settlement during grading fails the rehearsal without adding a round. Before
+  opening the terminal, readiness may retry a retained, settled error
+  before route allocation, provided its original window is valid. Each retry
+  uses a fresh key and cannot establish HTTP readiness or affect the score.
+  Other control or evidence errors still fail closed. The public operate phase
+  reports an allowlisted readiness reason and command, never the payload,
+  owner identifiers, deadlines, or raw error.
+  A completed probe on
   the right route can still fail and incur the catalog penalty. Only the registry's
   specific sealed-admission response proves a later start was refused.
 - The grading driver removes its own temporary disruption-operator IAM inline

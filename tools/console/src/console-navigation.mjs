@@ -206,13 +206,20 @@ export function cloudWatchLandingHref(capabilities, region, browser) {
   const id = cloudWatchLandingService(capabilities, region, browser);
   return id ? cloudWatchHref(id, region) : null;
 }
+function cloudWatchPaneAvailable(id, capabilities, region, browser) {
+  return id === 'aiops' ? cloudWatchAIOpsAvailable(capabilities, region, browser) : serviceAvailable(id, capabilities);
+}
 export function cloudWatchSections(capabilities, region, browser) {
-  return ['cloudwatch', 'logs', 'aiops'].filter(id => id === 'aiops' ? cloudWatchAIOpsAvailable(capabilities, region, browser) : serviceAvailable(id, capabilities))
+  return ['cloudwatch', 'logs', 'aiops'].filter(id => cloudWatchPaneAvailable(id, capabilities, region, browser))
     .map(id => ({id, href: cloudWatchHref(id, region)}));
 }
-const cloudWatchAliases = ['cloudwatch','amazon cloudwatch','aws cloudwatch','cloudwatch logs','cloudwatch metrics','cloudwatch alarms'];
-const aiOpsAliases = ['aiops','ai ops','ai operations','ai operations configuration','cloudwatch aiops','cloudwatch ai operations',
-  'cloudwatch investigations','investigation group','investigation groups','調査グループ','ai オペレーション'];
+const cloudWatchAliases = ['cloudwatch','amazon cloudwatch','aws cloudwatch'];
+const cloudWatchSearchPanes = [
+  ['logs', ['cloudwatch logs','amazon cloudwatch logs','aws cloudwatch logs','log management','log group','log groups','ロググループ','ログ管理','cloudwatch ログ']],
+  ['cloudwatch', ['cloudwatch metrics','cloudwatch alarms','cloudwatch メトリクス','cloudwatch アラーム']],
+  ['aiops', ['aiops','ai ops','ai operations','ai operations configuration','cloudwatch aiops','cloudwatch ai operations',
+    'cloudwatch investigations','investigation group','investigation groups','調査グループ','ai オペレーション']],
+];
 // Resolving a URL on startup, Back/Forward and reload must choose the same
 // regional inventory. Previously saved regionless links use the default.
 export function cloudWatchRouteRegion(hash) {
@@ -286,12 +293,13 @@ function searchText(service, capabilities) {
 }
 export function servicesForProvider(provider, capabilities, query = '', region = 'us-east-1', browser = {}) {
   const search = String(query).normalize('NFKC').trim().toLocaleLowerCase('en');
-  const aiOpsSearch = aiOpsAliases.includes(search) && cloudWatchAIOpsAvailable(capabilities, region, browser);
+  const cloudWatchPane = cloudWatchSearchPanes.find(([,aliases]) => aliases.includes(search))?.[0];
   const found = SERVICES.flatMap(service => {
     if (service.provider !== provider) return [];
     if (service.id === 'cloudwatch') {
+      if (cloudWatchPane) return cloudWatchPaneAvailable(cloudWatchPane, capabilities, region, browser)
+        ? [{...service, targetId:cloudWatchPane, route:hashForService(cloudWatchPane)}] : [];
       if (!cloudWatchLandingService(capabilities, region, browser)) return [];
-      if (aiOpsSearch) return [{...service, targetId:'aiops', route:hashForService('aiops')}];
       return cloudWatchAliases.includes(search) || searchText(service, capabilities).includes(search) ? [service] : [];
     }
     if (isSystemsManagerRoute(service.id)) {
@@ -321,7 +329,7 @@ export function servicesForProvider(provider, capabilities, query = '', region =
     found.push({...kinesisProduct,href:kinesisDataStreamsHref(region)});
     if (kinesisSearch) return found.filter(service => service.id !== 'catalog');
   }
-  if (found.some(service => service.id === 'cloudwatch') && (aiOpsSearch || cloudWatchAliases.includes(search))) {
+  if (found.some(service => service.id === 'cloudwatch') && (cloudWatchPane || cloudWatchAliases.includes(search))) {
     return found.filter(service => service.id !== 'catalog');
   }
   // The separate Incident Manager SDK model contains the product's name. It

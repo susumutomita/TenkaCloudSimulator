@@ -7,6 +7,7 @@ not whether any given participant or service is up.
 import ast
 import copy
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -41,15 +42,20 @@ class ProbeEvidence(unittest.TestCase):
             'time': SimpleNamespace(time=lambda: 1700000000 + self.clock,
                                     monotonic=lambda: self.clock, sleep=self.sleep),
             'secrets': SimpleNamespace(token_hex=lambda _: self.key),
-            'operator_json': self.command, 'urllib': urllib, 'json': json,
+            'operator_json': self.command, 'urllib': urllib, 'json': json, 'math': math,
             'report': self.report, 'stamp': lambda: 'fixed', 'save': lambda: None, 'log': lambda _: None,
             'SCORING': {'pointsPerSuccess': 100, 'failurePenalty': -100,
                         'endpoints': [{'slot': s, 'expectStatus': [200], 'path': p}
                                       for s, (_, p) in SLOTS.items()]}}
         names = {'start_probe', 'probe_start_request', 'probe_refused_after_seal', 'probe_slot',
-                 'probe_wire_millis', 'probe_route_matches', 'validate_probe_snapshot', 'score_round'}
+                 'probe_wire_millis', 'probe_route_matches', 'validate_probe_snapshot', 'score_round',
+                 'ProbeEvidenceError', 'probe_control_failure', 'wait_for_guest_api'}
         tree = ast.parse(SOURCE.read_text(), filename=str(SOURCE))
-        tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        for node in tree.body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and node.targets[0].id == 'PRE_ROUTE_WARMUP'):
+                self.ns['PRE_ROUTE_WARMUP'] = ast.literal_eval(node.value)
+        tree.body = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names]
         exec(compile(tree, str(SOURCE), 'exec'), self.ns)
 
     def sleep(self, seconds):
@@ -63,14 +69,7 @@ class ProbeEvidence(unittest.TestCase):
         if isinstance(reply, tuple):
             return reply
         if isinstance(reply, str):
-            reply = copy.deepcopy(SNAPSHOTS[reply])
-            if slot == 'api' and reply is not None:
-                reply['service'] = self.receipt['slots'][slot]['service']
-                if 'route' in reply:
-                    reply['route']['peerPort'] = 8080
-                obs = (reply.get('result') or {}).get('observation')
-                if obs:
-                    obs['route']['peerPort'], obs['path'] = 8080, '/healthz'
+            reply = self.api_snapshot(reply) if slot == 'api' else copy.deepcopy(SNAPSHOTS[reply])
         return 200, json.dumps(reply).encode()
 
     def score(self, frontend, api):
@@ -219,6 +218,129 @@ class ProbeEvidence(unittest.TestCase):
         self.ns['operator_json'] = delayed_read
         self.assert_no_round(['ready-unsettled', 'success'], ['success'])
         self.assertEqual(timeouts, [('start', 12.0), ('read', 11.75)])
+
+    def api_snapshot(self, state, *, key=None, delta=0):
+        snapshot = copy.deepcopy(SNAPSHOTS[state])
+        if snapshot is not None:
+            snapshot['service'] = self.receipt['slots']['api']['service']
+            for key_name in ('startedAtMs', 'deadlineMs'):
+                snapshot[key_name] += delta
+            if key is not None:
+                snapshot['key'] = key
+            if 'route' in snapshot:
+                snapshot['route']['peerPort'] = 8080
+            obs = (snapshot.get('result') or {}).get('observation')
+            if obs:
+                obs['route']['peerPort'], obs['path'] = 8080, '/healthz'
+                for key_name in ('startedAtMs', 'receivedAtMs'):
+                    obs[key_name] += delta
+        return snapshot
+
+    def test_pre_terminal_retries_only_retained_no_route_failures_with_a_fresh_key(self):
+        for state in ('probe_failed', 'deadline_exceeded'):
+            with self.subTest(state=state):
+                self.clock = 0
+                self.requests.clear()
+                second_key = 'b' * 32
+                keys = iter((self.key, second_key))
+                self.ns['secrets'] = SimpleNamespace(token_hex=lambda _: next(keys))
+                no_route = self.api_snapshot(state)
+                del no_route['route']
+                before = copy.deepcopy(self.report)
+                self.responses['api'] = [no_route, self.api_snapshot('success', key=second_key, delta=10000)]
+                phase = {}
+                observation = self.ns['wait_for_guest_api'](self.receipt, 25, phase)
+                self.assertEqual(observation['httpStatus'], 200)
+                self.assertEqual(self.requests, [('api', 'start', self.key), ('api', 'start', second_key)])
+                self.assertEqual(self.clock, 10)
+                self.assertEqual(self.report, before)
+                self.assertEqual(phase['probeReadiness'], {'reason': 'guest-ready'})
+
+    def test_pre_terminal_recoverable_failures_do_not_extend_the_overall_wait(self):
+        no_route = self.api_snapshot('probe_failed')
+        del no_route['route']
+        self.responses['api'] = [no_route]
+        seen_timeouts = []
+
+        def capture_timeout(url, payload, *, timeout):
+            seen_timeouts.append(timeout)
+            return self.command(url, payload)
+
+        self.ns['operator_json'] = capture_timeout
+        phase = {}
+        self.assertIsNone(self.ns['wait_for_guest_api'](self.receipt, 4, phase))
+        self.assertEqual(self.clock, 4)
+        self.assertEqual(seen_timeouts, [4])
+        self.assertEqual(self.requests, [('api', 'start', self.key)])
+        self.assertEqual(phase['probeReadiness'], {'reason': 'pre-route-probe-failed', 'command': 'start',
+                                                   'end': 'budget-exhausted'})
+        self.assertEqual(self.report, {'score': {'total': 0, 'rounds': []}})
+
+    def test_pre_terminal_malformed_canceled_or_control_failure_is_not_retried(self):
+        no_route_success = self.api_snapshot('success')
+        del no_route_success['route']
+        wrong_route = self.api_snapshot('success')
+        wrong_route['route']['localIP'] = '192.0.2.99'
+        wrong_clock = self.api_snapshot('probe_failed')
+        del wrong_clock['route']
+        wrong_clock['clockDomain'] = 'not-the-receipt-clock'
+        wrong_binding = self.api_snapshot('probe_failed')
+        del wrong_binding['route']
+        wrong_binding['binding'] = {}
+        canceled = self.api_snapshot('canceled')
+        del canceled['route']
+        invalid_window = self.api_snapshot('deadline_exceeded')
+        del invalid_window['route']
+        invalid_window['deadlineMs'] = invalid_window['startedAtMs'] + 8001
+        null_route = self.api_snapshot('probe_failed')
+        null_route['route'] = None  # real Go v1 omits this field before allocation
+        cases = ((self.api_snapshot('expired-no-route'), 'settled-route-missing'),
+                 (no_route_success, 'settled-route-missing'),
+                 (invalid_window, 'snapshot-window-invalid'), (null_route, 'settled-route-missing'),
+                 (wrong_route, 'snapshot-route-mismatch'), (wrong_clock, 'snapshot-clock-mismatch'),
+                 (wrong_binding, 'snapshot-identity-or-flags-invalid'), (canceled, 'probe-canceled'),
+                 ((409, b'Battle admission sealed\n'), 'control-sealed'),
+                 ((409, b'Battle command outcome unavailable\n'), 'control-outcome-unavailable'),
+                 ((403, b'private or arbitrary error body'), 'control-forbidden'),
+                 ((200, b'not valid JSON'), 'control-json-invalid'))
+        for reply, reason in cases:
+            with self.subTest(reason=reason):
+                self.requests.clear()
+                self.responses['api'] = [reply, 'success']
+                phase = {}
+                with self.assertRaises(RuntimeError):
+                    self.ns['wait_for_guest_api'](self.receipt, 30, phase)
+                self.assertEqual(phase['probeReadiness'], {'reason': reason, 'command': 'start'})
+                self.assertEqual(self.requests, [('api', 'start', self.key)])
+                self.assertEqual(self.report, {'score': {'total': 0, 'rounds': []}})
+
+    def test_pre_terminal_no_route_error_must_settle_first(self):
+        no_route = self.api_snapshot('probe_failed')
+        del no_route['route']
+        no_route['settled'] = False
+        self.responses['api'] = [no_route]
+        phase = {}
+        with self.assertRaises(TimeoutError):
+            self.ns['wait_for_guest_api'](self.receipt, 15, phase)
+        self.assertEqual(self.requests.count(('api', 'start', self.key)), 1)
+        self.assertEqual(self.clock, 12)
+        self.assertEqual(phase['probeReadiness'], {'reason': 'control-timeout'})
+        self.assertEqual(self.report, {'score': {'total': 0, 'rounds': []}})
+
+    def test_the_same_pre_route_failures_never_score_after_registration(self):
+        for state in ('probe_failed', 'deadline_exceeded'):
+            with self.subTest(state=state):
+                no_route = self.api_snapshot(state)
+                del no_route['route']
+                self.assert_no_round(['success'], [no_route])
+
+    def test_pre_terminal_classification_identifies_the_failed_read(self):
+        self.responses['api'] = ['ready-unsettled', (409, b'Battle command outcome unavailable\n')]
+        phase = {}
+        with self.assertRaises(RuntimeError):
+            self.ns['wait_for_guest_api'](self.receipt, 30, phase)
+        self.assertEqual(self.requests, [('api', 'start', self.key), ('api', 'read', self.key)])
+        self.assertEqual(phase['probeReadiness'], {'reason': 'control-outcome-unavailable', 'command': 'read'})
 
     def test_only_exact_start_refusal_proves_admission_is_sealed(self):
         for reply, expected in (

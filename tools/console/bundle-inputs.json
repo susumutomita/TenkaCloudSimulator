@@ -32693,7 +32693,7 @@
       "format": "esm"
     },
     "src/sqs.jsx": {
-      "bytes": 29465,
+      "bytes": 31373,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -36163,7 +36163,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 29959,
+      "bytes": 30459,
       "imports": [
         {
           "path": "src/kinesis-data-streams.mjs",
@@ -42093,7 +42093,7 @@
           "bytesInOutput": 15640
         },
         "src/sqs.jsx": {
-          "bytesInOutput": 28852
+          "bytesInOutput": 30678
         },
         "src/dynamodb.jsx": {
           "bytesInOutput": 25794
@@ -42402,7 +42402,7 @@
           "bytesInOutput": 2807
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 20720
+          "bytesInOutput": 21079
         },
         "src/console-home.jsx": {
           "bytesInOutput": 11874
@@ -42573,7 +42573,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3205242
+      "bytes": 3207427
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
