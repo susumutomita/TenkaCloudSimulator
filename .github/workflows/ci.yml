@@ -55,6 +55,12 @@ jobs:
           AXE_SCRIPT=/tmp/simulator-console-audit/axe.min.js /tmp/simulator-tests/bin/python test/e2e/secrets_manager_console.py
       - name: Check inline Lambda editor and strict CSP in the real browser
         run: /tmp/simulator-tests/bin/python test/e2e/lambda_inline_editor.py
+      - name: Check saved SSM document metadata and version comparison in the real browser
+        run: |
+          go version -m dist/tenkacloud-simulator > "$RUNNER_TEMP/ssm-documents-build.txt"
+          grep -F "vcs.revision=$(git rev-parse HEAD)" "$RUNNER_TEMP/ssm-documents-build.txt"
+          grep -F 'vcs.modified=false' "$RUNNER_TEMP/ssm-documents-build.txt"
+          /tmp/simulator-tests/bin/python -B test/e2e/ssm_documents_console.py
       - name: Retain focused service console evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -101,6 +107,10 @@ jobs:
         run: node --test tools/console/tests/secret-description.test.mjs tools/console/tests/secrets-manager-locale.test.mjs
       - name: Check API Gateway REST stage deployment metadata
         run: node --test tools/console/test/apigateway-deployment.test.mjs
+      - name: Check SSM document metadata and preserved navigation contracts
+        run: >-
+          node --test tools/console/test/ssm-document-client.test.mjs
+          tools/console/test/ssm-document-navigation.test.mjs
       - name: Check Lambda source draft and deploy boundaries
         run: node --test tools/console/tests/lambda-*.test.mjs
       - name: Check saved Azure ARM network security rules

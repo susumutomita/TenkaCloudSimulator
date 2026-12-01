@@ -83,3 +83,27 @@ export async function getDocumentVersion(request, region, signal, name, version,
     throw Error('Content no longer matches the selected document version. Load versions again.');
   return {id: output.DocumentVersion, content: output.Content};
 }
+
+// The Details tab describes the default saved definition, not its contents or
+// its execution. Keep this read independent of the version/content actions.
+export async function describeDefaultDocument(request, region, signal, name) {
+  if (typeof name !== 'string' || !localName.test(name)) throw Error('Invalid local document name.');
+  const output = await native(request, region, signal, 'DescribeDocument', {
+    Name: name, DocumentVersion: '$DEFAULT',
+  });
+  const doc = output?.Document;
+  if (doc?.Name !== name || typeof doc.DefaultVersion !== 'string' || !versionNumber.test(doc.DefaultVersion) ||
+      doc.DocumentVersion !== doc.DefaultVersion || typeof doc.LatestVersion !== 'string' ||
+      !versionNumber.test(doc.LatestVersion) || Number(doc.LatestVersion) < Number(doc.DefaultVersion) ||
+      doc.Owner !== '000000000000' || doc.DocumentType !== 'Command' || doc.DocumentFormat !== 'JSON' ||
+      doc.SchemaVersion !== '2.2' || doc.Status !== 'Active' || doc.HashType !== 'Sha256' ||
+      typeof doc.Hash !== 'string' || !/^[a-f0-9]{64}$/.test(doc.Hash) || typeof doc.CreatedDate !== 'number' ||
+      !Number.isFinite(new Date(doc.CreatedDate * 1000).getTime())) {
+    throw Error('Metadata does not match the selected local default document version.');
+  }
+  return {
+    defaultVersion: doc.DefaultVersion, latestVersion: doc.LatestVersion, created: doc.CreatedDate,
+    owner: doc.Owner, type: doc.DocumentType, format: doc.DocumentFormat, schema: doc.SchemaVersion,
+    status: doc.Status, sha256: doc.Hash,
+  };
+}

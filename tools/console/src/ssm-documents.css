@@ -4,3 +4,7 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.ssm-metadata-hash {
+  overflow-wrap: anywhere;
+}

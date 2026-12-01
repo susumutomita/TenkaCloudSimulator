@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getDocumentVersion, listDocumentVersions, listOwnedDocuments} from '../src/ssm-document-client.mjs';
+import {describeDefaultDocument, getDocumentVersion, listDocumentVersions, listOwnedDocuments} from '../src/ssm-document-client.mjs';
 
 const name = 'revision-test';
 const region = 'ap-northeast-1';
@@ -78,4 +78,67 @@ test('lists only local owned definitions and verifies explicitly requested conte
   await assert.rejects(getDocumentVersion(
     async () => {throw Error('AccessDeniedException');}, region, signal(), name, '1', 1000),
     /AccessDeniedException/);
+});
+
+const sha = '0123456789abcdef'.repeat(4);
+const saved = {
+  Name: name, DocumentVersion: '1', DefaultVersion: '1', LatestVersion: '4', CreatedDate: 1000.125,
+  Owner: '000000000000', DocumentType: 'Command', DocumentFormat: 'JSON', SchemaVersion: '2.2',
+  Status: 'Active', HashType: 'Sha256', Hash: sha,
+};
+const metadata = Document => ok({Document});
+
+test('describes only the saved default definition with the existing scoped native request', async () => {
+  const calls = [], owner = signal();
+  const result = await describeDefaultDocument(async (path, opts) => {
+    calls.push([path, opts]);
+    return metadata({...saved, Content: 'not metadata', SharedAccounts: ['not supported']});
+  }, region, owner, name);
+  assert.deepEqual(calls, [['/', {
+    method:'POST', redirect:'error', signal:owner,
+    headers:{'Content-Type':'application/x-amz-json-1.1', 'X-Amz-Target':'AmazonSSM.DescribeDocument', 'X-Simulator-Region':region},
+    body:JSON.stringify({Name:name,DocumentVersion:'$DEFAULT'}),
+  }]]);
+  assert.deepEqual(result, {
+    defaultVersion:'1', latestVersion:'4', created:1000.125, owner:'000000000000',
+    type:'Command', format:'JSON', schema:'2.2', status:'Active', sha256:sha,
+  });
+});
+
+test('invalid names and refused descriptions do not fall back to GetDocument or ListDocumentVersions', async () => {
+  let calls = [];
+  const native = async (_, request) => {
+    calls.push(request.headers['X-Amz-Target']);
+    return {ok:false,status:403,json:() => assert.fail('denied content must not be parsed by the client')};
+  };
+  for (const invalid of [undefined,'','a','AWS-Example','arn:aws:ssm:us-east-1:000000000000:document/Test','bad%2Fname']) {
+    await assert.rejects(describeDefaultDocument(native,region,signal(),invalid),/Invalid local document name/);
+  }
+  assert.deepEqual(calls,[]);
+  await assert.rejects(describeDefaultDocument(native,region,signal(),name),/HTTP 403/);
+  assert.deepEqual(calls,['AmazonSSM.DescribeDocument']);
+});
+
+test('refuses description not bound to the selected local default version', async () => {
+  for (const value of [null,{},[],{...saved,Name:'other-document'},{...saved,DocumentVersion:'4'},
+    {...saved,LatestVersion:'0'},{...saved,LatestVersion:'001'},{...saved,LatestVersion:'101'},
+    {...saved,DocumentVersion:'2',DefaultVersion:'2',LatestVersion:'1'},
+    {...saved,CreatedDate:'1000.125'},{...saved,CreatedDate:Infinity},{...saved,CreatedDate:9e18},
+    {...saved,Hash:'1'.repeat(63)},{...saved,HashType:'Sha1'},{...saved,Hash:sha.toUpperCase()},
+    {...saved,Owner:'unrelated'},{...saved,DocumentFormat:'YAML'},{...saved,DocumentType:'Automation'},
+    {...saved,Status:'Failed'},{...saved,SchemaVersion:'1.2'},
+  ]) {
+    await assert.rejects(describeDefaultDocument(async () => metadata(value),region,signal(),name),/Metadata does not match/);
+  }
+});
+
+test('does not issue a canceled describe or publish metadata whose scope retired during body read', async () => {
+  const first = new AbortController();
+  first.abort();
+  await assert.rejects(describeDefaultDocument(() => assert.fail('no request'),region,first.signal,name),{name:'AbortError'});
+  const late = new AbortController();
+  await assert.rejects(describeDefaultDocument(async () => ({ok:true,json:async () => {
+    late.abort();
+    return {Document:saved};
+  }}),region,late.signal,name),{name:'AbortError'});
 });
