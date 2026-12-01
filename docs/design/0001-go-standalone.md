@@ -166,6 +166,8 @@ Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cl
 
 [App Engine コンソールのトラフィック分割](../gcp-appengine.md#console)は、固定プロジェクトの既存のローカル認可を使い、選択したサービスのバージョンに対する配分を既存の `services.patch` に渡す。送信前に保存値と稼働状態を読み直し、受領後は同じサービスの保存値を再読して確認する。未確認なら読み取りだけを再試行する。事前確認後の変更や停止を排除する原子的な条件はなく、実際の配信や段階移行を確認する機能ではない。
 
+[Compute Engine のグローバル オペレーション](../gcp-catalog.md#console-and-api-reference)は、Google Cloud のサービスカタログで選択された固定プロジェクトの保存履歴を、既存の `globalOperations.list` と `get` で参照する。1 ページ最大 20 件とし、選んだ項目の詳細を再読する。保存された対象 URL は文字として表示し、リンクをたどらない。既存の認可や保存状態は変えず、リージョン・ゾーンのオペレーション、再実行、VM や通信の稼働確認は扱わない。
+
 Google Compute の空の Cross-Site network は global scope の SQLite レコードとして扱う。名前と説明を保存し、変更、完了した operation、再試行用の応答を同じトランザクションで記録する。物理接続と wire group の要求は拒否する。[対応する操作](../coverage-assessment.md#cross-site-interconnect)
 
 

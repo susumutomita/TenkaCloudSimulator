@@ -183,7 +183,9 @@ console, CloudFormation adapter or Challenge integration.
   ([edit and verify a saved traffic split in the console](docs/gcp-appengine.md#console)),
   [Cloud DNS (bounded zone and record changes; Console SRV editor)](docs/acceptance/gcp-cloud-dns.md),
   [Cloud Trace v1 ingestion, Trace explorer and paginated views](docs/gcp-trace.md),
-  [Google Cloud console](docs/gcp-console.md), [Azure console](docs/azure-console.md),
+  [Google Cloud console](docs/gcp-console.md),
+  [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
+  [Azure console](docs/azure-console.md),
   [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).

@@ -240,6 +240,19 @@ request needs nested fields (for example Spanner instances); the view says
 so. Deletion asks for an inline confirmation. Complex official fields remain
 available through SDKs and the API reference.
 
+In **Service catalog → Compute Engine → Global operations**, you can review
+the saved operation records for the local project. The console reads the
+Global list 20 at a time, and choosing an operation reads its saved details
+again. The original target may no longer exist. Targets are shown as text,
+not followed. Both reads use the existing local project-owner check.
+This follows the list-and-inspect workflow in Google's
+[Compute Engine operations guide](https://docs.cloud.google.com/compute/docs/instances/viewing-compute-operations)
+and the v1 [List](https://docs.cloud.google.com/compute/docs/reference/rest/v1/globalOperations/list)
+and [Get](https://docs.cloud.google.com/compute/docs/reference/rest/v1/globalOperations/get)
+operations. Only the Global scope is exposed here; there is no regional or
+zonal list, operation cancellation, or follow-up action on a target. A saved
+completion records a configuration change, not VM, storage or network execution.
+
 The [Google Cloud catalog API reference](/_simulator/docs/gcp-catalog.html)
 serves one OpenAPI document per API, generated from the same embedded
 discovery subsets.

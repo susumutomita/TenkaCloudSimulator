@@ -1,5 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
+import GCPComputeGlobalOperations from './gcp-compute-operations.jsx';
+import {hasComputeGlobalOperations} from './gcp-compute-operations.mjs';
 import './gcp-storage.css';
 
 // Generic Google API catalog view. Requests use each API's actual REST paths
@@ -67,6 +69,7 @@ export default function GCPCatalogView({request, catalog}) {
   const [items, setItems] = useState([]), [detail, setDetail] = useState(null), [form, setForm] = useState({}), [childId, setChildId] = useState('');
   const [pending, setPending] = useState(''), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const revision = useRef(0), alive = useRef(true), ids = useId();
+  const [operationsView, setOperationsView] = useState(null), operationsTrigger = useRef(null);
   const apis = descriptors.apis;
   const api = apis.find(a => a.name === apiName) || apis[0];
   const collection = api?.collections.find(c => c.id === collectionId) || api?.collections[0];
@@ -185,6 +188,14 @@ export default function GCPCatalogView({request, catalog}) {
     <button type="button" onClick={() => setAttempt(n => n + 1)}>{t('Retry', '再試行')}</button>
   </div>;
   if (!apis.length) return <p className="gcp-storage-notice">{t('No Google API catalog services are enabled.', '有効な Google API カタログサービスはありません。')}</p>;
+  const project = catalog?.project;
+  const globalOperations = hasComputeGlobalOperations(project, api);
+  if (globalOperations && operationsView?.project === project && operationsView.request === request && operationsView.api === api) {
+    return <GCPComputeGlobalOperations project={project} descriptor={api} request={request} onClose={() => {
+      setOperationsView(null);
+      requestAnimationFrame(() => operationsTrigger.current?.focus());
+    }}/>;
+  }
   const short = item => String(item.name || item.id || '').split('/').pop();
   const placeLabel = placeKind === 'zone' ? t('Zone', 'ゾーン') : placeKind === 'region' ? t('Region', 'リージョン') : t('Location', 'ロケーション');
   const idName = collection?.idParam || collection?.idField;
@@ -193,6 +204,8 @@ export default function GCPCatalogView({request, catalog}) {
     <div className="gcp-storage-toolbar">
       <h1 id={ids + 'title'} className="gcp-storage-title">{t('Google Cloud service catalog', 'Google Cloud サービスカタログ')}</h1>
       <button type="button" disabled={busy || loading} onClick={() => { setNotice(''); load(); }}>{t('Refresh', '更新')}</button>
+      {globalOperations && <button type="button" ref={operationsTrigger} disabled={busy || loading}
+        onClick={() => setOperationsView({project, request, api})}>{t('Global operations','グローバル オペレーション')}</button>}
       <a className="gcp-storage-link" href="/_simulator/docs/gcp-catalog.html" target="_blank" rel="noreferrer">{t('API reference', 'API リファレンス')}</a>
     </div>
     <div className="gcp-storage-form">
