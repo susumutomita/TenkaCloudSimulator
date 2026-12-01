@@ -1,104 +1,108 @@
 {
   "version": 1,
-  "base_sha": "878b2644bd03047341b9bdf55e2d148ce1b487fc",
+  "base_sha": "6dc54610abb8724560fda3f8d1f0f29ba3d135fc",
   "changes": [
     {
-      "path": "docs/azure-console.md",
-      "sha256": "40c2aeff60af83d96b591a9a3aeac69a2ab9e15f0abecd6e1a55db1889c43b72",
+      "path": "docs/guesttcp-dependency-boundary.md",
       "disposition": "documentation",
-      "reason": "Explains native prefix search vs the visible-page filter and the existing authenticated list boundary.",
-      "models": []
+      "reason": "Record the exact local engine source and the existing pinned TCP dependency's refusal adapter behavior.",
+      "models": [],
+      "sha256": "c54d7060486be032865c9141b4dea96c7a557d23fcf3fab5c1d01fbfde5e6742"
     },
     {
-      "path": "internal/server/web/app.css",
-      "sha256": "9fdf1ebf1a0d894355606ee9491e8041e17a61a0a3c7e636bf776d60626a7dca",
-      "disposition": "presentation",
-      "reason": "Deterministically compiled shared styles; only Azure Blob search form and visible-page filter styles change.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.js",
-      "sha256": "ea3c56f8afbf4c36a8fc9b048a82d3f637e10aa1735f79a921331f06eff07269",
+      "path": "internal/workload/guesttcp/engine.go",
       "disposition": "modeled",
-      "reason": "Regenerates the embedded console after an Azure Blob list-only change; existing row-download response admission remains in scope.",
+      "reason": "Record definitive peer refusal inside the existing one-shot guarded child close; keep all admission and drain fences.",
       "models": [
         {
-          "id": "AzureBlobRowDownload",
+          "id": "EngineLifecycle",
           "properties": [
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
+            "SingleDial",
+            "NoInvalidAdmission",
+            "DialJoin",
+            "ReleaseAfterDestroy"
           ],
-          "limits": "Binding preserves the existing bounded download contract in this shared bundle. This model does not prove native prefix selection, marker pagination, or JavaScript/HTTP refinement. Focused mounted-view checks exercise the separate list behavior."
+          "limits": "The model covers child engine ownership, close and join, not equality with the pinned gVisor adapter error or the wire classification."
         }
-      ]
+      ],
+      "sha256": "4e61a7a882cbd751e7bf1562907f16d19aef3df74f23c0959ed23b7ce0827038"
     },
     {
-      "path": "test/console/azure_blob_prefix_dom.cjs",
-      "sha256": "34b26caf5e9c34a5b0bc260a302a501e7cf45122f86d01b700ea9c05a00a3572",
+      "path": "internal/workload/guesttcp/probe_peer_refusal_test.go",
       "disposition": "test-support",
-      "reason": "Exercises off-page names, case-sensitive prefix, scope-bound continuation, search clearing and actual rejection handling in the mounted view.",
-      "models": []
+      "reason": "Test ordinary closed-port behavior and independently canceled request and owner controls over the actual pinned local TCP stack.",
+      "models": [],
+      "sha256": "22aa3e63ba4293f9a08ee57c16a252dfe9c73415f51200fc1ec3e0034ee6572f"
     },
     {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "aac818037358deb3922dc67be6400875cc2b39f4ade41c69f062aed855307fac",
+      "path": "internal/workload/guesttcp/transport_persistent.go",
       "disposition": "modeled",
-      "reason": "Build provenance binds the regenerated app.js and CSS. Existing ECR setting logic and the model itself remain unchanged.",
+      "reason": "Reduce only the typed child retirement cause without changing shared owner cancellation, packet admission, drain or publication.",
       "models": [
         {
-          "id": "ECRTagMutabilitySetting",
+          "id": "PersistentTransportLifecycle",
           "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
+            "NoInvalidAdmission",
+            "ProbePumpDebt",
+            "ChildJoin",
+            "NoLateSuccess"
           ],
-          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "f13bb9ab348c5bad55cf68e4cdb130c96860d1bb357178e12af6b07b554bb8c9",
-      "disposition": "modeled",
-      "reason": "Updates the compiled input and output inventory without changing dependencies, ECR setting logic or the model.",
-      "models": [
-        {
-          "id": "ECRTagMutabilitySetting",
-          "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
-          ],
-          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/azure-blob.css",
-      "sha256": "27c92f6b41118daed8a6279db046bb505c9209e76a26695ee8256e4a82e6d36c",
-      "disposition": "presentation",
-      "reason": "Search form and visible-page filter styles only, with no effect on provider operations.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/azure-blob.jsx",
-      "sha256": "ab386e2ddacf331f4b20f3be991f9b7bf3bb2ffbeed2661d9c1d609788779373",
-      "disposition": "modeled",
-      "reason": "Native read-only prefix stays tied to the last successful list and its opaque marker. Existing properties and download epochs remain in scope; no provider, identity or mutation changes.",
-      "models": [
-        {
-          "id": "AzurePropertiesEpoch",
-          "properties": [
-            "AcceptedOnlyCurrent",
-            "ClearedWhenClosed"
-          ],
-          "limits": "Existing bounded properties lifetime only; this model does not cover list prefix, marker or the list-screen state machine. The mounted-view regression verifies those separately."
+          "limits": "This model covers owned transport progress, admission and debt, not the exact errno/cancellation race."
         },
         {
-          "id": "AzureBlobRowDownload",
+          "id": "OwnedProbeSessionLifecycle",
           "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly"
+            "NoInvalidAdmission",
+            "NoInvalidPublication",
+            "DebtUntilDrain"
           ],
-          "limits": "Existing bounded row download only. Does not model list prefix/pagination, actual HTTP/XML or JavaScript/browser refinement."
+          "limits": "The model covers owner fencing and publication, not Go goroutine ordering or the error string behind the adapter boundary."
+        },
+        {
+          "id": "PersistentIngressPolicy",
+          "properties": [
+            "AcceptOnlyOwnedValid",
+            "OwnedNeverDropped"
+          ],
+          "limits": "This model covers unchanged ingress classification; it does not qualify Go TCP behavior or real guest acceptance."
+        }
+      ],
+      "sha256": "eade6670091aa373ad416215c564db25fae724572a540b26e39bb216889342c0"
+    },
+    {
+      "path": "test/battle/README.md",
+      "sha256": "b09447417b1bc9664862aee3abc116613b0cddcd2ff107ea115755a3c9e6e5f5",
+      "disposition": "test-support",
+      "reason": "Document the opt-in rehearsal evidence and its explicit limits; no deployed runtime change.",
+      "models": []
+    },
+    {
+      "path": "test/battle/image/test_rehearsal_probe_evidence.py",
+      "sha256": "327b4418b5ac6b84fe9a3875812c1c122c73a13160d8a1185607d1889f61e779",
+      "disposition": "test-support",
+      "reason": "Exercise the rehearsal evidence consumer with checked-in wire fixtures and derived malformed, expired, late, canceled and changed route/time cases; no guest is started.",
+      "models": []
+    },
+    {
+      "path": "test/battle/image/test_rehearsal_public_output.py",
+      "disposition": "test-support",
+      "reason": "Check that masked, fixed diagnostic codes never include guest or credential data.",
+      "models": [],
+      "sha256": "63f68b1f245acb4587b358e63aaf05ee6bb9f34af40c80fc6a7dcf9d27cae4c0"
+    },
+    {
+      "path": "test/battle/rehearsal.py",
+      "sha256": "ee1a36475a027c55ee2db16c8062d722988fd4c7b65163c2471df8612f96bdf9",
+      "disposition": "modeled",
+      "reason": "Keep grading fail closed for unavailable or unrelated probes; readiness-only polling can retry a qualifying transient completion without publishing a score.",
+      "models": [
+        {
+          "id": "BattleDisruptionRoleCleanup",
+          "properties": [
+            "NoFailedGradeReport",
+            "KnownRoleCleanedAfterFailedWork"
+          ],
+          "limits": "The model covers grade-failure reporting and cleanup for an identified disruption role. It does not model wire shape or identity, deadlines, probe route or settlement transport, actual Host scoring, guest or process cleanup."
         }
       ]
     }

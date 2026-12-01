@@ -152,6 +152,26 @@ PUBLIC_ROUNDS = ('before-registration', 'healthy-1', 'healthy-2', 'after-disrupt
                  'after-participant-recovery', 'after-second-disruption', 'after-operator-revert')
 PUBLIC_FAILURES = ('RuntimeError', 'TimeoutError', 'ConnectionError', 'OSError',
                    'ClientError', 'KeyboardInterrupt', 'ValueError', 'TypeError', 'UnexpectedError')
+# Only deliberately retained, settled pre-allocation errors may be retried by
+# the readiness poll. They are not HTTP observations or scoreable results.
+PRE_ROUTE_WARMUP = ('pre-route-probe-failed', 'pre-route-deadline-exceeded')
+PUBLIC_PROBE_READINESS_REASONS = (
+    'control-bad-request', 'control-forbidden', 'control-http-error', 'control-json-invalid',
+    'control-outcome-unavailable', 'control-sealed', 'control-timeout', 'control-unknown-receipt',
+    'guest-http-not-ready', 'guest-ready', 'probe-canceled', 'routed-deadline-exceeded',
+    'routed-probe-failed', 'settled-result-invalid', 'settled-route-missing',
+    'snapshot-clock-mismatch', 'snapshot-disappeared', 'snapshot-identity-or-flags-invalid',
+    'snapshot-route-mismatch', 'snapshot-state-regressed', 'snapshot-window-invalid',
+)
+
+
+class ProbeEvidenceError(RuntimeError):
+    def __init__(self, reason, command):
+        super().__init__(reason)
+        self.reason = reason
+        self.command = command
+
+
 PUBLIC_STATUSES = ('CREATE_IN_PROGRESS', 'CREATE_COMPLETE', 'CREATE_FAILED',
                    'ROLLBACK_IN_PROGRESS', 'ROLLBACK_COMPLETE', 'ROLLBACK_FAILED',
                    'DELETE_IN_PROGRESS', 'DELETE_COMPLETE', 'DELETE_FAILED',
@@ -268,8 +288,21 @@ def public_details(value):
 
 
 def public_failure(error):
-    name = type(error).__name__
+    name = 'RuntimeError' if type(error) is ProbeEvidenceError else type(error).__name__
     return name if name in PUBLIC_FAILURES else 'UnexpectedError'
+
+
+def public_probe_readiness(value):
+    if type(value) is not dict:
+        return {}
+    out = {}
+    for key, choices in (
+            ('reason', PUBLIC_PROBE_READINESS_REASONS + PRE_ROUTE_WARMUP),
+            ('command', ('start', 'read')), ('end', ('budget-exhausted',))):
+        item = value.get(key)
+        if type(item) is str and item in choices:
+            out[key] = item
+    return out
 
 
 def public_report(value):
@@ -302,6 +335,10 @@ def public_report(value):
             diagnostics = public_stack_create_outcomes(entry.get('stackCreateDiagnostics'))
             if diagnostics:
                 phase_entry['stackCreateDiagnostics'] = diagnostics
+        if entry['name'] == 'operate':
+            diagnostics = public_probe_readiness(entry.get('probeReadiness'))
+            if diagnostics:
+                phase_entry['probeReadiness'] = diagnostics
         checks = entry.get('checks')
         for item in checks if type(checks) is list else ():
             if (type(item) is dict and type(item.get('name')) is str
@@ -669,28 +706,166 @@ def runtime_listing():
 
 
 # ---------------------------------------------------------------- probes and scoring
-def probe_slot(receipt, slot, wait=12.0):
+def probe_start_request(receipt, slot):
     mapping = receipt['slots'][slot]
-    key = secrets.token_hex(16)
     url = urllib.parse.urlsplit(receipt['binding']['endpoints'][slot]).path
-    start = {'version': 1, 'command': 'start', 'binding': mapping['wireBinding'], 'service': mapping['service']['name'], 'key': key,
+    common = {'version': 1, 'binding': mapping['wireBinding'], 'service': mapping['service']['name'],
+              'key': secrets.token_hex(16)}
+    start = {**common, 'command': 'start',
              'deadline': {'domain': receipt['clockDomain'], 'epochMs': int(time.time() * 1000) + 8000}}
+    return url, start, {**common, 'command': 'read'}
+
+
+def probe_refused_after_seal(receipt, slot):
+    url, start, _ = probe_start_request(receipt, slot)
     status, body = operator_json(url + '/start', start)
-    if status != 200:
-        return {'slot': slot, 'httpStatus': None, 'commandStatus': status, 'error': body.decode(errors='replace')[:200]}
-    snapshot = json.loads(body)
-    deadline = time.time() + wait
-    while not (snapshot and snapshot.get('resultReady') and snapshot.get('settled')) and time.time() < deadline:
-        time.sleep(0.25)
-        read = {'version': 1, 'command': 'read', 'binding': mapping['wireBinding'], 'service': mapping['service']['name'], 'key': key}
-        status, body = operator_json(url + '/read', read)
-        if status == 200:
+    # The registry also returns 409 for unknown receipts and unavailable outcomes.
+    return status == 409 and body == b'Battle admission sealed\n'
+
+
+def probe_wire_millis(value):
+    # Positive, exactly representable integers in the v1 wire contract.
+    return type(value) is int and 0 < value < (1 << 53)
+
+
+def probe_route_matches(route, mapping):
+    # Resolve supplied the authenticated NIC/service target independently of the
+    # command response. Its child source port is dynamically allocated from the
+    # 1024-port range in internal/workload/guestnet/tcp_sessions.go.
+    target, service = mapping['binding']['target'], mapping['service']
+    return (type(route) is dict and route.get('anyPeerPort') is False
+            and type(route.get('localPort')) is int and 40000 <= route['localPort'] < 41024
+            and type(route.get('peerPort')) is int and route['peerPort'] == service['port']
+            and target['path'] == service['path']
+            and all(route.get(field) == target[field]
+                    for field in ('localIP', 'peerIP', 'localMAC', 'peerMAC', 'peerPort')))
+
+
+def validate_probe_snapshot(snapshot, start, mapping, previous, action):
+    if (type(snapshot) is not dict or type(snapshot.get('version')) is not int or snapshot['version'] != 1
+            or snapshot.get('binding') != start['binding'] or snapshot.get('key') != start['key']
+            or snapshot.get('service') != mapping['service'] or type(snapshot.get('settled')) is not bool
+            or type(snapshot.get('resultReady')) is not bool
+            or (snapshot['settled'] and not snapshot['resultReady'])):
+        raise ProbeEvidenceError('snapshot-identity-or-flags-invalid', action)
+    if 'clockDomain' in snapshot and snapshot['clockDomain'] != start['deadline']['domain']:
+        raise ProbeEvidenceError('snapshot-clock-mismatch', action)
+
+    began, deadline, route = snapshot.get('startedAtMs'), snapshot.get('deadlineMs'), snapshot.get('route')
+    if (not probe_wire_millis(began) or not probe_wire_millis(deadline) or deadline - began > 8000
+            or deadline > start['deadline']['epochMs'] or (route is not None and deadline <= began)):
+        raise ProbeEvidenceError('snapshot-window-invalid', action)
+    if route is not None and not probe_route_matches(route, mapping):
+        raise ProbeEvidenceError('snapshot-route-mismatch', action)
+    # Reads can discover new state, never renew the operation or replace its
+    # allocated route or first result. A delayed cleanup cannot turn failure into success.
+    if previous is not None and (
+            (began, deadline) != (previous['startedAtMs'], previous['deadlineMs'])
+            or (previous.get('route') is not None and route != previous['route'])
+            or (previous['resultReady'] and (
+                not snapshot['resultReady'] or snapshot.get('result') != previous.get('result')))):
+        raise ProbeEvidenceError('snapshot-state-regressed', action)
+
+
+def probe_control_failure(status, body):
+    if status == 409:
+        # Exact authored control-plane responses; never copy body text into a report.
+        return {
+            b'Battle admission sealed\n': 'control-sealed',
+            b'Unknown Battle receipt\n': 'control-unknown-receipt',
+            b'Battle command outcome unavailable\n': 'control-outcome-unavailable',
+        }.get(body, 'control-http-error')
+    return {400: 'control-bad-request', 403: 'control-forbidden'}.get(status, 'control-http-error')
+
+
+def probe_slot(receipt, slot, wait=12.0):
+    wait_until = time.monotonic() + wait
+    url, start, read = probe_start_request(receipt, slot)
+    command, previous = start, None
+    mapping = receipt['slots'][slot]
+    while True:
+        remaining = wait_until - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Battle probe did not settle')
+        action = command['command']
+        status, body = operator_json(url + '/' + action, command, timeout=remaining)
+        if time.monotonic() >= wait_until:
+            raise TimeoutError('Battle probe did not settle')
+        if status != 200:
+            raise ProbeEvidenceError(probe_control_failure(status, body), action)
+        try:
             snapshot = json.loads(body)
-    result = (snapshot or {}).get('result') or {}
-    observation = result.get('observation') or {}
-    return {'slot': slot, 'httpStatus': observation.get('status'), 'error': result.get('error'), 'settled': bool(snapshot and snapshot.get('settled')),
-            'resultReady': bool(snapshot and snapshot.get('resultReady')), 'path': observation.get('path'), 'peerPort': (observation.get('route') or {}).get('peerPort'),
-            'latencyMs': (observation.get('receivedAtMs') or 0) - (observation.get('startedAtMs') or 0) if observation else None}
+        except (ValueError, TypeError):
+            raise ProbeEvidenceError('control-json-invalid', action) from None
+        if snapshot is None:
+            if previous is not None:
+                raise ProbeEvidenceError('snapshot-disappeared', action)
+        else:
+            validate_probe_snapshot(snapshot, start, mapping, previous, action)
+            if snapshot['resultReady'] and snapshot['settled']:
+                break
+            previous = snapshot
+        command = read
+        time.sleep(max(0, min(0.25, wait_until - time.monotonic())))
+
+    # In particular, the retained tombstone for a deadline earlier than start
+    # can help discover settlement but never shows a probe reached the guest.
+    route, result = snapshot.get('route'), snapshot.get('result')
+    result_error = result['error'] if type(result) is dict and set(result) == {'error'} else None
+    failures = ('probe_failed', 'deadline_exceeded')
+    if result_error == 'canceled':
+        raise ProbeEvidenceError('probe-canceled', action)
+    if route is None:
+        if ('route' not in snapshot and result_error in failures
+                and snapshot['deadlineMs'] > snapshot['startedAtMs']):
+            # Go may settle before allocation. Always fail closed here: only
+            # the non-scoring warm-up caller can decide to try a fresh key.
+            raise ProbeEvidenceError('pre-route-' + result_error.replace('_', '-'), action)
+        raise ProbeEvidenceError('settled-route-missing', action)
+    details = {'slot': slot, 'settled': True, 'resultReady': True}
+    if result_error in failures:
+        return {**details, 'httpStatus': None, 'path': None, 'error': result_error}
+    observation = result.get('observation') if type(result) is dict and set(result) == {'observation'} else None
+    if (type(observation) is not dict or not probe_route_matches(observation.get('route'), mapping)
+            or observation['route'] != route or observation.get('path') != mapping['service']['path']
+            or type(observation.get('status')) is not int or not 100 <= observation['status'] <= 599
+            or not probe_wire_millis(observation.get('startedAtMs'))
+            or not probe_wire_millis(observation.get('receivedAtMs'))
+            or not snapshot['startedAtMs'] <= observation['startedAtMs'] <= observation['receivedAtMs'] < snapshot['deadlineMs']):
+        raise ProbeEvidenceError('settled-result-invalid', action)
+    return {**details, 'httpStatus': observation['status'], 'path': observation['path'],
+            'peerPort': route['peerPort'], 'latencyMs': observation['receivedAtMs'] - observation['startedAtMs']}
+
+
+def wait_for_guest_api(receipt, timeout, phase_entry):
+    # This call site is separate from scoring. A settled no-route failure may
+    # only delay opening a terminal; it can never prove a response or add points.
+    if not math.isfinite(timeout) or timeout < 0:
+        raise ValueError('Invalid guest readiness timeout')
+    deadline = time.monotonic() + timeout
+    diagnostics = phase_entry['probeReadiness'] = {}
+    while (remaining := deadline - time.monotonic()) > 0:
+        diagnostics.clear()
+        try:
+            observation = probe_slot(receipt, 'api', wait=min(12.0, remaining))
+        except ProbeEvidenceError as error:
+            diagnostics.update(reason=error.reason, command=error.command)
+            if error.reason not in PRE_ROUTE_WARMUP:
+                raise
+        except TimeoutError:
+            diagnostics['reason'] = 'control-timeout'
+            raise
+        else:
+            if observation['httpStatus'] == 200:
+                diagnostics['reason'] = 'guest-ready'
+                return observation
+            diagnostics['reason'] = ('guest-http-not-ready' if observation['httpStatus'] is not None
+                                     else 'routed-' + observation['error'].replace('_', '-'))
+        # Each next call creates a fresh key; no same-key Start, renewed window,
+        # parallel probe, or retry after running out of the caller's time budget.
+        time.sleep(min(10.0, max(0.0, deadline - time.monotonic())))
+    diagnostics['end'] = 'budget-exhausted'
+    return None
 
 
 def score_round(label, registered, receipt):
@@ -1074,14 +1249,10 @@ try:
     # A session started before the guest's relay answers fails and, by design, keeps the target
     # busy. Open it only after the guest serves the original UserData's api (owned probe),
     # as a participant who first registers endpoints and waits for scoring does.
-    waited = time.time()
-    api = None
-    while time.time() - waited < args.userdata_timeout:
-        api = probe_slot(receipt, 'api')
-        if api.get('httpStatus') == 200:
-            break
-        time.sleep(10)
-    check(p, 'guest-api-answers-before-terminal', bool(api) and api.get('httpStatus') == 200, seconds=round(time.time() - waited, 1), observation=api)
+    waited = time.monotonic()
+    api = wait_for_guest_api(receipt, args.userdata_timeout, p)
+    check(p, 'guest-api-answers-before-terminal', bool(api) and api.get('httpStatus') == 200,
+          seconds=round(time.monotonic() - waited, 1), observation=api)
     terminal = Terminal(participant, instance)
     session_id = terminal.start()
     check(p, 'participant-session-manager-shell-ready', True, sessionIdPrefix=session_id[:12])
@@ -1176,8 +1347,7 @@ try:
     status, body = operator_json('/_simulator/v1/battle-capabilities/seal', {'version': 1, 'owner': owner, 'key': owner_key}, timeout=30)
     sealed = json.loads(body) if status == 200 else {}
     check(p, 'capability-sealed-and-joined', status == 200 and sealed.get('sealed') is True and sealed.get('joined') is True, httpStatus=status, result=sealed)
-    late = probe_slot(receipt, 'frontend', wait=3)
-    check(p, 'probe-refused-after-seal', late.get('httpStatus') is None, observation=late)
+    check(p, 'probe-refused-after-seal', probe_refused_after_seal(receipt, 'frontend'))
     started = time.time()
     delete_error = None
     try:

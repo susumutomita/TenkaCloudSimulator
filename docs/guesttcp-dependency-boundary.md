@@ -23,6 +23,7 @@ golang.org/x/time v0.15.0/go.mod h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=
 - `listener.go` constructs the passive stack and owns bounded attempt/connection accounting, Accept registration before completion, expiry, owned connection joins and stack destruction. `ListenerLifecycle` preserves retained attempts and return debts. Stack TCP uniqueness/peer-IP semantics are assumptions, not consequences of wrapper port checks.
 - gVisor `stack.Destroy` calls `Close` and `Wait`. The pinned implementation warns that concurrently created/modified endpoints can escape these operations. The adapters' Dial/Accept completion joins before Destroy are therefore required, not optional implementation details. The model assumes destruction returns according to its external contract; it cannot independently prove every goroutine stopped.
 - `gonet` stores timer fields for deadlines. Zero deadline resets timers; `TCPConn.Close` closes its endpoint without itself clearing all timer fields. Adapter timer-reset calls and their return are distinct from connection Close. Ignored reset/Close errors establish return/join observations, not successful physical cleanup.
+- The pinned gonet DialTCPWithBind adapter exposes connect failures as a connect/tcp net.OpError with the original tcpip error text. Only its exact ErrConnectionRefused value retains a distinct private child-close cause; the original close fence and ordinary cancellation still govern admission and teardown.
 - Channel endpoint Close closes/drains the outbound queue. Inbound delivery uses the currently attached dispatcher; channel Close alone is not an inbound fencing proof. Detachment and adapter admission synchronization remain separate requirements.
 - `github.com/google/btree` is used by the TCP SACK scoreboard; `golang.org/x/time/rate` by TCP/stack rate handling; buffer/chunk reaches `pkg/bits`, whose template uses `golang.org/x/exp/constraints`. Their algorithmic, concurrency and parsing behavior is not modeled by the wrapper lifecycle models.
 - Module selection must be checked with the actual root graph. In particular, root `golang.org/x/sys v0.44.0` exceeds gVisor's upstream requirement; the upstream graph is not a substitute for the application's selected graph.
@@ -33,7 +34,7 @@ Native correspondence includes engine construction/configuration, single-use Dia
 
 Adapter files:
 
-- `internal/workload/guesttcp/engine.go`: `a65ecd959d6f1fa8ac0e6b813209f03678dc69735127577f8072ee917c3b3e31`
+- `internal/workload/guesttcp/engine.go`: `4e61a7a882cbd751e7bf1562907f16d19aef3df74f23c0959ed23b7ce0827038`
 - `internal/workload/guesttcp/listener.go`: `6af08dbb6225309e2599e5d5fef415dfa5cee56393636c5e98e6095a9cf16e96`
 
 Pinned gVisor source (commit `1db01ca840f442dd546a1824ce8de1c01c26b017`):

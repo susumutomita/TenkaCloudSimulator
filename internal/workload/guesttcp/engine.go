@@ -37,7 +37,9 @@ var (
 	ErrClosed   = errors.New("private TCP engine closed")
 	ErrConfig   = errors.New("invalid private TCP binding")
 	ErrCapacity = errors.New("private TCP capacity exhausted")
-	slots       = make(chan struct{}, 8)
+	// Used only for deliberate child retirement after a definitive connect refusal.
+	errProbePeerRefused = errors.New("private TCP peer refused connection")
+	slots               = make(chan struct{}, 8)
 )
 
 // Config is immutable trusted runtime configuration, not guest/HTTP input.
@@ -76,7 +78,8 @@ type Engine struct {
 	link            *channel.Endpoint
 	conn            net.Conn // Registered under mu before dial.Done; closed by the owner.
 	ctx             context.Context
-	cancel          context.CancelFunc
+	cancel          context.CancelCauseFunc
+	stopLifetime    context.CancelFunc
 	closed, started bool
 	packets, bytes  int
 }
@@ -105,8 +108,9 @@ func New(c Config) (*Engine, error) {
 	}
 	workerBudget.used += workers
 	workerBudget.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), MaxLifetime)
-	e := &Engine{config: c, ctx: ctx, cancel: cancel, workers: workers}
+	lifetime, stopLifetime := context.WithTimeout(context.Background(), MaxLifetime)
+	ctx, cancel := context.WithCancelCause(lifetime)
+	e := &Engine{config: c, ctx: ctx, cancel: cancel, stopLifetime: stopLifetime, workers: workers}
 	e.stack = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{arp.NewProtocol, ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
 	e.link = channel.New(queueSize, guestnet.MaxFrameBytes, tcpip.LinkAddress(string(c.LocalMAC[:])))
 	if runtime.GOMAXPROCS(0) != workers {
@@ -185,10 +189,23 @@ func (e *Engine) Dial(ctx context.Context) (net.Conn, error) {
 	e.mu.Unlock()
 	e.dial.Done()
 	if err != nil {
-		e.Close()
+		var cause error
+		if privateConnectRefused(err) && observationContextError(ctx) == nil && observationContextError(e.ctx) == nil {
+			cause = errProbePeerRefused
+		}
+		e.closeWithCause(cause)
 		return nil, err
 	}
 	return &connection{conn: conn, owner: e}, nil
+}
+
+// gonet's pinned DialTCPWithBind wraps this typed tcpip error in a connect
+// OpError, discarding the type at that boundary. Check only its exact adapter
+// value, not substrings, HTTP errors, or actual context cancellation.
+func privateConnectRefused(err error) bool {
+	op, ok := err.(*net.OpError)
+	return ok && op != nil && op.Op == "connect" && op.Net == "tcp" && op.Err != nil &&
+		op.Err.Error() == (&tcpip.ErrConnectionRefused{}).String()
 }
 
 type connection struct {
@@ -242,7 +259,7 @@ func (e *Engine) Inject(frame []byte) error {
 		return ErrClosed
 	}
 	if !e.account(len(frame)) {
-		e.cancel()
+		e.cancelLifetime(nil)
 		return ErrCapacity
 	}
 	p, err := guestnet.ParseTCPFrame(frame)
@@ -294,7 +311,7 @@ func (e *Engine) ReadFrame(ctx context.Context) ([]byte, error) {
 		return nil, ErrClosed
 	}
 	if !e.account(pkt.Size()) {
-		e.cancel()
+		e.cancelLifetime(nil)
 		return nil, ErrCapacity
 	}
 	view := pkt.ToView()
@@ -302,12 +319,12 @@ func (e *Engine) ReadFrame(ctx context.Context) ([]byte, error) {
 	frame := append([]byte(nil), view.AsSlice()...)
 	p, err := guestnet.ParseTCPFrame(frame)
 	if err != nil {
-		e.cancel()
+		e.cancelLifetime(nil)
 		return nil, err
 	}
 	c := e.config
 	if p.SourceMAC != c.LocalMAC || p.DestinationMAC != c.PeerMAC || p.SourceIP != c.LocalIP || p.DestinationIP != c.PeerIP || p.SourcePort != c.SourcePort || p.DestinationPort != c.Port {
-		e.cancel()
+		e.cancelLifetime(nil)
 		return nil, guestnet.ErrPacket
 	}
 	return frame, nil
@@ -317,11 +334,15 @@ func (e *Engine) ReadFrame(ctx context.Context) ([]byte, error) {
 // endpoint creation to finish before destroying the stack. It also clears the
 // gonet deadline timers, which TCPConn.Close does not stop. channel.Close alone
 // would NOT stop InjectInbound. Slots are released only after worker teardown.
-func (e *Engine) Close() {
+func (e *Engine) Close() { e.closeWithCause(nil) }
+
+// Publish the refusal only through the original close fence. The first close
+// still wins, and the state is closed before observers see Engine.ctx.Done().
+func (e *Engine) closeWithCause(cause error) {
 	e.once.Do(func() {
 		e.mu.Lock()
 		e.closed = true
-		e.cancel()
+		e.cancelLifetime(cause)
 		e.link.Attach(nil)
 		conn := e.conn
 		e.conn = nil
@@ -340,4 +361,9 @@ func (e *Engine) Close() {
 		workerBudget.Unlock()
 		<-slots
 	})
+}
+
+func (e *Engine) cancelLifetime(cause error) {
+	e.cancel(cause)
+	e.stopLifetime()
 }
