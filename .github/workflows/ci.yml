@@ -217,7 +217,8 @@ jobs:
           retention-days: 14
   platform-audit:
     name: Platform lifecycle and console audit
-    runs-on: ubuntu-latest
+    # Pin the supported LTS image; the pinned Playwright Chromium dependency set is unchanged.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1

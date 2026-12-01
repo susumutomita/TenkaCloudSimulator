@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "base_sha": "9466cefa41f4668031078862430f7941536a66ba",
+  "base_sha": "ba0c6111c5356e64e504cff3ab3b21bc3958baaf",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "172f97d7222e6dbb7f89c48b401c16857c9b93d6979862e02726ab758b7aed6f",
+      "sha256": "3c3402048eb8514a3dfe6c08ec5c5139c7ca456112f18561d57ef7a142a99501",
       "disposition": "formal-infrastructure",
-      "reason": "Add only one focused ordinary Azure Cosmos regions Node gate; no change to runner/security policy, browser steps, jobs or pins.",
+      "reason": "Add one focused ordinary Azure Cosmos regions Node gate. Preserve the existing platform-audit Ubuntu 24.04 runner, browser steps, security, jobs and pins.",
       "models": []
     },
     {
