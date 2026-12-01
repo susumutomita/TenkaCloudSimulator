@@ -34029,8 +34029,59 @@
       ],
       "format": "esm"
     },
+    "src/apigateway-deployment.mjs": {
+      "bytes": 2029,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/apigateway-deployment.jsx": {
+      "bytes": 2529,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/apigateway-deployment.mjs",
+          "kind": "import-statement",
+          "original": "./apigateway-deployment.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/apigateway.jsx": {
-      "bytes": 21521,
+      "bytes": 21750,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -34136,6 +34187,11 @@
           "path": "node_modules/@cloudscape-design/components/toggle/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/toggle"
+        },
+        {
+          "path": "src/apigateway-deployment.jsx",
+          "kind": "import-statement",
+          "original": "./apigateway-deployment.jsx"
         }
       ],
       "format": "esm"
@@ -40676,7 +40732,7 @@
           "bytesInOutput": 431
         },
         "node_modules/@cloudscape-design/components/input/internal.js": {
-          "bytesInOutput": 4458
+          "bytesInOutput": 4460
         },
         "node_modules/@cloudscape-design/components/internal/context/control-group-context.js": {
           "bytesInOutput": 297
@@ -40691,10 +40747,10 @@
           "bytesInOutput": 3246
         },
         "node_modules/@cloudscape-design/components/input/styles.js": {
-          "bytesInOutput": 28
+          "bytesInOutput": 29
         },
         "node_modules/@cloudscape-design/components/input/utils.js": {
-          "bytesInOutput": 289
+          "bytesInOutput": 292
         },
         "node_modules/@cloudscape-design/components/input/styles.scoped.css": {
           "bytesInOutput": 0
@@ -42464,7 +42520,7 @@
           "bytesInOutput": 8413
         },
         "src/apigateway.jsx": {
-          "bytesInOutput": 20824
+          "bytesInOutput": 20949
         },
         "node_modules/@cloudscape-design/components/toggle/index.js": {
           "bytesInOutput": 225
@@ -42480,6 +42536,12 @@
         },
         "node_modules/@cloudscape-design/components/toggle/styles.css.js": {
           "bytesInOutput": 624
+        },
+        "src/apigateway-deployment.jsx": {
+          "bytesInOutput": 1791
+        },
+        "src/apigateway-deployment.mjs": {
+          "bytesInOutput": 1253
         },
         "src/wafv2.jsx": {
           "bytesInOutput": 22496
@@ -42917,7 +42979,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3268396
+      "bytes": 3271571
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

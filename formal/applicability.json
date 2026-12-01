@@ -1,40 +1,40 @@
 {
   "version": 1,
-  "base_sha": "36970fbfe298f9f1fc4a1e64d8c6b37db4894101",
+  "base_sha": "7f3ae1443e649a699deb4fbe7d4f6b369e7c35fc",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "e09390c85396a4b66e804f0905367d587508141362a8bc27a69071b1a40cb85a",
+      "sha256": "e1e2aa3cb8ddbb03cd4aa9b91e96ace86b7842a56c3e79c2a8e20daa94767513",
       "disposition": "formal-infrastructure",
-      "reason": "Register the new provider helper checks in the existing App Engine CI step without replacing prior tests, workflow conditions, permissions, action references or required gates.",
+      "reason": "Register one focused Node assertion step in existing mandatory console CI without altering jobs, pins, permissions or replacing any checks.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9325f466c728db7894b8312741b69e5576bccaea644e6b6f3f0e7641c711f9c3",
+      "sha256": "f28838ce0ef413ad157552f7fe8a1c349b3d0537cb2130646c0ee42900ac97ee",
       "disposition": "documentation",
-      "reason": "Link the local App Engine console workflow without changing the advertised runtime, app deployment, native routing, or firewall scope.",
+      "reason": "Link the read-only REST stage deployment presentation, preserving existing advertised APIs, invocation and supported REST boundaries.",
+      "models": []
+    },
+    {
+      "path": "docs/apigateway.md",
+      "sha256": "9e6458cf7bb800597dd608c8cbc7977ce5a70631befa241501de6b8d3d57d620",
+      "disposition": "documentation",
+      "reason": "Document the same-region, same-identity GetDeployment view and explicit distinction between Stage and deployment metadata; preserve the existing REST state and supported operations.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "dad454a241606385539d3c99a4565be9ac902c2502669f3526f8a4782fa6d7f8",
+      "sha256": "d86c795cb873e05cbfc40fde957f08a90c69d19daaf079677889f8c19008dd80",
       "disposition": "documentation",
-      "reason": "Describe the existing owner-bound transaction, independent read-back, and explicit non-atomic preflight and local configuration boundaries.",
-      "models": []
-    },
-    {
-      "path": "docs/gcp-appengine.md",
-      "sha256": "20be06c21052d266948cd3ade91cbfa33adf0bbd784eb7a5933275a0733ba862",
-      "disposition": "documentation",
-      "reason": "Document the App Engine Versions workflow, method and decimal precision, read-only retry, the race after preflight, and no traffic migration or delivery verification.",
+      "reason": "Describe the selected local stage\u2019s deployment read, independent existing authorization, and explicit absence of new deployment changes, history or invocation behavior.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8d9f92325a5d8fbfcc629e98980659950ead33bd898231c24b2cfc7f0e0be9e8",
+      "sha256": "22f2e0de0f19c3a8e164d1515c53e6cff334c62af3d950ad1a48552fe554c41c",
       "disposition": "modeled",
-      "reason": "Rebuild the shared embedded app for the scoped editor while retaining all existing neighboring views. Use the existing exact generated SNS artifact scope only.",
+      "reason": "Regenerate the shared embedded app for read-only API Gateway Stage metadata; preserve all neighboring views, including the already registered SNS artifacts.",
       "models": [
         {
           "id": "SNSConsoleResponseAdmission",
@@ -44,22 +44,22 @@
             "AbortInhibitsCallback",
             "OnlyCurrentTopicUpdates"
           ],
-          "limits": "Shared generated JS already declares the unchanged SNS bounded projected admission, current requests, and response scope. This binding does not verify the new App Engine split editor, parser, read-before-write, atomicity, persisted state or browser refinement; executable tests check those separately."
+          "limits": "Shared JS already binds the unchanged bounded SNS view, admission and request lifecycles only. No model claim over API Gateway read authorization, stale browser DOM, REST storage/metadata or runtime refinement."
         }
       ]
     },
     {
-      "path": "test/console/gcp_appengine_traffic_split_dom.cjs",
-      "sha256": "3815da59a1ca7842b61e2fca8a3e570472b96035cab32ecfef51796ddecc0ef7",
+      "path": "test/console/apigateway_stage_deployment_dom.cjs",
+      "sha256": "d8cffea8018716aa03e271546e53a3e230c3327a7c825c02a119b38b7e5ca15f",
       "disposition": "test-support",
-      "reason": "Mount the real editor with local authenticated native API, checking immediate fresh-service click, version labels, fractional percentages, stale reads, denial, no replay, and durable SQLite state. Tests do not serve a deployed version.",
+      "reason": "Mount the actual Stage view with genuine signed loopback session and native metadata/state; test current Stage and regional scope, denied and retired reads, unchanged invoke controls, and cleanup without invoking an API.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "fb4346570e031b2f8d54ae2cbc17482f115563a3216f28b5bed7599eeac33502",
+      "sha256": "8dce4d43ba75ee394330965ab667d3ba9fc63d23c9723ddf97ca0483fc4eb7e4",
       "disposition": "modeled",
-      "reason": "Rebuild the pinned shared console manifest with the two exact App Engine input modules. Existing packages, legal assets, backend, and other view source are unchanged.",
+      "reason": "Rebuild pinned shared console manifests with two exact added REST Stage metadata modules and their existing parent view only. Packages, backend, legal, CSS and other providers unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -67,15 +67,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "These existing shared artifact declarations bind the unmodified ECR projection and have no claim over the App Engine workflow, native state, browser scheduling, module resolution, or build correctness. Deterministic asset checks are separate."
+          "limits": "Existing exact shared artifact scope for unchanged ECR view only; no ABI, build correctness, API Gateway authorization or JS refinement claim."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b4f30649973792957a653cdfc7a5b22ea30a81a5cd602ef19be18cc166b05089",
+      "sha256": "e9ccb0becdc82e4824f14355526230af7f4bb683d13d7d8280a686b164ba5035",
       "disposition": "modeled",
-      "reason": "Rebuild the pinned shared console manifest with the two exact App Engine input modules. Existing packages, legal assets, backend, and other view source are unchanged.",
+      "reason": "Rebuild pinned shared console manifests with two exact added REST Stage metadata modules and their existing parent view only. Packages, backend, legal, CSS and other providers unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -83,43 +83,36 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "These existing shared artifact declarations bind the unmodified ECR projection and have no claim over the App Engine workflow, native state, browser scheduling, module resolution, or build correctness. Deterministic asset checks are separate."
+          "limits": "Existing exact shared artifact scope for unchanged ECR view only; no ABI, build correctness, API Gateway authorization or JS refinement claim."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-appengine-traffic-split.jsx",
-      "sha256": "64a683e01f9f7f3fe1b14abc74a1883a89992fe2ba460bf2c8f3bc7b87094789",
+      "path": "tools/console/src/apigateway-deployment.jsx",
+      "sha256": "ed1f52469951dc7fcad81b23807ca963d967650bed882b5ed21d645221afb49d",
       "disposition": "presentation",
-      "reason": "Local presentation state validates preflight and read-back, admits one in-flight action, and does not override the native App Engine state, ownership, or serving decisions.",
+      "reason": "Render literal saved metadata and refuse stale, missing, failed, or retired selected-scope responses without disabling prior Stage controls; does not mutate any deployment or Stage.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-appengine-traffic-split.mjs",
-      "sha256": "4b729b97bace7bfccaaee637c3934e4bac2387ba9abb330a3c3dcf5b8e5d9426",
+      "path": "tools/console/src/apigateway-deployment.mjs",
+      "sha256": "3b85662ba7e1d15b25cb624ec6e9b37d8eb1f9ba2f886682be30d65326f6aa7c",
       "disposition": "presentation",
-      "reason": "Converts percentages and validates scoped responses for existing services.get, services.versions.list, and services.patch. The native persistent transitions, routes and AppEngineTraffic model remain unchanged.",
+      "reason": "Describe exact same-origin local GetDeployment path and strict matching metadata projection using existing request authorization. This adds no backend admission, stored transition or invocation path.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-appengine.jsx",
-      "sha256": "d11a27dd656f52fcb65c7c1f250f00fc35c05de6cb50eab7ad985ba1621045a0",
+      "path": "tools/console/src/apigateway.jsx",
+      "sha256": "9beb0d3fb8f8b4c018816c54e3916372a60bdb626e50435d38e64ca092456138",
       "disposition": "presentation",
-      "reason": "Mount the existing owner-scoped optional editor for an advertised complete service version set. Retire editor state only for an obsolete request or exact target path; preserve freshly opened current state and prior provider operations.",
+      "reason": "Attach the scoped read-only saved deployment metadata only when the existing selected Stage is shown. Existing control, invoke, native request, busy, and authorizer paths are unchanged.",
       "models": []
     },
     {
-      "path": "tools/console/test/gcp-appengine-traffic-split.test.mjs",
-      "sha256": "6b34e310075cd180ca20ee10706af9d0f38961e243e8b42db0d3bd67e0924c7d",
+      "path": "tools/console/test/apigateway-deployment.test.mjs",
+      "sha256": "8b0cf6c11086bd41bf2a2ac8b5f52814a28ce3d6e9377005f25bb9a1e03b85ac",
       "disposition": "presentation",
-      "reason": "Development-only browser helper checks for exact percentages, selected local API shape and native response scope; no product runtime or state.",
-      "models": []
-    },
-    {
-      "path": "tools/console/tests/gcp-appengine.test.mjs",
-      "sha256": "40b3404d3eda05cd3f3ff6caade5ceccda36b8d63efc9d5586153394b687192e",
-      "disposition": "presentation",
-      "reason": "Development-only request and URL harness binds the actual scope helper and preserves prior checks. A scheduled immediate new-service click survives deferred passive callbacks; old request identity cannot revive an editor.",
+      "reason": "Development-only helper tests exercise selected path, bounded response metadata, denied/malformed result and abort semantics.",
       "models": []
     }
   ]

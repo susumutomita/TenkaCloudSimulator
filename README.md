@@ -134,7 +134,8 @@ console, CloudFormation adapter or Challenge integration.
 - An assumed role can store and page through [custom inventory for a managed instance](docs/ssm-custom-inventory.md) when the local EC2 runtime is configured. Successful owner-checked stack deletion retires its snapshots atomically; a refused deletion preserves them without restoring node readiness.
   List versions through the native read-only API or compare saved definitions in the console.
   This does not execute the documents.
-- **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md),
+- **Functions and messaging:** [Lambda](docs/lambda.md), [API Gateway](docs/apigateway.md)
+  ([view the saved deployment for a REST stage](docs/apigateway.md#console-and-evidence)),
   [SQS](docs/sqs.md), [SNS](docs/sns.md) ([Standard topic creation in the console](docs/sns.md#standard-topics-in-the-console), local HTTP/HTTPS subscriptions, native SQS fanout and scoped notification topic policies),
   [CloudWatch Logs](docs/cloudwatch-logs.md), and [CloudWatch custom samples, statistics and local threshold alarms](docs/cloudwatch-metrics.md). The CloudWatch console reads evaluated metric alarms and their samples; five monitoring Query examples are available in the API reference.
 - [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
