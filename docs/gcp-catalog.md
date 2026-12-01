@@ -240,6 +240,15 @@ request needs nested fields (for example Spanner instances); the view says
 so. Deletion asks for an inline confirmation. Complex official fields remain
 available through SDKs and the API reference.
 
+In **Service catalog → Cloud Logging → sinks**, open a saved sink to review
+its destination, description and inclusion and exclusion filters. Like
+[View sink details in Google's Log Router](https://docs.cloud.google.com/logging/docs/export/configure_export_v2),
+this reads the selected project sink with the existing
+[`projects.sinks.get`](https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/projects.sinks/get)
+operation. The panel shows the stored settings and the original JSON. It
+does not open the destination, evaluate filters, preview logs or route any
+data. It does not add editing, sink enable/disable actions or writer identities.
+
 In **Service catalog → Compute Engine → Global operations**, you can review
 the saved operation records for the local project. The console reads the
 Global list 20 at a time, and choosing an operation reads its saved details

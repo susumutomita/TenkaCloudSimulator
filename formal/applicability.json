@@ -1,40 +1,26 @@
 {
   "version": 1,
-  "base_sha": "13924b405e8360778bb3f6ee2cd0c43a17eeb354",
+  "base_sha": "898ed26952d2fada2631eb88dae7653da5b78614",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1f0fd624d8452e69a29fc4b10f356b76b06015785eb71f3fea5276847b06fd4e",
+      "sha256": "9d0b8d8bc1eda6e202b226610c9c1051d8796c6e4f7a6b2e4799e0a7638207d1",
       "disposition": "formal-infrastructure",
-      "reason": "Add only one focused ordinary Service Bus queue saved settings Node test, preserving platform Ubuntu 24.04, sandboxed SSM/Trace, jobs, policy and pins.",
+      "reason": "Add one scoped ordinary saved Logging sink parser step. Keep existing Service Bus/Cosmos, Cloud Trace/Compute checks, Ubuntu 24.04 and every previous aggregate dependency/security pin.",
       "models": []
     },
     {
-      "path": "README.md",
-      "sha256": "4fd29005d5c2c09d98866600b4d7906d73aacd63b6522e383443b64f35dc4643",
+      "path": "docs/gcp-catalog.md",
+      "sha256": "855cc58b6e61083700bd99deaa80d4bfb2663ca0e41217996aadd8e5c0b96605",
       "disposition": "documentation",
-      "reason": "Link the existing Azure Resource Manager console with the scoped selected Service Bus queue delivery settings, not a new provider or type.",
-      "models": []
-    },
-    {
-      "path": "docs/azure-catalog.md",
-      "sha256": "a9b28d14fe7dde617a239ffbe1fc30c3ed3804a42508618cb042bf7ceb98fd31",
-      "disposition": "documentation",
-      "reason": "Document exact saved selected queue settings and boundaries, preserved raw JSON, no effective behavior or new queue operations.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "6408358fb4e4cbdc0d40320d8dfd94322b2500fb3d686856c236738281a64f75",
-      "disposition": "documentation",
-      "reason": "Explain selected resource group, namespace and queue metadata projected from existing native read only; missing, disabled and empty stay distinct.",
+      "reason": "Explain existing native project sink Get and saved view boundaries without adding actions, destination access or routing.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "bbe34c2045eb3634a4d5aeb7cebfd0eba011b99150dae3889d2b50e6012c394a",
+      "sha256": "82e1b7d86ed564dda1ba6b2e391d5bfc7d6fb9e98cfb2bc165795747371eaba5",
       "disposition": "modeled",
-      "reason": "Rebuild the shared console for scoped Service Bus queue presentation, preserving modeled prior Azure Blob row access and the separate Cosmos/NSG behavior.",
+      "reason": "Keep existing catalog reply epoch and independent Azure console artifact behavior while adding scoped saved Logging sink display.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -43,22 +29,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing Azure Blob row-target binding to unchanged prior bundled handlers only; not proof of new Service Bus UI, delivery semantics, IAM, wire, browser timing or JavaScript refinement."
+          "limits": "Existing generated JavaScript scope of unrelated unchanged Azure Blob row/download behavior only, not new GCP Logging UI, authorization, HTTP or semantic proof."
         }
       ]
     },
     {
-      "path": "test/console/azure_arm_servicebus_delivery_dom.cjs",
-      "sha256": "9fee155c23b7c9b6d1f050b4164c80e045967c0ee5c90f60a93b6e0bc0d90aeb",
+      "path": "test/console/gcp_logging_sink_detail_dom.cjs",
+      "sha256": "b87e4fa0d740456a976bf2fdbf9b054b2772a7e4edd697a40931edf18c7381ae",
       "disposition": "test-support",
-      "reason": "Authentic retained local ARM/SQLite selected queue read-only witness with stale namespace, mismatched document, IAM denial, persisted state and cleanup.",
+      "reason": "Authentic scoped retained loopback Logging HTTP/SQLite and distinct controlled invalid-response tests with prior project exclusions.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9870d69fc2b72163aaf31306c3c6289bf45a09bed31547703a64388e3d2286f0",
+      "sha256": "04bcac34a13403f3642aab557fe0bdec5228ee57be91a7bc1d9c3586e9486f99",
       "disposition": "modeled",
-      "reason": "Bind two new Service Bus view modules and existing ARM adapter to the pinned graph/digests; unchanged provider catalog and dependencies.",
+      "reason": "Bind exact new catalog rendering modules and compiled bundle to the existing locked graph/digests, without changes to provider registration or dependencies.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -66,15 +52,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior."
+          "limits": "Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b0534fbef0ee9701def534d2583473dde440d5f2f47f628c09d14ef45f581255",
+      "sha256": "e598443f6a3b4806eb33a26999dd14e2ffbe1273ee49e6db9b757b57fa8ab380",
       "disposition": "modeled",
-      "reason": "Bind two new Service Bus view modules and existing ARM adapter to the pinned graph/digests; unchanged provider catalog and dependencies.",
+      "reason": "Bind exact new catalog rendering modules and compiled bundle to the existing locked graph/digests, without changes to provider registration or dependencies.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -82,36 +68,45 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior."
+          "limits": "Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-arm-servicebus-queue-settings.jsx",
-      "sha256": "f532af8d5b6718a0aa07445b1bf6e468dc55a94eae81a48ac4addbe44ff2b266",
+      "path": "tools/console/src/gcp-catalog.jsx",
+      "sha256": "512e458140bdc3f88fc8930598284555a33a058c3915a48e184a94aa8b8ea9cb",
+      "disposition": "modeled",
+      "reason": "Keep existing catalog reply epoch and independent Azure console artifact behavior while adding scoped saved Logging sink display.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Existing finite current-reply and unmount scope for the shared catalog view; no proof of Logging identity matching, stored fields, IAM, native persistence, React, DOM, HTTP or engine refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/gcp-logging-sink.jsx",
+      "sha256": "46a5f78bef2da3b07da89c30e8b4835ab02666a9a04e468beb6268941d4328f4",
       "disposition": "presentation",
-      "reason": "Present the fixed seven saved values or explicit absence/invalid-shape; no edit, runtime, target traversal or additional request.",
+      "reason": "Present only matching saved sink fields/literal filters with explicit omission and invalid shape, never a destination link or route execution.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm-servicebus-queue-settings.mjs",
-      "sha256": "4e550b2c888cfa97dcbbd991c4bb549cd84b0edaa9ffabe018b4577970a02e7d",
+      "path": "tools/console/src/gcp-logging-sink.mjs",
+      "sha256": "06c67c8963f5cc8c2e1319d695db5e97c21cc171a86e0192bae1b6bd1761676b",
       "disposition": "presentation",
-      "reason": "Validate exact selected subscription, group, namespace, name, type and ID, and seven native saved fields; not IAM or storage behavior.",
+      "reason": "Provide presentation-only selected-project native descriptor and response guards and saved field projection, not IAM or provider behavior.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm.jsx",
-      "sha256": "3cf84b4b7a17b0ef4eb1691d84175ebc64ae65d7b9c1eb562a5adfb9e45e23d6",
+      "path": "tools/console/test/gcp-logging-sink.test.mjs",
+      "sha256": "4bd186f6258d68927414753486cad5d5fdc7b8b2dddb7eba63b2d67fc7c5137a",
       "disposition": "presentation",
-      "reason": "Reuse one actual selected Queues_Get response for read-only settings; loading/foreign scope refuses; existing other resource panes unchanged.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/azure-arm-servicebus-queue-settings.test.mjs",
-      "sha256": "95592f4f5c34d1c1544e6c6675703a22f8a15eb594c97670ce6e638354fe4d92",
-      "disposition": "presentation",
-      "reason": "Development-only selected queue/scope and exact saved-values parser tests.",
+      "reason": "Development-only narrow parser/selected-project tests including absent, malformed and false values.",
       "models": []
     }
   ]
