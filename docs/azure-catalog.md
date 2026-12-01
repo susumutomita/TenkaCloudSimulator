@@ -118,6 +118,16 @@ deletes with an inline confirmation. It uses the same native ARM requests and
 descriptors. At 390 px the type menu collapses behind a disclosure button.
 Complex official members remain available through SDKs and the API reference.
 
+In **Network security groups**, opening a saved group shows **Inbound security
+rules** and **Outbound security rules**, ordered by numeric priority within
+each direction. These read-only tables show the custom rules from the selected
+group's existing [Network Security Groups Get](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-security-groups/get?view=rest-virtualnetwork-2025-09-01)
+response at the catalog's `2026-03-01` API version, including saved source and
+destination addresses and port ranges. An
+empty section means no custom rule was saved for that direction. The raw resource
+JSON remains available below. The view neither edits rules nor displays Azure's
+default or effective rules, and no packets are filtered by the simulator.
+
 The [Azure catalog API reference](/_simulator/docs/azure-catalog.html) serves one
 OpenAPI 3.1 document per provider, generated from the same embedded subsets.
 

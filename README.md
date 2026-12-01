@@ -209,7 +209,8 @@ console, CloudFormation adapter or Challenge integration.
 - **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
-  [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md).
+  [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
+  ([view saved custom network security rules](docs/azure-catalog.md#console-and-api-reference)).
   [PCS queue associations](docs/pcs-queue-associations.md) validate local group IDs
   within their stored cluster and protect referenced group deletion. New child
   ARNs follow the official hierarchy; old saved rows retain their identities
