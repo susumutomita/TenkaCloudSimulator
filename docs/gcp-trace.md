@@ -38,6 +38,8 @@ A PATCH accepts a JSON object with a nonempty `traces` array. Every trace suppli
 
 ### View a saved trace
 
-In the simulator Console, select **Google Cloud → Trace → Trace explorer** while acting as the configured project owner. Enter an RFC 3339 start and end time and choose **Search traces**. The viewer lists up to 25 trace IDs per page. Open a trace to see its span observations in ingestion order, including exact decimal span and parent IDs, timestamps, kind, name and labels. Repeated observations appear as separate rows. Use the v1 SDK or the embedded Scalar PATCH operation to ingest spans. The viewer reads the same local state.
+In the simulator Console, select **Google Cloud → Trace → Trace explorer** while acting as the configured project owner. If you have the trace ID, paste it in **Open a saved trace** and choose **Open trace**, as in [Google Cloud's Trace ID lookup](https://docs.cloud.google.com/trace/docs/finding-traces). The console reads that trace from the same local project even if it is not in the current list or time interval. **Back to traces** returns to the page you were on.
+
+To browse, enter an RFC 3339 start and end time and choose **Search traces**. The viewer lists up to 25 trace IDs per page. Both paths open the same detail view with span observations in ingestion order, including exact decimal span and parent IDs, timestamps, kind, name and labels. Repeated observations appear as separate rows. Use the v1 SDK or the embedded Scalar PATCH operation to ingest spans. The viewer reads the same local state.
 
 The v2 write methods, agents, exporters, external telemetry and service-wide monitoring are outside this subset. Cloud Trace v1 defines no per-trace delete operation. The [official SDK acceptance](../test/e2e/gcp_trace_sdk.py) creates isolated temporary databases, verifies state across restart and removes both teams' state after shutdown. [Issue #376](https://github.com/susumutomita/TenkaCloudSimulator/issues/376)

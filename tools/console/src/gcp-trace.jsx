@@ -14,7 +14,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {GCPConsoleContext} from './gcp-console-shell.jsx';
-import {cloudTrace} from './gcp-trace.mjs';
+import {cloudTrace, traceIDFromInput} from './gcp-trace.mjs';
 
 function recentRange() {
   const end = Date.now();
@@ -29,42 +29,54 @@ export default function GCPTraceView({request, capability}) {
   const [draft, setDraft] = useState(recentRange), [range, setRange] = useState(recentRange);
   const [items, setItems] = useState([]), [detail, setDetail] = useState(null);
   const [selected, setSelected] = useState(''), [page, setPage] = useState('list');
+  const [lookupId, setLookupId] = useState(''), [lookupInvalid, setLookupInvalid] = useState(false);
   const [tokens, setTokens] = useState(['']), [pageIndex, setPageIndex] = useState(0), [next, setNext] = useState('');
-  const [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState(''), [detailError, setDetailError] = useState('');
+  const error = page === 'list' ? listError : detailError;
   const pending = useRef(null);
 
   function cancel() { pending.current?.abort(); pending.current = null; }
   function begin() {
     cancel();
     const handle = new AbortController(); pending.current = handle;
-    setError(''); setLoading(true);
+    setLoading(true);
     return handle;
   }
   const active = handle => pending.current === handle && !handle.signal.aborted;
   async function load(query, token = '', index = 0, history = ['']) {
     const handle = begin();
-    setPage('list'); setSelected(''); setDetail(null); setItems([]); setNext('');
+    setPage('list'); setListError(''); setSelected(''); setDetail(null); setItems([]); setNext('');
     setRange({...query}); setTokens(history); setPageIndex(index);
     try {
       const result = await api.list(query, token, handle.signal);
       if (active(handle)) { setItems(result.traces); setNext(result.nextPageToken); }
     } catch (cause) {
-      if (active(handle)) setError(cause.message);
+      if (active(handle)) setListError(cause.message);
     } finally { if (active(handle)) setLoading(false); }
   }
   async function choose(id) {
     const handle = begin();
-    setPage('detail'); setSelected(id); setDetail(null);
+    setPage('detail'); setDetailError(''); setSelected(id); setDetail(null);
     try {
       const result = await api.get(id, handle.signal);
       if (active(handle)) setDetail(result);
     } catch (cause) {
-      if (active(handle)) setError(cause.message);
+      if (active(handle)) setDetailError(cause.message);
     } finally { if (active(handle)) setLoading(false); }
   }
-  function back() { cancel(); setPage('list'); setSelected(''); setDetail(null); setLoading(false); setError(''); }
+  function openTrace(event) {
+    event.preventDefault();
+    // A pending list read has not committed a page yet. Let it settle so Back
+    // leads to the already loaded page rather than an interrupted load.
+    if (loading) return;
+    const id = traceIDFromInput(lookupId);
+    setLookupInvalid(!id);
+    if (id) choose(id);
+  }
+  function back() { cancel(); setPage('list'); setSelected(''); setDetail(null); setLoading(false); setDetailError(''); }
   useEffect(() => {
-    const initial = recentRange(); setDraft(initial); load(initial);
+    const initial = recentRange(); setDraft(initial); setLookupId(''); setLookupInvalid(false); load(initial);
     return cancel;
   }, [api]);
   useEffect(() => { shell?.setProject(capability.project); }, [shell, capability.project]);
@@ -88,6 +100,16 @@ export default function GCPTraceView({request, capability}) {
     <SpaceBetween size="l">
       {error && <Alert type="error" header={t('Could not load trace data', 'トレースを取得できませんでした')}>{error}</Alert>}
       {page === 'list' ? <>
+        <form onSubmit={openTrace} aria-label={t('Open a saved trace', '保存済みトレースを開く')}>
+          <Form actions={<Button formAction="submit" disabled={loading}>{t('Open trace', 'トレースを開く')}</Button>}>
+            <Container header={<Header variant="h2">{t('Open a saved trace', '保存済みトレースを開く')}</Header>}>
+              <FormField label={t('Trace ID', 'トレース ID')} controlId="gcp-trace-id-lookup"
+                errorText={lookupInvalid ? t('Enter a nonzero trace ID with 32 hexadecimal characters.', '0 以外の 32 桁の十六進数トレース ID を入力してください。') : undefined}>
+                <Input value={lookupId} disabled={loading} onChange={({detail}) => { setLookupId(detail.value); setLookupInvalid(false); }}/>
+              </FormField>
+            </Container>
+          </Form>
+        </form>
         <form onSubmit={event => { event.preventDefault(); load({...draft}); }}>
           <Form actions={<Button variant="primary" formAction="submit" loading={loading}>{t('Search traces', 'トレースを検索')}</Button>}>
             <Container header={<Header variant="h2">{t('Time range', '期間')}</Header>}>

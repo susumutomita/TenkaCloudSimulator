@@ -46,6 +46,7 @@ def run():
                  'startTime': stamp, 'endTime': end},
             ]
             ids = [f'{index:032x}' for index in range(1, 27)]
+            lookup_id, missing_id = ids[10], 'f' * 32
             owner = api(team, team.token, project)
             other = api(peer, peer.token, project)
             records = [{'projectId': project, 'traceId': identifier,
@@ -64,6 +65,7 @@ def run():
             assert len(before['traces']) == 26 and before['traces'][0]['spans'] == spans
             snapshots = frame(team.database), frame(peer.database)
             collection = f'/_simulator/providers/gcp/cloudtrace/v1/projects/{project}/traces'
+            readable_paths = {collection} | {f'{collection}/{trace}' for trace in (ids[0], lookup_id, missing_id)}
             outside, errors, wire = [], [], []
             with playwright.chromium.launch(executable_path=str(executable), chromium_sandbox=True) as browser:
                 def context_for(token):
@@ -104,7 +106,7 @@ def run():
                         if target.path == '/_simulator/providers/gcp/storage/v1/b':
                             assert parse_qs(target.query) == {'project': [project], 'maxResults': ['100']}
                             return
-                        assert target.path in (collection, collection + '/' + ids[0])
+                        assert target.path in readable_paths
                         assert request.redirected_from is None and request.header_value('cookie')
                         for header in ('authorization', 'x-simulator-token', 'x-simulator-access-role', 'x-simulator-service'):
                             assert not request.header_value(header)
@@ -113,6 +115,8 @@ def run():
                             assert set(query) in ({'startTime', 'endTime', 'view', 'pageSize'},
                                                   {'startTime', 'endTime', 'view', 'pageSize', 'pageToken'})
                             assert query['view'] == ['MINIMAL'] and query['pageSize'] == ['25']
+                        else:
+                            assert not target.query
                         wire.append((target.path, parse_qs(target.query)))
 
                     page.on('request', observe)
@@ -127,6 +131,37 @@ def run():
                     page.get_by_role('button', name='Next page', exact=True).click()
                     expect(table.get_by_role('button', name=ids[-1], exact=True)).to_be_visible()
                     expect(table.get_by_role('button', name=re.compile('^[0-9a-f]{32}$'))).to_have_count(1)
+                    expect(table.get_by_role('button', name=lookup_id, exact=True)).to_have_count(0)
+                    lookup = page.get_by_label('Trace ID', exact=True)
+                    direct_path = collection + '/' + lookup_id
+                    before_lookup = len(wire)
+                    lookup.fill('0' * 32)
+                    page.get_by_role('button', name='Open trace', exact=True).click()
+                    expect(lookup).to_have_attribute('aria-invalid', 'true')
+                    assert len(wire) == before_lookup
+                    lookup.fill(' ' + lookup_id.upper() + ' ')
+                    with page.expect_response(lambda r: urlsplit(r.url).path == direct_path) as direct:
+                        lookup.press('Enter')
+                    assert direct.value.status == 200
+                    saved_direct = owner.traces().get(projectId=project, traceId=lookup_id).execute(num_retries=0)
+                    assert direct.value.json() == saved_direct
+                    expect(page.get_by_role('heading', name='Trace details', exact=True)).to_be_visible()
+                    expect(table.get_by_role('row')).to_have_count(2)
+                    page.get_by_role('button', name='Back to traces', exact=True).click()
+                    expect(table.get_by_role('button', name=ids[-1], exact=True)).to_be_visible()
+                    expect(page.get_by_role('button', name='Next page', exact=True)).to_be_disabled()
+                    assert wire[before_lookup:] == [(direct_path, {})]
+
+                    lookup.fill(missing_id)
+                    absent_path = collection + '/' + missing_id
+                    with page.expect_response(lambda r: urlsplit(r.url).path == absent_path) as absent:
+                        page.get_by_role('button', name='Open trace', exact=True).click()
+                    assert absent.value.status == 404 and absent.value.json()['error']['status'] == 'NOT_FOUND'
+                    expect(page.get_by_text('Could not load trace data', exact=True)).to_be_visible()
+                    expect(table.get_by_text('No span observations loaded.', exact=True)).to_be_visible()
+                    page.get_by_role('button', name='Back to traces', exact=True).click()
+                    expect(table.get_by_role('button', name=ids[-1], exact=True)).to_be_visible()
+                    assert wire[before_lookup:] == [(direct_path, {}), (absent_path, {})]
                     page.get_by_role('button', name='Previous page', exact=True).click()
                     table.get_by_role('button', name=ids[0], exact=True).click()
                     expect(page.get_by_role('heading', name='Trace details', exact=True)).to_be_visible()
@@ -155,6 +190,8 @@ def run():
                     page.get_by_role('combobox', name='言語', exact=True).select_option('en')
                     page.get_by_role('button', name='Back to traces', exact=True).click()
                     expect(table.get_by_role('button', name=ids[0], exact=True)).to_be_visible()
+                    expect(page.get_by_label('Trace ID', exact=True)).to_be_visible()
+                    assert_reflow(page)
                     start_input = page.get_by_label('Start time (RFC 3339)', exact=True)
                     end_input = page.get_by_label('End time (RFC 3339)', exact=True)
                     valid_start, valid_end = start_input.input_value(), end_input.input_value()
@@ -205,6 +242,7 @@ def run():
     assert not Path(directory).exists()
     print(json.dumps({'ok': True, 'binarySha256': digest, 'sdkSeededTraces': 26,
                       'duplicateSpanObservations': 3, 'paging': True, 'nativeErrorRecovery': True,
+                      'directTraceLookup': True,
                       'japaneseNarrow': True, 'peerUnchanged': True, 'restart': True,
                       'participantHidden': True, 'cleanup': True, 'externalCloud': False}))
 
