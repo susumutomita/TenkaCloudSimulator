@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import {serviceAvailable, servicesForProvider, serviceFromHash, hashForService, providerForService} from '../src/console-navigation.mjs';
+import {trafficSplitScope} from '../src/gcp-appengine-traffic-split.mjs';
 
 const source = fs.readFileSync(new URL('../src/gcp-appengine.jsx', import.meta.url), 'utf8');
 const compiled = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
@@ -24,13 +25,33 @@ function harness(props) {
     useEffect(fn, deps) { const i = cursor++; if (!slots[i] || !deps || !equal(slots[i].deps, deps)) { const old = slots[i]; slots[i] = {deps, cleanup: old?.cleanup}; effects.push(() => { old?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
   const module = {exports: {}};
-  vm.runInNewContext(compiled, {module, exports: module.exports, console, require: id => id === 'react' ? react : id === './i18n.jsx' ? {useLocale: () => ({t: (en, ja) => props.locale === 'ja' ? ja : en})} : id === './gcp-console-shell.jsx' ? {GCPConsoleContext: null} : {}});
-  const render = () => { cursor = 0; tree = module.exports.default(props); for (const effect of effects.splice(0)) effect(); cursor = 0; tree = module.exports.default(props); return tree; };
-  const all = (node = tree) => node && typeof node === 'object' ? [node, ...(node.children || []).flat(Infinity).flatMap(child => all(child))] : [];
+  const imports = new Map([
+    ['react', react],
+    ['./i18n.jsx', {useLocale: () => ({t: (en, ja) => props.locale === 'ja' ? ja : en})}],
+    ['./gcp-console-shell.jsx', {GCPConsoleContext: null}],
+    ['./gcp-appengine-traffic-split.mjs', {trafficSplitScope}],
+    // The editor itself is driven with real React and the local native API by the DOM fixture.
+    ['./gcp-appengine-traffic-split.jsx', {__esModule: true, default: 'app-engine-traffic-split'}],
+    ['./gcp-storage.css', {}],
+    ['./gcp-appengine.css', {}],
+  ]);
+  vm.runInNewContext(compiled, {module, exports: module.exports, console, require: id => {
+    assert.ok(imports.has(id), 'unexpected App Engine console test import: ' + id);
+    return imports.get(id);
+  }});
+  const flushPassiveEffects = () => { for (const effect of effects.splice(0)) effect(); };
+  const render = ({deferPassive = false} = {}) => {
+    cursor = 0; tree = module.exports.default(props);
+    if (!deferPassive) flushPassiveEffects();
+    cursor = 0; tree = module.exports.default(props); return tree;
+  };
+  const nodes = node => node && typeof node === 'object' ? [node, ...(node.children || []).flat(Infinity).flatMap(nodes)] : [];
+  const all = () => nodes(tree);
   render();
-  return {api: module.exports, render, all, text: () => JSON.stringify(tree)};
+  return {api: module.exports, render, all, flushPassiveEffects, text: () => JSON.stringify(tree)};
 }
-const flush = async h => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); h.render(); };
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+const flush = async h => { await settle(); h.render(); };
 const plain = value => JSON.parse(JSON.stringify(value));
 const response = (status, body) => ({status, text: async () => JSON.stringify(body)});
 
@@ -83,6 +104,7 @@ test('a missing application offers creation and reloads only after the acknowled
   assert.deepEqual(links, [h.api.dataPlaneURL(appEngine.dataPlane, h.api.versionHost('v1', 'default', 'tenkacloud-local'))]);
   assert.equal(links[0], '/_simulator/providers/gcp/appspot/v1-dot-default-dot-tenkacloud-local.appspot.com/');
   assert.match(h.text(), /v1 100%/);
+  assert.doesNotMatch(h.text(), /Split traffic/, 'creation and one existing version do not expose the multi-version editor');
 });
 
 test('a refused write stays visible and does not reload', async () => {
@@ -99,6 +121,60 @@ test('a refused write stays visible and does not reload', async () => {
   assert.equal(calls.length, reads + 1);
   assert.match(h.text(), /409: An App Engine application already exists/);
   assert.match(h.text(), /アプリケーションを作成/);
+});
+
+test('a just-opened split editor is not retired by the newly selected service’s pending passive effect', async () => {
+  const project = appEngine.project;
+  const methods = ['apps.services.get', 'apps.services.patch', 'apps.services.versions.list'];
+  const name = id => 'apps/' + project + '/services/' + id;
+  const service = id => ({id, name: name(id), split: {allocations: {v1: 1}}});
+  const version = (id, owner) => ({id, name: name(owner)+'/versions/'+id,
+    runtime: 'python312', env: 'standard', servingStatus: 'SERVING'});
+  const calls = [];
+  const request = async url => {
+    calls.push(url);
+    if (url.endsWith('/services?pageSize=100')) return response(200, {services: [service('default'), service('api')]});
+    if (url.includes('/ingressRules')) return response(200, {ingressRules: []});
+    if (url.includes('/versions?')) {
+      const owner = url.includes('/services/api/') ? 'api' : 'default';
+      return response(200, {versions: ['v1','v2'].map(id=>version(id,owner))});
+    }
+    assert.equal(url, endpoint+'v1/apps/'+project);
+    return response(200, {id: project, locationId: 'us-central', servingStatus: 'SERVING'});
+  };
+  const props = {appEngine: {...appEngine, methods}, request};
+  const h = harness(props);
+  await flush(h);
+  const button = label => h.all().find(n => n.type === 'button' && n.children.includes(label));
+  button('api').props.onClick();
+
+  // Hold only the mock hook runtime’s pending passive callbacks. All promises
+  // from actual view load have completed. Model a user's click on the *newly
+  // committed* enabled action before that commit's passive callbacks are flushed.
+  await settle();
+  h.render({deferPassive: true});
+  assert.match(h.text(), /Versions of api/);
+  assert.equal(button('api').props['aria-pressed'], true);
+  const trigger = button('Split traffic');
+  assert.ok(trigger && !trigger.props.disabled);
+  assert.ok(calls.includes(endpoint+'v1/'+name('api')+'/versions?pageSize=100'));
+  trigger.props.onClick();
+  h.flushPassiveEffects();
+  h.render();
+  const editor = () => h.all().find(n => n.type === 'app-engine-traffic-split');
+  assert.equal(editor()?.props.scope.path, endpoint+'v1/'+name('api'),
+    'the new matching editor remains mounted after passive retirement');
+  assert.equal(editor().props.request, request);
+
+  // Changing the auth-bound request retires the prior subtree immediately;
+  // switching back subsequently must not revive the obsolete editor.
+  props.request = async url => request(url);
+  h.render({deferPassive: true});
+  assert.equal(editor(), undefined);
+  h.flushPassiveEffects();
+  props.request = request;
+  h.render();
+  assert.equal(editor(), undefined);
 });
 
 test('App Engine is a Google Cloud route only when its capability is advertised', () => {

@@ -1,33 +1,40 @@
 {
   "version": 1,
-  "base_sha": "7d36ceb02ef0f85399453a658b5e3350d5b2eb15",
+  "base_sha": "36970fbfe298f9f1fc4a1e64d8c6b37db4894101",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "e09390c85396a4b66e804f0905367d587508141362a8bc27a69071b1a40cb85a",
+      "disposition": "formal-infrastructure",
+      "reason": "Register the new provider helper checks in the existing App Engine CI step without replacing prior tests, workflow conditions, permissions, action references or required gates.",
+      "models": []
+    },
+    {
       "path": "README.md",
-      "sha256": "a3eb9f2b6da71a41aaab7577b773563e7abcfefcce2a5b3ed4853f93886e266d",
+      "sha256": "9325f466c728db7894b8312741b69e5576bccaea644e6b6f3f0e7641c711f9c3",
       "disposition": "documentation",
-      "reason": "Describe the bounded Standard topic creation entry point, preserving existing messaging references.",
+      "reason": "Link the local App Engine console workflow without changing the advertised runtime, app deployment, native routing, or firewall scope.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "f33de8527a5ed74a5c277bd087c638d33cf0ab26d2cfdcdb0b8c37157abd7e3f",
+      "sha256": "dad454a241606385539d3c99a4565be9ac902c2502669f3526f8a4782fa6d7f8",
       "disposition": "documentation",
-      "reason": "Document independent write/read acknowledgment, existing selected-scope authority, retired-view behavior, and explicit non-features.",
+      "reason": "Describe the existing owner-bound transaction, independent read-back, and explicit non-atomic preflight and local configuration boundaries.",
       "models": []
     },
     {
-      "path": "docs/sns.md",
-      "sha256": "6300f92c992aecfdfb17c18146af3d0d69e6b5a00cc6dcc6294ffc6f8eefe807",
+      "path": "docs/gcp-appengine.md",
+      "sha256": "20be06c21052d266948cd3ade91cbfa33adf0bbd784eb7a5933275a0733ba862",
       "disposition": "documentation",
-      "reason": "State the official bounded Standard create flow, explicit read-only retry, idempotency and independent IAM actions; preserve native limits.",
+      "reason": "Document the App Engine Versions workflow, method and decimal precision, read-only retry, the race after preflight, and no traffic migration or delivery verification.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "dbae32cc730b11b10195e3c4ece5688c26f376f814eb35eaf5aaf2d7d0db579a",
+      "sha256": "8d9f92325a5d8fbfcc629e98980659950ead33bd898231c24b2cfc7f0e0be9e8",
       "disposition": "modeled",
-      "reason": "Regenerate the embedded app with exact admitted SNS Standard creation and prior view lifecycle preservation.",
+      "reason": "Rebuild the shared embedded app for the scoped editor while retaining all existing neighboring views. Use the existing exact generated SNS artifact scope only.",
       "models": [
         {
           "id": "SNSConsoleResponseAdmission",
@@ -37,29 +44,22 @@
             "AbortInhibitsCallback",
             "OnlyCurrentTopicUpdates"
           ],
-          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
+          "limits": "Shared generated JS already declares the unchanged SNS bounded projected admission, current requests, and response scope. This binding does not verify the new App Engine split editor, parser, read-before-write, atomicity, persisted state or browser refinement; executable tests check those separately."
         }
       ]
     },
     {
-      "path": "test/console/sns-subscriptions.test.mjs",
-      "sha256": "201f78322e789065b159b5df2ad05bedcd3ad2c4d27dde2ac8795d47e4262669",
+      "path": "test/console/gcp_appengine_traffic_split_dom.cjs",
+      "sha256": "3815da59a1ca7842b61e2fca8a3e570472b96035cab32ecfef51796ddecc0ef7",
       "disposition": "test-support",
-      "reason": "Add exact Query/form/response and error/selection checks without removing existing subscription checks.",
-      "models": []
-    },
-    {
-      "path": "test/console/sns_create_topic_dom.cjs",
-      "sha256": "b3ca3b7407860535cd41235a8b099bee981b388faed9658bbb909da48dc8d6b6",
-      "disposition": "test-support",
-      "reason": "Use real isolated authenticated native fixtures for first/duplicate writes, independent denied list/GET/create, stale-view retirement, correct persisted state and cleanup.",
+      "reason": "Mount the real editor with local authenticated native API, checking immediate fresh-service click, version labels, fractional percentages, stale reads, denial, no replay, and durable SQLite state. Tests do not serve a deployed version.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b7ad80d3f13616c77540570710db41efeb7e93ebb604313acad709c359b054b6",
+      "sha256": "fb4346570e031b2f8d54ae2cbc17482f115563a3216f28b5bed7599eeac33502",
       "disposition": "modeled",
-      "reason": "Bind the exact rebuilt app byte digests; CSS, package lock and licenses unchanged.",
+      "reason": "Rebuild the pinned shared console manifest with the two exact App Engine input modules. Existing packages, legal assets, backend, and other view source are unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -67,15 +67,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing published shared artifact scope for unchanged ECR path. Does not establish SNS type validation, HTTP, state or build refinement; direct tests and deterministic assets are separate."
+          "limits": "These existing shared artifact declarations bind the unmodified ECR projection and have no claim over the App Engine workflow, native state, browser scheduling, module resolution, or build correctness. Deterministic asset checks are separate."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "7c257fc8c434510b0f8860b8e08d830539a11929968cd6740bc69a008998b94c",
+      "sha256": "b4f30649973792957a653cdfc7a5b22ea30a81a5cd602ef19be18cc166b05089",
       "disposition": "modeled",
-      "reason": "Bind the known pinned graph and exact changed SNS inputs; all existing provider routes and dependencies retained.",
+      "reason": "Rebuild the pinned shared console manifest with the two exact App Engine input modules. Existing packages, legal assets, backend, and other view source are unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -83,45 +83,44 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing published shared artifact scope for unchanged ECR path. Does not establish SNS type validation, HTTP, state or build refinement; direct tests and deterministic assets are separate."
+          "limits": "These existing shared artifact declarations bind the unmodified ECR projection and have no claim over the App Engine workflow, native state, browser scheduling, module resolution, or build correctness. Deterministic asset checks are separate."
         }
       ]
     },
     {
-      "path": "tools/console/src/sns-client.mjs",
-      "sha256": "9d46ce366456aa87e62d91b12b56427b9a1db2e01b12142b2a091f6412f71c9d",
-      "disposition": "modeled",
-      "reason": "Project exact selected regional native CreateTopic and GetTopicAttributes responses and admit only the bounded Standard inputs; preserve existing subscriptions.",
-      "models": [
-        {
-          "id": "SNSConsoleResponseAdmission",
-          "properties": [
-            "OnlyOneCurrentFlight",
-            "NoLateVisibleEffect",
-            "AbortInhibitsCallback",
-            "OnlyCurrentTopicUpdates"
-          ],
-          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
-        }
-      ]
+      "path": "tools/console/src/gcp-appengine-traffic-split.jsx",
+      "sha256": "64a683e01f9f7f3fe1b14abc74a1883a89992fe2ba460bf2c8f3bc7b87094789",
+      "disposition": "presentation",
+      "reason": "Local presentation state validates preflight and read-back, admits one in-flight action, and does not override the native App Engine state, ownership, or serving decisions.",
+      "models": []
     },
     {
-      "path": "tools/console/src/sns.jsx",
-      "sha256": "d6a9450fb662f1c748cb061d0aa7c52ca725b3526fedc88a1f01c825e662e9a1",
-      "disposition": "modeled",
-      "reason": "Add the existing authorized Standard topic flow with separated ack and verified read, explicit read-only retry and retained current operation frame.",
-      "models": [
-        {
-          "id": "SNSConsoleResponseAdmission",
-          "properties": [
-            "OnlyOneCurrentFlight",
-            "NoLateVisibleEffect",
-            "AbortInhibitsCallback",
-            "OnlyCurrentTopicUpdates"
-          ],
-          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
-        }
-      ]
+      "path": "tools/console/src/gcp-appengine-traffic-split.mjs",
+      "sha256": "4b729b97bace7bfccaaee637c3934e4bac2387ba9abb330a3c3dcf5b8e5d9426",
+      "disposition": "presentation",
+      "reason": "Converts percentages and validates scoped responses for existing services.get, services.versions.list, and services.patch. The native persistent transitions, routes and AppEngineTraffic model remain unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/gcp-appengine.jsx",
+      "sha256": "d11a27dd656f52fcb65c7c1f250f00fc35c05de6cb50eab7ad985ba1621045a0",
+      "disposition": "presentation",
+      "reason": "Mount the existing owner-scoped optional editor for an advertised complete service version set. Retire editor state only for an obsolete request or exact target path; preserve freshly opened current state and prior provider operations.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/gcp-appengine-traffic-split.test.mjs",
+      "sha256": "6b34e310075cd180ca20ee10706af9d0f38961e243e8b42db0d3bd67e0924c7d",
+      "disposition": "presentation",
+      "reason": "Development-only browser helper checks for exact percentages, selected local API shape and native response scope; no product runtime or state.",
+      "models": []
+    },
+    {
+      "path": "tools/console/tests/gcp-appengine.test.mjs",
+      "sha256": "40b3404d3eda05cd3f3ff6caade5ceccda36b8d63efc9d5586153394b687192e",
+      "disposition": "presentation",
+      "reason": "Development-only request and URL harness binds the actual scope helper and preserves prior checks. A scheduled immediate new-service click survives deferred passive callbacks; old request identity cannot revive an editor.",
+      "models": []
     }
   ]
 }

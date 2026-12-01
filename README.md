@@ -178,7 +178,8 @@ console, CloudFormation adapter or Challenge integration.
 - **Other clouds:** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md),
   [Azure Blob console: download the selected revision](docs/azure-blob.md#download-from-the-console),
   [Azure Blob conditional and CRC64 read limits](docs/azure-blob.md#single-range-download-subset),
-  [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md),
+  [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md)
+  ([edit and verify a saved traffic split in the console](docs/gcp-appengine.md#console)),
   [Cloud DNS (bounded zone and record changes; Console SRV editor)](docs/acceptance/gcp-cloud-dns.md),
   [Cloud Trace v1 ingestion, Trace explorer and paginated views](docs/gcp-trace.md),
   [Google Cloud console](docs/gcp-console.md), [Azure console](docs/azure-console.md),
