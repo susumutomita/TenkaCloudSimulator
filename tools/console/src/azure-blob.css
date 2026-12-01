@@ -24,7 +24,9 @@
 .azure-resource-menu p{font-size:12px;color:#565656;margin-top:20px}.azure-work-pane{min-width:0}
 .azure-local-banner{font-size:12px;margin:0 0 12px;color:#565656;overflow-wrap:anywhere}.azure-command-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--az-border);padding:0 0 7px;margin-bottom:12px}
 .azure-command-bar button{border:0;color:var(--az-blue);padding:5px 10px}.azure-command-bar button:disabled{background:#fff;color:#737373}
-.azure-page-filter{display:block;margin-bottom:8px}.azure-result-count{font-size:12px;color:#565656;margin:6px 0}
+.azure-prefix-search{display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.azure-prefix-search label{display:grid;gap:3px;flex:1 1 14rem;min-width:0}
+.azure-page-filter{display:block;margin-bottom:8px}.azure-page-filter summary{font-size:12px;color:var(--az-blue);cursor:pointer}.azure-result-count{font-size:12px;color:#565656;margin:6px 0}
 .azure-table-scroll{max-width:100%;overflow-x:auto}.azure-blob-view table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
 .azure-blob-view th,.azure-blob-view td{padding:10px 8px;border-bottom:1px solid #e1dfdd;text-align:start;vertical-align:top;overflow-wrap:anywhere}
 .azure-blob-view th{font-weight:600}.azure-blob-view th:first-child,.azure-blob-view td:first-child{width:36px}
@@ -64,3 +66,5 @@
 .azure-blob-view .azure-blob-actions-trigger[aria-disabled=true]{color:#737373;cursor:default}
 .azure-blob-row-actions{margin-top:4px;padding:3px;border:1px solid var(--az-border);background:#fff;box-shadow:0 2px 5px #0002}
 .azure-blob-row-actions button{min-height:32px;max-width:100%;padding:2px 4px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+
+.azure-result-count strong{overflow-wrap:anywhere}

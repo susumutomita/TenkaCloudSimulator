@@ -46,6 +46,8 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
   useEffect(()=>{if(rowMenu!==null)rowDownload.current?.focus();},[rowMenu]);
   const [properties,setProperties]=useState(null);
   const [container,setContainer]=useState(''),[rows,setRows]=useState([]),[next,setNext]=useState(''),[selection,setSelection]=useState([]),[filter,setFilter]=useState('');
+  // Only the prefix of the last successful list belongs to its continuation marker.
+  const [prefix,setPrefix]=useState(''), [prefixDraft,setPrefixDraft]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[modal,setModal]=useState(''),[name,setName]=useState(''),[confirm,setConfirm]=useState(''),[files,setFiles]=useState([]),[overwrite,setOverwrite]=useState('');
   useEffect(()=>{const node=pane.current;if(!node)return;if(modal&&!node.open){opener.current=document.activeElement;node.showModal();firstField.current?.focus();}else if(!modal&&node.open){node.close();opener.current?.focus();}},[modal]);
   const lifecycle=useRef({active:true,epoch:0,controller:null,busy:false}),downloadURLs=useRef(new Set());
@@ -70,12 +72,14 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
     try{await task(native,controller.signal,current);}catch(e){if(life.active&&life.epoch===epoch)setError(e?.message==='BrowserDotSegment'?'This browser cannot safely address a standalone dot path segment. Use a native client for this exact blob name.':errorText(e));}
     finally{clearTimeout(timer);if(life.active&&life.epoch===epoch){life.busy=false;life.controller=null;setBusy(false);}}
   }
-  async function fetchPage(native,signal,current,c,marker='') {
-    const query=new URLSearchParams(c?{restype:'container',comp:'list',maxresults:'100'}:{comp:'list',maxresults:'100'});if(marker)query.set('marker',marker);
+  async function fetchPage(native,signal,current,c,marker='',requestedPrefix=c===container?prefix:'') {
+    const query=new URLSearchParams(c?{restype:'container',comp:'list',maxresults:'100'}:{comp:'list',maxresults:'100'});
+    if(requestedPrefix)query.set('prefix',requestedPrefix);
+    if(marker)query.set('marker',marker);
     const page=await listing(await native((c?containerPath(c):base)+'?'+query),!!c,signal);
-    if(current()){setContainer(c);setRows(page.rows);setNext(page.next);setSelection([]);setFilter('');}
+    if(current()){setContainer(c);setRows(page.rows);setNext(page.next);setSelection([]);setFilter('');setPrefix(requestedPrefix);setPrefixDraft(requestedPrefix);}
   }
-  const load=(c=container,marker='')=>perform((native,signal,current)=>fetchPage(native,signal,current,c,marker));
+  const load=(c=container,marker='',requestedPrefix)=>perform((native,signal,current)=>fetchPage(native,signal,current,c,marker,requestedPrefix));
   useEffect(()=>{
     const life=lifecycle.current;life.active=true;load('');
     return()=>{life.active=false;++life.epoch;life.busy=false;life.controller?.abort();for(const u of downloadURLs.current)URL.revokeObjectURL(u);downloadURLs.current.clear();};
@@ -186,8 +190,13 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
           </details>}
           <button type="button" disabled={busy||!selected} onClick={()=>open(container?'delete-blob':'delete-container')}>{t('Delete','削除')}</button>
         </div>
-        <label className="azure-page-filter"><span className="azure-visually-hidden">{t('Filter this page by name','このページを名前で絞り込み')}</span><input type="search" placeholder={t('Filter this page by name','このページを名前で絞り込み')} value={filter} onChange={e=>{setFilter(e.target.value);dismissRowMenu();}}/></label>
-        <p className="azure-result-count" role="status">{busy?t('Loading storage resources','ストレージ リソースを読み込み中'):t(`${rows.length} on this page`, `このページに ${rows.length} 件`)}</p>
+        <form className="azure-prefix-search" role="search" aria-label={t('Search by name prefix','名前の前方一致検索')} onSubmit={event=>{event.preventDefault();load(container,'',prefixDraft);}}>
+          <label><span>{t('Name starts with','名前の先頭が一致')}</span><input type="search" maxLength={2048} disabled={busy||!validAccount} value={prefixDraft} onChange={event=>setPrefixDraft(event.target.value)}/></label>
+          <button type="submit" disabled={busy||!validAccount}>{t('Search','検索')}</button>
+          {(prefix||prefixDraft)&&<button type="button" disabled={busy||!validAccount} onClick={()=>load(container,'','')}>{t('Clear search','検索をクリア')}</button>}
+        </form>
+        <details className="azure-page-filter"><summary>{t('Filter this page by name','このページを名前で絞り込み')}</summary><label><span className="azure-visually-hidden">{t('Filter this page by name','このページを名前で絞り込み')}</span><input type="search" value={filter} onChange={e=>{setFilter(e.target.value);setSelection([]);dismissRowMenu();}}/></label></details>
+        <p className="azure-result-count" role="status">{busy?t('Loading storage resources','ストレージ リソースを読み込み中'):<>{t(`${rows.length} on this page`, `このページに ${rows.length} 件`)}{prefix&&<> · {t('Name starts with: ','名前の先頭: ')}<strong>{prefix}</strong></>}</>}</p>
         <div className="azure-table-scroll"><table aria-label={container?t('Blobs','BLOB'):t('Containers','コンテナー')} aria-busy={busy}>
           <thead><tr><th scope="col"><span className="azure-visually-hidden">{t('Select','選択')}</span></th><th scope="col">{t('Name','名前')}</th><th scope="col">{t('Last modified','最終更新日時')}</th>{container?<><th scope="col">{t('Blob type','BLOB の種類')}</th><th scope="col">{t('Size (bytes)','サイズ (バイト)')}</th><th scope="col" className="azure-blob-actions-column"><span className="azure-visually-hidden">{t('Actions','操作')}</span></th></>:<th scope="col">{t('Anonymous access level','匿名アクセス レベル')}</th>}</tr></thead>
           <tbody>{rows.filter(row=>row.name.toLowerCase().includes(filter.toLowerCase())).map(row=>{
@@ -212,9 +221,9 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
             </tr>;
           })}</tbody>
         </table></div>
-        {!busy&&!rows.length&&<p className="azure-empty">{container?t('No blobs on this page. Upload a block blob to get started.','このページに BLOB はありません。ブロック BLOB をアップロードしてください。'):t('No containers on this page. Create a private container to get started.','このページにコンテナーはありません。非公開のコンテナーを作成してください。')}</p>}
+        {!busy&&!rows.length&&<p className="azure-empty">{prefix?t('No names match this prefix.','この文字列で始まる名前はありません。'):container?t('No blobs on this page. Upload a block blob to get started.','このページに BLOB はありません。ブロック BLOB をアップロードしてください。'):t('No containers on this page. Create a private container to get started.','このページにコンテナーはありません。非公開のコンテナーを作成してください。')}</p>}
         <div className="azure-pagination"><button type="button" disabled={busy||!validAccount} onClick={()=>load()}>{t('First page','最初のページ')}</button><button type="button" disabled={busy||!next} onClick={()=>load(container,next)}>{t('Next page','次のページ')}</button></div>
-        <details className="azure-limits"><summary>{t('Local support and limits','ローカルでの対応範囲と制限')}</summary><p>{t('Block blobs up to 8 MiB. No snapshots, versions, soft delete, tiers, SAS, Entra sign-in or ARM account creation. Container deletion removes all its blobs. Dot-segment names require a native client. Filtering applies only to the current page.','ブロック BLOB は最大 8 MiB です。スナップショット、バージョン、論理削除、階層、SAS、Entra 認証、ARM アカウント作成は未対応です。コンテナー削除で内部の BLOB も削除します。ドットセグメント名にはネイティブクライアントが必要です。絞り込みは現在のページのみ対象です。')}</p></details>
+        <details className="azure-limits"><summary>{t('Local support and limits','ローカルでの対応範囲と制限')}</summary><p>{t('Block blobs up to 8 MiB. No snapshots, versions, soft delete, tiers, SAS, Entra sign-in or ARM account creation. Container deletion removes all its blobs. Dot-segment names require a native client. Prefix search uses the native list across pages; the page filter only narrows the visible page.','ブロック BLOB は最大 8 MiB です。スナップショット、バージョン、論理削除、階層、SAS、Entra 認証、ARM アカウント作成は未対応です。コンテナー削除で内部の BLOB も削除します。ドットセグメント名にはネイティブクライアントが必要です。前方一致検索は全件が対象です。ページの絞り込みは現在のページのみに適用します。')}</p></details>
       </div>
     </div>
     <dialog ref={pane} className="azure-action-pane" aria-labelledby="azure-pane-title" onCancel={e=>{e.preventDefault();closePane();}}>

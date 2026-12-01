@@ -1,28 +1,49 @@
 {
   "version": 1,
-  "base_sha": "7ff0fbc7115d59f1e1ffe09180b3c246a83e9cdd",
+  "base_sha": "878b2644bd03047341b9bdf55e2d148ce1b487fc",
   "changes": [
     {
+      "path": "docs/azure-console.md",
+      "sha256": "40c2aeff60af83d96b591a9a3aeac69a2ab9e15f0abecd6e1a55db1889c43b72",
+      "disposition": "documentation",
+      "reason": "Explains native prefix search vs the visible-page filter and the existing authenticated list boundary.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.css",
+      "sha256": "9fdf1ebf1a0d894355606ee9491e8041e17a61a0a3c7e636bf776d60626a7dca",
+      "disposition": "presentation",
+      "reason": "Deterministically compiled shared styles; only Azure Blob search form and visible-page filter styles change.",
+      "models": []
+    },
+    {
       "path": "internal/server/web/app.js",
-      "sha256": "2f15b5912206e8252f08e13cbb8e94a347d7b82e717a58abb67e3f0e75280a9f",
+      "sha256": "ea3c56f8afbf4c36a8fc9b048a82d3f637e10aa1735f79a921331f06eff07269",
       "disposition": "modeled",
-      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
+      "reason": "Regenerates the embedded console after an Azure Blob list-only change; existing row-download response admission remains in scope.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "AzureBlobRowDownload",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
           ],
-          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
+          "limits": "Binding preserves the existing bounded download contract in this shared bundle. This model does not prove native prefix selection, marker pagination, or JavaScript/HTTP refinement. Focused mounted-view checks exercise the separate list behavior."
         }
       ]
     },
     {
+      "path": "test/console/azure_blob_prefix_dom.cjs",
+      "sha256": "34b26caf5e9c34a5b0bc260a302a501e7cf45122f86d01b700ea9c05a00a3572",
+      "disposition": "test-support",
+      "reason": "Exercises off-page names, case-sensitive prefix, scope-bound continuation, search clearing and actual rejection handling in the mounted view.",
+      "models": []
+    },
+    {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "735253874490c38ae97754a56810b3327dce28b88ed2155af41d03351803167c",
+      "sha256": "aac818037358deb3922dc67be6400875cc2b39f4ade41c69f062aed855307fac",
       "disposition": "modeled",
-      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
+      "reason": "Build provenance binds the regenerated app.js and CSS. Existing ECR setting logic and the model itself remain unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -30,15 +51,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
+          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f02442829a0d39c4db7b61943b0d78059359609ccc9d5b4b8a17180999691e3b",
+      "sha256": "f13bb9ab348c5bad55cf68e4cdb130c96860d1bb357178e12af6b07b554bb8c9",
       "disposition": "modeled",
-      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
+      "reason": "Updates the compiled input and output inventory without changing dependencies, ECR setting logic or the model.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -46,32 +67,40 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
+          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
         }
       ]
     },
     {
-      "path": "tools/console/src/console-navigation.mjs",
-      "sha256": "28377cc2a196806c470b1e2fa668318038645e1d5ef7fe6873a27f08688a51dc",
+      "path": "tools/console/src/azure-blob.css",
+      "sha256": "27c92f6b41118daed8a6279db046bb505c9209e76a26695ee8256e4a82e6d36c",
+      "disposition": "presentation",
+      "reason": "Search form and visible-page filter styles only, with no effect on provider operations.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-blob.jsx",
+      "sha256": "ab386e2ddacf331f4b20f3be991f9b7bf3bb2ffbeed2661d9c1d609788779373",
       "disposition": "modeled",
-      "reason": "Preserve existing scoped console contracts while routing the CloudWatch Logs search results to the existing read-only Logs pane.",
+      "reason": "Native read-only prefix stays tied to the last successful list and its opaque marker. Existing properties and download epochs remain in scope; no provider, identity or mutation changes.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "AzurePropertiesEpoch",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
+            "AcceptedOnlyCurrent",
+            "ClearedWhenClosed"
           ],
-          "limits": "Existing bounded view or bundle scope only. This declaration does not model search ranking, route strings, JS build/refinement, browser navigation or the native AWS protocol. CloudWatch source and served app checks cover that change separately."
+          "limits": "Existing bounded properties lifetime only; this model does not cover list prefix, marker or the list-screen state machine. The mounted-view regression verifies those separately."
+        },
+        {
+          "id": "AzureBlobRowDownload",
+          "properties": [
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly"
+          ],
+          "limits": "Existing bounded row download only. Does not model list prefix/pagination, actual HTTP/XML or JavaScript/browser refinement."
         }
       ]
-    },
-    {
-      "path": "tools/console/test/cloudwatch-navigation.test.mjs",
-      "sha256": "08f8e7f191b8e297423f3b7c1a96e1d7a023a646309e8280da21fe04207da105",
-      "disposition": "presentation",
-      "reason": "Checks exact CloudWatch product/child selection, scope and previous route behavior.",
-      "models": []
     }
   ]
 }
