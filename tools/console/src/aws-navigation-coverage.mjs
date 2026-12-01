@@ -156,7 +156,6 @@ const limitation = (model, operation, disposition) => Object.freeze({model, oper
 export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('timestream-write', 'DescribeEndpoints', 'reference-only'),
   limitation('timestream-query', 'DescribeEndpoints', 'reference-only'),
-  limitation('sesv2', 'TestRenderEmailTemplate', 'reference-only'),
   limitation('athena', 'StartQueryExecution', 'not-selected'),
   limitation('cloudtrail', 'StartLogging', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),

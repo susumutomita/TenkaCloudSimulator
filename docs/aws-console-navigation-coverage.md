@@ -14,6 +14,10 @@ The ECR repository detail in the AWS service catalog can edit the saved image ta
 
 Opening the editor takes a revision of the selected repository. If an intervening native write or replacement invalidates that revision, the local editor rejects the save and requires refresh and reopening. The console reads the exact repository through the native ECR API before reporting success. This changes saved simulator metadata only; it does not push or pull images or execute a real registry policy.
 
+### SES stored template preview
+
+For an existing Email template in the AWS service catalog, the authenticated console offers a preview of its saved content using the native [SES v2 MIME preview](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_TestRenderEmailTemplate.html). The action accepts a flat JSON object of example strings and displays the returned MIME as text only, not as active HTML. It uses the existing exact template and Region, and still requires native `ses:TestRenderEmailTemplate` authorization. The preview does not change template settings, send mail or simulate delivery. The catalog preview is limited to ordinary template names beginning with a letter, digit, underscore or hyphen (up to 128 characters; additional letters, digits, underscores, dots and hyphens); this includes the [standard template identifier range used by AWS CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-ses-template-template.html#cfn-ses-template-template-templatename). The native API is unchanged.
+
 ## Read the ledger
 
 [`aws-navigation-coverage.mjs`](../tools/console/src/aws-navigation-coverage.mjs) assigns each reviewed product an explicit primary landing and, when appropriate, child destinations. A primary landing is a proposed menu entry, not evidence of an existing menu card. A child may have a valid direct URL or native API while sharing its parent's product card. Examples:
@@ -35,7 +39,7 @@ The types intentionally differ:
 | `catalog-panel` | Source inspection identified a model-specific panel reached inside the generic catalog. | A separate product or a completed run. |
 | `named-catalog-landing` | An advertised product can use a validated existing catalog route to select one exact model and Region. | A new dedicated route or SDK model, or a successful native operation. |
 | `catalog-bridge` | Source inspection identified the existing table query bridge for the resource-less Timestream Query model. | A standalone Query editor or automatic query/write on entry. |
-| `reference-only` | The operation is selected but no console action is counted for it. Examples are Timestream `DescribeEndpoints` and SES `TestRenderEmailTemplate`. | An unsupported native API, a product card, or a runnable browser workflow. |
+| `reference-only` | The operation is selected but no console action is counted for it. An example is Timestream `DescribeEndpoints`. | An unsupported native API, a product card, or a runnable browser workflow. |
 | `not-selected` | The pinned official model knows the operation, but the reviewed local selection deliberately omits it. | Any inference about accepted operations not included in this ledger. |
 
 Examples of `not-selected` are Athena `StartQueryExecution`, CloudTrail `StartLogging`, ECR `InitiateLayerUpload`, EMR `RunJobFlow` and Serverless `StartJobRun`, AppConfig `StartDeployment`, Image Builder `CreateImage` and `StartImagePipelineExecution`, and Timestream `CreateScheduledQuery`. InfluxDB is explicitly a different, unselected model. The generic simulator `Service catalog` tool is not the *AWS Service Catalog* product, which has its own `servicecatalog` model.
