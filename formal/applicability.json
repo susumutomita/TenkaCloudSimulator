@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "6dc54610abb8724560fda3f8d1f0f29ba3d135fc",
+  "base_sha": "02abc75fc150c33c1635974e6b0e57b04fabf91c",
   "changes": [
     {
       "path": "docs/azure-console.md",

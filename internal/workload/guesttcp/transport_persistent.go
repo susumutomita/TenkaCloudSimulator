@@ -348,7 +348,14 @@ func (p *ProbeExchange) supervise() {
 	case <-p.nic.base.ctx.Done():
 	case <-p.engine.ctx.Done():
 	}
-	p.abort(errors.Join(p.ctx.Err(), p.engine.ctx.Err(), p.nic.base.ctx.Err()), false)
+	engineErr := p.engine.ctx.Err()
+	if engineErr == context.Canceled && context.Cause(p.engine.ctx) == errProbePeerRefused {
+		// A refused connect retires this private engine. Do not let its
+		// cleanup race mask the actual refusal as an authority cancellation.
+		// Genuine child/request or shared NIC cancellation still takes effect.
+		engineErr = errProbePeerRefused
+	}
+	p.abort(errors.Join(p.ctx.Err(), engineErr, p.nic.base.ctx.Err()), false)
 	p.beginClose()
 	// Do not revoke the session while its queued/selected output is unsettled.
 	// Cancellation of the external session itself is intentionally not graceful.

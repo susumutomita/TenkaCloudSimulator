@@ -100,7 +100,8 @@ class PublicHarness:
         tree = source_tree()
         definitions = []
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef):
+            if (isinstance(node, ast.FunctionDef)
+                    or isinstance(node, ast.ClassDef) and node.name == 'ProbeEvidenceError'):
                 definitions.append(node)
             elif isinstance(node, ast.Assign):
                 try:
@@ -327,6 +328,26 @@ class RehearsalPublicOutputTests(unittest.TestCase):
         self.assert_private_text_absent(self.h.console.getvalue())
         for key in ('stdout', 'stderr', 'transcript', 'unknownShape'):
             self.assertNotIn(key, check)
+
+    def test_probe_readiness_exposes_only_fixed_reason_command_and_end(self):
+        entry = self.h.call('phase', 'operate')
+        detail = {'reason': 'control-outcome-unavailable', 'command': 'read',
+                  'end': 'budget-exhausted', 'body': RAW, 'header': RAW, 'receipt': RAW}
+        other = self.h.call('phase', 'grade')
+        other['probeReadiness'] = detail
+        entry['probeReadiness'] = detail
+        self.h.call('save')
+        saved = self.h.saved()
+        self.assertEqual(saved['phases'][0]['probeReadiness'],
+                         {'reason': 'control-outcome-unavailable', 'command': 'read',
+                          'end': 'budget-exhausted'})
+        self.assertNotIn('probeReadiness', saved['phases'][1])
+        entry['probeReadiness'] = {'reason': RAW, 'command': RAW, 'end': RAW, 'id': RAW}
+        self.h.call('save')
+        self.assertNotIn('probeReadiness', self.h.saved()['phases'][0])
+        self.assert_private_text_absent(self.h.saved())
+        self.assert_private_text_absent(self.h.console.getvalue())
+        self.assert_private_text_absent((self.h.work / 'simulator.log').read_text())
 
     def test_failed_check_records_false_and_propagates(self):
         entry = self.h.call('phase', 'cleanup')
