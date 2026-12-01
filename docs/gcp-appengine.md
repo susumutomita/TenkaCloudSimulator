@@ -154,6 +154,25 @@ versions and traffic, stops, starts and deletes versions, sends all traffic to
 one version, manages firewall rules and opens the local version URL. It uses
 the same admin API requests as SDKs.
 
+Under **Versions**, choose **Split traffic** when the service has at least two
+serving versions. Choose IP, COOKIE or RANDOM and enter percentages that add up
+to 100%; leave stopped and excluded versions at 0%. IP uses whole percentages;
+COOKIE and RANDOM accept one decimal place. This follows the [App Engine
+traffic split workflow](https://docs.cloud.google.com/appengine/docs/standard/splitting-traffic)
+using the existing [services.patch](https://docs.cloud.google.com/appengine/docs/admin-api/reference/rest/v1/apps.services/patch)
+with `updateMask=split` for the one selected service. **Send all traffic here**
+remains available on the original versions list.
+
+The editor reads the saved split when it opens, checks it and the selected
+versions' serving status before submitting,
+and rereads it after the write. Acceptance and matching saved values are distinct:
+if read-back does not confirm the submitted configuration, check it again without
+resending the write. The preflight reads can detect changes they already see;
+the native patch has no atomic condition. If another client changes the split
+or stops a selected version after its last preflight read, the patch can still
+be accepted. A fresh read shows the saved configuration, not whether those
+versions are serving requests. Gradual migration is not implemented.
+
 ## State, persistence and teams
 
 State lives in provider-owned SQLite tables (`gcp_appengine_*`). Foreign keys

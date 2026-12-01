@@ -102,7 +102,9 @@ jobs:
       - name: Check Lambda source draft and deploy boundaries
         run: node --test tools/console/tests/lambda-*.test.mjs
       - name: Check App Engine console request, split and URL helpers
-        run: node --test tools/console/tests/gcp-appengine.test.mjs
+        run: >-
+          node --test tools/console/tests/gcp-appengine.test.mjs
+          tools/console/test/gcp-appengine-traffic-split.test.mjs
       - name: Check immutable release packaging and refusal regressions
         run: python3 test/ci/release_pipeline.py
       - name: Check bounded SNS Console and reference request contracts

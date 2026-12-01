@@ -1,6 +1,8 @@
 import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import {GCPConsoleContext} from './gcp-console-shell.jsx';
+import AppEngineTrafficSplit from './gcp-appengine-traffic-split.jsx';
+import {trafficSplitScope} from './gcp-appengine-traffic-split.mjs';
 import './gcp-storage.css';
 import './gcp-appengine.css';
 
@@ -54,6 +56,8 @@ export default function GCPAppEngineView({request, appEngine}) {
   const [app, setApp] = useState({state: 'loading'});
   const [services, setServices] = useState([]), [service, setService] = useState('default');
   const [versions, setVersions] = useState([]), [rules, setRules] = useState([]);
+  const [versionsComplete, setVersionsComplete] = useState(false);
+  const [splitEditor, setSplitEditor] = useState(null), splitTrigger = useRef(null);
   const [location, setLocation] = useState(locations[0]?.locationId || '');
   const [deploy, setDeploy] = useState({service: 'default', id: '', source: '', env: ''});
   const [rule, setRule] = useState({priority: '', action: 'DENY', sourceRange: '', description: ''});
@@ -64,7 +68,14 @@ export default function GCPAppEngineView({request, appEngine}) {
   useEffect(() => () => { alive.current = false; revision.current++; }, []);
   const shell = useContext(GCPConsoleContext);
   useEffect(() => { shell?.setProject(project); }, [shell, project]);
-  useEffect(() => shell?.registerNavigation(() => { setNotice(null); load(); }), [shell]);
+  useEffect(() => shell?.registerNavigation(() => { setSplitEditor(null); setNotice(null); load(); }), [shell]);
+  const splitServicePath = appURL(endpoint, project, 'services', service);
+  useEffect(() => {
+    // A newly committed service can already receive a click before this
+    // passive effect runs. Retire only the previous request/target, not a
+    // freshly opened editor for the current service.
+    setSplitEditor(editor => editor && (editor.request !== request || editor.scope.path !== splitServicePath) ? null : editor);
+  }, [request, splitServicePath]);
   async function call(url, options = {}) {
     const response = await request(url, {...options, headers: {'Content-Type': 'application/json', ...options.headers}});
     const text = await response.text();
@@ -77,7 +88,7 @@ export default function GCPAppEngineView({request, appEngine}) {
       try { application = await call(appURL(endpoint, project)); }
       catch (e) {
         if (!notFound(e)) throw e;
-        if (valid(epoch)) { setApp({state: 'missing'}); setServices([]); setVersions([]); setRules([]); }
+        if (valid(epoch)) { setApp({state: 'missing'}); setServices([]); setVersions([]); setVersionsComplete(false); setRules([]); }
         return;
       }
       const [listed, firewall] = await Promise.all([
@@ -91,6 +102,7 @@ export default function GCPAppEngineView({request, appEngine}) {
       if (!valid(epoch)) return;
       setApp({state: 'ready', value: application}); setServices(all); setService(chosen || 'default');
       setVersions(page.versions || []); setRules(firewall.ingressRules || []);
+      setVersionsComplete(Array.isArray(page.versions) && !page.nextPageToken);
     } catch (e) { if (valid(epoch)) setError(e.message); } finally { if (valid(epoch)) setLoading(false); }
   }
   useEffect(() => { if (endpoint && project) load(); }, [endpoint, project]);
@@ -157,6 +169,7 @@ export default function GCPAppEngineView({request, appEngine}) {
   const noticeText = notice && notices[notice.kind] ? t(notices[notice.kind][0](notice.name), notices[notice.kind][1](notice.name)) : '';
   const current = services.find(s => s.id === service);
   const allocations = current?.split?.allocations || {};
+  const splitScope = versionsComplete && trafficSplitScope(appEngine, current, versions);
   const confirm = (key, label, action) => pending === key
     ? <><button type="button" className="gcp-storage-danger" disabled={busy} onClick={action}>{t('Confirm delete ', '削除を確定: ') + label}</button>
       <button type="button" disabled={busy} onClick={() => setPending('')}>{t('Cancel', 'キャンセル')}</button></>
@@ -186,6 +199,16 @@ export default function GCPAppEngineView({request, appEngine}) {
   </section>;
   const a = app.value || {};
   const serving = a.servingStatus === 'SERVING';
+  if (splitEditor && splitEditor.request === request && splitEditor.scope.project === project && splitEditor.scope.service === service
+      && splitScope?.path === splitEditor.scope.path) {
+    return <section className="gcp-storage gcp-appengine" aria-labelledby={ids + 'title'}>
+      <h1 id={ids + 'title'} className="gcp-storage-title">App Engine</h1>
+      <AppEngineTrafficSplit request={request} scope={splitEditor.scope} onClose={() => {
+        setSplitEditor(null);
+        void load(service).finally(() => requestAnimationFrame(() => splitTrigger.current?.focus()));
+      }}/>
+    </section>;
+  }
   return <section className="gcp-storage gcp-appengine" aria-labelledby={ids + 'title'}>
     {header}
     {(appEngine?.bounds || []).map(b => <p key={b} className="gcp-storage-limits">{b}</p>)}
@@ -213,7 +236,12 @@ export default function GCPAppEngineView({request, appEngine}) {
       </table>
     </div>
 
-    <h2 id={ids + 'versions'}>{t('Versions of ', 'バージョン: ') + (current ? service : '—')}</h2>
+    <div className="gcp-storage-toolbar">
+      <h2 id={ids + 'versions'}>{t('Versions of ', 'バージョン: ') + (current ? service : '—')}</h2>
+      {splitScope && <button type="button" ref={splitTrigger} disabled={busy || loading} onClick={() => {
+        setNotice(null); setPending(''); setSplitEditor({scope: splitScope, request});
+      }}>{t('Split traffic', 'トラフィックを分割')}</button>}
+    </div>
     <div className="gcp-storage-table-scroll" role="region" aria-labelledby={ids + 'versions'} tabIndex={0}>
       <table aria-busy={loading}>
         <caption>{t('Versions', 'バージョン')} ({current ? versions.length : 0})</caption>

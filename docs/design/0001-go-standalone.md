@@ -162,6 +162,8 @@ Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cl
 
 [Cloud Storage の Configuration タブ](../gcp-console.md#bucket-configuration)は、ユーザーがタブを開いたときだけ、同じローカル認可の経路で選択バケットの既存の `buckets.get` を呼ぶ。名前とプロジェクト番号が一致する保存済みメタデータのみ表示する。画面や選択の変更後は古い応答を表示しない。設定変更や認可の追加はなく、既存の Objects タブと保存状態は変えない。
 
+[App Engine コンソールのトラフィック分割](../gcp-appengine.md#console)は、固定プロジェクトの既存のローカル認可を使い、選択したサービスのバージョンに対する配分を既存の `services.patch` に渡す。送信前に保存値と稼働状態を読み直し、受領後は同じサービスの保存値を再読して確認する。未確認なら読み取りだけを再試行する。事前確認後の変更や停止を排除する原子的な条件はなく、実際の配信や段階移行を確認する機能ではない。
+
 Google Compute の空の Cross-Site network は global scope の SQLite レコードとして扱う。名前と説明を保存し、変更、完了した operation、再試行用の応答を同じトランザクションで記録する。物理接続と wire group の要求は拒否する。[対応する操作](../coverage-assessment.md#cross-site-interconnect)
 
 
