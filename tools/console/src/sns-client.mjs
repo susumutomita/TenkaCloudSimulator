@@ -1,5 +1,6 @@
 // Native SNS Query only. Endpoint values are request data, never destinations.
 export const SNS_ENDPOINT_PROTOCOLS = Object.freeze(['http', 'https']);
+const account = '000000000000';
 const namespace = 'http://sns.amazonaws.com/doc/2010-03-31/';
 const invalid = () => new Error('Invalid local SNS response.');
 
@@ -13,14 +14,27 @@ function element(node, name, optional = false) {
   if (optional && found.length === 0) return null;
   throw invalid();
 }
-function content(node, name) {
+function content(node, name, allowEmpty = false) {
   const child = element(node, name);
-  if (child.children.length !== 0 || !child.textContent) throw invalid();
+  if (child.children.length !== 0 || (!allowEmpty && !child.textContent)) throw invalid();
   return child.textContent;
 }
 
+function topicArnPrefix(region) {
+  return 'arn:aws:sns:' + region + ':' + account + ':';
+}
+
+export function isStandardTopicName(name) {
+  return typeof name === 'string' && name.length >= 1 && name.length <= 256 && !/[^A-Za-z0-9_-]/.test(name);
+}
+
+export function isTopicDisplayName(value) {
+  return typeof value === 'string' && value.length <= 200 && [...value].length <= 100
+    && !/[\u0000-\u001f\ud800-\udfff\ufffe\uffff]/u.test(value);
+}
+
 export function isLocalTopicArn(value, region) {
-  const prefix = 'arn:aws:sns:' + region + ':000000000000:';
+  const prefix = topicArnPrefix(region);
   return typeof value === 'string' && value.startsWith(prefix)
     && /^(?:[A-Za-z0-9_-]{1,256}|[A-Za-z0-9_-]{1,251}\.fifo)$/.test(value.slice(prefix.length));
 }
@@ -89,6 +103,33 @@ export function snsClient(request, region, parse = text => new DOMParser().parse
   }
 
   return {
+    async createStandardTopic(name, displayName, signal) {
+      if (!isStandardTopicName(name) || !isTopicDisplayName(displayName)) throw new Error('Invalid local SNS topic name or display name.');
+      const fields = displayName === '' ? {Name: name} : {
+        Name: name,
+        'Attributes.entry.1.key': 'DisplayName',
+        'Attributes.entry.1.value': displayName,
+      };
+      const result = await query('CreateTopic', fields, signal);
+      const arn = content(result, 'TopicArn');
+      if (arn !== topicArnPrefix(region) + name) throw invalid();
+      return arn;
+    },
+    async getTopicAttributes(arn, signal) {
+      const result = await query('GetTopicAttributes', {TopicArn: topicArn(arn)}, signal);
+      const attributes = new Map();
+      for (const entry of entries(element(result, 'Attributes'), 'entry')) {
+        const key = content(entry, 'key');
+        if (attributes.has(key)) throw invalid();
+        attributes.set(key, content(entry, 'value', true));
+      }
+      const displayName = attributes.get('DisplayName');
+      const fifo = attributes.get('FifoTopic');
+      if (attributes.get('TopicArn') !== arn || attributes.get('Owner') !== account
+          || !isTopicDisplayName(displayName) || (fifo !== undefined && fifo !== 'true' && fifo !== 'false')
+          || (fifo === 'true') !== arn.endsWith('.fifo')) throw invalid();
+      return {displayName, fifo: fifo === 'true'};
+    },
     listTopics: signal => list('ListTopics', {}, 'Topics', 10, member => {
       const arn = content(member, 'TopicArn');
       if (!isLocalTopicArn(arn, region)) throw invalid();

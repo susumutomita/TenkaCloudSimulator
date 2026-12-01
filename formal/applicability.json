@@ -1,57 +1,65 @@
 {
   "version": 1,
-  "base_sha": "9afec07592a2b89c6483b9dbe864461e39473924",
+  "base_sha": "7d36ceb02ef0f85399453a658b5e3350d5b2eb15",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "b76ce89c1397789fd0ccb07bb0fee960bfa2f8fac47b8943817ee2a66e510b6a",
+      "sha256": "a3eb9f2b6da71a41aaab7577b773563e7abcfefcce2a5b3ed4853f93886e266d",
       "disposition": "documentation",
-      "reason": "Point to the Azure operator behavior, including the selected-revision download guide.",
-      "models": []
-    },
-    {
-      "path": "docs/azure-blob.md",
-      "sha256": "5119cab16e477c13a24ecd04bb800319cabaab1e06cbb3a40fae73221491d5af",
-      "disposition": "documentation",
-      "reason": "Record the same supported Get Blob condition, refresh notice and no unconditional retry/version-history limits.",
+      "reason": "Describe the bounded Standard topic creation entry point, preserving existing messaging references.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "17c429960d97c33875746e5375b678e30259807799e09500bf6ce822d8d2e457",
+      "sha256": "f33de8527a5ed74a5c277bd087c638d33cf0ab26d2cfdcdb0b8c37157abd7e3f",
       "disposition": "documentation",
-      "reason": "Explain selected row version read in the existing console/native/storage layers and no authority or write change.",
+      "reason": "Document independent write/read acknowledgment, existing selected-scope authority, retired-view behavior, and explicit non-features.",
+      "models": []
+    },
+    {
+      "path": "docs/sns.md",
+      "sha256": "6300f92c992aecfdfb17c18146af3d0d69e6b5a00cc6dcc6294ffc6f8eefe807",
+      "disposition": "documentation",
+      "reason": "State the official bounded Standard create flow, explicit read-only retry, idempotency and independent IAM actions; preserve native limits.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a218b9ca534722e8b18092ab09c6f71e30020bc11f68eb1a749c32341383248f",
+      "sha256": "dbae32cc730b11b10195e3c4ece5688c26f376f814eb35eaf5aaf2d7d0db579a",
       "disposition": "modeled",
-      "reason": "Regenerate the owned console with the same active view and scoped row download frame and exact source inputs.",
+      "reason": "Regenerate the embedded app with exact admitted SNS Standard creation and prior view lifecycle preservation.",
       "models": [
         {
-          "id": "AzureBlobRowDownload",
+          "id": "SNSConsoleResponseAdmission",
           "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
+            "OnlyOneCurrentFlight",
+            "NoLateVisibleEffect",
+            "AbortInhibitsCallback",
+            "OnlyCurrentTopicUpdates"
           ],
-          "limits": "Existing finite selected row target, current epoch and successful abstract response frame only. Does not model exact ETag matching, conditional HTTP, bytes, cache, session authorization, DOM, or Go/JS refinement; test these independently."
+          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
         }
       ]
     },
     {
-      "path": "test/console/azure_blob_download_etag_dom.cjs",
-      "sha256": "2aa4a1c5419f7491b8768e17d837e53ecfe2dc64c0eedb93dc82acbb0168e1b3",
+      "path": "test/console/sns-subscriptions.test.mjs",
+      "sha256": "201f78322e789065b159b5df2ad05bedcd3ad2c4d27dde2ac8795d47e4262669",
       "disposition": "test-support",
-      "reason": "Exercise real local 412 on prior-list ETag, both toolbar/row actions, exact post-refresh native bytes, malformed listing and response refusal, no fallback, and cleanup.",
+      "reason": "Add exact Query/form/response and error/selection checks without removing existing subscription checks.",
+      "models": []
+    },
+    {
+      "path": "test/console/sns_create_topic_dom.cjs",
+      "sha256": "b3ca3b7407860535cd41235a8b099bee981b388faed9658bbb909da48dc8d6b6",
+      "disposition": "test-support",
+      "reason": "Use real isolated authenticated native fixtures for first/duplicate writes, independent denied list/GET/create, stale-view retirement, correct persisted state and cleanup.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ca4ca87ddcd5e88f72dc9ef0a12c73b56c1097ed470fa797b2d19726e13804ca",
+      "sha256": "b7ad80d3f13616c77540570710db41efeb7e93ebb604313acad709c359b054b6",
       "disposition": "modeled",
-      "reason": "Bind rebuilt JavaScript without CSS, notices or locked dependency changes.",
+      "reason": "Bind the exact rebuilt app byte digests; CSS, package lock and licenses unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -59,15 +67,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Inherited shared artifact graph scope for unchanged ECR behavior only. Not a test/proof of Azure protocol/ETag, generated bytes, or another provider implementation."
+          "limits": "Existing published shared artifact scope for unchanged ECR path. Does not establish SNS type validation, HTTP, state or build refinement; direct tests and deterministic assets are separate."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "08680ea5dbfbb5ba68177f8bfd2f3bb59d385799f09ea9bc3076771ad6a2a09a",
+      "sha256": "7c257fc8c434510b0f8860b8e08d830539a11929968cd6740bc69a008998b94c",
       "disposition": "modeled",
-      "reason": "Bind the verified new Azure JSX leaf in the unchanged locked and shared input graph.",
+      "reason": "Bind the known pinned graph and exact changed SNS inputs; all existing provider routes and dependencies retained.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -75,24 +83,43 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Inherited shared artifact graph scope for unchanged ECR behavior only. Not a test/proof of Azure protocol/ETag, generated bytes, or another provider implementation."
+          "limits": "Existing published shared artifact scope for unchanged ECR path. Does not establish SNS type validation, HTTP, state or build refinement; direct tests and deterministic assets are separate."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-blob.jsx",
-      "sha256": "e94175b08a249e15cf4679c1aa5da331b6ec9bbb649bbbaa9858bf032aa4f9f9",
+      "path": "tools/console/src/sns-client.mjs",
+      "sha256": "9d46ce366456aa87e62d91b12b56427b9a1db2e01b12142b2a091f6412f71c9d",
       "disposition": "modeled",
-      "reason": "Retain the explicit active Azure row/successful bounded byte gate and require exact existing native version confirmation before a download; no backend/auth changes.",
+      "reason": "Project exact selected regional native CreateTopic and GetTopicAttributes responses and admit only the bounded Standard inputs; preserve existing subscriptions.",
       "models": [
         {
-          "id": "AzureBlobRowDownload",
+          "id": "SNSConsoleResponseAdmission",
           "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
+            "OnlyOneCurrentFlight",
+            "NoLateVisibleEffect",
+            "AbortInhibitsCallback",
+            "OnlyCurrentTopicUpdates"
           ],
-          "limits": "Existing finite selected row target, current epoch and successful abstract response frame only. Does not model exact ETag matching, conditional HTTP, bytes, cache, session authorization, DOM, or Go/JS refinement; test these independently."
+          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/sns.jsx",
+      "sha256": "d6a9450fb662f1c748cb061d0aa7c52ca725b3526fedc88a1f01c825e662e9a1",
+      "disposition": "modeled",
+      "reason": "Add the existing authorized Standard topic flow with separated ack and verified read, explicit read-only retry and retained current operation frame.",
+      "models": [
+        {
+          "id": "SNSConsoleResponseAdmission",
+          "properties": [
+            "OnlyOneCurrentFlight",
+            "NoLateVisibleEffect",
+            "AbortInhibitsCallback",
+            "OnlyCurrentTopicUpdates"
+          ],
+          "limits": "Existing bounded SNS current presentation, one operation and admitted-response guards only; no proof of new CreateTopic native persistence/idempotency, Get authorization, HTTP/XML, scheduling, embeddings or React refinement."
         }
       ]
     }

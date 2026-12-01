@@ -38285,7 +38285,7 @@
       "format": "esm"
     },
     "src/sns-client.mjs": {
-      "bytes": 5087,
+      "bytes": 7011,
       "imports": [],
       "format": "esm"
     },
@@ -38294,7 +38294,7 @@
       "imports": []
     },
     "src/sns.jsx": {
-      "bytes": 15074,
+      "bytes": 21779,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38347,6 +38347,11 @@
           "original": "@cloudscape-design/components/input"
         },
         {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/link/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/link"
@@ -38375,6 +38380,11 @@
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
         },
         {
           "path": "node_modules/@cloudscape-design/components/table/index.js",
@@ -40714,7 +40724,7 @@
           "bytesInOutput": 191
         },
         "node_modules/@cloudscape-design/components/button-dropdown/item-element/index.js": {
-          "bytesInOutput": 4440
+          "bytesInOutput": 4443
         },
         "node_modules/@cloudscape-design/components/internal/components/option/highlight-match.js": {
           "bytesInOutput": 759
@@ -40732,7 +40742,7 @@
           "bytesInOutput": 739
         },
         "node_modules/@cloudscape-design/components/button-dropdown/utils/utils.js": {
-          "bytesInOutput": 526
+          "bytesInOutput": 529
         },
         "node_modules/@cloudscape-design/components/button-dropdown/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -40750,7 +40760,7 @@
           "bytesInOutput": 484
         },
         "node_modules/@cloudscape-design/components/button-dropdown/utils/use-button-dropdown.js": {
-          "bytesInOutput": 2679
+          "bytesInOutput": 2680
         },
         "node_modules/@cloudscape-design/components/internal/components/options-list/utils/use-open-state.js": {
           "bytesInOutput": 273
@@ -42295,7 +42305,7 @@
           "bytesInOutput": 22492
         },
         "node_modules/@cloudscape-design/components/button-dropdown/index.js": {
-          "bytesInOutput": 1765
+          "bytesInOutput": 1767
         },
         "node_modules/@cloudscape-design/components/wizard/index.js": {
           "bytesInOutput": 844
@@ -42826,10 +42836,10 @@
           "bytesInOutput": 7191
         },
         "src/sns.jsx": {
-          "bytesInOutput": 11471
+          "bytesInOutput": 17037
         },
         "src/sns-client.mjs": {
-          "bytesInOutput": 2841
+          "bytesInOutput": 3842
         },
         "src/sns.css": {
           "bytesInOutput": 0
@@ -42865,7 +42875,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3248955
+      "bytes": 3255531
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

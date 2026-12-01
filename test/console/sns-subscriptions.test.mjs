@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isLocalTopicArn, snsClient} from '../../tools/console/src/sns-client.mjs';
+import {isLocalTopicArn, isStandardTopicName, isTopicDisplayName, snsClient} from '../../tools/console/src/sns-client.mjs';
 
 const ns = 'http://sns.amazonaws.com/doc/2010-03-31/';
 const region = 'us-east-1';
@@ -128,4 +128,73 @@ test('authorized list permission cannot be inferred from Subscribe and list toke
   await assert.rejects(api.listSubscriptions(topic), /AuthorizationError/);
   assert.equal(calls.filter(call => call.body.Action === 'Subscribe').length, 1);
   await assert.rejects(api.listTopics(), /Invalid local SNS response/);
+});
+
+const pair = (key, value) => node('entry', [node('key', key), node('value', value)]);
+const details = (arn, display, additional = [], owner = '000000000000') => doc('GetTopicAttributes', [
+  node('Attributes', [pair('TopicArn', arn), pair('Owner', owner), pair('DisplayName', display), ...additional]),
+]);
+
+test('standard topic create sends only the native fields and verifies the exact saved display name', async () => {
+  const name = topic.split(':').at(-1);
+  const saved = '  Ops & 雪 😀  ';
+  const {api, calls} = fixture([
+    doc('CreateTopic', [node('TopicArn', topic)]), details(topic, saved, [pair('Policy', '{}')]),
+    doc('CreateTopic', [node('TopicArn', topic)]), details(topic, ''),
+  ]);
+  const {signal} = new AbortController();
+  assert.equal(await api.createStandardTopic(name, saved, signal), topic);
+  assert.deepEqual(await api.getTopicAttributes(topic, signal), {displayName: saved, fifo: false});
+  assert.equal(await api.createStandardTopic(name, '', signal), topic);
+  assert.deepEqual(await api.getTopicAttributes(topic, signal), {displayName: '', fifo: false});
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(call => call.signal === signal));
+  assert.deepEqual(calls.map(({body: {Version, ...body}}) => body), [
+    {Action: 'CreateTopic', Name: name, 'Attributes.entry.1.key': 'DisplayName', 'Attributes.entry.1.value': saved},
+    {Action: 'GetTopicAttributes', TopicArn: topic},
+    {Action: 'CreateTopic', Name: name},
+    {Action: 'GetTopicAttributes', TopicArn: topic},
+  ]);
+});
+
+test('topic validation accepts native scalar limits and refuses unsupported input before dispatch', async () => {
+  const {api, calls} = fixture([]);
+  assert.equal(isStandardTopicName('_-1a'), true);
+  assert.equal(isStandardTopicName('A'.repeat(256)), true);
+  assert.equal(isTopicDisplayName('😀'.repeat(100)), true);
+  for (const name of ['', 'bad.fifo', ' bad', 'bad\n', 'bad:', '雪', 'A'.repeat(257)]) {
+    assert.equal(isStandardTopicName(name), false);
+    await assert.rejects(api.createStandardTopic(name, ''), /Invalid local SNS topic/);
+  }
+  for (const name of ['\t', '\u0000', '\uFFFE', '\uFFFF', '\uD800', '😀'.repeat(101), 'a'.repeat(101)]) {
+    assert.equal(isTopicDisplayName(name), false);
+    await assert.rejects(api.createStandardTopic('valid', name), /Invalid local SNS topic/);
+  }
+  await assert.rejects(api.getTopicAttributes(topic.replace(region,'eu-west-1')), /selected region/);
+  assert.deepEqual(calls, []);
+});
+
+test('topic acknowledgement and read-back reject cross-context and malformed response evidence', async () => {
+  const name = topic.split(':').at(-1);
+  for (const arn of [otherTopic, topic.replace(region, 'us-west-2'), topic.replace('000000000000', '123456789012')]) {
+    await assert.rejects(fixture([doc('CreateTopic', [node('TopicArn', arn)])])
+      .api.createStandardTopic(name, ''), /Invalid local SNS response/);
+  }
+  for (const reply of [
+    details(otherTopic, 'elsewhere'), details(topic, 'wrong owner', [], '123456789012'),
+    details(topic, 'invalid', [pair('FifoTopic', 'true')]),
+    details(topic, 'invalid', [pair('FifoTopic', '')]),
+    details(topic, 'ambiguous', [pair('DisplayName', 'duplicate')]),
+    details(topic, 'x'.repeat(101)),
+    doc('GetTopicAttributes', [node('Attributes', [pair('TopicArn', topic), pair('Owner', '000000000000')])]),
+  ]) await assert.rejects(fixture([reply]).api.getTopicAttributes(topic), /Invalid local SNS response/);
+  const {api, calls} = fixture([
+    doc('CreateTopic', [node('TopicArn', topic)]),
+    {status: 403, root: node('ErrorResponse', [node('Error', [
+      node('Code', 'AuthorizationError'), node('Message', 'IAM evaluation: implicitDeny'),
+    ])])},
+  ]);
+  assert.equal(await api.createStandardTopic(name, ''), topic);
+  await assert.rejects(api.getTopicAttributes(topic), /AuthorizationError/);
+  assert.deepEqual(calls.map(call => call.body.Action), ['CreateTopic', 'GetTopicAttributes']);
 });

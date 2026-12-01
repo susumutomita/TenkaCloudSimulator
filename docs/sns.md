@@ -125,11 +125,30 @@ SQS queue access through their existing IAM policies.
   message attributes, message structure JSON, FIFO deduplication/ordering
   semantics, and CloudFormation `AWS::SNS::Topic` are unsupported. Unsupported
   fields and attributes are rejected.
-- The local Cloudscape SNS page provides bounded HTTP/HTTPS subscriptions.
-  Topic creation and attribute-policy editing are not provided by this view.
-  The local Scalar reference only sends Subscribe, in us-east-1 under the signed-in
+- The local Scalar reference only sends Subscribe, in us-east-1 under the signed-in
   session identity. It does not inherit the Console’s selected exercise identity.
-  Neither surface delivers notifications.
+  The reference does not deliver notifications.
+
+## Standard topics in the console
+
+In the existing SNS view, choose **Create topic**, enter a name and optionally a
+display name, then choose **Create topic** again. The console sends the native
+SNS Query request in the selected Region and uses the returned ARN to verify the
+saved display name with a separate native request. Creating an existing name
+does not modify its saved settings and is not reported as a new creation. An
+acknowledged request is distinct from a verified read; if the read is denied
+or fails, **Refresh topic details** rereads only, without submitting the create
+request again. Both operations use the existing selected identity and require
+their own SNS IAM actions; topic listing permissions are not required to create.
+Use **Open topic** to continue to the existing HTTP/HTTPS subscription view.
+
+This follows the bounded Standard path in the
+[AWS console guide](https://docs.aws.amazon.com/sns/latest/dg/sns-create-topic.html)
+and the native idempotent [CreateTopic](https://docs.aws.amazon.com/sns/latest/api/API_CreateTopic.html)
+and [GetTopicAttributes](https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html)
+wire operations. The console's create form does not expose FIFO, encryption,
+tags, policy editing, other topic management or delivery. No live AWS use or
+authenticated AWS visual comparison is claimed.
 
 ## Subscription read-back
 
@@ -180,9 +199,9 @@ selected region and cannot remove another region's subscription.
 FIFO topic metadata can still be created/read/deleted, but Publish refuses FIFO
 topics because ordering/deduplication/group semantics are not implemented.
 
-CloudFormation and real cloud delivery are not supported. The Console and the
-local API reference expose the bounded HTTP/HTTPS subscription workflow
-described above; the reference can send a real local Subscribe request. Other
+CloudFormation and real cloud delivery are not supported. The console exposes
+Standard topic creation/read-back and the bounded HTTP/HTTPS subscription
+workflow. The local API reference only sends a native Subscribe request. Other
 supported operations use the local SDK/HTTP wire. The native queue transaction is
 independently covered by real SDK and SQLite fault regressions; the legacy callback
 is not an atomic integration contract.
