@@ -10,6 +10,9 @@ const unavailable = () => new Error('Native Image Builder definitions are not av
 const stale = () => new Error('The Image Builder selection is no longer current.');
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const string = value => typeof value === 'string';
+// AmiNameString in the pinned Image Builder model. Syntax is checked only;
+// the buildDate placeholder is metadata, not an expression for this console.
+const validAmiName = value => string(value) && value.length <= 127 && /^[-_A-Za-z0-9{][-_A-Za-z0-9\s:{}.]+[-_A-Za-z0-9}]$/.test(value);
 const status = value => ['ENABLED', 'DISABLED'].includes(value);
 const resourceType = value => ['AMI_IMAGE', 'CONTAINER_IMAGE'].includes(value);
 const kinds = new Map([
@@ -93,6 +96,14 @@ function checkedOption(value, check) {
   if (value !== undefined && !check(value)) throw invalid();
   return value;
 }
+// Missing, malformed and valid are distinct. A bad optional name must not
+// hide the rest of a definition that was already readable before this field.
+function savedAmiName(settings) {
+  if (settings === undefined) return undefined;
+  if (!record(settings)) return null;
+  const {name} = settings;
+  return name === undefined || validAmiName(name) ? name : null;
+}
 function identity(value, kind, scope, region, account) {
   if (!record(value) || !string(value.name) || !/^[a-z0-9_-]{3,128}$/.test(value.name) ||
       value.arn !== `arn:aws:imagebuilder:${region}:${account}:${scope.arn}/${value.name}`) throw invalid();
@@ -103,8 +114,12 @@ function definition(value, selected, scope, region, account) {
   if (row.arn !== selected.arn) throw invalid();
   if (selected.kind === 'distribution') {
     // These are saved strings, never destinations the simulator contacts.
-    if (!Array.isArray(value.distributions) || !value.distributions.every(item => record(item) && string(item.region))) throw invalid();
-    row.destinationRegions = Object.freeze([...new Set(value.distributions.map(item => item.region))]);
+    if (!Array.isArray(value.distributions)) throw invalid();
+    row.destinations = Object.freeze(value.distributions.map(item => {
+      if (!record(item) || !string(item.region)) throw invalid();
+      return Object.freeze({region:item.region, amiName:savedAmiName(item.amiDistributionConfiguration)});
+    }));
+    row.destinationRegions = Object.freeze([...new Set(row.destinations.map(item => item.region))]);
   } else {
     row.status = checkedOption(value.status, status);
     row.resourceType = checkedOption(value.resourceType, resourceType);

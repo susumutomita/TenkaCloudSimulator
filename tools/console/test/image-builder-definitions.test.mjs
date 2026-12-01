@@ -244,6 +244,68 @@ test('wrong region/account/kind or exact response, typed faults and unsupported 
 });
 
 
+// AWS exposes an optional name on each AmiDistributionConfiguration, not on
+// the configuration summary. The native fixture stores a buildDate template;
+// the distribution details show the saved name, not a simulated build result.
+test('exact selected Get pairs only saved literal AMI names with their own destinations', async () => {
+  const scope = kinds.distribution, selected = row(scope);
+  const literal = 'fixture-{{imagebuilder:buildDate}}', spaced = 'West {{ imagebuilder:buildDate }}';
+  const destinations = [
+    {region:east, amiDistributionConfiguration:{name:literal, description:'not-projected', targetAccountIds:[account]}},
+    {region:west, amiDistributionConfiguration:{name:spaced}},
+    {region:east, amiDistributionConfiguration:{description:'no-name'}},
+    {region:'eu-west-1', containerDistributionConfiguration:{containerTags:['not-an-ami-name']}},
+  ];
+  const response = {[scope.resource]:{...selected, distributions:destinations, nameFromSummary:'not-projected'}};
+  const {api,calls} = mock(({op}) => op === scope.list
+    ? reply({[scope.items]:[{...selected, distributions:destinations}]}) : reply(response));
+  const [listed] = await api.list('distribution',signal());
+  assert.ok(!Object.hasOwn(listed,'destinations'));
+  const result = await api.open(listed,signal());
+  assert.deepEqual(result.destinationRegions,[east,west,'eu-west-1']);
+  assert.deepEqual(result.destinations,[
+    {region:east,amiName:literal}, {region:west,amiName:spaced}, {region:east,amiName:undefined}, {region:'eu-west-1',amiName:undefined},
+  ]);
+  assert.ok(Object.isFrozen(result.destinations) && result.destinations.every(Object.isFrozen));
+  assert.deepEqual(calls.filter(c => c.op).map(c => c.op),[scope.list,scope.get]);
+});
+
+test('one malformed optional AMI field never erases saved details or a valid neighboring destination', async () => {
+  const scope = kinds.distribution, selected = row(scope), valid = 'keep-{{imagebuilder:buildDate}}';
+  for (const ami of [null, [], 'invalid', {name:null}, {name:{}}, {name:42}, {name:''}, {name:'<ignored>'}, {name:'a'.repeat(128)}]) {
+    const full = {...selected,distributions:[
+      {region:west,amiDistributionConfiguration:ami},
+      {region:east,amiDistributionConfiguration:{name:valid}},
+      {region:'eu-west-1'},
+    ]};
+    const {api,calls} = mock(({op}) => op === scope.list ? reply({[scope.items]:[selected]}) : reply({[scope.resource]:full}));
+    const [listed] = await api.list('distribution',signal());
+    const result = await api.open(listed,signal());
+    assert.deepEqual(result.destinationRegions,[west,east,'eu-west-1']);
+    assert.deepEqual(result.destinations,[{region:west,amiName:null},{region:east,amiName:valid},{region:'eu-west-1',amiName:undefined}]);
+    assert.equal(result.description,selected.description);
+    assert.deepEqual(calls.filter(c => c.op).map(c => c.op),[scope.list,scope.get]);
+  }
+});
+
+test('denied detail and stale distribution reads cannot return a saved template', async () => {
+  const scope=kinds.distribution, selected=row(scope);
+  const nativeDetail={[scope.resource]:{...selected,distributions:[{region:west,amiDistributionConfiguration:{name:'held-{{imagebuilder:buildDate}}'}}]}};
+  const started=deferred(), held=deferred();
+  const {api,calls} = mock(({op}) => op === scope.list ? reply({[scope.items]:[selected]})
+    : op === kinds.policy.list ? reply({[kinds.policy.items]:[]}) : (started.resolve(), held.promise));
+  const [listed]=await api.list('distribution',signal());
+  const rejected=assert.rejects(api.open(listed,signal()),/no longer current/);
+  await started.promise; await api.list('policy',signal()); held.resolve(reply(nativeDetail)); await rejected;
+  assert.deepEqual(calls.filter(c => c.op).map(c => c.op),[scope.list,scope.get,kinds.policy.list]);
+
+  for (const status of [401,403]) {
+    const refused = mock(({op}) => op === scope.list ? reply({[scope.items]:[selected]}) : reply(nativeDetail,status));
+    const [listed] = await refused.api.list('distribution',signal());
+    await assert.rejects(refused.api.open(listed,signal()),new RegExp(status + ': Image Builder read was refused'));
+  }
+});
+
 test('policy view summarizes saved rule metadata without interpreting it as execution', async () => {
   const policy = kinds.policy, selected = row(policy);
   const response = detail(policy, selected);

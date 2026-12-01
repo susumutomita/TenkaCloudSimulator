@@ -69,7 +69,11 @@ function DefinitionsPane({request, capabilities, authenticationRequired, region,
       <KeyValuePairs columns={2} items={[
         {label:'ARN', value:code(detail.arn)}, {label:desc, value:detail.description || noValue},
         ...(detail.kind === 'distribution' ? [{label:t('Saved destination Regions', '保存済みの配信先リージョン'),
-          value:code(detail.destinationRegions.join(', '))}] : [
+          value:code(detail.destinationRegions.join(', '))},
+          {label:t('AMI name template by destination Region', '配信先リージョン別の AMI 名テンプレート'),
+            value:detail.destinations.length ? <ul>{detail.destinations.map(({region, amiName}, index) =>
+              <li key={index}>{code(region)}: {amiName === null ? t('Unavailable', '表示できません') : code(amiName)}</li>)}</ul> : noValue},
+        ] : [
           {label:t('Saved policy setting', '保存済みのポリシー設定'), value:detail.status || noValue},
           {label:t('Image resource type', 'イメージのリソースタイプ'), value:detail.resourceType || noValue},
           {label:t('Saved execution role', '保存済みの実行ロール'), value:code(detail.executionRole)},

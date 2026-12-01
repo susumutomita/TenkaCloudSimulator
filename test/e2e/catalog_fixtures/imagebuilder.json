@@ -30,7 +30,8 @@
    "expect": {
     "distributionConfiguration.timeoutMinutes": 720,
     "distributionConfiguration.tags.team": "a",
-    "distributionConfiguration.name": "fixture-dist"
+    "distributionConfiguration.name": "fixture-dist",
+    "distributionConfiguration.distributions[0].amiDistributionConfiguration.name": "fixture-{{imagebuilder:buildDate}}"
    }
   },
   {

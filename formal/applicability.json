@@ -1,44 +1,42 @@
 {
   "version": 1,
-  "base_sha": "1ad58c1c5690bb7f170ab0c2e6d6fb08520be469",
+  "base_sha": "5fa740272932cd70294dc4656adb16e3419e87af",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "de354cca96e9ec64fcbbe832b045e160540fa8e40f4840196c71d8a52b3ca1e2",
+      "sha256": "d26cebfe1b44dfe14783fcc44b0dce8d0034e14d974d1bd04592df131495ac76",
       "disposition": "formal-infrastructure",
-      "reason": "Register only the AppConfig client and actual component-render files in one existing static checks step; retain all current runner, required job and browser boundaries.",
-      "models": []
-    },
-    {
-      "path": "docs/console.md",
-      "sha256": "cdd577903029e01fe5a849eea1d61a1e2a650dad61aeed892bedf21a07fb52a1",
-      "disposition": "documentation",
-      "reason": "Explain the nonmutating application-ID display when the stored app name contains only whitespace; keep native and scoped behavior unchanged.",
+      "reason": "Invoke only the existing focused Image Builder projection/navigation test in one additive step in the current static checks job; preserve every other step, job, runner, pin and guard.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e870ca21a1428393662bd91172d4f6977e3ef51a1c29ae56e4f168d10799be4c",
+      "sha256": "591c82c2063e23a99c3a5ca0788d26f3cbbe7cec86da77b226e6b284ec04e911",
       "disposition": "modeled",
-      "reason": "Bind the pinned exact built console with two presentation edits and preserve existing unrelated generated S3 multipart listing behavior.",
+      "reason": "Regenerate the exact pinned shared console bundle. The new feature only displays a single optional saved value in the existing read-only Image Builder scene. Keep the existing generic catalog request/epoch logic independently unchanged.",
       "models": [
         {
-          "id": "S3MultipartConsolePaging",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "OnlyCanonicalRows",
-            "OnlyProgressingCursor",
-            "OnlyCompleteListing",
-            "NoReadAfterStop"
+            "OnlyCurrentReplies",
+            "NoUnmountedAcceptance"
           ],
-          "limits": "Limit the declaration to unchanged S3 multipart paging in the embedded package; no proof of AppConfig visibility, auth/IAM, React, HTTP or implementation refinement."
+          "limits": "Existing generic Catalog Console epoch and view boundaries only; does not prove Image Builder scope, AWS/HTTP/SQLite reconciliation, literal details, React rendering, authorization, or implementation refinement."
         }
       ]
     },
     {
+      "path": "test/e2e/catalog_fixtures/imagebuilder.json",
+      "sha256": "8768db85e5450aa73e67750b60888c81dbe1e8bd1de3da5694bb2306fc160176",
+      "disposition": "test-support",
+      "reason": "Tighten the existing boto3 fixture by checking that Get returns the same saved literal used by Create; no fixture/API provisioning or coverage is removed.",
+      "models": []
+    },
+    {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "dab7170418363f8b2e3c8bcffff23d0adcc16a1ff311b4bb5289b80282bfa774",
+      "sha256": "1838afdb5788a24f8859481b75e756ea159b493132e77af4c92785dd916cc0cc",
       "disposition": "modeled",
-      "reason": "Bind complete pinned built console after the existing AppConfig-only rendering change, preserving dependency/artifact membership.",
+      "reason": "Bind complete pinned build output following only the Image Builder read-only presentation change; preserve every other generated artifact and package.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -46,15 +44,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement."
+          "limits": "Existing shared artifact binding for the already registered immutable GCP lookup path; no proof of Image Builder output-name projection, native saved state or React/browser/HTTP implementation refinement."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9a14059b04b89bd573e0da24cb74fdf8781113433cdaac6130c9fe0d98a719fd",
+      "sha256": "1e13c09a87c4b8e4deb21c6be7b38d3805cff23933249acff5aa80e7e095eb0a",
       "disposition": "modeled",
-      "reason": "Bind the retained console dependency graph and exact input/output sizing after the existing AppConfig rendering change.",
+      "reason": "Bind the retained console dependency graph and exact input/output sizing while preserving membership and unchanged unrelated application paths.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -62,29 +60,29 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement."
+          "limits": "Existing shared artifact binding for the already registered immutable GCP lookup path; no proof of Image Builder output-name projection, native saved state or React/browser/HTTP implementation refinement."
         }
       ]
     },
     {
-      "path": "tools/console/src/appconfig-applications.jsx",
-      "sha256": "457b7f262f2e8b2382f59ccb5e0f1a866954c8538ba3e1b57703fa5b4a94f8e2",
+      "path": "tools/console/src/image-builder-definitions.jsx",
+      "sha256": "88208e1a7dcc993f5293a86573db36bb27fc4d7a638f9acbb4e5e3b025e81dd5",
       "disposition": "presentation",
-      "reason": "Render a nonempty saved-application label and details heading only. Preserve the existing selected row, guarded reload, region, descriptor, read flow and selected principal.",
+      "reason": "Show the stored template with its own destination after the same authorized selected detail is loaded. Unset and invalid optional values are distinct; no loading, selection, expiry, write or route logic changes.",
       "models": []
     },
     {
-      "path": "tools/console/src/appconfig-applications.mjs",
-      "sha256": "4a35ae05d85213fc21bc865ae30afebc7ad083092309cd8f00259b47f7c65c0e",
+      "path": "tools/console/src/image-builder-definitions.mjs",
+      "sha256": "1e976fde35a09338b562e06853d76d7930b03b63ca37d26848ea25d46e094a46",
       "disposition": "presentation",
-      "reason": "Pure display label selection from already validated saved name and application ID, with no state mutation, wire changes, authorization, scope or new action.",
+      "reason": "Pure explicit projection of the optional string from its existing Get response with row-local invalid/absent handling. Preserve existing exact identity and read admissions, error classification and all native operations.",
       "models": []
     },
     {
-      "path": "tools/console/test/appconfig-applications.test.mjs",
-      "sha256": "ab9e7495753daca3ddce28e5ad43d37f522e65bff389ac15a06c0917d03f368d",
+      "path": "tools/console/test/image-builder-definitions.test.mjs",
+      "sha256": "a64ee4f85eca7b5c043808570b8cdf4f6430e6d245b740291e5d1582832a240e",
       "disposition": "presentation",
-      "reason": "Existing developer Node tests extend only literal display/whitespace fallback assertions, with pre-existing native view contract tests unchanged.",
+      "reason": "Extend only developer checks for saved literals, row-local malformed metadata, and stale or refused selected read behavior; no tests or existing assertions weakened.",
       "models": []
     }
   ]

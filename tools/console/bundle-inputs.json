@@ -10426,12 +10426,12 @@
       "format": "esm"
     },
     "src/image-builder-definitions.mjs": {
-      "bytes": 12007,
+      "bytes": 12839,
       "imports": [],
       "format": "esm"
     },
     "src/image-builder-definitions.jsx": {
-      "bytes": 6852,
+      "bytes": 7240,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41309,7 +41309,7 @@
           "bytesInOutput": 6749
         },
         "src/image-builder-definitions.jsx": {
-          "bytesInOutput": 5413
+          "bytesInOutput": 5813
         },
         "node_modules/@cloudscape-design/components/tabs/index.js": {
           "bytesInOutput": 2501
@@ -41354,7 +41354,7 @@
           "bytesInOutput": 72
         },
         "src/image-builder-definitions.mjs": {
-          "bytesInOutput": 6676
+          "bytesInOutput": 6999
         },
         "src/cloudtrail-trails.jsx": {
           "bytesInOutput": 5221
@@ -43397,7 +43397,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3317435
+      "bytes": 3318158
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
