@@ -5,6 +5,9 @@ import BlobUploadMetadata from './azure-blob-upload-metadata.jsx';
 import {blobUploadMetadata} from './azure-blob-upload-metadata.mjs';
 
 const VERSION='2023-11-03', MAX_BLOB=8*1024*1024;
+// A listing version is one opaque strong tag, not a wildcard or a list.
+const exactETag=tag=>typeof tag==='string'&&tag.length>2&&tag.length<=128&&tag.startsWith('"')&&tag.endsWith('"')
+  &&!/[^\x20-\x7e]|[",\\]/.test(tag.slice(1,-1));
 const children=(node,name)=>[...node.children].filter(x=>x.localName===name);
 const child=(node,name)=>children(node,name)[0];
 const value=(node,name)=>child(node,name)?.textContent||'';
@@ -37,6 +40,7 @@ function errorText(error){
   if(code==='404'||code==='ContainerNotFound'||code==='BlobNotFound')return 'The resource was not found. Refresh the list; it may have been removed.';
   if(code==='409'||code==='ContainerAlreadyExists')return 'The container already exists. Choose another name or refresh.';
   if(code==='412'||code==='ConditionNotMet')return 'The blob changed after you selected it. Refresh before retrying.';
+  if(code==='BlobVersionUnconfirmed')return 'The blob version could not be confirmed. Refresh before retrying.';
   return 'The request did not complete. Refresh and check your host session, permissions and the documented local API limits.';
 }
 export default function AzureBlobView({request,account='tenkacloudlocal'}) {
@@ -131,7 +135,13 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
   const download=row=>{
     if(!container||!row||!rows.includes(row))return;
     return perform(async(native,signal,current)=>{
-      const bytes=await boundedBytes(await native(blobPath(container,row.name)),MAX_BLOB,signal);if(!current())return;
+      if(!exactETag(row.etag))throw Error('BlobVersionUnconfirmed: Missing or invalid listed ETag');
+      const response=await native(blobPath(container,row.name),{method:'GET',cache:'no-store',redirect:'error',headers:{'If-Match':row.etag}});
+      if(response.status!==200||response.headers.get('etag')!==row.etag){
+        void response.body?.cancel().catch(()=>{});
+        throw Error('BlobVersionUnconfirmed: Download response does not match the selected revision');
+      }
+      const bytes=await boundedBytes(response,MAX_BLOB,signal);if(!current())return;
       const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));downloadURLs.current.add(url);
       const a=document.createElement('a');a.href=url;a.download=row.name.split('/').pop()||'blob';a.click();
       setTimeout(()=>{URL.revokeObjectURL(url);downloadURLs.current.delete(url);},1000);
@@ -155,6 +165,7 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
     case "The resource was not found. Refresh the list; it may have been removed.":return t("The resource was not found. Refresh the list; it may have been removed.","リソースが見つかりません。一覧を更新してください。削除された可能性があります。");
     case "The container already exists. Choose another name or refresh.":return t("The container already exists. Choose another name or refresh.","コンテナーは既に存在します。別の名前を選ぶか更新してください。");
     case "The blob changed after you selected it. Refresh before retrying.":return t("The blob changed after you selected it. Refresh before retrying.","選択後に BLOB が変更されました。更新してから再試行してください。");
+    case "The blob version could not be confirmed. Refresh before retrying.":return t("The blob version could not be confirmed. Refresh before retrying.","BLOB のバージョンを確認できませんでした。更新してから再試行してください。");
     case "The request did not complete. Refresh and check your host session, permissions and the documented local API limits.":return t("The request did not complete. Refresh and check your host session, permissions and the documented local API limits.","要求を完了できませんでした。更新し、ホストセッション、権限、ローカル API の制限を確認してください。");
     case "This browser cannot safely address a standalone dot path segment. Use a native client for this exact blob name.":return t("This browser cannot safely address a standalone dot path segment. Use a native client for this exact blob name.","このブラウザーでは単独のドットパスを安全に指定できません。この名前にはネイティブクライアントを使用してください。");
     case "This host has not configured a valid local storage account.":return t("This host has not configured a valid local storage account.","このホストには有効なローカルストレージアカウントが設定されていません。");
