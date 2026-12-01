@@ -1,82 +1,40 @@
 {
   "version": 1,
-  "base_sha": "df751e1f8551109833db8ab4c000eb836ee3e601",
+  "base_sha": "1034b93afe64aadaca6ae82860433cd3fbbde210",
   "changes": [
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "8fc18c9bdca85ba6919c7b983ed390136b6e08e93d62c366f6c194f1b0f9f8b8",
+      "path": "internal/aws/catalog/rds_owned_runtime_linux_amd64.go",
+      "sha256": "e38ba45b50613bef5ba45858c74d002eed01844c61cb552d05975334e84a8e72",
       "disposition": "modeled",
-      "reason": "Regenerate the shared console for labels inside an already selected zone, retaining the current Cloud DNS capability and scoped view gates.",
+      "reason": "Represent the fixed owned PostgreSQL observation only when the exact DB generation and same revision of its originally reserved DB subnet group pass committed lookups on both sides; the shared selection still validates private topology separately. No endpoint, permit, or API shape is exposed.",
       "models": [
         {
-          "id": "CloudDNSConsoleScope",
+          "id": "RDSOwnedGenerationFence",
           "properties": [
-            "CapabilityAuthorized",
-            "OnlyCurrentDiscovery",
-            "OnlyCurrentReadVisible"
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint"
           ],
-          "limits": "Existing bounded mount, capability and read gates only. It does not model the SRV relative-label transformation, existing native owner authorization or wire/storage behavior."
+          "limits": "Existing symbolic exact ownership, retirement and no endpoint boundaries for the owned device. It does not model the new host Probe separately, prove actual Go/SQLite refinement or exercise a database, guest, DNS, or SQL."
+        },
+        {
+          "id": "RDSGuestPeerPreflight",
+          "properties": [
+            "OriginalGroupBeforeProbe",
+            "OriginalGroupAtFinalSnapshot",
+            "MatchingGroupSnapshotRevisions",
+            "ObservationOnly"
+          ],
+          "limits": "The existing peer preflight uses the shared owner read and models bounded group identity/revision across a fixed observation. This does not prove equivalence to the standalone host Probe, continuous EC2/SG policy, unseen intervening topology changes, authentic TLS/SQL, or permission for later I/O."
         }
       ]
     },
     {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "29e8eee7348ce6eab9d88faed11f5e4171aa675d31c3792eea2cca996387cf5e",
-      "disposition": "modeled",
-      "reason": "Bind the regenerated app digest while preserving other products, including ECR behavior.",
-      "models": [
-        {
-          "id": "ECRTagMutabilitySetting",
-          "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
-          ],
-          "limits": "Existing shared generated-artifact scope only. The DNS form, relative name resolution and provider IO are not covered by this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "4dbf81d38824645e0fd56e20b0d35dd2a4e1864a329e0340c6da6b000262d4ea",
-      "disposition": "modeled",
-      "reason": "Bind the two exact changed existing app inputs; no new dependency or existing ECR semantics change.",
-      "models": [
-        {
-          "id": "ECRTagMutabilitySetting",
-          "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
-          ],
-          "limits": "Existing shared generated-artifact scope only. The DNS form, relative name resolution and provider IO are not covered by this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/gcp-dns-srv-form.jsx",
-      "sha256": "151320450b5776820d78b78c4b2ddba64763d00477cf47d05115e1371f1d489f",
-      "disposition": "presentation",
-      "reason": "Provide a relative owner example, optional blank apex and exact canonical name preview. Edit identity and native session rules are unchanged.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-dns-srv.mjs",
-      "sha256": "1da3d550f47c1d45f9f1a2dbd77ed3a8c4913cc16f97a46080e2abd40c4e112d",
-      "disposition": "presentation",
-      "reason": "Canonicalize SRV create-form text only under the selected zone. Keep the native payload absolute and all existing provider and write checks authoritative.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/gcp-dns-srv-render.test.mjs",
-      "sha256": "2c9aa089696c10f5462666977934c663c81c238c977ecba638dd3f9e0c7cb6d3",
-      "disposition": "presentation",
-      "reason": "Verify the create form guidance, blank apex admissibility, immutable edit name and unchanged absolute target field.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/gcp-dns-srv.test.mjs",
-      "sha256": "db994a75393e5f1d716c9f166c6970ca26a46ac248808113b98ac01dda322600",
-      "disposition": "presentation",
-      "reason": "Verify exact bounded owner canonicalization and selected-zone wire request shape. Existing native mutation and receipt code is unchanged.",
+      "path": "internal/aws/catalog/rds_owner_topology_probe_linux_amd64_test.go",
+      "sha256": "1709f44f5d48cff9c7b59625357b867d03a0b366a248eefe7ef536d267247c03",
+      "disposition": "test-support",
+      "reason": "Drive real RDS Query and SQLite changes during a synthetic host proof; distinguish stable original revision, replacement and in-place revision drift, preserve cleanup and ordinary metadata without an endpoint. No real PostgreSQL or guest is implied.",
       "models": []
     }
   ]
