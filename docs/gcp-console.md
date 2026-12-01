@@ -1,11 +1,10 @@
 # Cloud Storage provider console
 
-The source provides a dedicated Google Cloud shell and bounded Cloud Storage
-workflow. This UI revision has **not yet passed integrated browser, axe or full
-repository gates**. Syntax checks and11 isolated presentation-helper checks
-passed; these do not establish rendered operation, native API execution or
-current Google Cloud console pixel parity. Earlier backend/console evidence has
-its own inputs and is not relabeled as execution of this revision.
+The simulator uses a dedicated Google Cloud shell for its bounded Cloud Storage
+workflow. It supports saved bucket metadata, object operations, and the local
+project-owner policy described below. The validation notes distinguish the
+Objects workflow from the newer Configuration tab; neither establishes current
+Google Cloud console pixel parity.
 
 No Google account was signed into and no real cloud resource was created. The
 React/CSS implementation is independent source; Kumo is architectural reference
@@ -86,11 +85,26 @@ Cloud defaults; the form explicitly describes these limits.
 Lists retain native maxResults100 and opaque nextPageToken with Previous/Next
 navigation. This is live pagination, not a snapshot or a global-search promise.
 
+## Bucket configuration
+
+Click a bucket name to open **Bucket details**. **Objects** opens by default.
+Select **Configuration** to view the saved bucket name, location, default
+storage class (Standard), project number, metageneration, and created and
+updated timestamps. **Refresh configuration** reads these values again.
+Opening a bucket or moving keyboard focus between tabs does not read its
+configuration; activating that tab does.
+
+The tab uses the existing native [buckets.get](https://docs.cloud.google.com/storage/docs/json_api/v1/buckets/get)
+request. It shows metadata only after the reply matches the selected bucket
+name and project number. A failed read does not display metadata from an
+earlier selection. The location is saved metadata, not proof of geographic
+replication. The tab cannot change storage, replication, IAM, retention,
+or other bucket settings.
+
 ## Objects, live details and deletion
 
-Click a bucket name to open **Bucket details → Objects**. Objects is a section
-heading, not a disconnected interactive tab widget. Select **Upload → Upload
-files**, choose one UTF-8 text file of at most1MiB and review its editable exact
+In **Bucket details → Objects**, select **Upload → Upload files**, choose one
+UTF-8 text file of at most 1 MiB and review its editable exact
 object name. Slash, percent and Unicode remain name content. The create-only
 media upload sends `ifGenerationMatch=0`, so an existing object is not silently
 overwritten. File validation occurs before upload; Cancel performs no write.
@@ -124,8 +138,10 @@ Same-origin prefixes remain:
 - `/_simulator/providers/gcp/upload/storage/v1`: object media POST.
 
 Existing request sites retain their methods, paths, bodies, pagination and
-preconditions. The added read-only object-details request uses the existing
-object metadata API; no new backend API is introduced by this UI revision.
+preconditions. Object details and Bucket configuration use the existing object
+and bucket metadata APIs. Bucket configuration sends only
+`GET /_simulator/providers/gcp/storage/v1/b/BUCKET` on the existing same-origin
+transport, with no request body, parameter expansion, or authorization changes.
 Object names are encoded once with encodeURIComponent as one whole path segment;
 project/query fields use URLSearchParams. Do not clean, decode twice or reinterpret
 encoded object slashes as JSON API subresource separators. Abort/revision guards
@@ -145,6 +161,9 @@ Public primary **text** was reviewed2026-11-05:
   service supports substantially more options than this bounded form.
 - [Upload objects](https://docs.cloud.google.com/storage/docs/uploading-objects)
   documents bucket selection, Objects and Upload → Upload files.
+- [Get bucket metadata](https://docs.cloud.google.com/storage/docs/getting-bucket-metadata)
+  documents the Configuration tab. The simulator shows only the local metadata
+  listed above.
 - [List buckets](https://docs.cloud.google.com/storage/docs/listing-buckets)
   documents project-scoped lists.
 - [View object metadata](https://docs.cloud.google.com/storage/docs/viewing-editing-metadata)
@@ -170,7 +189,7 @@ authenticated current-screen and pixel-parity verification remain unperformed.
 
 ## Validation and remaining acceptance
 
-Executed for this source revision: esbuild syntax transforms for the two JSX
+Earlier Objects revision: esbuild syntax transforms for the two JSX
 modules and scoped CSS, with zero warnings;11 isolated presentation checks,
 including one structured notice rendered in both languages, exact resource names,
 opaque native errors and absence of disconnected tab roles. A readable source
@@ -178,7 +197,7 @@ comparison confirms the five preexisting request sites/seven flows retain their
 native request options and key guards, and identifies the additional metadata GET.
 These checks do not execute React in a browser or prove native compatibility.
 
-Focused integrated acceptance now passes against the actual embedded CLI at
+Focused Objects acceptance passed against the actual embedded CLI at
 PC1440/mobile390: all five create stages; upload; stale-generation metadata412
 and fresh conditional200 details; exact native metadata/download bytes; confirmed
 object and empty-bucket deletion; two-process/DB/token isolation; reader403 and
@@ -187,7 +206,14 @@ create without replay; current-locale notices; keyboard focus/search cursor keys
 12 language and22 cross-provider audit states with zero axe violations, external
 requests or page errors. Reports are `reports/console-language.json` and
 `reports/crossprovider-console.json`. This is native HTTP/browser evidence,
-not official Google SDK or real-cloud comparison.
+not official Google SDK or real-cloud comparison. It does not cover the new
+Configuration tab.
+
+Configuration has a focused Node test for the current local request and response
+contract, plus a mounted DOM fixture for opening, refreshing and retiring the
+tab. Its scoped native check uses the actual Cloud Storage handler and SQLite
+on loopback with test-only authentication, not the compiled standalone console
+or a Chromium layout check.
 
 Full before-commit/E2E/audit/formal/coverage and exact-HEAD hosted CI remain
 required for the final integration commit. Official SDK execution, complete

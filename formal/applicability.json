@@ -1,198 +1,130 @@
 {
   "version": 1,
-  "base_sha": "1911105f16be4ce8c5a980923423ffce6ff7b9a4",
+  "base_sha": "9c2488b61ca03f50e73a3d6d60926b8578f244be",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "d6952641506010c9283b187313e6fa57153e52b61258e609d7b076bcc521b630",
+      "sha256": "a2722f8d147bd220d86d72eb3ce4d734655b6127859668dd17d8dcf51a7c1a0c",
       "disposition": "formal-infrastructure",
-      "reason": "Run the focused Amplify request/route tests in the existing static CI step; no changed workflow authority, dependencies, gates or runners.",
+      "reason": "Add the exact read helper test to the existing pinned console build step; no changed permissions, dependencies, triggers, commands for existing tests, or gate bypass.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "8fe2e11e0a3a45e0b776ca1920c084a10a9c95e6791da94e3a0596fbee04a90c",
+      "sha256": "9304262e4c6c80eb0cee5824682e6f0206f89d4f306fbbca33b7a674d036b2c3",
       "disposition": "documentation",
-      "reason": "List the bounded regional Amplify console entry and explicit no-build/host/deploy limits.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-console-navigation-coverage.md",
-      "sha256": "b1d5476a0624350102bed6f4bd9da5a977b3635ea5fdbee804c6ec06351d13d0",
-      "disposition": "documentation",
-      "reason": "Document the reviewed Amplify regional menu, canonical breadcrumb/sidebar, limited native operations, and separate generic catalog.",
-      "models": []
-    },
-    {
-      "path": "docs/console.md",
-      "sha256": "969f0910475d6c79dfeca95c906133e1330f7da64f52ddd2f6b06ffdda825ec5",
-      "disposition": "documentation",
-      "reason": "Describe the actual service menu, SDK/Scalar shared state and read-only limits.",
+      "reason": "Describe the operator-facing read-only Configuration tab and metadata-only location explicitly.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5f74e4c2037a71a30a1ea81e9073925229a448a953198aefd284ffd1fc2c254f",
+      "sha256": "1d6e263cad371c5550ce567f016678494f6c65acfbd6f11f7192fb896fa62c96",
       "disposition": "documentation",
-      "reason": "Describe the phase-limited read-only pane and unchanged provider SQLite/authentication separation.",
+      "reason": "Describe existing native owner read path, exact response scope and unchanged storage and authorization architecture.",
+      "models": []
+    },
+    {
+      "path": "docs/gcp-console.md",
+      "sha256": "9a64908fbba3384c8656884501cec23511ff835de3327c5b7133d9a64e229159",
+      "disposition": "documentation",
+      "reason": "Separate the default Objects and opt-in Configuration tab, official bucket metadata references, supported values and observed evidence.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.css",
+      "sha256": "17690d516a1578fc4372d40ebee28f5eb3b206a7d133bc3c5e938cac32ef6125",
+      "disposition": "presentation",
+      "reason": "Generate the isolated GCS bucket tab styles with no styling or runtime input changes outside that view.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4c28f604652c353bee056836f4fa4a2b381f55a5f1225b5cd7f3d0dab7cf0daf",
+      "sha256": "24e857692cf1b1b1932f208e62b5ccd9330d3febbc03da631e8dcab44954a2cc",
       "disposition": "modeled",
-      "reason": "Regenerated local console includes the exact Amplify read pane beside the unchanged catalog and other provider views.",
+      "reason": "Regenerate the standalone console with the new opt-in GCS metadata view; keep the existing Cloud DNS view and all native provider authorization unchanged.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "CloudDNSConsoleScope",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
+            "OnlyCurrentReadVisible",
+            "NoStaleContinuation"
           ],
-          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
+          "limits": "Applies only to the existing Cloud DNS view in the shared regenerated bundle, whose source is unchanged. No model proof of Cloud Storage GET, metadata projection, project auth, DOM, or real cloud."
         }
       ]
     },
     {
-      "path": "test/console/amplify_apps_dom.cjs",
-      "sha256": "5abd38d6dd3e50b2a22a8159820f8a0f0589b20879972ac1c5f765f3d83c67eb",
+      "path": "test/console/gcp_storage_bucket_configuration_dom.cjs",
+      "sha256": "7d365e17e5d0c2260da8c4caf16ba3833ec58e6054fa08c882c64c8f372e228c",
       "disposition": "test-support",
-      "reason": "Use authenticated native fixtures with cleanup to mount the real Amplify pane and complete Cloudscape shell; verify canonical selected-Region sidebar and breadcrumb, actual navigation, malformed refusal, retired reads, and no writes.",
-      "models": []
-    },
-    {
-      "path": "test/console/aws-navigation-regression.test.mjs",
-      "sha256": "10f6033618a93579bfbfa48530e47a3a2850058f3df0b4c478b9e67f48ab29e1",
-      "disposition": "test-support",
-      "reason": "Enumerate the exact canonical Amplify route in the existing strict navigation-debt gate.",
-      "models": []
-    },
-    {
-      "path": "test/console/cloudwatch-metrics.test.mjs",
-      "sha256": "17d4e3182fc80cae17eff243f96ad4f3d3f853a2d60d5c1f2547dda8dae57bdb",
-      "disposition": "test-support",
-      "reason": "Normalize only the exact new Amplify-only shell fragments when asserting the unchanged CloudWatch and unrelated navigation fingerprint.",
+      "reason": "Mount the real view with controlled request timing to assert default Objects, keyboard focus, exact read/refusal/refresh, locale frame, and retiring earlier project/request scope.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0ad8659995f48f0baa4c4606df8ba5df2fa43b28a3d826d91d51eed3dd9af551",
+      "sha256": "df75da597b7a896598b891d326ba054dba0f4ca8e4f1cf263fea1beed6087924",
       "disposition": "modeled",
-      "reason": "Bind the new app digest while preserving existing ECR and other console inputs.",
+      "reason": "Bind regenerated JS and CSS; retain exact existing locked dependencies, package scopes and original notices.",
       "models": [
         {
-          "id": "ECRTagMutabilitySetting",
+          "id": "GCPInterconnectLocationDirectory",
           "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
+            "ReadAgreement",
+            "PublishedOnly"
           ],
-          "limits": "Existing shared generated-artifact scope only; no proof of bundling, Amplify API or DOM presentation."
+          "limits": "Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "05adf499a6fd49abb414c5c0337aa7700aa6944baf6096f3e4737b7b9f0a6017",
+      "sha256": "6e627fdba8b97bfa6bc31353beb365bf4371ed8c17cccefec8044d6e3036dee1",
       "disposition": "modeled",
-      "reason": "Bind the new source inputs without dependency changes; existing ECR behavior is unchanged.",
+      "reason": "Bind exact new GCS leaf inputs and original shared provider graph; Interconnect unchanged.",
       "models": [
         {
-          "id": "ECRTagMutabilitySetting",
+          "id": "GCPInterconnectLocationDirectory",
           "properties": [
-            "CurrentViewOnly",
-            "VerifiedNeedsPrivateAndNative"
+            "ReadAgreement",
+            "PublishedOnly"
           ],
-          "limits": "Existing shared generated-artifact scope only; no proof of bundling, Amplify API or DOM presentation."
+          "limits": "Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
         }
       ]
     },
     {
-      "path": "tools/console/src/amplify-apps.jsx",
-      "sha256": "5f9efe72cd20bb959db6372b80289c170cb1d1c9552a14e8a7089f1fa66e02a8",
+      "path": "tools/console/src/gcp-storage-bucket-configuration.jsx",
+      "sha256": "cf6d238adfb4a9c18d4ab7d722635834471cde963b0b669b51ebe1798ab3037c",
       "disposition": "presentation",
-      "reason": "Render one optional client-scoped inventory and selected metadata action; label an invisible native name with its App ID. No native identity or mutations.",
+      "reason": "Render a read-only scoped native receipt, bounded visible error, explicit refresh and stale-result suppression.",
       "models": []
     },
     {
-      "path": "tools/console/src/amplify-apps.mjs",
-      "sha256": "ed5ba60d9183ec8b1d5d13567479e5b50940afad6e69fc618e01f700e23bfb74",
+      "path": "tools/console/src/gcp-storage-bucket-configuration.mjs",
+      "sha256": "1e04f0121344879749126e5351f2cefee7bc5697c6972e6e866f491efaf31a9b",
       "disposition": "presentation",
-      "reason": "Strictly recognize the view and bounded native regional List/Get response projection. Native permission and selector authority are unchanged.",
+      "reason": "Issue only native bucket get through the existing transport and project/name-check a bounded returned field projection; no storage/authorization change.",
       "models": []
     },
     {
-      "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "cadb61c351da8c7b2d3f888f3a18c18604aa7a18e67f0d5ff583161aece8c035",
+      "path": "tools/console/src/gcp-storage.css",
+      "sha256": "9125818bf653e390b00c9c4c8b80e14ee1ab36eb4f4cd378c22416b7b72ea4cc",
       "disposition": "presentation",
-      "reason": "Link one Amplify route to its two selected read witnesses and preserve the generic model coverage.",
+      "reason": "Style only the Objects/Configuration tabs in the Google Cloud Storage surface.",
       "models": []
     },
     {
-      "path": "tools/console/src/console-home.jsx",
-      "sha256": "b2536c56229091161be9721bb067cdea6bad63447ea78bf831f12bc2a0b55b61",
-      "disposition": "modeled",
-      "reason": "Present the existing gated Amplify discovery entry under Frontend Web and Mobile. Existing CloudFront card and content code are unchanged.",
-      "models": [
-        {
-          "id": "CloudFrontConsoleEpoch",
-          "properties": [
-            "CurrentContent"
-          ],
-          "limits": "Existing finite CloudFront contents only. An additional capability-admitted Home card does not model Amplify or change CloudFront resource behavior."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/console-navigation.mjs",
-      "sha256": "3354a263f09b2ba89bac4dfff8abc7a2793dd2a0927a91ab4b98f6544cc671ab",
-      "disposition": "modeled",
-      "reason": "Expose a single exact operator-only regional Amplify link and separate the generic catalog; retain existing catalog navigation.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/global-navigation.jsx",
-      "sha256": "796253579c6d047eed567677dac299396878138e7b674e1aec5a4c842a127415",
+      "path": "tools/console/src/gcp-storage.jsx",
+      "sha256": "939dff6dcd5978a3239dfcdb0879a50bc4bb7d5b16fac91ac9e4ecaf40a2a13d",
       "disposition": "presentation",
-      "reason": "Expose Frontend Web and Mobile only when an eligible entry in that category is present.",
+      "reason": "Keep the current bucket Objects flow and add one keyboard-operable Configuration tab; retire old view on bucket/project/transport change. Does not alter backend authority.",
       "models": []
     },
     {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "ff04f3221de291eeae7e0ed1cbcc4605334522adb1d74972f018286b14fa3e51",
-      "disposition": "modeled",
-      "reason": "Mount one bounded regional Amplify view and wire its product label, canonical breadcrumb and one sidebar link after the same current local capability check; preserve unrelated views and raw same-origin native refusal semantics.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite catalog route/view reply sequencing only. No model proof of Amplify admission, ARN/app identity, pagination, raw HTTP, JS, or rendered behavior."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/amplify-apps.test.mjs",
-      "sha256": "687be9e6ffb4189434ede9268c515927759a3bdeda585bc4bd03796a92a0889d",
+      "path": "tools/console/test/gcp-storage-bucket-configuration.test.mjs",
+      "sha256": "04e82298662b46b9e7c709a05d248b780682b6e25e90253c837e83ed5ec731d5",
       "disposition": "presentation",
-      "reason": "Assert native descriptor/list/get and eligibility, fail-closed exact output, retired request and input-bound regressions.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
-      "sha256": "e307e6aa23bc75786c6ae1b1408b1e85d6db5303f78e7ccdc5093020cbb26c1c",
-      "disposition": "presentation",
-      "reason": "Exercise current Amplify discovery, exact regional Applications and withheld sidebar under malformed/ordinary/restricted scopes; keep native operation and unrelated route witnesses.",
+      "reason": "Static request/response helper checks for same-origin GET, selected project and field admissibility, refusal, and no authority expansion.",
       "models": []
     }
   ]

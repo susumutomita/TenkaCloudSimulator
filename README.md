@@ -272,6 +272,8 @@ Use an explicit local endpoint and the guide's local authentication, never real 
   Hosts authenticate users, authorize proxy routes and issue identity-bound
   participant tokens. Selecting an IAM identity or binding to localhost is not tenant isolation.
 - Google Cloud Storage and Azure Blob use local ownership, not Google IAM or Azure RBAC.
+  In Cloud Storage, **Buckets → Configuration** reads [saved bucket metadata](docs/gcp-console.md#bucket-configuration)
+  without editing settings or performing geographic replication.
 - `--allow-remote` adds no TLS or tenant isolation. Use it only behind a trusted
   authenticated proxy or on an isolated network. The same OS user can access local files.
 - Challenge support is separate from service support. Check the
