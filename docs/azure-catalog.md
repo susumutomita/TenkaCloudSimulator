@@ -138,6 +138,17 @@ settings, not effective roles. Omitted values remain **Not set**. The existing
 JSON stays available; there is no replication, failover, or region editing in
 this view.
 
+For **Service Bus** queues, open **Queues**, select the resource group and
+namespace, then open a saved queue to see **Delivery settings**. The view
+uses just the existing [Queues Get](https://learn.microsoft.com/en-us/rest/api/servicebus/controlplane/queues/get?view=rest-servicebus-controlplane-2026-01-01)
+response to show saved delivery count, lock and expiry durations, session and
+dead-letter declarations, and configured forwarding names. A missing field
+is **Not set**, not an inferred Azure default. The
+[Azure portal queue journey](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-create-namespace-portal#create-a-queue-in-the-azure-portal)
+uses the same namespace-to-queue scope. This local view does not deliver or
+forward messages, enable sessions, or add topics or a data plane; raw resource
+JSON is still available.
+
 The [Azure catalog API reference](/_simulator/docs/azure-catalog.html) serves one
 OpenAPI 3.1 document per provider, generated from the same embedded subsets.
 

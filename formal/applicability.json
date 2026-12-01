@@ -1,47 +1,40 @@
 {
   "version": 1,
-  "base_sha": "ba0c6111c5356e64e504cff3ab3b21bc3958baaf",
+  "base_sha": "13924b405e8360778bb3f6ee2cd0c43a17eeb354",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "3c3402048eb8514a3dfe6c08ec5c5139c7ca456112f18561d57ef7a142a99501",
+      "sha256": "1f0fd624d8452e69a29fc4b10f356b76b06015785eb71f3fea5276847b06fd4e",
       "disposition": "formal-infrastructure",
-      "reason": "Add one focused ordinary Azure Cosmos regions Node gate. Preserve the existing platform-audit Ubuntu 24.04 runner, browser steps, security, jobs and pins.",
+      "reason": "Add only one focused ordinary Service Bus queue saved settings Node test, preserving platform Ubuntu 24.04, sandboxed SSM/Trace, jobs, policy and pins.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "8825ec034c9ac82c37c5fc845fa8ec07568cf1a8c853ab0daf5633f9e7a3344f",
+      "sha256": "4fd29005d5c2c09d98866600b4d7906d73aacd63b6522e383443b64f35dc4643",
       "disposition": "documentation",
-      "reason": "Link the existing Azure Resource Manager console with separately scoped saved Cosmos account region settings, not a new provider or operation.",
+      "reason": "Link the existing Azure Resource Manager console with the scoped selected Service Bus queue delivery settings, not a new provider or type.",
       "models": []
     },
     {
       "path": "docs/azure-catalog.md",
-      "sha256": "448ca052c00a5a104c930fbcc4f94ec27bb57afc63ad2863bbd164cfa73081d7",
+      "sha256": "a9b28d14fe7dde617a239ffbe1fc30c3ed3804a42508618cb042bf7ceb98fd31",
       "disposition": "documentation",
-      "reason": "Document exact single-account stored region settings, retained raw JSON, explicit missing values and existing differences from live Azure.",
+      "reason": "Document exact saved selected queue settings and boundaries, preserved raw JSON, no effective behavior or new queue operations.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c6dcb473ca88ab5107bdc2a3a57efd8a2b824f6ca55b75619d8078017d058026",
+      "sha256": "6408358fb4e4cbdc0d40320d8dfd94322b2500fb3d686856c236738281a64f75",
       "disposition": "documentation",
-      "reason": "Document the existing selected account Get path, saved region metadata with absent values, and no effective role/failover/database execution.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.css",
-      "sha256": "74079de5f1505d589e4a39353e76793dba313e53ce71ac7b970196686f227353",
-      "disposition": "presentation",
-      "reason": "Rebuild shared CSS with the one approved Cosmos saved-regions table selector; prior styles unchanged.",
+      "reason": "Explain selected resource group, namespace and queue metadata projected from existing native read only; missing, disabled and empty stay distinct.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d4cf5f08f1d2de6af33f9b4a4d8aa65ebbf75163117ebf149bd05e0f498602c3",
+      "sha256": "bbe34c2045eb3634a4d5aeb7cebfd0eba011b99150dae3889d2b50e6012c394a",
       "disposition": "modeled",
-      "reason": "Deterministically rebuild combined console including scoped read-only Cosmos pane, retaining unchanged modeled Azure Blob access.",
+      "reason": "Rebuild the shared console for scoped Service Bus queue presentation, preserving modeled prior Azure Blob row access and the separate Cosmos/NSG behavior.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -50,22 +43,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing shared embedded JavaScript artifact only for unchanged Azure Blob access and row-target properties. No proof of the new Azure ARM Cosmos metadata, DOM, browser timing, raw provider data, auth or JavaScript refinement."
+          "limits": "Existing Azure Blob row-target binding to unchanged prior bundled handlers only; not proof of new Service Bus UI, delivery semantics, IAM, wire, browser timing or JavaScript refinement."
         }
       ]
     },
     {
-      "path": "test/console/azure_arm_cosmos_regions_dom.cjs",
-      "sha256": "a0f3b097dc49672ddbad0de87a65fea6f83cc2ecd9b7232695997c4d9a937ff4",
+      "path": "test/console/azure_arm_servicebus_delivery_dom.cjs",
+      "sha256": "9fee155c23b7c9b6d1f050b4164c80e045967c0ee5c90f60a93b6e0bc0d90aeb",
       "disposition": "test-support",
-      "reason": "Local signed retained-native persistent fixture for selected Cosmos saved metadata with explicit omission, denied/missing/mismatch/stale scope, no UI writes and cleanup.",
+      "reason": "Authentic retained local ARM/SQLite selected queue read-only witness with stale namespace, mismatched document, IAM denial, persisted state and cleanup.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "36a8ddf1ed52065a4a2a4a5da1c967eae3080a97f33a2965dcce91fad8aa5be1",
+      "sha256": "9870d69fc2b72163aaf31306c3c6289bf45a09bed31547703a64388e3d2286f0",
       "disposition": "modeled",
-      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
+      "reason": "Bind two new Service Bus view modules and existing ARM adapter to the pinned graph/digests; unchanged provider catalog and dependencies.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -73,15 +66,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
+          "limits": "Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "99f10a148e3e05b83ff57aa19548bed77353f3e8b81bbe2cd18d75421bd18054",
+      "sha256": "b0534fbef0ee9701def534d2583473dde440d5f2f47f628c09d14ef45f581255",
       "disposition": "modeled",
-      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
+      "reason": "Bind two new Service Bus view modules and existing ARM adapter to the pinned graph/digests; unchanged provider catalog and dependencies.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -89,43 +82,36 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
+          "limits": "Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-arm-cosmos-regions.jsx",
-      "sha256": "1a9d4dfe46f8e2b938aad809206317b0b3434bb673c1cb0a2aaff802b5972453",
+      "path": "tools/console/src/azure-arm-servicebus-queue-settings.jsx",
+      "sha256": "f532af8d5b6718a0aa07445b1bf6e468dc55a94eae81a48ac4addbe44ff2b266",
       "disposition": "presentation",
-      "reason": "Render exact saved region spelling and optionally specified priority and zone redundancy, not a write operation, effective role or borrowed data.",
+      "reason": "Present the fixed seven saved values or explicit absence/invalid-shape; no edit, runtime, target traversal or additional request.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm-cosmos-regions.mjs",
-      "sha256": "092acaa14b034e9d18a546d3ddb99fe0f56f8ced134c0ec5d62c0447d03299a6",
+      "path": "tools/console/src/azure-arm-servicebus-queue-settings.mjs",
+      "sha256": "4e550b2c888cfa97dcbbd991c4bb549cd84b0edaa9ffabe018b4577970a02e7d",
       "disposition": "presentation",
-      "reason": "Validate selected resource ID/name/type/subscription/group and saved regions/case/numeric/zone shape, not backend authorization or configuration.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/azure-arm.css",
-      "sha256": "a13680ad50e8987a0d6a80e851d9e7d82d1ad989ee3c66b484fbb5eea4cbf640",
-      "disposition": "presentation",
-      "reason": "Set automatic width for the saved Cosmos table first column only; all existing ARM and NSG rules remain.",
+      "reason": "Validate exact selected subscription, group, namespace, name, type and ID, and seven native saved fields; not IAM or storage behavior.",
       "models": []
     },
     {
       "path": "tools/console/src/azure-arm.jsx",
-      "sha256": "81a856ef68b5e55b0fe27f83d76674a8f6b784f0389827715ea379dc131496a2",
+      "sha256": "3cf84b4b7a17b0ef4eb1691d84175ebc64ae65d7b9c1eb562a5adfb9e45e23d6",
       "disposition": "presentation",
-      "reason": "Add scoped read-only saved Cosmos account detail using the existing native request and selection; stale loading scope and mismatched raw resource do not publish a Cosmos view.",
+      "reason": "Reuse one actual selected Queues_Get response for read-only settings; loading/foreign scope refuses; existing other resource panes unchanged.",
       "models": []
     },
     {
-      "path": "tools/console/test/azure-arm-cosmos-regions.test.mjs",
-      "sha256": "4e66811cb371367aac084ff8f47f6333ae68bb2e54d1e5fa5318d1fffc14e234",
+      "path": "tools/console/test/azure-arm-servicebus-queue-settings.test.mjs",
+      "sha256": "95592f4f5c34d1c1544e6c6675703a22f8a15eb594c97670ce6e638354fe4d92",
       "disposition": "presentation",
-      "reason": "Development-only tests for exact selected Cosmos account and saved regional metadata including zero and absent fields.",
+      "reason": "Development-only selected queue/scope and exact saved-values parser tests.",
       "models": []
     }
   ]
