@@ -70,9 +70,9 @@
     },
     {
       "path": "test/e2e/ssm_documents_console.py",
-      "sha256": "4bad1d94cef230700a94999790e4039b88ccc55567ca6f2398cde790d22a2c9e",
+      "sha256": "238713ff28018c72ddbeb7505561d30edd134b2ae7f3ddf7efa9dd36846540f4",
       "disposition": "test-support",
-      "reason": "Extend the existing authenticated exact embedded browser flow with one default Describe and no implicit Content or history I/O, then the existing version comparison and missing-document cleanup.",
+      "reason": "Run the existing exact embedded SSM browser fixture with the installed Playwright Chromium by default and a required sandbox, checking separate read-only default metadata, preserved comparison and cleanup.",
       "models": []
     },
     {
