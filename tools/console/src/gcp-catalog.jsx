@@ -2,6 +2,8 @@ import React, {useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import GCPComputeGlobalOperations from './gcp-compute-operations.jsx';
 import {hasComputeGlobalOperations} from './gcp-compute-operations.mjs';
+import GCPLoggingSink from './gcp-logging-sink.jsx';
+import {loggingSinkMatches, loggingSinkName, projectLoggingSinkScope} from './gcp-logging-sink.mjs';
 import './gcp-storage.css';
 
 // Generic Google API catalog view. Requests use each API's actual REST paths
@@ -70,9 +72,18 @@ export default function GCPCatalogView({request, catalog}) {
   const [pending, setPending] = useState(''), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const revision = useRef(0), alive = useRef(true), ids = useId();
   const [operationsView, setOperationsView] = useState(null), operationsTrigger = useRef(null);
+  const [sinkList, setSinkList] = useState(null), [sinkResult, setSinkResult] = useState(null);
   const apis = descriptors.apis;
   const api = apis.find(a => a.name === apiName) || apis[0];
   const collection = api?.collections.find(c => c.id === collectionId) || api?.collections[0];
+  const project = catalog?.project;
+  const isLoggingSink = api?.name === 'logging' && collection?.id === 'sinks';
+  const sinkScope = projectLoggingSinkScope(project,api,collection);
+  const sinkStamp = {scope:sinkScope,request,api,collection,descriptorsPath:catalog?.descriptors};
+  const activeSink = stamp => !!sinkScope && stamp?.scope === sinkScope && stamp.request === request &&
+    stamp.api === api && stamp.collection === collection && stamp.descriptorsPath === catalog?.descriptors;
+  const openableSink = item => !loading && !busy && activeSink(sinkList) &&
+    listScope === sinkScope && sinkList.rows === items && items.includes(item) && loggingSinkName(item?.name);
   const chain = api && collection ? parentChain(api, collection) : [];
   const template = chain[0] || collection ? rootTemplate(chain[0] || collection) : null;
   const placeKind = template?.place || '';
@@ -116,6 +127,7 @@ export default function GCPCatalogView({request, catalog}) {
   // the parent to keep; other levels keep their earlier choice when listed.
   async function load({prefer = Object.fromEntries(levels.map(l => [l.id, l.selected])), implicit = implicitId} = {}) {
     const epoch = fresh(); setError(''); setDetail(null);
+    setSinkList(null); setSinkResult(null);
     const empty = () => { setListScope(''); setItems([]); };
     if (!api || !collection || blocked) { setLevels([]); empty(); return; }
     setLoading(true);
@@ -139,10 +151,18 @@ export default function GCPCatalogView({request, catalog}) {
         scope += '/' + collection.implicit + '/' + implicit;
       }
       const page = await call(collectionURL(api, listMethod, scope));
-      if (valid(epoch)) { setListScope(scope); setItems(page[listMethod.items] || []); }
+      if (valid(epoch)) {
+        const rows = page[listMethod.items] || [];
+        setListScope(scope); setItems(rows);
+        if (sinkScope && scope === sinkScope && Array.isArray(rows)) setSinkList({...sinkStamp,rows});
+      }
     } catch (e) { if (valid(epoch)) { empty(); setError(e.message); } } finally { if (valid(epoch)) setLoading(false); }
   }
-  useEffect(() => { if (descriptors.state === 'ready') load(); }, [descriptors.state, api?.name, collection?.id, place]);
+  useEffect(() => { if (descriptors.state === 'ready') load(); },
+    [descriptors.state, api?.name, collection?.id, place, sinkScope, isLoggingSink ? request : null]);
+  function retireSinkSelection() {
+    if (isLoggingSink) { fresh(); setSinkList(null); setSinkResult(null); }
+  }
   function choose(index, value) {
     const prefer = Object.fromEntries(levels.slice(0, index).map(l => [l.id, l.selected]));
     load({prefer: {...prefer, [levels[index].id]: value}});
@@ -175,11 +195,25 @@ export default function GCPCatalogView({request, catalog}) {
     if (removed && alive.current) { await load(); if (alive.current) setNotice(t('Resource deleted.', 'リソースを削除しました。')); }
   }
   async function inspect(item, target = collection) {
+    const savedSink = isLoggingSink && target === collection;
+    if (savedSink && !openableSink(item)) return;
     // Opening a resource supersedes a list request still in flight, whose
     // finally block will no longer clear the loading state.
     const epoch = fresh(); setError(''); setLoading(false);
+    if (savedSink) { setDetail(null); setSinkResult(null); }
     if (!target.methods.get) { setDetail(item); return; }
-    try { const value = await call(resourceURL(api, target.methods.get, itemName(target, target.methods.list, listScope, item))); if (valid(epoch)) setDetail(unwrap(value)); }
+    try {
+      const path = resourceURL(api, target.methods.get, itemName(target, target.methods.list, listScope, item));
+      const value = await call(path, savedSink ? {method:'GET',redirect:'error'} : undefined);
+      if (!valid(epoch)) return;
+      if (savedSink) {
+        if (!loggingSinkMatches(value,sinkScope,item.name)) {
+          setError(t('The response did not match the selected sink.','選択したシンクと応答が一致しませんでした。'));
+          return;
+        }
+        setSinkResult({...sinkStamp,value});
+      } else setDetail(unwrap(value));
+    }
     catch (e) { if (valid(epoch)) setError(e.message); }
   }
   if (descriptors.state === 'loading') return <p role="status" className="gcp-storage-notice">{t('Loading Google API descriptors', 'Google API の記述を読み込み中')}</p>;
@@ -188,7 +222,7 @@ export default function GCPCatalogView({request, catalog}) {
     <button type="button" onClick={() => setAttempt(n => n + 1)}>{t('Retry', '再試行')}</button>
   </div>;
   if (!apis.length) return <p className="gcp-storage-notice">{t('No Google API catalog services are enabled.', '有効な Google API カタログサービスはありません。')}</p>;
-  const project = catalog?.project;
+  const visibleDetail = isLoggingSink ? (activeSink(sinkResult) ? sinkResult.value : null) : detail;
   const globalOperations = hasComputeGlobalOperations(project, api);
   if (globalOperations && operationsView?.project === project && operationsView.request === request && operationsView.api === api) {
     return <GCPComputeGlobalOperations project={project} descriptor={api} request={request} onClose={() => {
@@ -210,11 +244,11 @@ export default function GCPCatalogView({request, catalog}) {
     </div>
     <div className="gcp-storage-form">
       <label htmlFor={ids + 'api'}>{t('API', 'API')}</label>
-      <select id={ids + 'api'} value={api?.name} disabled={busy} onChange={e => { setApiName(e.target.value); setCollectionId(''); setLevels([]); setImplicitId(''); setImplicitDraft(''); }}>
+      <select id={ids + 'api'} value={api?.name} disabled={busy} onChange={e => { if (e.target.value !== api?.name) retireSinkSelection(); setApiName(e.target.value); setCollectionId(''); setLevels([]); setImplicitId(''); setImplicitDraft(''); }}>
         {apis.map(a => <option key={a.name} value={a.name}>{a.title}</option>)}
       </select>
       <label htmlFor={ids + 'collection'}>{t('Resource type', 'リソースの種類')}</label>
-      <select id={ids + 'collection'} value={collection?.id} disabled={busy} onChange={e => { setCollectionId(e.target.value); setImplicitId(''); setImplicitDraft(''); }}>
+      <select id={ids + 'collection'} value={collection?.id} disabled={busy} onChange={e => { if (e.target.value !== collection?.id) retireSinkSelection(); setCollectionId(e.target.value); setImplicitId(''); setImplicitDraft(''); }}>
         {api?.collections.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}
       </select>
       {placeKind && <><label htmlFor={ids + 'place'}>{placeLabel}</label>
@@ -234,27 +268,28 @@ export default function GCPCatalogView({request, catalog}) {
     {readOnly && !blocked && <p className="gcp-storage-notice">{readOnly}</p>}
     {error && <p role="alert" className="gcp-storage-error">{error}</p>}
     {notice && <p role="status" className="gcp-storage-notice">{notice}</p>}
-    {!blocked && (detail ? <div className="gcp-storage-metadata">
-      <h2>{short(detail)}</h2>
-      {api.name === 'compute' && collection.id === 'interconnectRemoteLocations' && detail.remoteService &&
+    {!blocked && (visibleDetail ? <div className="gcp-storage-metadata">
+      <h2>{short(visibleDetail)}</h2>
+      {isLoggingSink && <GCPLoggingSink detail={visibleDetail}/>}
+      {api.name === 'compute' && collection.id === 'interconnectRemoteLocations' && visibleDetail.remoteService &&
         <div>
-          <p>{detail.remoteService} · {detail.city}</p>
+          <p>{visibleDetail.remoteService} · {visibleDetail.city}</p>
           <h3>{t('Google Cloud facilities', 'Google Cloud の接続拠点')}</h3>
-          <ul>{detail.permittedConnections.map(({interconnectLocation: link}) => {
+          <ul>{visibleDetail.permittedConnections.map(({interconnectLocation: link}) => {
             const name = link.split('/').pop();
             const locations = api.collections.find(c => c.id === 'interconnectLocations');
             return <li key={name}><button type="button" className="gcp-storage-name"
               onClick={() => inspect({name}, locations)}>{name}</button></li>;
           })}</ul>
         </div>}
-      <pre className="gcp-catalog-json" tabIndex={0} role="region" aria-label={t('Resource JSON', 'リソース JSON')}>{JSON.stringify(detail, null, 2)}</pre>
-      <button type="button" onClick={() => setDetail(null)}>{t('Back to list', '一覧に戻る')}</button>
+      <pre className="gcp-catalog-json" tabIndex={0} role="region" aria-label={t('Resource JSON', 'リソース JSON')}>{JSON.stringify(visibleDetail, null, 2)}</pre>
+      <button type="button" onClick={() => { if (isLoggingSink) setSinkResult(null); else setDetail(null); }}>{t('Back to list', '一覧に戻る')}</button>
     </div> : <div className="gcp-storage-table-scroll">
       <table className="gcp-catalog-table" aria-busy={loading}>
         <caption>{collection?.id} ({items.length})</caption>
         <thead><tr><th scope="col">{t('Name', '名前')}</th><th scope="col">{t('Actions', '操作')}</th></tr></thead>
         <tbody>{items.length ? items.map((item, index) => <tr key={item.name || index}>
-          <td><button type="button" className="gcp-storage-name" onClick={() => inspect(item)}>{short(item)}</button></td>
+          <td><button type="button" className="gcp-storage-name" disabled={isLoggingSink && !openableSink(item)} onClick={() => inspect(item)}>{short(item)}</button></td>
           <td className="gcp-storage-row-actions">{collection.methods.delete && (pending === item.name
             ? <><button type="button" className="gcp-storage-danger" disabled={busy} onClick={() => remove(item)}>{t('Confirm delete ', '削除を確定: ') + short(item)}</button>
               <button type="button" onClick={() => setPending('')}>{t('Cancel', 'キャンセル')}</button></>
