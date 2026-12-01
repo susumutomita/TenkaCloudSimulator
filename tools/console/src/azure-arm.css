@@ -18,6 +18,10 @@
 .azure-arm-check{display:flex!important;gap:8px;align-items:center}
 .azure-arm-hint{display:block;font-weight:400;font-size:12px;color:#565656;margin-top:4px}
 .azure-arm-view .azure-pane-body h3{font-size:14px;margin:18px 0 6px}
+.azure-arm-view .azure-arm-nsg-pane{box-sizing:border-box;width:min(64rem,100vw)}
+.azure-arm-nsg-scroll{padding:2px}
+.azure-arm-nsg-rules table{min-inline-size:46rem;table-layout:auto}
+.azure-arm-nsg-rules tr>:first-child{width:auto;min-inline-size:4.5rem}
 /* Narrow screens collapse the type menu behind a disclosure button. */
 .azure-arm-view .azure-arm-menu-toggle{display:none;width:100%;text-align:start;background:#fff;border:1px solid var(--az-border);font-weight:600}
 @media(max-width:700px){.azure-arm-scope{grid-template-columns:minmax(0,1fr)}.azure-arm-scope label,.azure-arm-scope select{grid-row:auto}

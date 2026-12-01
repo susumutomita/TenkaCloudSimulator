@@ -1,5 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
+import AzureNSGRules from './azure-arm-nsg-rules.jsx';
+import {NETWORK_SECURITY_GROUP, networkSecurityGroupInScope, networkSecurityGroupMatches} from './azure-arm-nsg-rules.mjs';
 import './azure-blob.css';
 import './azure-arm.css';
 
@@ -10,7 +12,7 @@ const GROUP_TYPE = 'Microsoft.Resources/resourceGroups';
 const JA_TITLES = {
   'Microsoft.Resources/resourceGroups': 'リソース グループ', 'Microsoft.KeyVault/vaults': 'キー コンテナー',
   'Microsoft.Network/virtualNetworks': '仮想ネットワーク', 'Microsoft.Network/virtualNetworks/subnets': 'サブネット',
-  'Microsoft.Network/networkSecurityGroups': 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
+  [NETWORK_SECURITY_GROUP]: 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
@@ -185,6 +187,9 @@ export default function AzureARMView({request, catalog}) {
   }
   if (!catalog?.descriptors) return <p className="azure-message">{t('No Azure Resource Manager providers are enabled.', '有効な Azure Resource Manager プロバイダーはありません。')}</p>;
   const scoped = type && type.type !== GROUP_TYPE;
+  const isNetworkSecurityGroup = type?.type === NETWORK_SECURITY_GROUP;
+  const nsgDetail = pane === 'detail' && isNetworkSecurityGroup;
+  const detailMismatch = nsgDetail && detail && !networkSecurityGroupMatches(detail, selected, sub, group);
   const canCreate = type && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
@@ -248,7 +253,9 @@ export default function AzureARMView({request, catalog}) {
             <td><input type="checkbox" aria-label={t('Select ', '選択: ') + item.name} checked={selected?.id === item.id} disabled={busy}
               onChange={e => { setConfirming(false); setSelected(e.target.checked ? item : null); }}/></td>
             <td>{type.type === GROUP_TYPE ? <a className="azure-row-link" href="#group" onClick={e => { e.preventDefault(); if (!busy) inspect(item); }}>{item.name}</a>
-              : <button type="button" className="azure-row-link" disabled={busy} onClick={() => inspect(item)}>{item.name}</button>}</td>
+              : <button type="button" className="azure-row-link"
+                disabled={busy || (isNetworkSecurityGroup && (loading || !networkSecurityGroupInScope(item, sub, group)))}
+                onClick={() => inspect(item)}>{item.name}</button>}</td>
             {scoped && <td>{groupOf(item.id)}</td>}<td>{item.location || '—'}</td></tr>)}</tbody>
         </table></div>
         {!loading && !items.length && <p className="azure-empty">{parentType && !parent
@@ -262,16 +269,18 @@ export default function AzureARMView({request, catalog}) {
           {type.provider.bounds.map(b => <p key={b} lang="en">{b}</p>)}</details>}
       </div>
     </div>
-    <dialog ref={dialog} className="azure-action-pane" aria-labelledby={ids + 'pane'} onCancel={e => { e.preventDefault(); closePane(); }}>
+    <dialog ref={dialog} className={'azure-action-pane' + (nsgDetail ? ' azure-arm-nsg-pane' : '')} aria-labelledby={ids + 'pane'} onCancel={e => { e.preventDefault(); closePane(); }}>
       <header><h2 id={ids + 'pane'}>{pane === 'create' ? t('Create ', '作成: ') + title(type) : selected?.name || ''}</h2>
         <div className="azure-pane-header-controls"><label className="azure-pane-language">Language / 言語<select value={locale} onChange={e => setLocale(e.target.value)}><option value="en">English</option><option value="ja">日本語</option></select></label>
           <button type="button" disabled={busy} aria-label={t('Close pane', 'ペインを閉じる')} onClick={closePane}>×</button></div></header>
       {pane === 'detail' ? <><div className="azure-pane-body" aria-busy={busy}>
         {busy && <p role="status">{t('Loading resource…', 'リソースを読み込み中…')}</p>}
         {error && <p className="azure-message azure-error" role="alert">{error}</p>}
-        {detail && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
+        {detailMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected network security group.', '選択したネットワーク セキュリティ グループと応答が一致しませんでした。')}</p>}
+        {detail && !detailMismatch && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
           {detail.location && <><dt>{t('Location', '場所')}</dt><dd>{detail.location}</dd></>}
           {detail.properties?.provisioningState && <><dt>{t('Provisioning state', 'プロビジョニング状態')}</dt><dd>{detail.properties.provisioningState}</dd></>}</dl>
+          {nsgDetail && <AzureNSGRules detail={detail}/>}
           <h3>JSON</h3><pre className="azure-arm-json" tabIndex={0} aria-label={t('Resource JSON', 'リソースの JSON')}>{JSON.stringify(detail, null, 2)}</pre></>}
       </div><footer><button type="button" disabled={busy} onClick={closePane}>{t('Close', '閉じる')}</button></footer></>
         : pane === 'create' ? <form onSubmit={create}><div className="azure-pane-body">

@@ -1,63 +1,71 @@
 {
   "version": 1,
-  "base_sha": "e605f65527a83074618d56e8b97df5bb53742b28",
+  "base_sha": "e90043aacd47f6a7f455123d07603437a694b493",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1faae4c3b01370c1bac5e9cfaf1e67b0c4544b0a2ad016d3e42a48142dd20bfe",
+      "sha256": "de1d42370edf252ec60e5b071d9f27f12523265c7e3951b4c9cf58bd60b6b28e",
       "disposition": "formal-infrastructure",
-      "reason": "Add focused deterministic Compute operation unit tests to the existing ordinary console CI job without other job, gate, permissions or action pin changes.",
+      "reason": "Register exactly one focused ordinary Node gate in the existing console job without replacing jobs, model checks, locks, permissions or pins.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "382d65def35362b327aadad33d06985925d3911dc1071a81bab237c662079f80",
+      "sha256": "5d5063e4f9a5b9c80bb3ff1fc569ef6172ece5d14e730557d34498a0e073b04f",
       "disposition": "documentation",
-      "reason": "Link the bounded local Compute Engine global operations browser without changing the supported catalog/region scopes.",
+      "reason": "Link the narrow read-only local Azure ARM NSG custom-rules pane without changing advertised provider capabilities.",
+      "models": []
+    },
+    {
+      "path": "docs/azure-catalog.md",
+      "sha256": "235d18da18af05d5280a1c1e853ae96a97d9e8ab4257d7bf35a306efbf927aa5",
+      "disposition": "documentation",
+      "reason": "Document scoped selected Azure ARM NSG custom rule reads and preserved raw response; no default or effective rule or runtime claim.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4d7438d366e316fdc34c0c5ded39ed967106cbe2be795dcaae3dcdc4e620ddf7",
+      "sha256": "e9e0707f3eec01ca619b509f958ae89984c6d88f028573a2a418a4c266f19cc8",
       "disposition": "documentation",
-      "reason": "Explain existing owner-bound list/get of stored Global-scope metadata; no operation execution, follow-up or native authorization changes.",
+      "reason": "Describe existing authenticated stored-rule presentation, literal and missing field semantics, and exclusion of default/effective rules, edits, and packet behavior.",
       "models": []
     },
     {
-      "path": "docs/gcp-catalog.md",
-      "sha256": "36d7863a88644b5c9df664a679a4476aa70555983f89e76b3b5a0c8e9fbf29b0",
-      "disposition": "documentation",
-      "reason": "Describe listing and inspecting saved global records from the Compute Engine catalog, scoped local authorization, text-only targets and explicit exclusions.",
+      "path": "internal/server/web/app.css",
+      "sha256": "d62e54ec561c2cd98966342b4c510bd2059bf6ac16db5118af2817cade22f676",
+      "disposition": "presentation",
+      "reason": "Rebuild shared CSS with only the approved NSG selectors; no application state or capability is affected.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b51060f683a195969dfced0d85e5b9af6633a858efeb235212b776bde333d61e",
+      "sha256": "fa1d99556456798f334ccc6ed59a39f646ecff1b3c98375f95f7db7586a73757",
       "disposition": "modeled",
-      "reason": "Rebuild shared browser asset for the scoped Compute path, preserving the existing exact catalog state projection, without changing backend protocol or persistence.",
+      "reason": "Regenerate the shared embedded app for the new scoped read-only ARM metadata pane, preserving already modeled Azure Blob access within the same artifact.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "AzureBlobRowDownload",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
           ],
-          "limits": "Existing finite shared catalog view/current-reply correspondence only. No new model of Compute native authorization, pagination, persisted operations, new browser helper, React, DOM, or HTTP refinement; these require executable checks."
+          "limits": "Existing shared generated artifact binding of unchanged Azure Blob row-target and read-scope behavior only. No proof of new Resource Manager NSG scope, rule validation, ABI, auth, DOM, CSS or JavaScript refinement."
         }
       ]
     },
     {
-      "path": "test/console/gcp_compute_operations_dom.cjs",
-      "sha256": "8af6622a734e2663bfac19ecceb2d1775c0f14454f00203e1a892e47c6bbd8df",
+      "path": "test/console/azure_arm_nsg_rules_dom.cjs",
+      "sha256": "35aed07f39efb0283aaad4a1b0194fc37aa4e2e17678dd9d096290f988182b86",
       "disposition": "test-support",
-      "reason": "Exercise actual local authenticated operations list/detail, pagination, restart, retired scope, real denied owner/project and cleanup; no live cloud or data-plane actions.",
+      "reason": "Signed retained-native, disposable SQLite mounted verification of persisted rules, same-name peer separation, old scope, malformed, owner denied/missing, and cleanup without writes from UI.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "219a06e6cb4cc6e175555836e7946671db557d62bbadf5c9d442daaf2fefd943",
+      "sha256": "e7436d9987eb2422792784a20e54336b1433b5810f69b9b2c2a65f84de3e94d2",
       "disposition": "modeled",
-      "reason": "Pin the exact regenerated package graph and files, retaining existing Interconnect artifact scope; only two new modules and existing Google Cloud catalog view source differ.",
+      "reason": "Bind the reviewed JS/CSS output changes and both new NSG modules to exact existing build inputs without changing dependencies or other provider sources.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -65,15 +73,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Only previously registered, unchanged Interconnect directory and links in shared generated graph/digests are associated here. Does not verify the new Compute Global operations query, presentation, permissions, scopes, build or JS/Go refinement."
+          "limits": "Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e981afebdb262c5035bc0789bc4d82a7bfeeee4323cf0a0151017aaff59e59ea",
+      "sha256": "7abcb18a676a60954a0027f4547b27f4ed80f00219bcd9dbb78b1ba90f2ef553",
       "disposition": "modeled",
-      "reason": "Pin the exact regenerated package graph and files, retaining existing Interconnect artifact scope; only two new modules and existing Google Cloud catalog view source differ.",
+      "reason": "Bind the reviewed JS/CSS output changes and both new NSG modules to exact existing build inputs without changing dependencies or other provider sources.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -81,45 +89,43 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Only previously registered, unchanged Interconnect directory and links in shared generated graph/digests are associated here. Does not verify the new Compute Global operations query, presentation, permissions, scopes, build or JS/Go refinement."
+          "limits": "Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-catalog.jsx",
-      "sha256": "02afad03d3eb6aba5be3436b366b54667acfba760e414c7702b476f5bcf17f93",
-      "disposition": "modeled",
-      "reason": "Mount the read-only selector only for the selected current descriptor/project/transport and preserve prior generic catalog resource views and epoch handling.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite shared catalog view/current-reply correspondence only. No new model of Compute native authorization, pagination, persisted operations, new browser helper, React, DOM, or HTTP refinement; these require executable checks."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/gcp-compute-operations.jsx",
-      "sha256": "216cbab52c02e4ba0a035506e7714e6b59b58747dd475d73cfdbb8d8669683f9",
+      "path": "tools/console/src/azure-arm-nsg-rules.jsx",
+      "sha256": "ad80c974a0ca928e453480b025b2b6b7a228ba234d06cf3cced59f734b35e86c",
       "disposition": "presentation",
-      "reason": "Show bounded local history pages and fresh detail using only existing protected native reads; retire old view responses; no operation, resource, or authority mutation.",
+      "reason": "Render saved custom rule directions, precise table values and empty or malformed states, with no new runtime request or action.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-compute-operations.mjs",
-      "sha256": "b97494f7c247bf205ce4d5439db5c48bea5608d819fb9cc9ea2229553e8feb96",
+      "path": "tools/console/src/azure-arm-nsg-rules.mjs",
+      "sha256": "ebdebc8d3adc773e1c6b474421f75ef3a22c3ac6846dc77cbbbd345b8ff76dcd",
       "disposition": "presentation",
-      "reason": "Validate existing same-origin Compute v1 project/scope, page token and record metadata for read-only use, with no native state or permission change.",
+      "reason": "Validate exact selected resource/namespace/subscription/group and saved scalar/array rule metadata for display, without policy inference or native mutations.",
       "models": []
     },
     {
-      "path": "tools/console/test/gcp-compute-operations.test.mjs",
-      "sha256": "67ce2b01968c7341ca0f6c669d8819876aeb401263425092edb1a5fca4911e39",
+      "path": "tools/console/src/azure-arm.css",
+      "sha256": "6b9595e1f1e7912fd4efacf771c146912d03c9a40855f5e2e51c58ed7dfd8c2e",
       "disposition": "presentation",
-      "reason": "Development-only focused unit tests of valid native state metadata, paged read target/dispatch, explicit refusals and retired requests.",
+      "reason": "Scope wider NSG detail pane and contained horizontal tables to the local ARM view, preserving existing styles and endpoints.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-arm.jsx",
+      "sha256": "39202a9f40377e733e05d3c104296012e157066c43517bcf859aa10d1fce0f6d",
+      "disposition": "presentation",
+      "reason": "Add read-only custom rules for the one exact selected saved NSG response and disable obsolete rows during scoped refresh; other ARM/native requests and authorization remain unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/azure-arm-nsg-rules.test.mjs",
+      "sha256": "95edd2a0464863b3c9f985f00dfe6500bfa2f46996728265ac7867c03a541d6b",
+      "disposition": "presentation",
+      "reason": "Development-only tests for selected identity/scope and saved custom rule metadata, omission and malformed-vs-empty.",
       "models": []
     }
   ]

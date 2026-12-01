@@ -35732,12 +35732,13 @@
       ],
       "format": "esm"
     },
-    "src/azure-arm.css": {
-      "bytes": 2227,
-      "imports": []
+    "src/azure-arm-nsg-rules.mjs": {
+      "bytes": 3527,
+      "imports": [],
+      "format": "esm"
     },
-    "src/azure-arm.jsx": {
-      "bytes": 23883,
+    "src/azure-arm-nsg-rules.jsx": {
+      "bytes": 2533,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35748,6 +35749,41 @@
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/azure-arm-nsg-rules.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-nsg-rules.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/azure-arm.css": {
+      "bytes": 2484,
+      "imports": []
+    },
+    "src/azure-arm.jsx": {
+      "bytes": 24800,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/azure-arm-nsg-rules.jsx",
+          "kind": "import-statement",
+          "original": "./azure-arm-nsg-rules.jsx"
+        },
+        {
+          "path": "src/azure-arm-nsg-rules.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-nsg-rules.mjs"
         },
         {
           "path": "src/azure-blob.css",
@@ -40699,7 +40735,7 @@
           "bytesInOutput": 9986
         },
         "node_modules/@cloudscape-design/components/dropdown/internal.js": {
-          "bytesInOutput": 6841
+          "bytesInOutput": 6843
         },
         "node_modules/@cloudscape-design/components/dropdown/context.js": {
           "bytesInOutput": 233
@@ -40711,7 +40747,7 @@
           "bytesInOutput": 1134
         },
         "node_modules/@cloudscape-design/components/dropdown/dropdown-fit-handler.js": {
-          "bytesInOutput": 4119
+          "bytesInOutput": 4133
         },
         "node_modules/@cloudscape-design/components/dropdown/dropdown-position.js": {
           "bytesInOutput": 510
@@ -42739,7 +42775,13 @@
           "bytesInOutput": 553
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 21767
+          "bytesInOutput": 22257
+        },
+        "src/azure-arm-nsg-rules.jsx": {
+          "bytesInOutput": 2959
+        },
+        "src/azure-arm-nsg-rules.mjs": {
+          "bytesInOutput": 1845
         },
         "src/azure-arm.css": {
           "bytesInOutput": 0
@@ -43021,7 +43063,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3282018
+      "bytes": 3287328
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -43569,7 +43611,7 @@
           "bytesInOutput": 415
         },
         "src/azure-arm.css": {
-          "bytesInOutput": 1978
+          "bytesInOutput": 2231
         },
         "src/sakura-console.css": {
           "bytesInOutput": 6165
@@ -43602,7 +43644,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1336500
+      "bytes": 1336753
     }
   }
 }
