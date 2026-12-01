@@ -1,3 +1,4 @@
+import {amplifyAppsRoute} from './amplify-apps.mjs';
 import {appConfigApplicationsRoute} from './appconfig-applications.mjs';
 import {cloudTrailTrailsRoute} from './cloudtrail-trails.mjs';
 import {hashForService, serviceFromHash} from './console-navigation.mjs';
@@ -33,6 +34,7 @@ export const AWS_REVIEWED_NAVIGATION_CATEGORIES = Object.freeze({
 const route = (id, nativeRead) => Object.freeze({kind: 'route', id, surface: 'dedicated-route', ...(nativeRead ? {nativeRead} : {})});
 const model = (id, witness, surface = 'catalog-resource') => Object.freeze({kind: 'model', id, surface, witness});
 const product = (id, label, category, primary, ...children) => Object.freeze({id, label, category, primary, children: Object.freeze(children)});
+const amplifyAppsRead = Object.freeze({model:'amplify', operations:Object.freeze(['ListApps','GetApp'])});
 const kinesisStreamsRead = Object.freeze({model:'kinesis', operations:Object.freeze(['ListStreams','DescribeStreamSummary'])});
 const imageBuilderRead = Object.freeze({model: 'imagebuilder', operations: Object.freeze([
   'ListDistributionConfigurations', 'GetDistributionConfiguration', 'ListLifecyclePolicies', 'GetLifecyclePolicy',
@@ -96,7 +98,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('workspaces-applications', 'Amazon WorkSpaces Applications', 'end-user-computing', model('appstream', 'DescribeAppBlocks')),
   product('workspaces-secure-browser', 'Amazon WorkSpaces Secure Browser', 'end-user-computing', model('workspaces-web', 'ListPortals')),
 
-  product('amplify', 'AWS Amplify', 'frontend', model('amplify', 'ListApps')),
+  product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 
   product('cloudformation', 'AWS CloudFormation', 'management', route('cfn')),
   // https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trails.html
@@ -166,6 +168,7 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('imagebuilder', 'StartImagePipelineExecution', 'not-selected'),
   limitation('kinesis', 'ListShards', 'not-selected'),
   limitation('kinesis', 'PutRecord', 'not-selected'),
+  limitation('amplify', 'StartJob', 'not-selected'),
   limitation('timestream-query', 'CreateScheduledQuery', 'not-selected'),
   limitation('timestream-influxdb', null, 'model-not-selected'),
 ]);
@@ -186,7 +189,7 @@ export function reviewedAWSNavigationTarget(kind, id) {
 
 const strictRegionalRoutes = new Map([
   ['cloudtrail', cloudTrailTrailsRoute], ['ssm-appconfig', appConfigApplicationsRoute],
-  ['imagebuilder', imageBuilderDefinitionsRoute], ['kinesis', kinesisDataStreamsRoute],
+  ['imagebuilder', imageBuilderDefinitionsRoute], ['kinesis', kinesisDataStreamsRoute], ['amplify', amplifyAppsRoute],
 ]);
 
 function regionalDestination(id, href) {

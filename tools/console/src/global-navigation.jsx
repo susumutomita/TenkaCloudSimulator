@@ -12,6 +12,7 @@ const categories=[
   ['analytics','Analytics','分析'],
   ['compute','Compute','コンピューティング'],['storage','Storage','ストレージ'],
   ['database','Database','データベース'],['networking','Networking','ネットワーキング'],
+  ['frontend','Frontend Web and Mobile','フロントエンドウェブとモバイル'],
   ['integration','Application integration','アプリケーション統合'],
   ['security','Security, identity, and compliance','セキュリティ、ID、およびコンプライアンス'],
   ['management','Management and governance','管理とガバナンス'],

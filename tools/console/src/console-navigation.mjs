@@ -1,3 +1,4 @@
+import {AMPLIFY_APPS_PRODUCT,amplifyAppsAlias,amplifyAppsAvailable,amplifyAppsHref,amplifyAppsRoute} from './amplify-apps.mjs';
 import {KINESIS_DATA_STREAMS_PRODUCT,kinesisDataStreamsAlias,kinesisDataStreamsAvailable,kinesisDataStreamsHref,kinesisDataStreamsRoute} from './kinesis-data-streams.mjs';
 import {imageBuilderDefinitionsAvailable,imageBuilderDefinitionsHref,imageBuilderDefinitionsRoute} from './image-builder-definitions.mjs';
 import {cloudTrailTrailsAvailable,cloudTrailTrailsHref,cloudTrailTrailsRoute} from './cloudtrail-trails.mjs';
@@ -67,8 +68,9 @@ const timestreamProduct = Object.freeze({id: TIMESTREAM_PRODUCT_ID, provider: 'a
 const imageBuilderProduct = Object.freeze({id:'imagebuilder',provider:'aws',label:'EC2 Image Builder',category:'compute'});
 const cloudTrailProduct = Object.freeze({id:'cloudtrail',provider:'aws',label:'CloudTrail',category:'management'});
 const kinesisProduct = Object.freeze({...KINESIS_DATA_STREAMS_PRODUCT,provider:'aws'});
+const amplifyProduct = Object.freeze({...AMPLIFY_APPS_PRODUCT,provider:'aws'});
 export function serviceDescriptor(id) {
-  return id === kinesisProduct.id ? kinesisProduct : id === 'imagebuilder' ? imageBuilderProduct : id === 'cloudtrail' ? cloudTrailProduct : id === 'ssm-appconfig' ? {id,provider:'aws',product:'ssm'} :
+  return id === amplifyProduct.id ? amplifyProduct : id === kinesisProduct.id ? kinesisProduct : id === 'imagebuilder' ? imageBuilderProduct : id === 'cloudtrail' ? cloudTrailProduct : id === 'ssm-appconfig' ? {id,provider:'aws',product:'ssm'} :
     id === TIMESTREAM_PRODUCT_ID ? timestreamProduct : SERVICES.find(service => service.id === id);
 }
 export function serviceProduct(id) { return serviceDescriptor(id)?.product ?? id; }
@@ -127,7 +129,7 @@ export function sakuraServerConfiguration(capabilities) {
 export function serviceAvailable(id, capabilities) {
   if (id === 'home') return !!capabilities;
   // These named views need a bound browser origin, operator authentication and the selected actor.
-  if (id === 'ssm-appconfig' || id === 'cloudtrail' || id === 'imagebuilder' || id === 'aiops' || id === kinesisProduct.id) return false;
+  if (id === 'ssm-appconfig' || id === 'cloudtrail' || id === 'imagebuilder' || id === 'aiops' || id === kinesisProduct.id || id === amplifyProduct.id) return false;
   const service = serviceDescriptor(id);
   if (!service || !capabilities) return false;
   // A participant handoff exposes only its bound parameter, terminal or
@@ -330,6 +332,12 @@ export function servicesForProvider(provider, capabilities, query = '', region =
     found.push({...kinesisProduct,href:kinesisDataStreamsHref(region)});
     if (kinesisSearch) return found.filter(service => service.id !== 'catalog');
   }
+  const amplifySearch = amplifyAppsAlias(search);
+  if (provider === 'aws' && (!search || amplifySearch) &&
+      amplifyAppsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
+    found.push({...amplifyProduct,href:amplifyAppsHref(region)});
+    if (amplifySearch) return found.filter(service => service.id !== 'catalog');
+  }
   if (found.some(service => service.id === 'cloudwatch') && (cloudWatchPane || cloudWatchAliases.includes(search))) {
     return found.filter(service => service.id !== 'catalog');
   }
@@ -343,6 +351,8 @@ export function servicesForProvider(provider, capabilities, query = '', region =
 }
 export function serviceFromHash(hash) {
   if (!hash || hash === '#' || hash === '#/') return 'home';
+  const amplify = amplifyAppsRoute(hash);
+  if (amplify !== undefined) return amplify ? amplifyProduct.id : null;
   const kinesis = kinesisDataStreamsRoute(hash);
   if (kinesis !== undefined) return kinesis ? kinesisProduct.id : null;
   const imageBuilder = imageBuilderDefinitionsRoute(hash);
@@ -361,7 +371,7 @@ export function serviceFromHash(hash) {
   const first = /^#\/([^/?]+)(?:[/?]|$)/.exec(hash)?.[1];
   const aliases = {'session-manager': 'ssm-session', secrets: 'secretsmanager', parameters: 'ssm', stacks: 'cfn', functions: 'lambda', roles: 'iam'};
   const id = aliases[first] ?? first;
-  if (id === TIMESTREAM_PRODUCT_ID || id === 'aiops' || id === kinesisProduct.id) return null;
+  if (id === TIMESTREAM_PRODUCT_ID || id === 'aiops' || id === kinesisProduct.id || id === amplifyProduct.id) return null;
   return id === 'home' || serviceDescriptor(id) ? id : null;
 }
 export function hashForService(id) { return id === 'home' ? '/home' : serviceDescriptor(id)?.route ?? null; }
