@@ -1,117 +1,12 @@
 {
   "version": 1,
-  "base_sha": "d64409ab0b56b7a21fed7ea39532bd295672df0a",
+  "base_sha": "9466cefa41f4668031078862430f7941536a66ba",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8aeed59cd24af6ee602687a49900b332d2c9ab5a2895cb6ce95ea2b54b8c476f",
+      "sha256": "38491231031f49e4df06f192c47e42504b97c90fcee7a95a1146718d276a4f33",
       "disposition": "formal-infrastructure",
-      "reason": "One focused sandboxed Cloud Trace fixture in the already required and proven dedicated job. Same exact Go binary, pinned browser/SDK, permissions, stable identifiers, prior steps and aggregate.",
-      "models": []
-    },
-    {
-      "path": "README.md",
-      "sha256": "969ca50119e47928b28b748a78ddd164e55adaf6b0852f0dbbecf376422b61f7",
-      "disposition": "documentation",
-      "reason": "Link the saved Cloud Trace ID lookup as part of the existing bounded local Trace explorer; no new service or permissions.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cc9d95e93e06a141ff87a0fc742603736a1a7d5f3b6d08683a6b81424ed238ef",
-      "disposition": "documentation",
-      "reason": "Document reuse of the same authorized selected-project GetTrace contract and previous page retention, without a runtime or ownership change.",
-      "models": []
-    },
-    {
-      "path": "docs/gcp-trace.md",
-      "sha256": "0c858227a73fd83bb6a4a96c852e1c7e56e6a0e895fb47074afe8962c50be86f",
-      "disposition": "documentation",
-      "reason": "Describe opening a known valid saved ID without changing the existing filter/page or implying global lookup, permissions or real Cloud Trace access.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.js",
-      "sha256": "dc72d2f2fa88686a4aff414de7d12ab361f9913bbf1e1f8d79c128ea5f2e0e7e",
-      "disposition": "modeled",
-      "reason": "Reproduce combined existing bundle with this Trace read-only increment, preserving declared Azure Blob properties already scoped to the shared artifact.",
-      "models": [
-        {
-          "id": "AzureBlobRowDownload",
-          "properties": [
-            "RowIsRequestTarget",
-            "CurrentDownloadOnly",
-            "SuccessfulBytesOnly"
-          ],
-          "limits": "Existing shared embedded artifact binding of unchanged Azure Blob row targeting only. No proof of new Cloud Trace UI, browser timing, IAM, backend storage, routing or JavaScript refinement."
-        }
-      ]
-    },
-    {
-      "path": "test/console/gcp_trace_lookup_dom.cjs",
-      "sha256": "d40eb5dc3f002f864ad63fe7c2c72f0fb73f2349a34fefb489e4c4c382045055",
-      "disposition": "test-support",
-      "reason": "Pinned mounted view with bounded controlled request witnesses for non-mutating direct lookup, invalid no request, current-vs-old scope and preserved cursor.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/gcp_trace_console.py",
-      "sha256": "6fd7de91ce8c51753c44e7e7130bbd97bdcfba8f4db9f7cde27c4fd53cee21d7",
-      "disposition": "test-support",
-      "reason": "Extend existing sandboxed authentic local full-browser and SDK/SQLite trace fixture for direct known/paged, missing/invalid, native detail and cleanup.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "9af8076e0c4a53599016c24aed22ca2dea766936084d3c0662d359a8ea4d5b8e",
-      "disposition": "modeled",
-      "reason": "Bind the two existing Trace source hydrations and generated app with unchanged pinned input keys/dependencies.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "PublishedOnly",
-            "ScopedLinks"
-          ],
-          "limits": "Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "bae0bfdcca000696efd7d3f9262ee737bc64297e685bb5b6b1c088e41db681b5",
-      "disposition": "modeled",
-      "reason": "Bind the two existing Trace source hydrations and generated app with unchanged pinned input keys/dependencies.",
-      "models": [
-        {
-          "id": "GCPInterconnectLocationDirectory",
-          "properties": [
-            "PublishedOnly",
-            "ScopedLinks"
-          ],
-          "limits": "Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/gcp-trace.jsx",
-      "sha256": "16aa7e613e0dcf57015a52637fcd0cef9dac95c6ef88fb3be4a5a25fe80f7aca",
-      "disposition": "presentation",
-      "reason": "Add explicit read-only accessible saved-ID lookup and retain old page/scope; same native detail application path as row selection.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/gcp-trace.mjs",
-      "sha256": "024787e42b4c61de7b0dcc1935cd4b71c4e9791531b5df286a7f14ea6ec75a8c",
-      "disposition": "presentation",
-      "reason": "Canonicalize a visible pasted nonzero 32-hex Trace ID without weakening exact wire validation, native scope or authorization.",
-      "models": []
-    },
-    {
-      "path": "tools/console/tests/gcp-trace.test.mjs",
-      "sha256": "50660a5694afd61f4adea26a1110b34aec2523803ec565d377a738019823c4a1",
-      "disposition": "presentation",
-      "reason": "Focused client and navigation regression for canonical input and unchanged provider wire admission, owner capability and strict output.",
+      "reason": "Pin only the platform audit to the supported Ubuntu 24.04 hosted image; the CI jobs, required checks, dependencies, and browser and sandbox test commands are unchanged.",
       "models": []
     }
   ]
