@@ -1,0 +1,15 @@
+.azure-blob-metadata {
+  border-block-start: 1px solid var(--az-border);
+  margin-block: 16px 8px;
+  padding-block-start: 12px;
+}
+.azure-blob-metadata summary { cursor: pointer; }
+.azure-blob-metadata fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.azure-blob-metadata-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+.azure-pane-body .azure-blob-metadata-row label { flex: 1 1 7rem; min-width: 0; margin: 0; }

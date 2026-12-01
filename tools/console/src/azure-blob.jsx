@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import './azure-blob.css';
+import BlobUploadMetadata from './azure-blob-upload-metadata.jsx';
+import {blobUploadMetadata} from './azure-blob-upload-metadata.mjs';
 
 const VERSION='2023-11-03', MAX_BLOB=8*1024*1024;
 const children=(node,name)=>[...node.children].filter(x=>x.localName===name);
@@ -85,7 +87,9 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
     return()=>{life.active=false;++life.epoch;life.busy=false;life.controller?.abort();for(const u of downloadURLs.current)URL.revokeObjectURL(u);downloadURLs.current.clear();};
   },[]); // Root MUST remount with a key for every subject/environment/account change.
   const selected=selection[0];
-  const open=kind=>{setError('');setProperties(null);setModal(kind);setName('');setConfirm('');setFiles([]);setOverwrite('');};
+  const [metadataRows,setMetadataRows]=useState([]);
+  const uploadMetadata=blobUploadMetadata(metadataRows);
+  const open=kind=>{setError('');setProperties(null);setModal(kind);setName('');setConfirm('');setFiles([]);setOverwrite('');setMetadataRows([]);};
   // HEAD is authenticated by the existing request helper and bounded by perform.
   // Do not fall back to the stale list row or fetch object content on failure.
   const showProperties=(row,kind='blob')=>{
@@ -113,9 +117,9 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
     if(!/^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(name))throw Error('InvalidContainerName');
     await native(containerPath(name)+'?restype=container',{method:'PUT'});await fetchPage(native,signal,current,'');if(current()){setModal('');setNotice('Container created.');}
   });
-  const upload=()=>perform(async(native,signal,current)=>{
+  const upload=()=>!uploadMetadata.error&&perform(async(native,signal,current)=>{
     const file=files[0];if(!file||file.size>MAX_BLOB||(overwrite&&overwrite!=='replace'))throw Error('LocalDisplayLimit');
-    await native(blobPath(container,name),{method:'PUT',headers:{'x-ms-blob-type':'BlockBlob','Content-Type':file.type||'application/octet-stream',...(overwrite==='replace'?{'If-Match':'*'}:{'If-None-Match':'*'})},body:file});
+    await native(blobPath(container,name),{method:'PUT',headers:{'x-ms-blob-type':'BlockBlob','Content-Type':file.type||'application/octet-stream',...uploadMetadata.headers,...(overwrite==='replace'?{'If-Match':'*'}:{'If-None-Match':'*'})},body:file});
     await fetchPage(native,signal,current,container);if(current()){setModal('');setNotice('Block blob uploaded.');}
   });
   const remove=()=>perform(async(native,signal,current)=>{
@@ -236,8 +240,10 @@ export default function AzureBlobView({request,account='tenkacloudlocal'}) {
         <p>{t('Properties were fetched from the native HEAD response when this pane opened. Content is not previewed.','このペインを開いたときのネイティブ HEAD 応答を表示しています。内容のプレビューは行いません。')}</p></>}
       </div><footer><button type="button" onClick={closePane}>{t('Close','閉じる')}</button></footer></>:<form onSubmit={e=>{e.preventDefault();if(!busy){if(modal==='create')create();else if(modal==='upload')upload();else remove();}}}>
         <div className="azure-pane-body">{error&&<p className="azure-message azure-error" role="alert">{presentation(error)}</p>}
-          {modal==='create'?<><label>{t('Name','名前')} <span aria-hidden="true">*</span><input ref={firstField} autoFocus required value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><p>{t('3–63 lowercase letters, numbers or hyphens; no consecutive hyphens.','小文字、数字、ハイフンの 3～63 文字。連続したハイフンは使用できません。')}</p><label>{t('Anonymous access level','匿名アクセス レベル')}<input readOnly value={t('Private (no anonymous access)','非公開 (匿名アクセスなし)')}/></label><p className="azure-message">{t('Only local authenticated subjects can access data. Changing access policy is unsupported.','ローカルで認証された主体のみアクセスできます。アクセスポリシーの変更は未対応です。')}</p></>:modal==='upload'?<><label>{t('Files','ファイル')}<input ref={firstField} type="file" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setFiles(f?[f]:[]);setName(f?.name||'');}}/></label><p>{t('One block blob, maximum 8 MiB.','ブロック BLOB 1 件、最大 8 MiB。')}</p><label>{t('Blob name','BLOB 名')}<input required value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><p>{t('Use / for virtual paths. Standalone . and .. segments cannot be addressed by this browser.','仮想パスには / を使用します。単独の . と .. はこのブラウザーから指定できません。')}</p><label>{t('Replace existing blob','既存 BLOB の置換')}<input value={overwrite} onChange={e=>setOverwrite(e.target.value)} disabled={busy}/></label><p>{t('Create only by default. Type replace to replace an existing blob and its metadata. The target must already exist.','既定は新規作成のみです。既存 BLOB とメタデータを置き換えるには replace と入力します。対象が存在する必要があります。')}</p></>:<><p className="azure-message">{modal==='delete-container'?t('Permanently delete this container and ALL its blobs, including other pages. Recovery is unsupported.','このコンテナーと別ページを含むすべての BLOB を完全に削除します。復元は未対応です。'):t('Permanently delete this blob. Soft delete is unsupported.','この BLOB を完全に削除します。論理削除は未対応です。')}</p><label>{t('Type ','削除の確認: ')+(selected?.name||'')+t(' to confirm deletion',' と入力')}<input ref={firstField} autoFocus value={confirm} onChange={e=>setConfirm(e.target.value)} disabled={busy}/></label></>}
-        </div><footer><button type="submit" className="azure-primary" disabled={busy||(modal==='create'?!validContainer:modal==='upload'?(!files[0]||files[0].size>MAX_BLOB||!name||(overwrite&&overwrite!=='replace')):confirm!==selected?.name)}>{busy?t('Working…','処理中…'):modal==='create'?t('Create','作成'):modal==='upload'?t('Upload','アップロード'):t('Delete','削除')}</button><button type="button" disabled={busy} onClick={closePane}>{t('Cancel','キャンセル')}</button></footer>
+          {modal==='create'?<><label>{t('Name','名前')} <span aria-hidden="true">*</span><input ref={firstField} autoFocus required value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><p>{t('3–63 lowercase letters, numbers or hyphens; no consecutive hyphens.','小文字、数字、ハイフンの 3～63 文字。連続したハイフンは使用できません。')}</p><label>{t('Anonymous access level','匿名アクセス レベル')}<input readOnly value={t('Private (no anonymous access)','非公開 (匿名アクセスなし)')}/></label><p className="azure-message">{t('Only local authenticated subjects can access data. Changing access policy is unsupported.','ローカルで認証された主体のみアクセスできます。アクセスポリシーの変更は未対応です。')}</p></>:modal==='upload'?<><label>{t('Files','ファイル')}<input ref={firstField} type="file" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setFiles(f?[f]:[]);setName(f?.name||'');}}/></label><p>{t('One block blob, maximum 8 MiB.','ブロック BLOB 1 件、最大 8 MiB。')}</p><label>{t('Blob name','BLOB 名')}<input required value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><p>{t('Use / for virtual paths. Standalone . and .. segments cannot be addressed by this browser.','仮想パスには / を使用します。単独の . と .. はこのブラウザーから指定できません。')}</p><label>{t('Replace existing blob','既存 BLOB の置換')}<input value={overwrite} onChange={e=>setOverwrite(e.target.value)} disabled={busy}/></label><p>{t('Create only by default. Type replace to replace an existing blob and its metadata. The target must already exist.','既定は新規作成のみです。既存 BLOB とメタデータを置き換えるには replace と入力します。対象が存在する必要があります。')}</p>
+          <BlobUploadMetadata rows={metadataRows} setRows={setMetadataRows} error={uploadMetadata.error} disabled={busy}/>
+        </>:<><p className="azure-message">{modal==='delete-container'?t('Permanently delete this container and ALL its blobs, including other pages. Recovery is unsupported.','このコンテナーと別ページを含むすべての BLOB を完全に削除します。復元は未対応です。'):t('Permanently delete this blob. Soft delete is unsupported.','この BLOB を完全に削除します。論理削除は未対応です。')}</p><label>{t('Type ','削除の確認: ')+(selected?.name||'')+t(' to confirm deletion',' と入力')}<input ref={firstField} autoFocus value={confirm} onChange={e=>setConfirm(e.target.value)} disabled={busy}/></label></>}
+        </div><footer><button type="submit" className="azure-primary" disabled={busy||(modal==='create'?!validContainer:modal==='upload'?(!files[0]||files[0].size>MAX_BLOB||!name||!!uploadMetadata.error||(overwrite&&overwrite!=='replace')):confirm!==selected?.name)}>{busy?t('Working…','処理中…'):modal==='create'?t('Create','作成'):modal==='upload'?t('Upload','アップロード'):t('Delete','削除')}</button><button type="button" disabled={busy} onClick={closePane}>{t('Cancel','キャンセル')}</button></footer>
       </form>}
     </dialog>
   </section>;

@@ -1,49 +1,57 @@
 {
   "version": 1,
-  "base_sha": "878b2644bd03047341b9bdf55e2d148ce1b487fc",
+  "base_sha": "6dc54610abb8724560fda3f8d1f0f29ba3d135fc",
   "changes": [
     {
       "path": "docs/azure-console.md",
-      "sha256": "40c2aeff60af83d96b591a9a3aeac69a2ab9e15f0abecd6e1a55db1889c43b72",
+      "sha256": "fbf4e077a0665b360f3db32ec6e8d19874274471334881d1faedb96277c8958c",
       "disposition": "documentation",
-      "reason": "Explains native prefix search vs the visible-page filter and the existing authenticated list boundary.",
+      "reason": "Document the optional metadata on Put Blob and the local limits; retain existing provider and precondition behavior.",
       "models": []
     },
     {
       "path": "internal/server/web/app.css",
-      "sha256": "9fdf1ebf1a0d894355606ee9491e8041e17a61a0a3c7e636bf776d60626a7dca",
+      "sha256": "b396e365db35249b922404fa20fa1154694853458584288d1912fd7022fcc06f",
       "disposition": "presentation",
-      "reason": "Deterministically compiled shared styles; only Azure Blob search form and visible-page filter styles change.",
+      "reason": "Regenerated styles contain the Azure upload metadata form; no API authority effect.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "ea3c56f8afbf4c36a8fc9b048a82d3f637e10aa1735f79a921331f06eff07269",
+      "sha256": "51c93e34044ad3d0084d6aca845a62e8d2aac252d6f5e5946175afdc213d4e91",
       "disposition": "modeled",
-      "reason": "Regenerates the embedded console after an Azure Blob list-only change; existing row-download response admission remains in scope.",
+      "reason": "Regenerated shared console bundles the optional upload metadata fields while preserving the bounded Azure row-download contract.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
           "properties": [
+            "RowIsRequestTarget",
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Binding preserves the existing bounded download contract in this shared bundle. This model does not prove native prefix selection, marker pagination, or JavaScript/HTTP refinement. Focused mounted-view checks exercise the separate list behavior."
+          "limits": "Existing bounded row download only. This binding does not prove native metadata storage, upload conditions or authorization, browser rendering, or JavaScript/HTTP refinement."
         }
       ]
     },
     {
-      "path": "test/console/azure_blob_prefix_dom.cjs",
-      "sha256": "34b26caf5e9c34a5b0bc260a302a501e7cf45122f86d01b700ea9c05a00a3572",
+      "path": "test/console/azure-blob-upload-metadata.test.mjs",
+      "sha256": "a4a48148951837b91d310298e2ae216aed21be250b426442bdfa33a56dcf8301",
       "disposition": "test-support",
-      "reason": "Exercises off-page names, case-sensitive prefix, scope-bound continuation, search clearing and actual rejection handling in the mounted view.",
+      "reason": "Exact name/value/header encoding and 32-field/8-KiB metadata boundary checks.",
+      "models": []
+    },
+    {
+      "path": "test/console/azure_blob_upload_metadata_dom.cjs",
+      "sha256": "ec1c8dcdb5198f63d8ceb9e2d588ecdf177d3b9f8f43294ae1db5d95ae94d6b6",
+      "disposition": "test-support",
+      "reason": "Mounted component with authenticated real local API checks existing blob conditions, native metadata round-trip and removal, refusal, and cleanup without real Azure.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "aac818037358deb3922dc67be6400875cc2b39f4ade41c69f062aed855307fac",
+      "sha256": "d8e1919ff78f4def6d40f21a9e73074664735fb7875e0edf847eaaa25af18b33",
       "disposition": "modeled",
-      "reason": "Build provenance binds the regenerated app.js and CSS. Existing ECR setting logic and the model itself remain unchanged.",
+      "reason": "Build metadata binds the regenerated app and CSS digests. Existing ECR setting logic is unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -51,15 +59,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
+          "limits": "Existing shared asset scope only. This binding does not model asset generation, Azure metadata, API/transport, JSON encoding, or browser behavior."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f13bb9ab348c5bad55cf68e4cdb130c96860d1bb357178e12af6b07b554bb8c9",
+      "sha256": "c4a67bd8112941295cca6a4599a4651193f7eeda6bf568b57cad81a58cce4056",
       "disposition": "modeled",
-      "reason": "Updates the compiled input and output inventory without changing dependencies, ECR setting logic or the model.",
+      "reason": "Build metadata binds the new console source and existing pinned dependency inputs. Existing ECR setting logic is unchanged.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -67,38 +75,54 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared bundle artifact scope. No claim of model coverage for asset-generation identity, Azure prefix behavior, browser timing or transport."
+          "limits": "Existing shared asset scope only. This binding does not model asset generation, Azure metadata, API/transport, JSON encoding, or browser behavior."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-blob.css",
-      "sha256": "27c92f6b41118daed8a6279db046bb505c9209e76a26695ee8256e4a82e6d36c",
+      "path": "tools/console/src/azure-blob-upload-metadata.css",
+      "sha256": "6362086595c65d14396a8d074266178def684c1370da66d43aa760ed40dabf4d",
       "disposition": "presentation",
-      "reason": "Search form and visible-page filter styles only, with no effect on provider operations.",
+      "reason": "Layout and input wrapping for the extra optional metadata row controls.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-blob-upload-metadata.jsx",
+      "sha256": "00b78b016b441913f9785f21a5a112296937224829a7d2bd0f4c8ea2a74cdc81",
+      "disposition": "presentation",
+      "reason": "Optional local input rows, validation messages and controls; no transport or identity grant.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-blob-upload-metadata.mjs",
+      "sha256": "c1acfc13987068d7e1f51e59fe1ccbe38d6fc573b7943d5e3027891132bf9844",
+      "disposition": "presentation",
+      "reason": "UI-only fail-closed validation and construction of optional x-ms-meta fields; native provider validation/authorization stay authoritative.",
       "models": []
     },
     {
       "path": "tools/console/src/azure-blob.jsx",
-      "sha256": "ab386e2ddacf331f4b20f3be991f9b7bf3bb2ffbeed2661d9c1d609788779373",
+      "sha256": "f67092c3b7f9b14e32891e4e0ba98ed6d264c68089a1f6a0a05e145333a87738",
       "disposition": "modeled",
-      "reason": "Native read-only prefix stays tied to the last successful list and its opaque marker. Existing properties and download epochs remain in scope; no provider, identity or mutation changes.",
+      "reason": "Optional validated metadata travels with the exact existing conditional upload; scope, HEAD epochs and row downloads remain intact.",
       "models": [
         {
           "id": "AzurePropertiesEpoch",
           "properties": [
             "AcceptedOnlyCurrent",
-            "ClearedWhenClosed"
+            "ClearedWhenClosed",
+            "SuccessfulOnly"
           ],
-          "limits": "Existing bounded properties lifetime only; this model does not cover list prefix, marker or the list-screen state machine. The mounted-view regression verifies those separately."
+          "limits": "Existing properties lifecycle only. Bytes/HEAD, metadata identity and caps, and this upload UI are checked through focused loopback tests, not this model."
         },
         {
           "id": "AzureBlobRowDownload",
           "properties": [
             "RowIsRequestTarget",
-            "CurrentDownloadOnly"
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
           ],
-          "limits": "Existing bounded row download only. Does not model list prefix/pagination, actual HTTP/XML or JavaScript/browser refinement."
+          "limits": "Existing bounded row download only. This binding does not prove native metadata storage, upload conditions or authorization, browser rendering, or JavaScript/HTTP refinement."
         }
       ]
     }
