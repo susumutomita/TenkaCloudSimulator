@@ -27,7 +27,8 @@ created by the user. Only implemented storage operations are actionable.
    no anonymous-access policy switch is implemented.
 3. Open a container by its name. Select **Upload**, choose one file, and confirm
    its blob name. The maximum file size is 8 MiB. Creation is conditional by
-   default. To replace an existing target and its metadata, enter the literal
+   default. Expand **Metadata (optional)** to attach name/value pairs to the
+   upload. To replace an existing target and its metadata, enter the literal
    API-independent confirmation word `replace`; the target must already exist.
 4. Select a blob's checkbox to download or delete it. Selecting its name or
    **Properties** issues an authenticated native HEAD for that exact selected
@@ -85,7 +86,7 @@ Microsoft Entra ID, Azure RBAC, SAS or an account-key implementation.
 | Containers | GET `/_simulator/providers/azure/{account}?comp=list&maxresults=100` |
 | Create container | PUT `.../{account}/{container}?restype=container` |
 | Blobs | GET `.../{container}?restype=container&comp=list&maxresults=100` |
-| Upload | PUT blob with `x-ms-blob-type: BlockBlob` and the selected File |
+| Upload | PUT blob with optional metadata headers, `x-ms-blob-type: BlockBlob` and the selected File |
 | Create-only / replace | `If-None-Match: *` / explicit `If-Match: *` |
 | Properties pane | HEAD exact blob URI; bounded supported headers and metadata, no body |
 | Download | GET blob, bounded bytes saved as an octet-stream attachment |
@@ -140,7 +141,27 @@ soft delete, staged blocks or recovery is simulated by these controls. The
 resource menu does not present other storage services as working. Blob Properties
 shows only supported native HEAD response fields, not every Azure system
 property. Read-only Container Properties is described below; container metadata editing
-and unsupported system properties are not implemented.
+and unsupported system properties are not implemented. Blob metadata can be
+set with an upload. It cannot be edited in place, independently of the file.
+
+## Upload metadata acceptance boundary
+
+[Microsoft's Put Blob reference](https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob)
+specifies optional metadata headers and whole-content/metadata replacement.
+The console submits metadata with that same authenticated request; it does not
+issue a separate write. The local API accepts up to 32 case-insensitive ASCII
+identifier names (128 characters each) and 8 KiB of encoded metadata. The UI
+rejects space at the edges of values because HTTP would trim it; otherwise,
+values are printable ASCII and may be empty. Unused blank rows are ignored.
+The Properties pane reads the saved metadata through the existing native HEAD.
+
+Focused test using the mounted React source, JSDOM and an authenticated isolated
+simulator process (no Azure subscription or browser dependencies):
+
+```sh
+SIMULATOR_BINARY=/absolute/path/to/tenkacloud-simulator \
+JSDOM_MODULE=/absolute/path/to/jsdom node --test test/console/azure_blob_upload_metadata_dom.cjs
+```
 
 ## Redesign verification status
 

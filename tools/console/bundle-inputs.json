@@ -35492,8 +35492,43 @@
       "bytes": 9785,
       "imports": []
     },
+    "src/azure-blob-upload-metadata.mjs": {
+      "bytes": 1457,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/azure-blob-upload-metadata.css": {
+      "bytes": 483,
+      "imports": []
+    },
+    "src/azure-blob-upload-metadata.jsx": {
+      "bytes": 3152,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/azure-blob-upload-metadata.mjs",
+          "kind": "import-statement",
+          "original": "./azure-blob-upload-metadata.mjs"
+        },
+        {
+          "path": "src/azure-blob-upload-metadata.css",
+          "kind": "import-statement",
+          "original": "./azure-blob-upload-metadata.css"
+        }
+      ],
+      "format": "esm"
+    },
     "src/azure-blob.jsx": {
-      "bytes": 31039,
+      "bytes": 31510,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35509,6 +35544,16 @@
           "path": "src/azure-blob.css",
           "kind": "import-statement",
           "original": "./azure-blob.css"
+        },
+        {
+          "path": "src/azure-blob-upload-metadata.jsx",
+          "kind": "import-statement",
+          "original": "./azure-blob-upload-metadata.jsx"
+        },
+        {
+          "path": "src/azure-blob-upload-metadata.mjs",
+          "kind": "import-statement",
+          "original": "./azure-blob-upload-metadata.mjs"
         }
       ],
       "format": "esm"
@@ -40554,7 +40599,7 @@
           "bytesInOutput": 1480
         },
         "src/i18n.jsx": {
-          "bytesInOutput": 614
+          "bytesInOutput": 618
         },
         "node_modules/@cloudscape-design/components/i18n/provider.js": {
           "bytesInOutput": 162
@@ -40674,7 +40719,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 58168
+          "bytesInOutput": 58169
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -42306,9 +42351,18 @@
           "bytesInOutput": 0
         },
         "src/azure-blob.jsx": {
-          "bytesInOutput": 32400
+          "bytesInOutput": 32559
         },
         "src/azure-blob.css": {
+          "bytesInOutput": 0
+        },
+        "src/azure-blob-upload-metadata.jsx": {
+          "bytesInOutput": 3444
+        },
+        "src/azure-blob-upload-metadata.mjs": {
+          "bytesInOutput": 637
+        },
+        "src/azure-blob-upload-metadata.css": {
           "bytesInOutput": 0
         },
         "src/azure-console-shell.jsx": {
@@ -42573,7 +42627,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3208912
+      "bytes": 3213157
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -43117,6 +43171,9 @@
         "src/azure-blob.css": {
           "bytesInOutput": 9395
         },
+        "src/azure-blob-upload-metadata.css": {
+          "bytesInOutput": 415
+        },
         "src/azure-arm.css": {
           "bytesInOutput": 1978
         },
@@ -43151,7 +43208,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1335743
+      "bytes": 1336158
     }
   }
 }
