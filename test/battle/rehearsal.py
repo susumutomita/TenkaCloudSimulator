@@ -669,28 +669,112 @@ def runtime_listing():
 
 
 # ---------------------------------------------------------------- probes and scoring
-def probe_slot(receipt, slot, wait=12.0):
+def probe_start_request(receipt, slot):
     mapping = receipt['slots'][slot]
-    key = secrets.token_hex(16)
     url = urllib.parse.urlsplit(receipt['binding']['endpoints'][slot]).path
-    start = {'version': 1, 'command': 'start', 'binding': mapping['wireBinding'], 'service': mapping['service']['name'], 'key': key,
+    common = {'version': 1, 'binding': mapping['wireBinding'], 'service': mapping['service']['name'],
+              'key': secrets.token_hex(16)}
+    start = {**common, 'command': 'start',
              'deadline': {'domain': receipt['clockDomain'], 'epochMs': int(time.time() * 1000) + 8000}}
+    return url, start, {**common, 'command': 'read'}
+
+
+def probe_refused_after_seal(receipt, slot):
+    url, start, _ = probe_start_request(receipt, slot)
     status, body = operator_json(url + '/start', start)
-    if status != 200:
-        return {'slot': slot, 'httpStatus': None, 'commandStatus': status, 'error': body.decode(errors='replace')[:200]}
-    snapshot = json.loads(body)
-    deadline = time.time() + wait
-    while not (snapshot and snapshot.get('resultReady') and snapshot.get('settled')) and time.time() < deadline:
-        time.sleep(0.25)
-        read = {'version': 1, 'command': 'read', 'binding': mapping['wireBinding'], 'service': mapping['service']['name'], 'key': key}
-        status, body = operator_json(url + '/read', read)
-        if status == 200:
-            snapshot = json.loads(body)
-    result = (snapshot or {}).get('result') or {}
-    observation = result.get('observation') or {}
-    return {'slot': slot, 'httpStatus': observation.get('status'), 'error': result.get('error'), 'settled': bool(snapshot and snapshot.get('settled')),
-            'resultReady': bool(snapshot and snapshot.get('resultReady')), 'path': observation.get('path'), 'peerPort': (observation.get('route') or {}).get('peerPort'),
-            'latencyMs': (observation.get('receivedAtMs') or 0) - (observation.get('startedAtMs') or 0) if observation else None}
+    # The registry also returns 409 for unknown receipts and unavailable outcomes.
+    return status == 409 and body == b'Battle admission sealed\n'
+
+
+def probe_wire_millis(value):
+    # Positive, exactly representable integers in the v1 wire contract.
+    return type(value) is int and 0 < value < (1 << 53)
+
+
+def probe_route_matches(route, mapping):
+    # Resolve supplied the authenticated NIC/service target independently of the
+    # command response. Its child source port is dynamically allocated from the
+    # 1024-port range in internal/workload/guestnet/tcp_sessions.go.
+    target, service = mapping['binding']['target'], mapping['service']
+    return (type(route) is dict and route.get('anyPeerPort') is False
+            and type(route.get('localPort')) is int and 40000 <= route['localPort'] < 41024
+            and type(route.get('peerPort')) is int and route['peerPort'] == service['port']
+            and target['path'] == service['path']
+            and all(route.get(field) == target[field]
+                    for field in ('localIP', 'peerIP', 'localMAC', 'peerMAC', 'peerPort')))
+
+
+def validate_probe_snapshot(snapshot, start, mapping, previous):
+    if (type(snapshot) is not dict or type(snapshot.get('version')) is not int or snapshot['version'] != 1
+            or snapshot.get('binding') != start['binding'] or snapshot.get('key') != start['key']
+            or snapshot.get('service') != mapping['service'] or type(snapshot.get('settled')) is not bool
+            or type(snapshot.get('resultReady')) is not bool
+            or (snapshot['settled'] and not snapshot['resultReady'])):
+        raise RuntimeError('Invalid Battle probe snapshot')
+
+    began, deadline, route = snapshot.get('startedAtMs'), snapshot.get('deadlineMs'), snapshot.get('route')
+    if (not probe_wire_millis(began) or not probe_wire_millis(deadline) or deadline - began > 8000
+            or deadline > start['deadline']['epochMs']
+            or (route is not None and (deadline <= began or not probe_route_matches(route, mapping)))):
+        raise RuntimeError('Invalid Battle probe window or route')
+    # Reads can discover new state, never renew the operation or replace its
+    # allocated route or first result. A delayed cleanup cannot turn failure into success.
+    if previous is not None and (
+            (began, deadline) != (previous['startedAtMs'], previous['deadlineMs'])
+            or (previous.get('route') is not None and route != previous['route'])
+            or (previous['resultReady'] and (
+                not snapshot['resultReady'] or snapshot.get('result') != previous.get('result')))):
+        raise RuntimeError('Battle probe result changed during settlement')
+
+
+def probe_slot(receipt, slot, wait=12.0):
+    wait_until = time.monotonic() + wait
+    url, start, read = probe_start_request(receipt, slot)
+    command, previous = start, None
+    mapping = receipt['slots'][slot]
+    while True:
+        remaining = wait_until - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Battle probe did not settle')
+        status, body = operator_json(url + '/' + command['command'], command, timeout=remaining)
+        if time.monotonic() >= wait_until:
+            raise TimeoutError('Battle probe did not settle')
+        if status != 200:
+            raise RuntimeError(f'Battle probe command failed (HTTP {status})')
+        snapshot = json.loads(body)
+        if snapshot is None:
+            if previous is not None:
+                raise RuntimeError('Battle probe became unknown before settlement')
+        else:
+            validate_probe_snapshot(snapshot, start, mapping, previous)
+            if snapshot['resultReady'] and snapshot['settled']:
+                break
+            previous = snapshot
+        command = read
+        time.sleep(max(0, min(0.25, wait_until - time.monotonic())))
+
+    # In particular, the retained tombstone for a deadline earlier than start
+    # can help discover settlement but never shows a probe reached the guest.
+    route = snapshot.get('route')
+    if route is None:
+        raise RuntimeError('Battle probe settled without an allocated route')
+    result = snapshot.get('result')
+    details = {'slot': slot, 'settled': True, 'resultReady': True}
+    if type(result) is dict and set(result) == {'error'}:
+        if result['error'] == 'canceled':
+            raise RuntimeError('Battle probe was canceled')
+        if result['error'] in ('probe_failed', 'deadline_exceeded'):
+            return {**details, 'httpStatus': None, 'path': None, 'error': result['error']}
+    observation = result.get('observation') if type(result) is dict and set(result) == {'observation'} else None
+    if (type(observation) is not dict or not probe_route_matches(observation.get('route'), mapping)
+            or observation['route'] != route or observation.get('path') != mapping['service']['path']
+            or type(observation.get('status')) is not int or not 100 <= observation['status'] <= 599
+            or not probe_wire_millis(observation.get('startedAtMs'))
+            or not probe_wire_millis(observation.get('receivedAtMs'))
+            or not snapshot['startedAtMs'] <= observation['startedAtMs'] <= observation['receivedAtMs'] < snapshot['deadlineMs']):
+        raise RuntimeError('Invalid settled Battle probe result')
+    return {**details, 'httpStatus': observation['status'], 'path': observation['path'],
+            'peerPort': route['peerPort'], 'latencyMs': observation['receivedAtMs'] - observation['startedAtMs']}
 
 
 def score_round(label, registered, receipt):
@@ -1176,8 +1260,7 @@ try:
     status, body = operator_json('/_simulator/v1/battle-capabilities/seal', {'version': 1, 'owner': owner, 'key': owner_key}, timeout=30)
     sealed = json.loads(body) if status == 200 else {}
     check(p, 'capability-sealed-and-joined', status == 200 and sealed.get('sealed') is True and sealed.get('joined') is True, httpStatus=status, result=sealed)
-    late = probe_slot(receipt, 'frontend', wait=3)
-    check(p, 'probe-refused-after-seal', late.get('httpStatus') is None, observation=late)
+    check(p, 'probe-refused-after-seal', probe_refused_after_seal(receipt, 'frontend'))
     started = time.time()
     delete_error = None
     try:

@@ -1,13 +1,36 @@
 {
   "version": 1,
-  "base_sha": "a5b5533ed5dee7f9032c68ca1aad0080cfadef41",
+  "base_sha": "1ccfeaa6178ffa1f5ef6e9e8ecec8dd6a3027fef",
   "changes": [
     {
-      "path": "internal/aws/catalog/ecr_tag_mutability_recovery_test.go",
-      "sha256": "66a220c0e04fd9e98f7d3ff00bfcdb1dd705eb7ab93f1dfcd549b3b2a6ee8582",
+      "path": "test/battle/README.md",
+      "sha256": "78901dd6c5a9124cf8b34377e63e8c23910a5ad0a598d72eea0bd3d84e82ab16",
       "disposition": "test-support",
-      "reason": "Add native ECR selected-settings storage-failure, invariance and direct-recovery tests; no product or coverage policy changes.",
+      "reason": "Document the opt-in rehearsal evidence and its explicit limits; no deployed runtime change.",
       "models": []
+    },
+    {
+      "path": "test/battle/image/test_rehearsal_probe_evidence.py",
+      "sha256": "c5e339249de33f8da5dae5e40ece9ac002c41a5820fe60a7fdd431c7e6088f66",
+      "disposition": "test-support",
+      "reason": "Exercise the rehearsal evidence consumer with checked-in wire fixtures and derived malformed, expired, late, canceled and changed route/time cases; no guest is started.",
+      "models": []
+    },
+    {
+      "path": "test/battle/rehearsal.py",
+      "sha256": "b82643cf3bb038d7a9a0cdb2cb27c32363ccf15cf7b90f7792ffea729500491c",
+      "disposition": "modeled",
+      "reason": "Unavailable, unsettled, expired or unrelated probe evidence fails grading without publishing the round; disruption-role cleanup remains active when grading fails.",
+      "models": [
+        {
+          "id": "BattleDisruptionRoleCleanup",
+          "properties": [
+            "NoFailedGradeReport",
+            "KnownRoleCleanedAfterFailedWork"
+          ],
+          "limits": "The model covers grade-failure reporting and cleanup for an identified disruption role. It does not model wire shape or identity, deadlines, probe route or settlement transport, actual Host scoring, guest or process cleanup."
+        }
+      ]
     }
   ]
 }

@@ -71,6 +71,13 @@ A pass shows, for the binary and bundle named in `report.json`:
   and recovers nginx with `systemctl start nginx`.
 - The owned probes return 200 for `/` and `/healthz`, fail for the stopped
   frontend after the catalog's `AWS-RunShellScript` disruption, and recover.
+  The driver records a round only after both probes settle with the receipt's
+  route and original execution window. A successful observation must arrive
+  before its execution deadline, even if settlement takes longer. A failed command,
+  cancellation, unallocated route (including expiry before start), or missing
+  settlement fails the rehearsal without adding a round. A completed probe on
+  the right route can still fail and incur the catalog penalty. Only the registry's
+  specific sealed-admission response proves a later start was refused.
 - The grading driver removes its own temporary disruption-operator IAM inline
   policy and role, even if a grading check raises. Only the named IAM role's
   confirmed absence counts as cleanup; deleting the Challenge stack alone does
