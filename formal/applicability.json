@@ -1,40 +1,47 @@
 {
   "version": 1,
-  "base_sha": "d64409ab0b56b7a21fed7ea39532bd295672df0a",
+  "base_sha": "9466cefa41f4668031078862430f7941536a66ba",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8aeed59cd24af6ee602687a49900b332d2c9ab5a2895cb6ce95ea2b54b8c476f",
+      "sha256": "172f97d7222e6dbb7f89c48b401c16857c9b93d6979862e02726ab758b7aed6f",
       "disposition": "formal-infrastructure",
-      "reason": "One focused sandboxed Cloud Trace fixture in the already required and proven dedicated job. Same exact Go binary, pinned browser/SDK, permissions, stable identifiers, prior steps and aggregate.",
+      "reason": "Add only one focused ordinary Azure Cosmos regions Node gate; no change to runner/security policy, browser steps, jobs or pins.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "969ca50119e47928b28b748a78ddd164e55adaf6b0852f0dbbecf376422b61f7",
+      "sha256": "8825ec034c9ac82c37c5fc845fa8ec07568cf1a8c853ab0daf5633f9e7a3344f",
       "disposition": "documentation",
-      "reason": "Link the saved Cloud Trace ID lookup as part of the existing bounded local Trace explorer; no new service or permissions.",
+      "reason": "Link the existing Azure Resource Manager console with separately scoped saved Cosmos account region settings, not a new provider or operation.",
+      "models": []
+    },
+    {
+      "path": "docs/azure-catalog.md",
+      "sha256": "448ca052c00a5a104c930fbcc4f94ec27bb57afc63ad2863bbd164cfa73081d7",
+      "disposition": "documentation",
+      "reason": "Document exact single-account stored region settings, retained raw JSON, explicit missing values and existing differences from live Azure.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cc9d95e93e06a141ff87a0fc742603736a1a7d5f3b6d08683a6b81424ed238ef",
+      "sha256": "c6dcb473ca88ab5107bdc2a3a57efd8a2b824f6ca55b75619d8078017d058026",
       "disposition": "documentation",
-      "reason": "Document reuse of the same authorized selected-project GetTrace contract and previous page retention, without a runtime or ownership change.",
+      "reason": "Document the existing selected account Get path, saved region metadata with absent values, and no effective role/failover/database execution.",
       "models": []
     },
     {
-      "path": "docs/gcp-trace.md",
-      "sha256": "0c858227a73fd83bb6a4a96c852e1c7e56e6a0e895fb47074afe8962c50be86f",
-      "disposition": "documentation",
-      "reason": "Describe opening a known valid saved ID without changing the existing filter/page or implying global lookup, permissions or real Cloud Trace access.",
+      "path": "internal/server/web/app.css",
+      "sha256": "74079de5f1505d589e4a39353e76793dba313e53ce71ac7b970196686f227353",
+      "disposition": "presentation",
+      "reason": "Rebuild shared CSS with the one approved Cosmos saved-regions table selector; prior styles unchanged.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "dc72d2f2fa88686a4aff414de7d12ab361f9913bbf1e1f8d79c128ea5f2e0e7e",
+      "sha256": "d4cf5f08f1d2de6af33f9b4a4d8aa65ebbf75163117ebf149bd05e0f498602c3",
       "disposition": "modeled",
-      "reason": "Reproduce combined existing bundle with this Trace read-only increment, preserving declared Azure Blob properties already scoped to the shared artifact.",
+      "reason": "Deterministically rebuild combined console including scoped read-only Cosmos pane, retaining unchanged modeled Azure Blob access.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -43,29 +50,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing shared embedded artifact binding of unchanged Azure Blob row targeting only. No proof of new Cloud Trace UI, browser timing, IAM, backend storage, routing or JavaScript refinement."
+          "limits": "Existing shared embedded JavaScript artifact only for unchanged Azure Blob access and row-target properties. No proof of the new Azure ARM Cosmos metadata, DOM, browser timing, raw provider data, auth or JavaScript refinement."
         }
       ]
     },
     {
-      "path": "test/console/gcp_trace_lookup_dom.cjs",
-      "sha256": "d40eb5dc3f002f864ad63fe7c2c72f0fb73f2349a34fefb489e4c4c382045055",
+      "path": "test/console/azure_arm_cosmos_regions_dom.cjs",
+      "sha256": "a0f3b097dc49672ddbad0de87a65fea6f83cc2ecd9b7232695997c4d9a937ff4",
       "disposition": "test-support",
-      "reason": "Pinned mounted view with bounded controlled request witnesses for non-mutating direct lookup, invalid no request, current-vs-old scope and preserved cursor.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/gcp_trace_console.py",
-      "sha256": "6fd7de91ce8c51753c44e7e7130bbd97bdcfba8f4db9f7cde27c4fd53cee21d7",
-      "disposition": "test-support",
-      "reason": "Extend existing sandboxed authentic local full-browser and SDK/SQLite trace fixture for direct known/paged, missing/invalid, native detail and cleanup.",
+      "reason": "Local signed retained-native persistent fixture for selected Cosmos saved metadata with explicit omission, denied/missing/mismatch/stale scope, no UI writes and cleanup.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "9af8076e0c4a53599016c24aed22ca2dea766936084d3c0662d359a8ea4d5b8e",
+      "sha256": "36a8ddf1ed52065a4a2a4a5da1c967eae3080a97f33a2965dcce91fad8aa5be1",
       "disposition": "modeled",
-      "reason": "Bind the two existing Trace source hydrations and generated app with unchanged pinned input keys/dependencies.",
+      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -73,15 +73,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics."
+          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "bae0bfdcca000696efd7d3f9262ee737bc64297e685bb5b6b1c088e41db681b5",
+      "sha256": "99f10a148e3e05b83ff57aa19548bed77353f3e8b81bbe2cd18d75421bd18054",
       "disposition": "modeled",
-      "reason": "Bind the two existing Trace source hydrations and generated app with unchanged pinned input keys/dependencies.",
+      "reason": "Bind exact changed Cosmos source and generated assets with existing locked graph and no provider/artifact membership changes.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -89,29 +89,43 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics."
+          "limits": "Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics."
         }
       ]
     },
     {
-      "path": "tools/console/src/gcp-trace.jsx",
-      "sha256": "16aa7e613e0dcf57015a52637fcd0cef9dac95c6ef88fb3be4a5a25fe80f7aca",
+      "path": "tools/console/src/azure-arm-cosmos-regions.jsx",
+      "sha256": "1a9d4dfe46f8e2b938aad809206317b0b3434bb673c1cb0a2aaff802b5972453",
       "disposition": "presentation",
-      "reason": "Add explicit read-only accessible saved-ID lookup and retain old page/scope; same native detail application path as row selection.",
+      "reason": "Render exact saved region spelling and optionally specified priority and zone redundancy, not a write operation, effective role or borrowed data.",
       "models": []
     },
     {
-      "path": "tools/console/src/gcp-trace.mjs",
-      "sha256": "024787e42b4c61de7b0dcc1935cd4b71c4e9791531b5df286a7f14ea6ec75a8c",
+      "path": "tools/console/src/azure-arm-cosmos-regions.mjs",
+      "sha256": "092acaa14b034e9d18a546d3ddb99fe0f56f8ced134c0ec5d62c0447d03299a6",
       "disposition": "presentation",
-      "reason": "Canonicalize a visible pasted nonzero 32-hex Trace ID without weakening exact wire validation, native scope or authorization.",
+      "reason": "Validate selected resource ID/name/type/subscription/group and saved regions/case/numeric/zone shape, not backend authorization or configuration.",
       "models": []
     },
     {
-      "path": "tools/console/tests/gcp-trace.test.mjs",
-      "sha256": "50660a5694afd61f4adea26a1110b34aec2523803ec565d377a738019823c4a1",
+      "path": "tools/console/src/azure-arm.css",
+      "sha256": "a13680ad50e8987a0d6a80e851d9e7d82d1ad989ee3c66b484fbb5eea4cbf640",
       "disposition": "presentation",
-      "reason": "Focused client and navigation regression for canonical input and unchanged provider wire admission, owner capability and strict output.",
+      "reason": "Set automatic width for the saved Cosmos table first column only; all existing ARM and NSG rules remain.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/azure-arm.jsx",
+      "sha256": "81a856ef68b5e55b0fe27f83d76674a8f6b784f0389827715ea379dc131496a2",
+      "disposition": "presentation",
+      "reason": "Add scoped read-only saved Cosmos account detail using the existing native request and selection; stale loading scope and mismatched raw resource do not publish a Cosmos view.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/azure-arm-cosmos-regions.test.mjs",
+      "sha256": "4e66811cb371367aac084ff8f47f6333ae68bb2e54d1e5fa5318d1fffc14e234",
+      "disposition": "presentation",
+      "reason": "Development-only tests for exact selected Cosmos account and saved regional metadata including zero and absent fields.",
       "models": []
     }
   ]

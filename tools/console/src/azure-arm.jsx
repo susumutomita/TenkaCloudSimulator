@@ -1,6 +1,8 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import AzureNSGRules from './azure-arm-nsg-rules.jsx';
+import AzureCosmosRegions from './azure-arm-cosmos-regions.jsx';
+import {COSMOS_ACCOUNT_TYPE, cosmosAccountInScope, cosmosAccountMatches} from './azure-arm-cosmos-regions.mjs';
 import {NETWORK_SECURITY_GROUP, networkSecurityGroupInScope, networkSecurityGroupMatches} from './azure-arm-nsg-rules.mjs';
 import './azure-blob.css';
 import './azure-arm.css';
@@ -17,7 +19,7 @@ const JA_TITLES = {
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
   'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', 'Microsoft.ServiceBus/namespaces/queues': 'キュー',
-  'Microsoft.DocumentDB/databaseAccounts': 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
+  [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };
 
 // fill replaces the official path variables in order with encoded values.
@@ -189,7 +191,10 @@ export default function AzureARMView({request, catalog}) {
   const scoped = type && type.type !== GROUP_TYPE;
   const isNetworkSecurityGroup = type?.type === NETWORK_SECURITY_GROUP;
   const nsgDetail = pane === 'detail' && isNetworkSecurityGroup;
+  const isCosmosAccount = type?.type === COSMOS_ACCOUNT_TYPE;
+  const cosmosDetail = pane === 'detail' && isCosmosAccount;
   const detailMismatch = nsgDetail && detail && !networkSecurityGroupMatches(detail, selected, sub, group);
+  const cosmosMismatch = cosmosDetail && detail && !cosmosAccountMatches(detail, selected, sub, group);
   const canCreate = type && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
@@ -254,7 +259,8 @@ export default function AzureARMView({request, catalog}) {
               onChange={e => { setConfirming(false); setSelected(e.target.checked ? item : null); }}/></td>
             <td>{type.type === GROUP_TYPE ? <a className="azure-row-link" href="#group" onClick={e => { e.preventDefault(); if (!busy) inspect(item); }}>{item.name}</a>
               : <button type="button" className="azure-row-link"
-                disabled={busy || (isNetworkSecurityGroup && (loading || !networkSecurityGroupInScope(item, sub, group)))}
+                disabled={busy || (isNetworkSecurityGroup && (loading || !networkSecurityGroupInScope(item, sub, group))) ||
+                  (isCosmosAccount && (loading || !cosmosAccountInScope(item, sub, group)))}
                 onClick={() => inspect(item)}>{item.name}</button>}</td>
             {scoped && <td>{groupOf(item.id)}</td>}<td>{item.location || '—'}</td></tr>)}</tbody>
         </table></div>
@@ -277,10 +283,12 @@ export default function AzureARMView({request, catalog}) {
         {busy && <p role="status">{t('Loading resource…', 'リソースを読み込み中…')}</p>}
         {error && <p className="azure-message azure-error" role="alert">{error}</p>}
         {detailMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected network security group.', '選択したネットワーク セキュリティ グループと応答が一致しませんでした。')}</p>}
-        {detail && !detailMismatch && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
+        {cosmosMismatch && <p className="azure-message azure-error" role="alert">{t('The response did not match the selected Azure Cosmos DB account.', '選択した Azure Cosmos DB アカウントと応答が一致しませんでした。')}</p>}
+        {detail && !detailMismatch && !cosmosMismatch && <><dl><dt>{t('Resource ID', 'リソース ID')}</dt><dd>{detail.id}</dd><dt>{t('Type', '種類')}</dt><dd>{detail.type || type.type}</dd>
           {detail.location && <><dt>{t('Location', '場所')}</dt><dd>{detail.location}</dd></>}
           {detail.properties?.provisioningState && <><dt>{t('Provisioning state', 'プロビジョニング状態')}</dt><dd>{detail.properties.provisioningState}</dd></>}</dl>
           {nsgDetail && <AzureNSGRules detail={detail}/>}
+          {cosmosDetail && <AzureCosmosRegions detail={detail}/>}
           <h3>JSON</h3><pre className="azure-arm-json" tabIndex={0} aria-label={t('Resource JSON', 'リソースの JSON')}>{JSON.stringify(detail, null, 2)}</pre></>}
       </div><footer><button type="button" disabled={busy} onClick={closePane}>{t('Close', '閉じる')}</button></footer></>
         : pane === 'create' ? <form onSubmit={create}><div className="azure-pane-body">

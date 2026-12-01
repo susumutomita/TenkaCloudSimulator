@@ -128,6 +128,16 @@ empty section means no custom rule was saved for that direction. The raw resourc
 JSON remains available below. The view neither edits rules nor displays Azure's
 default or effective rules, and no packets are filtered by the simulator.
 
+For **Azure Cosmos DB accounts**, opening a saved account shows **Configured
+regions**, a read-only view of the `properties.locations` returned by the
+existing [Database Accounts Get](https://learn.microsoft.com/en-us/rest/api/cosmos-db-resource-provider/database-accounts/get?view=rest-cosmos-db-resource-provider-2026-03-15).
+This corresponds to reviewing saved regional configuration in Azure's
+[Replicate data globally](https://learn.microsoft.com/en-gb/azure/cosmos-db/how-to-manage-database-account#set-failover-priorities-for-your-azure-cosmos-db-account)
+journey. It shows explicit numeric priorities and optional zone redundancy
+settings, not effective roles. Omitted values remain **Not set**. The existing
+JSON stays available; there is no replication, failover, or region editing in
+this view.
+
 The [Azure catalog API reference](/_simulator/docs/azure-catalog.html) serves one
 OpenAPI 3.1 document per provider, generated from the same embedded subsets.
 

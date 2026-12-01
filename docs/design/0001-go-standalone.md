@@ -177,6 +177,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 
 [Azure Resource Manager のネットワーク セキュリティ グループ](../azure-catalog.md#console-and-api-reference)は、選択したグループの既存の `NetworkSecurityGroups_Get` 応答から保存済みカスタムルールだけを方向別・優先度順に表示する。元の JSON と既存の認可を維持し、未指定の値をワイルドカードにはしない。ルール編集、既定・有効ルールの計算、パケットの許可・拒否は追加しない。
 
+[Azure Cosmos DB アカウントのリージョン設定](../azure-catalog.md#console-and-api-reference)の画面は、選択中のアカウントに対する既存の `DatabaseAccounts_Get` から、保存済みのリージョン名・フェールオーバー優先順位・ゾーン冗長設定だけを表示する。未設定の値を推定せず、実効リージョンの判定、フェールオーバー、データベース操作は行わない。
+
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 
 CloudFormation の EC2 インスタンスは、同じスタックで宣言・所有する一つの VPC のサブネットとセキュリティグループにだけ配置できる。作成トランザクションの確定前に宣言、保存行、所有権を照合し、不整合はスタックもイベントも残さず拒否する。実際の VM の起動・準備完了の確認は従来どおりコミット後に行う。

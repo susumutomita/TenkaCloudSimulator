@@ -109,6 +109,8 @@ jobs:
         run: node --test tools/console/tests/lambda-*.test.mjs
       - name: Check saved Azure ARM network security rules
         run: node --test tools/console/test/azure-arm-nsg-rules.test.mjs
+      - name: Check saved Azure Cosmos DB account regions
+        run: node --test tools/console/test/azure-arm-cosmos-regions.test.mjs
       - name: Check Compute Engine global operation metadata reads
         run: node --test tools/console/test/gcp-compute-operations.test.mjs
       - name: Check App Engine console request, split and URL helpers
