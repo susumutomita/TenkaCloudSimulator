@@ -4,9 +4,19 @@ const absolute = value => typeof value === 'string' && value.length <= 253 && va
 const decimal = (value, max) => typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value) &&
   Number(value) <= max;
 
+// Console input may be relative. The native Changes API always receives an
+// absolute name. Never double-append the zone to a full name missing its dot.
+export function srvOwnerName(input, zone) {
+  if (!absolute(zone) || typeof input !== 'string') return null;
+  if (input === '') return zone;
+  if (!input.endsWith('.') && (input + '.' === zone || (input + '.').endsWith('.' + zone))) return null;
+  const name = input.endsWith('.') ? input : input + '.' + zone;
+  return absolute(name) && (name === zone || name.endsWith('.' + zone)) ? name : null;
+}
+
 export function srvRecord(form, zone) {
-  const {name, ttl, endpoints} = form;
-  if (!absolute(zone) || !absolute(name) || (name !== zone && !name.endsWith('.' + zone))) throw Error('name');
+  const {ttl, endpoints} = form, name = srvOwnerName(form.name, zone);
+  if (!name) throw Error('name');
   if (!decimal(ttl, 2147483647)) throw Error('ttl');
   if (!Array.isArray(endpoints) || endpoints.length < 1 || endpoints.length > 32) throw Error('endpoints');
   const rrdatas = endpoints.map(({priority, weight, port, target}) => {

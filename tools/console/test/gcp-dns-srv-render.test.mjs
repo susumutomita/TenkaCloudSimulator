@@ -54,3 +54,16 @@ test('the deletion preview keeps long legal DNS labels complete and in a wrappin
   const css=readFileSync(new URL('../src/gcp-dns-srv.css',import.meta.url),'utf8');
   assert.match(css, /\.gcp-dns-srv-form fieldset\s*\{[^}]*min-inline-size:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
 });
+
+
+test('create explains relative names and permits an empty apex, without relaxing edit identity or endpoint fields', () => {
+  const make=render('create'), edit=render('edit',record);
+  const input=make.match(/<input [^>]*placeholder="_service\._tcp"[^>]*>/)?.[0];
+  assert.ok(input, 'relative owner example');
+  assert.doesNotMatch(input, /required|readOnly/);
+  const help=input.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(help && make.includes('id="'+help+'"'), 'owner field linked to instructions');
+  assert.ok(make.includes('demo.test.'), 'default apex is identified before submit');
+  assert.match(edit, /readOnly=""[^>]+value="_mail\._tcp\.demo\.test\."/);
+  assert.match(make, /required=""[^>]*placeholder="host\.demo\.test\."/);
+});

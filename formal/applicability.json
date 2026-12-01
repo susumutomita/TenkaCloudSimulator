@@ -1,42 +1,29 @@
 {
   "version": 1,
-  "base_sha": "c79a8db14ec484ee0599a9935b70b32e7038cd9d",
+  "base_sha": "df751e1f8551109833db8ab4c000eb836ee3e601",
   "changes": [
     {
-      "path": "docs/aws-console-navigation-coverage.md",
-      "sha256": "35b195142377a3b9355a848509cd7aaf764feb6181f418fff3af1f34b45200ff",
-      "disposition": "documentation",
-      "reason": "Document the exact supported preview, native authorization and explicit no-send/no-mutation boundaries.",
-      "models": []
-    },
-    {
       "path": "internal/server/web/app.js",
-      "sha256": "15c5e33deba93e0e4ae0abc6378cdb2caec42ee790b860fedc5445d4e1bc9e62",
+      "sha256": "8fc18c9bdca85ba6919c7b983ed390136b6e08e93d62c366f6c194f1b0f9f8b8",
       "disposition": "modeled",
-      "reason": "Regenerate the shipped catalog with an opt-in preview for a current, exact SES template; other catalog actions and authority are unchanged.",
+      "reason": "Regenerate the shared console for labels inside an already selected zone, retaining the current Cloud DNS capability and scoped view gates.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "CloudDNSConsoleScope",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery",
+            "OnlyCurrentReadVisible"
           ],
-          "limits": "Existing finite catalog mount/current-reply sequencing only. Does not prove the exact SES request/response, native authorization, MIME rendering or React lifecycle refinement; focused UI/native checks cover those selected cases."
+          "limits": "Existing bounded mount, capability and read gates only. It does not model the SRV relative-label transformation, existing native owner authorization or wire/storage behavior."
         }
       ]
     },
     {
-      "path": "test/console/ses_template_preview_dom.cjs",
-      "sha256": "89b80e60c07bb1234b3c135b63a03a5e79b9d1cd364f71e7b496eb4be12e08c9",
-      "disposition": "test-support",
-      "reason": "Exercise the actual catalog with an authenticated local backend and exact served assets, including wrong values, region retirement, text-only MIME and fixture cleanup. It refuses sending calls.",
-      "models": []
-    },
-    {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e0be2e4689ea551d7672abdab5aabb07fb19225fda2b65990aba4a7777fd7b00",
+      "sha256": "29e8eee7348ce6eab9d88faed11f5e4171aa675d31c3792eea2cca996387cf5e",
       "disposition": "modeled",
-      "reason": "Bind the regenerated console digest while retaining the existing ECR interaction.",
+      "reason": "Bind the regenerated app digest while preserving other products, including ECR behavior.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -44,15 +31,15 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared generated-artifact scope only; does not model this SES preview, build generation, transport, permission, MIME or browser behavior."
+          "limits": "Existing shared generated-artifact scope only. The DNS form, relative name resolution and provider IO are not covered by this model."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "0a2ddc084f1a8808ccbbb009b43d7f6600a8560489b3580a0bb1250480edf053",
+      "sha256": "4dbf81d38824645e0fd56e20b0d35dd2a4e1864a329e0340c6da6b000262d4ea",
       "disposition": "modeled",
-      "reason": "Bind the two new exact source inputs; no dependency or existing ECR semantics change.",
+      "reason": "Bind the two exact changed existing app inputs; no new dependency or existing ECR semantics change.",
       "models": [
         {
           "id": "ECRTagMutabilitySetting",
@@ -60,59 +47,36 @@
             "CurrentViewOnly",
             "VerifiedNeedsPrivateAndNative"
           ],
-          "limits": "Existing shared generated-artifact scope only; does not model this SES preview, build generation, transport, permission, MIME or browser behavior."
+          "limits": "Existing shared generated-artifact scope only. The DNS form, relative name resolution and provider IO are not covered by this model."
         }
       ]
     },
     {
-      "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "1e63df78f3900cfd8a3b8f8a9a31ff7bb318de69687311e4172886d3d0786b87",
+      "path": "tools/console/src/gcp-dns-srv-form.jsx",
+      "sha256": "151320450b5776820d78b78c4b2ddba64763d00477cf47d05115e1371f1d489f",
       "disposition": "presentation",
-      "reason": "The operation has a catalog detail action and is no longer navigation reference-only; model and discovery authority are unchanged.",
+      "reason": "Provide a relative owner example, optional blank apex and exact canonical name preview. Edit identity and native session rules are unchanged.",
       "models": []
     },
     {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "a801945ba3dc00d40a80679c9da23962541052f5869f59c4f76bb2dc1b7e2af3",
-      "disposition": "modeled",
-      "reason": "Mount the narrow preview only on the current selected SES template detail; preserve ownership, busy state and view retirement.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite catalog mount/current-reply sequencing only. Does not prove the exact SES request/response, native authorization, MIME rendering or React lifecycle refinement; focused UI/native checks cover those selected cases."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/ses-template-preview.jsx",
-      "sha256": "74463f1c0bb5a9466634b121debff893fba6100cf8825d006cbbf1f373eab6db",
+      "path": "tools/console/src/gcp-dns-srv.mjs",
+      "sha256": "1da3d550f47c1d45f9f1a2dbd77ed3a8c4913cc16f97a46080e2abd40c4e112d",
       "disposition": "presentation",
-      "reason": "Present example-input and returned MIME as inert text; stale or exited views do not display a reply. No native permission or storage policy changes.",
+      "reason": "Canonicalize SRV create-form text only under the selected zone. Keep the native payload absolute and all existing provider and write checks authoritative.",
       "models": []
     },
     {
-      "path": "tools/console/src/ses-template-preview.mjs",
-      "sha256": "bb503a20182dec4904ac21495d3d9dba45d5aad29f73478c029556b8fb780da1",
+      "path": "tools/console/test/gcp-dns-srv-render.test.mjs",
+      "sha256": "2c9aa089696c10f5462666977934c663c81c238c977ecba638dd3f9e0c7cb6d3",
       "disposition": "presentation",
-      "reason": "Validate the mounted view and bounded example JSON, then call the selected native Preview operation only; the existing native IAM and routing remain authoritative.",
+      "reason": "Verify the create form guidance, blank apex admissibility, immutable edit name and unchanged absolute target field.",
       "models": []
     },
     {
-      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
-      "sha256": "4d69c1ca0260cde8f5d198892fde4fa8efaa27f3c54c44ad813b57ceeefca93e",
+      "path": "tools/console/test/gcp-dns-srv.test.mjs",
+      "sha256": "db994a75393e5f1d716c9f166c6970ca26a46ac248808113b98ac01dda322600",
       "disposition": "presentation",
-      "reason": "Catalog coverage checks the visible preview, exact active placement and continued read/no-send distinction.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/ses-template-preview.test.mjs",
-      "sha256": "542b2da01aa0455802ed9ff6b8c3b84850fe881781ea32081854c60babf1f0a2",
-      "disposition": "presentation",
-      "reason": "Verify descriptor/identity scope, request shape, bounded input and response, retired requests and explicit refusal.",
+      "reason": "Verify exact bounded owner canonicalization and selected-zone wire request shape. Existing native mutation and receipt code is unchanged.",
       "models": []
     }
   ]
