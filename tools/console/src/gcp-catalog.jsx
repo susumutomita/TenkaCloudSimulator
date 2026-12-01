@@ -1,9 +1,11 @@
-import React, {useEffect, useId, useRef, useState} from 'react';
+import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import GCPComputeGlobalOperations from './gcp-compute-operations.jsx';
 import {hasComputeGlobalOperations} from './gcp-compute-operations.mjs';
 import GCPLoggingSink from './gcp-logging-sink.jsx';
 import {loggingSinkMatches, loggingSinkName, projectLoggingSinkScope} from './gcp-logging-sink.mjs';
+import GCPAppHostingSource from './gcp-apphosting-source.jsx';
+import {appHostingSourceIdentity, appHostingSourceParent, savedAppHostingSource} from './gcp-apphosting-source.mjs';
 import './gcp-storage.css';
 
 // Generic Google API catalog view. Requests use each API's actual REST paths
@@ -73,6 +75,7 @@ export default function GCPCatalogView({request, catalog}) {
   const revision = useRef(0), alive = useRef(true), ids = useId();
   const [operationsView, setOperationsView] = useState(null), operationsTrigger = useRef(null);
   const [sinkList, setSinkList] = useState(null), [sinkResult, setSinkResult] = useState(null);
+  const [backendSource, setBackendSource] = useState(null), backendView = useRef(null);
   const apis = descriptors.apis;
   const api = apis.find(a => a.name === apiName) || apis[0];
   const collection = api?.collections.find(c => c.id === collectionId) || api?.collections[0];
@@ -93,6 +96,9 @@ export default function GCPCatalogView({request, catalog}) {
   const placeKey = api?.name + ':' + placeKind;
   const place = !placeKind ? '' : options.includes(places[placeKey]) ? places[placeKey] : options.find(l => l !== 'global') || options[0] || '';
   const root = template ? template.build(catalog?.project, place) : '';
+  const backendParent = appHostingSourceParent(project,place,api,collection,catalog?.descriptors);
+  const backendScope = useMemo(() => backendParent ? {parent:backendParent} : null,
+    [backendParent,request,api,collection]);
   const listMethod = collection?.methods.list;
   const blocked = !collection ? '' : !template || chain.some(c => c.implicit)
     ? t('The console cannot build this resource type\'s path. Use an SDK or the API reference.', 'コンソールはこのリソースの種類のパスを組み立てられません。SDK か API リファレンスを使ってください。')
@@ -104,7 +110,16 @@ export default function GCPCatalogView({request, catalog}) {
     : collection.unformed?.length
       ? t('The console cannot create this resource: its create request needs ' + collection.unformed.join(', ') + ', which the form cannot collect. Use an SDK or the API reference.',
         'コンソールではこのリソースを作成できません。作成リクエストに必要な ' + collection.unformed.join(', ') + ' を、フォームでは入力できないためです。SDK か API リファレンスを使ってください。') : '';
-  const fresh = () => ++revision.current, valid = epoch => alive.current && epoch === revision.current;
+  function retireBackendSource() {
+    if (backendView.current) { backendView.current.claim = null; setBackendSource(null); }
+  }
+  const fresh = () => { retireBackendSource(); return ++revision.current; };
+  const valid = epoch => alive.current && epoch === revision.current;
+  useLayoutEffect(() => {
+    backendView.current = backendScope ? {scope:backendScope,rows:null,claim:null} : null;
+    setBackendSource(null);
+    return () => { backendView.current = null; };
+  }, [backendScope]);
   useEffect(() => () => { alive.current = false; revision.current++; }, []);
   useEffect(() => {
     let live = true;
@@ -128,6 +143,8 @@ export default function GCPCatalogView({request, catalog}) {
   async function load({prefer = Object.fromEntries(levels.map(l => [l.id, l.selected])), implicit = implicitId} = {}) {
     const epoch = fresh(); setError(''); setDetail(null);
     setSinkList(null); setSinkResult(null);
+    const backendListing = backendView.current;
+    if (backendListing) backendListing.rows = null;
     const empty = () => { setListScope(''); setItems([]); };
     if (!api || !collection || blocked) { setLevels([]); empty(); return; }
     setLoading(true);
@@ -155,6 +172,10 @@ export default function GCPCatalogView({request, catalog}) {
         const rows = page[listMethod.items] || [];
         setListScope(scope); setItems(rows);
         if (sinkScope && scope === sinkScope && Array.isArray(rows)) setSinkList({...sinkStamp,rows});
+        if (backendListing && backendView.current === backendListing && backendListing.scope === backendScope &&
+            backendScope.parent === scope && Array.isArray(rows)) {
+          backendListing.rows = new WeakSet(rows.filter(row => row && typeof row === 'object'));
+        }
       }
     } catch (e) { if (valid(epoch)) { empty(); setError(e.message); } } finally { if (valid(epoch)) setLoading(false); }
   }
@@ -197,9 +218,14 @@ export default function GCPCatalogView({request, catalog}) {
   async function inspect(item, target = collection) {
     const savedSink = isLoggingSink && target === collection;
     if (savedSink && !openableSink(item)) return;
+    const backendListing = backendView.current;
+    const backend = backendScope && target === collection && !loading && !busy && listScope === backendScope.parent &&
+      backendListing?.scope === backendScope && backendListing.rows?.has(item) ? appHostingSourceIdentity(listScope,item) : null;
     // Opening a resource supersedes a list request still in flight, whose
     // finally block will no longer clear the loading state.
     const epoch = fresh(); setError(''); setLoading(false);
+    const backendClaim = backend ? {} : null;
+    if (backendClaim) backendListing.claim = backendClaim;
     if (savedSink) { setDetail(null); setSinkResult(null); }
     if (!target.methods.get) { setDetail(item); return; }
     try {
@@ -212,7 +238,13 @@ export default function GCPCatalogView({request, catalog}) {
           return;
         }
         setSinkResult({...sinkStamp,value});
-      } else setDetail(unwrap(value));
+      } else {
+        setDetail(unwrap(value));
+        if (backendClaim && backendView.current === backendListing && backendListing.claim === backendClaim) {
+          const source = savedAppHostingSource(backend,value);
+          if (source) setBackendSource({scope:backendScope,epoch,...backend,source});
+        }
+      }
     }
     catch (e) { if (valid(epoch)) setError(e.message); }
   }
@@ -223,6 +255,8 @@ export default function GCPCatalogView({request, catalog}) {
   </div>;
   if (!apis.length) return <p className="gcp-storage-notice">{t('No Google API catalog services are enabled.', '有効な Google API カタログサービスはありません。')}</p>;
   const visibleDetail = isLoggingSink ? (activeSink(sinkResult) ? sinkResult.value : null) : detail;
+  const deploymentSource = backendSource && backendSource.scope === backendScope && backendSource.epoch === revision.current &&
+    visibleDetail?.name === backendSource.name && visibleDetail?.uid === backendSource.uid ? backendSource.source : null;
   const globalOperations = hasComputeGlobalOperations(project, api);
   if (globalOperations && operationsView?.project === project && operationsView.request === request && operationsView.api === api) {
     return <GCPComputeGlobalOperations project={project} descriptor={api} request={request} onClose={() => {
@@ -234,6 +268,8 @@ export default function GCPCatalogView({request, catalog}) {
   const placeLabel = placeKind === 'zone' ? t('Zone', 'ゾーン') : placeKind === 'region' ? t('Region', 'リージョン') : t('Location', 'ロケーション');
   const idName = collection?.idParam || collection?.idField;
   const canCreate = collection?.methods.create && !readOnly && !blocked && listScope;
+  const rawDetail = value => <pre className="gcp-catalog-json" tabIndex={0} role="region"
+    aria-label={t('Resource JSON', 'リソース JSON')}>{JSON.stringify(value, null, 2)}</pre>;
   return <section className="gcp-storage" aria-labelledby={ids + 'title'}>
     <div className="gcp-storage-toolbar">
       <h1 id={ids + 'title'} className="gcp-storage-title">{t('Google Cloud service catalog', 'Google Cloud サービスカタログ')}</h1>
@@ -282,8 +318,8 @@ export default function GCPCatalogView({request, catalog}) {
               onClick={() => inspect({name}, locations)}>{name}</button></li>;
           })}</ul>
         </div>}
-      <pre className="gcp-catalog-json" tabIndex={0} role="region" aria-label={t('Resource JSON', 'リソース JSON')}>{JSON.stringify(visibleDetail, null, 2)}</pre>
-      <button type="button" onClick={() => { if (isLoggingSink) setSinkResult(null); else setDetail(null); }}>{t('Back to list', '一覧に戻る')}</button>
+      {deploymentSource ? <div><GCPAppHostingSource source={deploymentSource}/>{rawDetail(visibleDetail)}</div> : rawDetail(visibleDetail)}
+      <button type="button" onClick={() => { if (isLoggingSink) setSinkResult(null); else { retireBackendSource(); setDetail(null); } }}>{t('Back to list', '一覧に戻る')}</button>
     </div> : <div className="gcp-storage-table-scroll">
       <table className="gcp-catalog-table" aria-busy={loading}>
         <caption>{collection?.id} ({items.length})</caption>

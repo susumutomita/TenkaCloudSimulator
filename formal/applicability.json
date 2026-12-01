@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "base_sha": "25425c6d5440a930f0a2f9d8625050e63b87a527",
+  "base_sha": "79ca9ff3c47c69127189427d6e16b95c08e268c9",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "caa479bfc715ac756226813fd404c89fbdf5f88fee95bbae6fed3c9d9e96cf3b",
+      "sha256": "69c33110e0855e0856e3bcd9f3193a120cbec04d782fdbff9a24ad2d4b67f35d",
       "disposition": "formal-infrastructure",
-      "reason": "Add only one scoped ordinary Key Vault saved settings Node test. Preserve all prior jobs, runner/security controls and dependency/version pins.",
+      "reason": "Add only one relevant ordinary Firebase App Hosting helper check, preserving prior Logging, Key Vault, CodePipeline, SSM/Trace, job set and runner/pin policy.",
       "models": []
     },
     {
-      "path": "docs/azure-catalog.md",
-      "sha256": "7ddc8c8f0cc88fba69b005cfb31592ec433a8e3f6abb7f55afc0d92dccc20a65",
+      "path": "docs/gcp-catalog.md",
+      "sha256": "36784f996d0a433fd6cd463d2dca0a376c3f2d3e0b17cce1715b6373aa92b78c",
       "disposition": "documentation",
-      "reason": "Document three already-saved declarations in the selected existing ARM GET and no live reachability/keys/secrets/network operations.",
+      "reason": "Explain existing scoped GetBackend saved Developer Connect source read and no build, account, credentials, probe, rollout or traffic scope.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "71b18fda8858f9aac99b36ffdac8b687844892a5e3bac03031f2e2117b03075b",
+      "sha256": "3e848a20b43c0d639b07f7423dbe84e78c72556f4c242a74e6ba6281a71573db",
       "disposition": "modeled",
-      "reason": "Rebuild existing embedded app with a read-only vault settings view; previously modeled Azure Blob access intentionally unchanged.",
+      "reason": "Keep existing shared catalog reply epoch and prior independent Azure console asset behavior, adding only an already-authorized saved Firebase projection.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -29,22 +29,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing generated JavaScript scope for unchanged Azure Blob row and download behavior only; not Key Vault scope, native IAM, raw views, reachability or refinement."
+          "limits": "Existing generated artifact scope for unchanged Azure Blob row/read behavior only, not new Firebase App Hosting source display, networking, authority or refinement."
         }
       ]
     },
     {
-      "path": "test/console/azure_arm_key_vault_network_dom.cjs",
-      "sha256": "fc54082b3ac51cc9b502d88ddcb11154d0f4ba9f32d8744fefbf05712ac0bbff",
+      "path": "test/console/gcp_apphosting_source_dom.cjs",
+      "sha256": "de2187ac725b56a0d63cd7941a510e6f10fa9e1f8f32f445066cb2f3155ed67e",
       "disposition": "test-support",
-      "reason": "Authorized retained local Vaults_Get SQLite fixture, isolated malformed/mismatched/retired reads, no additional authority or UI writes.",
+      "reason": "Scoped retained localhost native persistence and denial checks, approved UID/current-scope and non-link/malformed projection witnesses, no rollout or actual repo action.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3e158d3bd708d631af601eacf7d80c5c153f63d41042ca6eeb8cc7cea905f7aa",
+      "sha256": "1826cabcfcb2638fe59cd1a0c2f6a5cd75db85a3874d0a191d106b99e8955f1a",
       "disposition": "modeled",
-      "reason": "Bind two new Key Vault inputs and existing ARM adapter to pinned graph/digests with original provider registration, packages, and output membership.",
+      "reason": "Bind two new pre-approved presentation modules and exact current catalog bundle to existing dependency graph and same output membership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -52,15 +52,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior."
+          "limits": "Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5398b2b85d0cda7cf03bc6e9e1483efad2370271465b93e459bc11d178a0fdad",
+      "sha256": "15f0b7cf6f5b169d448ff8ab502d8984c459505e9b8db4e4ec50365ab68218bd",
       "disposition": "modeled",
-      "reason": "Bind two new Key Vault inputs and existing ARM adapter to pinned graph/digests with original provider registration, packages, and output membership.",
+      "reason": "Bind two new pre-approved presentation modules and exact current catalog bundle to existing dependency graph and same output membership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -68,36 +68,45 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior."
+          "limits": "Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof."
         }
       ]
     },
     {
-      "path": "tools/console/src/azure-arm-key-vault-network.jsx",
-      "sha256": "b9b9d90970dbafc20df463c7fd46135058643185cc95bf88b4c0d7d2947ae3f8",
+      "path": "tools/console/src/gcp-apphosting-source.jsx",
+      "sha256": "24f2220d5e1f7b1bb6f9aad011d2f2531342c00f96e069ed7aa012afd0d2ea84",
       "disposition": "presentation",
-      "reason": "Render only three literal saved network declarations, with explicit omission/empty/malformed; no reachability, settings edits, key or secret actions.",
+      "reason": "Render matching saved Developer Connect reference and optional root as literal text, no navigation, lookup, rollout or runtime access.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm-key-vault-network.mjs",
-      "sha256": "be1da73029199a07f65f7504b339c8f9234c1f88445252d617b2ec7c55da58b8",
+      "path": "tools/console/src/gcp-apphosting-source.mjs",
+      "sha256": "f53e48d51f9d1129c231425265e5518568542ae8a85db0da5880c1447d6d2145",
       "disposition": "presentation",
-      "reason": "Validate existing selected subscription, group, resource type, ID/name and three saved fields; not provider state, policy, network or IAM semantics.",
+      "reason": "Check current selected regional existing native descriptor and backend UID, validate saved Developer Connect reference shape, and project primitive declarations only.",
       "models": []
     },
     {
-      "path": "tools/console/src/azure-arm.jsx",
-      "sha256": "2d0b608ff209ad2cb9ce7f7f679441e03a8b578f036d58384402311c7bf13941",
-      "disposition": "presentation",
-      "reason": "Add scoped read-only existing native selected Vaults_Get display guard; loading and mismatched scope refuse; untouched other ARM panes/tests maintained.",
-      "models": []
+      "path": "tools/console/src/gcp-catalog.jsx",
+      "sha256": "70c749253c2bd0947a86d3be0ecab4d9746a5c4a0444f21dcf9d12bf81ac47e6",
+      "disposition": "modeled",
+      "reason": "Keep existing shared catalog reply epoch and prior independent Azure console asset behavior, adding only an already-authorized saved Firebase projection.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies"
+          ],
+          "limits": "Existing finite shared catalog reply/unmount claims only. No proof of Firebase list UID, projection retention, native authorization, HTTP, DOM, deallocation, or engine refinement."
+        }
+      ]
     },
     {
-      "path": "tools/console/test/azure-arm-key-vault-network.test.mjs",
-      "sha256": "50ae45f40ba7e3ac3848aeffa75ff2f4565e2c95ab1600b23bef59930436ac53",
+      "path": "tools/console/test/gcp-apphosting-source.test.mjs",
+      "sha256": "5c6b29e45fbf3b0d0e9c43c5809f55ba90775ce386dc5d7b5b6aa60a6ed0e45d",
       "disposition": "presentation",
-      "reason": "Development-only narrow parser, selected resource and saved field regressions.",
+      "reason": "Development-only bounded regional backend/reference/absence/shape parser tests.",
       "models": []
     }
   ]
