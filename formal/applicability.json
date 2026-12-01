@@ -1,7 +1,74 @@
 {
   "version": 1,
-  "base_sha": "878b2644bd03047341b9bdf55e2d148ce1b487fc",
+  "base_sha": "6dc54610abb8724560fda3f8d1f0f29ba3d135fc",
   "changes": [
+    {
+      "path": "docs/guesttcp-dependency-boundary.md",
+      "disposition": "documentation",
+      "reason": "Record the exact local engine source and the existing pinned TCP dependency's refusal adapter behavior.",
+      "models": [],
+      "sha256": "c54d7060486be032865c9141b4dea96c7a557d23fcf3fab5c1d01fbfde5e6742"
+    },
+    {
+      "path": "internal/workload/guesttcp/engine.go",
+      "disposition": "modeled",
+      "reason": "Record definitive peer refusal inside the existing one-shot guarded child close; keep all admission and drain fences.",
+      "models": [
+        {
+          "id": "EngineLifecycle",
+          "properties": [
+            "SingleDial",
+            "NoInvalidAdmission",
+            "DialJoin",
+            "ReleaseAfterDestroy"
+          ],
+          "limits": "The model covers child engine ownership, close and join, not equality with the pinned gVisor adapter error or the wire classification."
+        }
+      ],
+      "sha256": "4e61a7a882cbd751e7bf1562907f16d19aef3df74f23c0959ed23b7ce0827038"
+    },
+    {
+      "path": "internal/workload/guesttcp/probe_peer_refusal_test.go",
+      "disposition": "test-support",
+      "reason": "Test ordinary closed-port behavior and independently canceled request and owner controls over the actual pinned local TCP stack.",
+      "models": [],
+      "sha256": "22aa3e63ba4293f9a08ee57c16a252dfe9c73415f51200fc1ec3e0034ee6572f"
+    },
+    {
+      "path": "internal/workload/guesttcp/transport_persistent.go",
+      "disposition": "modeled",
+      "reason": "Reduce only the typed child retirement cause without changing shared owner cancellation, packet admission, drain or publication.",
+      "models": [
+        {
+          "id": "PersistentTransportLifecycle",
+          "properties": [
+            "NoInvalidAdmission",
+            "ProbePumpDebt",
+            "ChildJoin",
+            "NoLateSuccess"
+          ],
+          "limits": "This model covers owned transport progress, admission and debt, not the exact errno/cancellation race."
+        },
+        {
+          "id": "OwnedProbeSessionLifecycle",
+          "properties": [
+            "NoInvalidAdmission",
+            "NoInvalidPublication",
+            "DebtUntilDrain"
+          ],
+          "limits": "The model covers owner fencing and publication, not Go goroutine ordering or the error string behind the adapter boundary."
+        },
+        {
+          "id": "PersistentIngressPolicy",
+          "properties": [
+            "AcceptOnlyOwnedValid",
+            "OwnedNeverDropped"
+          ],
+          "limits": "This model covers unchanged ingress classification; it does not qualify Go TCP behavior or real guest acceptance."
+        }
+      ],
+      "sha256": "eade6670091aa373ad416215c564db25fae724572a540b26e39bb216889342c0"
+    },
     {
       "path": "test/battle/README.md",
       "sha256": "b09447417b1bc9664862aee3abc116613b0cddcd2ff107ea115755a3c9e6e5f5",

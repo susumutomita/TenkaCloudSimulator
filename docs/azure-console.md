@@ -42,12 +42,25 @@ created by the user. Only implemented storage operations are actionable.
    deletion. Its confirmation warns that all contained blobs, including later
    pages, are permanently removed.
 
-**First page** reloads the first live page; **Next page** uses the server's opaque
-continuation marker. **Filter this page by name** is a local substring filter,
-not a search over other pages. Empty, loading, permission-error and successful
+Enter **Name starts with** and select **Search** to find container or blob names
+even if they were not on the current page. This uses the case-sensitive
+`prefix` query of the native [List Containers](https://learn.microsoft.com/en-us/rest/api/storageservices/list-containers2)
+or [List Blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs)
+operation. **First page** and **Refresh** retain the applied prefix; **Next page**
+also supplies its opaque continuation marker. **Clear search** or navigating
+to another resource starts an unfiltered list. **Filter this page by name** is
+a separate, case-insensitive substring filter for the visible page.
+Empty, loading, permission-error and successful
 states remain distinct. English is the default; Japanese presentation uses the
 shared saved locale. Changing language does not change account, resource names,
 API values, authority, form data or tokens.
+
+Focused mounted-view regression (requires the Console dependencies and a local
+jsdom installation; no cloud or live Azure claims):
+
+```sh
+JSDOM_MODULE=/absolute/path/to/jsdom node --test test/console/azure_blob_prefix_dom.cjs
+```
 
 ## Composition and native API contract
 
@@ -85,8 +98,8 @@ and literal percent spelling. Standalone `.` and `..` path segments are explicit
 refused because browser URL parsing can normalize them; use a native client for
 those names. No second decoding or silent name repair is introduced by this UI.
 
-The existing API/read/lifetime functions are byte-identical to the redesign's
-`c334f4f` baseline. Actions remain serialized, abortable and generation-guarded,
+Listing uses the authenticated read path. Actions remain serialized, abortable
+and generation-guarded,
 including checks after asynchronous reads, with a 30-second deadline. XML lists
 are limited to 1 MiB, 100 entries, depth 16 and 10,000 nodes, with strict UTF-8,
 expected roots and no DTD/entities. No parsed HTML is injected. Downloads have an
