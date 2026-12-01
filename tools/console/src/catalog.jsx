@@ -11,6 +11,8 @@ import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
+import CodePipelineStages from './codepipeline-stages.jsx';
+import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import MigrationHub from './migration-hub.jsx';
@@ -207,6 +209,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  const [selected,setSelected]=useState(null),[editing,setEditing]=useState(null),[fieldErrors,setFieldErrors]=useState({}),[tagForm,setTagForm]=useState({key:'',value:''});
  const [chosen,setChosen]=useState([]),[filter,setFilter]=useState(''),[pager,setPager]=useState({tokens:[''],index:0}),[scope,setScope]=useState({});
  const [deregisterTarget,setDeregisterTarget]=useState(null);
+ const [pipelineRead,setPipelineRead]=useState(null),pipelineList=useRef(null),pipelineScopeRef=useRef(null);
  const revision=useRef(0),alive=useRef(true),writer=useRef(null),currentNamedAuthority=useRef(null);
  const service=namedReady?(services||[]).find(s=>s.model===model):undefined;
  const namedTable=initialTimestreamTable==='table'&&model===initialTimestreamModel&&kind==='table';
@@ -217,6 +220,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  // service when its advertised investigation group no longer exists.
  const resource=legacyAIOpsSelected?legacyAIOpsGroup&&(selectedResource||legacyAIOpsGroup):(namedTable?selectedResource:catalogResource(service,kind));
  const legacyAIOpsReady=!!legacyAIOpsGroup;
+ // Bind the derived view to the existing native list and detail reads,
+ // including transport/identity changes before passive list refresh.
+ const pipelineScope=useMemo(()=>codePipelineStagesAvailable(service,resource)?{}:null,
+  [service,resource,region,request,principal,catalog?.descriptors]);
  const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
@@ -230,7 +237,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
  const namedCurrent=()=>!namedAuthority||currentNamedAuthority.current===namedAuthority;
- const fresh=()=>++revision.current;const valid=epoch=>alive.current&&namedCurrent()&&epoch===revision.current;
+ const fresh=()=>{setPipelineRead(null);return ++revision.current};
+ const valid=epoch=>alive.current&&namedCurrent()&&epoch===revision.current;
  // Browser history can unmount this view even while in-app navigation is
  // locked. Only the owning write may release its parent saving latch.
  function beginCatalogWrite(){
@@ -243,6 +251,12 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
   currentNamedAuthority.current=namedAuthority;
   return ()=>{currentNamedAuthority.current=null};
  },[namedAuthority]);
+ useLayoutEffect(()=>{
+  pipelineScopeRef.current=pipelineScope;
+  if(pipelineList.current?.scope!==pipelineScope)pipelineList.current=null;
+  setPipelineRead(current=>current?.scope===pipelineScope?current:null);
+  return ()=>{pipelineScopeRef.current=null};
+ },[pipelineScope]);
  useEffect(()=>()=>{alive.current=false;revision.current++;endCatalogWrite()},[]);
  useEffect(()=>{
   let live=true;
@@ -302,6 +316,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
   if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  pipelineList.current=null;
   if(!token)setPager({tokens:[''],index:0});
   try{
    let owner=preferred;if(parentResource){owner=await loadParents(epoch,preferred);if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
@@ -309,7 +324,15 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    const selection={};
    for(const member of scopeMembers){const value=values[member.name];if(value===undefined||value===''){setItems([]);setNext('');return}selection[member.name]=['integer','long'].includes(member.type)?Number(value):value}
    const page=await call(list,{...(list.parent&&owner?{[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
-   if(valid(epoch)){setItems(listRows(list,page));setNext(list.outputToken?page[list.outputToken]||'':'')}
+   if(valid(epoch)){
+    const rows=listRows(list,page);
+    if(pipelineScope&&pipelineScopeRef.current===pipelineScope&&Array.isArray(rows)){
+     // Remember membership, not copies or additional strong references to
+     // the native list. The catalog's existing items state owns the rows.
+     pipelineList.current={scope:pipelineScope,rows:new WeakSet(rows.filter(row=>row&&typeof row==='object'))};
+    }
+    setItems(rows);setNext(list.outputToken?page[list.outputToken]||'':'');
+   }
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
  useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
@@ -345,6 +368,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
   throw Error(t('This report definition is no longer listed.','このレポート定義は一覧にありません。'));
  }
  async function inspect(item){
+  const listing=pipelineList.current;
+  const pipelineSelection=pipelineScope&&listing?.scope===pipelineScope&&listing.rows.has(item)?codePipelineIdentity(item):null;
   const read=resource.operations.read;const epoch=fresh();setError('');setPage('detail');setTags(null);setEditing(null);setSelected(item);setFieldErrors({});
   // Without a read operation, a list that describes named resources gives
   // the details; otherwise the listed projection is the detail view.
@@ -368,7 +393,13 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
     else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
    }
-   setDetail(value);await loadTags(epoch,value);return valid(epoch)?{value,token}:null;
+   setDetail(value);
+   // Keep the shared raw diagnostics unchanged, without prolonging their
+   // lifetime in this feature. Store only scoped identity and allowed cells.
+   if(pipelineSelection&&pipelineScopeRef.current===pipelineScope){
+    setPipelineRead({scope:pipelineScope,epoch,...pipelineSelection,stages:codePipelineStages(value,pipelineSelection)});
+   }
+   await loadTags(epoch,value);return valid(epoch)?{value,token}:null;
   }catch(e){if(valid(epoch))setError(e.message);return null}finally{if(valid(epoch))setLoading(false)}
  }
  async function loadTags(epoch,value){
@@ -646,6 +677,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json">{JSON.stringify(v,null,2)}</pre></Container>;
   };
   const pairs=tagPairs(tags);
+  const showPipelineStages=!loading&&page==='detail'&&pipelineScope&&pipelineRead?.scope===pipelineScope&&
+    pipelineRead.epoch===revision.current&&pipelineRead.name===selected?.name&&pipelineRead.version===selected?.version;
   const ecrRepository=!loading&&page==='detail'&&service.model==='ecr'&&resource.kind==='repository'
     ?ecrTagMutabilityRepository(detail,region):null;
   const ecrEpoch=revision.current;
@@ -666,6 +699,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
+    {showPipelineStages&&<CodePipelineStages stages={pipelineRead.stages}/>}
     {ecrRepository&&<ECRTagMutability repository={ecrRepository} region={region} principal={principal}
       capabilities={capabilities} authenticationRequired={authenticationRequired}
       request={ecrNativeRequest} settingsRequest={ecrSettingsRequest} scopeKey={ecrEpoch} writeBlocked={busy}
