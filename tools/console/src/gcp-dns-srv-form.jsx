@@ -1,16 +1,17 @@
 import React, {useId, useState} from 'react';
 import {useLocale} from './i18n.jsx';
-import {blankEndpoint, srvForm, srvRecord} from './gcp-dns-srv.mjs';
+import {blankEndpoint, srvForm, srvOwnerName, srvRecord} from './gcp-dns-srv.mjs';
 import './gcp-dns-srv.css';
 
 export default function SRVForm({mode, original, zone, busy, onCancel, onSave}) {
   const {t} = useLocale(), id = useId();
   const [draft, setDraft] = useState(() => srvForm(original));
   const [invalid, setInvalid] = useState('');
+  const owner = mode === 'create' ? srvOwnerName(draft.name, zone) : null;
   const titles = {create: t('Add SRV record', 'SRV レコードを追加'), edit: t('Edit SRV record', 'SRV レコードを編集'),
     delete: t('Delete SRV record', 'SRV レコードを削除')};
   const messages = {
-    name: t('Enter an absolute lowercase DNS name inside this zone, ending with a dot.', 'ゾーン内の絶対 DNS 名を小文字で入力し、末尾にドットを付けてください。'),
+    name: t('Enter a lowercase subdomain or a full name in this zone ending with a dot.', '小文字のサブドメイン、または末尾にドットを付けたこのゾーン内の完全な DNS 名を入力してください。'),
     ttl: t('TTL must be a whole number from 0 to 2147483647.', 'TTL は 0〜2147483647 の整数で入力してください。'),
     numbers: t('Priority, weight and port must each be 0–65535, without leading zeros.', '優先度、重み、ポートはそれぞれ 0〜65535 の整数で、先頭に余分なゼロは付けないでください。'),
     target: t('Use an absolute lowercase target ending with a dot, or just a dot for an unavailable service.', 'ターゲットは末尾にドットを含む小文字の絶対名で入力してください。利用不可の場合はドットのみです。'),
@@ -40,8 +41,14 @@ export default function SRVForm({mode, original, zone, busy, onCancel, onSave}) 
         <p>TTL: {original.ttl}</p><ul>{original.rrdatas.map(value => <li key={value}>{value}</li>)}</ul>
       </> : <>
         <label htmlFor={id + '-name'}>{t('SRV record name', 'SRV レコード名')}</label>
-        <input id={id + '-name'} value={draft.name} required readOnly={!!original} maxLength={253}
-          placeholder={'_service._tcp.' + zone} onChange={e => setDraft({...draft, name: e.target.value})}/>
+        <input id={id + '-name'} value={draft.name} readOnly={!!original} maxLength={253}
+          placeholder="_service._tcp" aria-describedby={original ? undefined : id + '-owner-help'}
+          onChange={e => setDraft({...draft, name: e.target.value})}/>
+        {!original && <div id={id + '-owner-help'}>
+          <p>{t('Enter a subdomain, or leave it blank for the zone apex. End a full name with a dot.',
+            'サブドメインを入力してください。空欄ならゾーンの頂点、完全な DNS 名なら末尾にドットを付けます。')}</p>
+          {owner && <p>{t('Full DNS name: ', '完全な DNS 名: ')}<code>{owner}</code></p>}
+        </div>}
         <label htmlFor={id + '-ttl'}>{t('TTL (seconds)', 'TTL（秒）')}</label>
         <input id={id + '-ttl'} inputMode="numeric" required value={draft.ttl}
           onChange={e => setDraft({...draft, ttl: e.target.value})}/>

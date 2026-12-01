@@ -19,6 +19,31 @@ test('input matches native bounds, preserves multiple endpoints and supports the
   assert.deepEqual(srvForm(null).endpoints,[{priority:'0',weight:'0',port:'',target:''}]);
 });
 
+// Cloud DNS Console takes a subdomain and supports leaving the owner blank at the zone apex.
+// https://docs.cloud.google.com/dns/docs/records#add_a_resource_record_set
+test('new SRV owner names resolve in the selected zone before being sent to the native Changes API', async () => {
+  const draft = srvForm(original), requests = [];
+  const api = cloudDNS(async (path, options) => {
+    const body = JSON.parse(options.body);
+    requests.push([path, body]);
+    return {json: async () => done(null, body.additions[0])};
+  }, 'dns-project');
+  for (const [input, expected] of [['_web._tcp', name], ['_web._tcp.dev', '_web._tcp.dev.' + zone],
+    ['', zone], [name, name], [zone, zone]]) {
+    const record = srvRecord({...draft, name:input}, zone);
+    assert.equal(record.name, expected);
+    await api.changeSRV('9', null, record);
+    assert.deepEqual(requests.at(-1), ['/_simulator/providers/gcp/dns/v1/projects/dns-project/managedZones/9/changes',
+      {additions:[{...record, name:expected}],deletions:[]}]);
+  }
+  const longZone = ('z'.repeat(60) + '.').repeat(4);
+  assert.equal(srvRecord({...draft, name:'a'.repeat(8)}, longZone).name.length, 253);
+  for (const input of ['@', '.', 'A', '_web.._tcp', 'bad-', 'a'.repeat(64), '   ']) {
+    assert.throws(() => srvRecord({...draft, name:input}, zone), /name/);
+  }
+  assert.throws(() => srvRecord({...draft, name:'a'.repeat(9)}, longZone), /name/);
+});
+
 test('invalid domain boundaries, numbers, duplicate and excessive endpoints are rejected locally', () => {
   const draft = srvForm(original);
   for (const v of ['x.notexample.test.','x.example.test','x..example.test.','X.example.test.'])
