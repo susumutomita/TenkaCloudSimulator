@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "base_sha": "545a359fc482da527696a4d199cad55e8de95dcd",
+  "base_sha": "25425c6d5440a930f0a2f9d8625050e63b87a527",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "500231617f88727b17156142d3c04c9f412c476317d067fdac80e660b249c868",
+      "sha256": "caa479bfc715ac756226813fd404c89fbdf5f88fee95bbae6fed3c9d9e96cf3b",
       "disposition": "formal-infrastructure",
-      "reason": "Add one scoped ordinary CodePipeline helper test, preserving all existing Logging and Azure gates, supported runner and every aggregate dependency.",
+      "reason": "Add only one scoped ordinary Key Vault saved settings Node test. Preserve all prior jobs, runner/security controls and dependency/version pins.",
       "models": []
     },
     {
-      "path": "docs/aws-catalog.md",
-      "sha256": "363c72d2021ad6621d0eb9ced547ec36ed835f69a22479b5b19e5c36fdf35f24",
+      "path": "docs/azure-catalog.md",
+      "sha256": "7ddc8c8f0cc88fba69b005cfb31592ec433a8e3f6abb7f55afc0d92dccc20a65",
       "disposition": "documentation",
-      "reason": "Explain existing GetPipeline-based saved stage/action grouping with limitations and preserve native raw JSON.",
+      "reason": "Document three already-saved declarations in the selected existing ARM GET and no live reachability/keys/secrets/network operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "7fb024a44c73b24c86a963802bef94a810e9e2a8aa0a71f4e94cad732bd66c38",
+      "sha256": "71b18fda8858f9aac99b36ffdac8b687844892a5e3bac03031f2e2117b03075b",
       "disposition": "modeled",
-      "reason": "Keep prior shared catalog reply epoch and independent Azure artifact behavior while adding only an already-authorized current CodePipeline saved projection.",
+      "reason": "Rebuild existing embedded app with a read-only vault settings view; previously modeled Azure Blob access intentionally unchanged.",
       "models": [
         {
           "id": "AzureBlobRowDownload",
@@ -29,22 +29,22 @@
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
           ],
-          "limits": "Existing generated JavaScript scope for unchanged Azure Blob reads/downloads only, not CodePipeline scope, runtime, target access or projection/refinement."
+          "limits": "Existing generated JavaScript scope for unchanged Azure Blob row and download behavior only; not Key Vault scope, native IAM, raw views, reachability or refinement."
         }
       ]
     },
     {
-      "path": "test/console/codepipeline_stages_dom.cjs",
-      "sha256": "869c00989b4a98bca657f516023b95e0454f554ba941dc13041cd93dd100bd28",
+      "path": "test/console/azure_arm_key_vault_network_dom.cjs",
+      "sha256": "fc54082b3ac51cc9b502d88ddcb11154d0f4ba9f32d8744fefbf05712ac0bbff",
       "disposition": "test-support",
-      "reason": "Scoped retained native persisted CodePipeline HTTP/SQLite with independent denial/current sorted scope and mounted state-shape witnesses; no runtime actuation.",
+      "reason": "Authorized retained local Vaults_Get SQLite fixture, isolated malformed/mismatched/retired reads, no additional authority or UI writes.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "b1f66d2c71a69b514bc5e3e670d97c6208860b2a18ac342a3176f01930f28107",
+      "sha256": "3e158d3bd708d631af601eacf7d80c5c153f63d41042ca6eeb8cc7cea905f7aa",
       "disposition": "modeled",
-      "reason": "Bind two new scoped asset inputs and existing combined assets with the pinned graph without dependency, registration or manifest membership changes.",
+      "reason": "Bind two new Key Vault inputs and existing ARM adapter to pinned graph/digests with original provider registration, packages, and output membership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -52,15 +52,15 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement."
+          "limits": "Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ebe4f03bad9fde9a5a422fd83d69b5702afebcf26c3ecc3a9ba899150577ac0c",
+      "sha256": "5398b2b85d0cda7cf03bc6e9e1483efad2370271465b93e459bc11d178a0fdad",
       "disposition": "modeled",
-      "reason": "Bind two new scoped asset inputs and existing combined assets with the pinned graph without dependency, registration or manifest membership changes.",
+      "reason": "Bind two new Key Vault inputs and existing ARM adapter to pinned graph/digests with original provider registration, packages, and output membership.",
       "models": [
         {
           "id": "GCPInterconnectLocationDirectory",
@@ -68,45 +68,36 @@
             "PublishedOnly",
             "ScopedLinks"
           ],
-          "limits": "Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement."
+          "limits": "Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior."
         }
       ]
     },
     {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "f5ce16604b772a382ebab03c9b9f3b36ab65976aa8c76330065d46b50272f81a",
-      "disposition": "modeled",
-      "reason": "Keep prior shared catalog reply epoch and independent Azure artifact behavior while adding only an already-authorized current CodePipeline saved projection.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies"
-          ],
-          "limits": "Existing finite current-reply and unmount scope for the AWS shared catalog view. No proof of CodePipeline projection retention/deallocation, native authorization, model properties, React, DOM, HTTP or engine refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/codepipeline-stages.jsx",
-      "sha256": "777217f2425a9611ad9777f8547333af8989a7ef5956177e8550e8abf23bac4a",
+      "path": "tools/console/src/azure-arm-key-vault-network.jsx",
+      "sha256": "b9b9d90970dbafc20df463c7fd46135058643185cc95bf88b4c0d7d2947ae3f8",
       "disposition": "presentation",
-      "reason": "Render a literal scoped subset of already saved stage/action metadata with omission explicit, without authority or diagnostic raw changes.",
+      "reason": "Render only three literal saved network declarations, with explicit omission/empty/malformed; no reachability, settings edits, key or secret actions.",
       "models": []
     },
     {
-      "path": "tools/console/src/codepipeline-stages.mjs",
-      "sha256": "1c17df1f4005c43ef4d281d5626922ac11e18219d380d5bfd4bcbc8a5c8569b9",
+      "path": "tools/console/src/azure-arm-key-vault-network.mjs",
+      "sha256": "be1da73029199a07f65f7504b339c8f9234c1f88445252d617b2ec7c55da58b8",
       "disposition": "presentation",
-      "reason": "Validate existing regional pipeline declaration/read identity and build the allowed stage/action projection only; no execution or native storage.",
+      "reason": "Validate existing selected subscription, group, resource type, ID/name and three saved fields; not provider state, policy, network or IAM semantics.",
       "models": []
     },
     {
-      "path": "tools/console/test/codepipeline-stages.test.mjs",
-      "sha256": "dafba3b5432092a5548c47dda7f2081e671d0b7b6a398fb672dfef96ddcdd865",
+      "path": "tools/console/src/azure-arm.jsx",
+      "sha256": "2d0b608ff209ad2cb9ce7f7f679441e03a8b578f036d58384402311c7bf13941",
       "disposition": "presentation",
-      "reason": "Development-only narrow parser/selection and safe projected data tests.",
+      "reason": "Add scoped read-only existing native selected Vaults_Get display guard; loading and mismatched scope refuse; untouched other ARM panes/tests maintained.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/azure-arm-key-vault-network.test.mjs",
+      "sha256": "50ae45f40ba7e3ac3848aeffa75ff2f4565e2c95ab1600b23bef59930436ac53",
+      "disposition": "presentation",
+      "reason": "Development-only narrow parser, selected resource and saved field regressions.",
       "models": []
     }
   ]

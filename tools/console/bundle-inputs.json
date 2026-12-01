@@ -35758,6 +35758,32 @@
       ],
       "format": "esm"
     },
+    "src/azure-arm-key-vault-network.mjs": {
+      "bytes": 1574,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/azure-arm-key-vault-network.jsx": {
+      "bytes": 1604,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/azure-arm-key-vault-network.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-key-vault-network.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/azure-arm-cosmos-regions.mjs": {
       "bytes": 2499,
       "imports": [],
@@ -35815,7 +35841,7 @@
       "imports": []
     },
     "src/azure-arm.jsx": {
-      "bytes": 26471,
+      "bytes": 27212,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35831,6 +35857,16 @@
           "path": "src/azure-arm-nsg-rules.jsx",
           "kind": "import-statement",
           "original": "./azure-arm-nsg-rules.jsx"
+        },
+        {
+          "path": "src/azure-arm-key-vault-network.jsx",
+          "kind": "import-statement",
+          "original": "./azure-arm-key-vault-network.jsx"
+        },
+        {
+          "path": "src/azure-arm-key-vault-network.mjs",
+          "kind": "import-statement",
+          "original": "./azure-arm-key-vault-network.mjs"
         },
         {
           "path": "src/azure-arm-cosmos-regions.jsx",
@@ -40514,7 +40550,7 @@
           "bytesInOutput": 439
         },
         "node_modules/@cloudscape-design/components/table/internal.js": {
-          "bytesInOutput": 14351
+          "bytesInOutput": 14353
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-mouse-down-target.js": {
           "bytesInOutput": 346
@@ -40685,7 +40721,7 @@
           "bytesInOutput": 1718
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/live-announcement.js": {
-          "bytesInOutput": 1177
+          "bytesInOutput": 1178
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/utils.js": {
           "bytesInOutput": 1127
@@ -40697,7 +40733,7 @@
           "bytesInOutput": 67
         },
         "node_modules/@cloudscape-design/components/table/no-data-cell.js": {
-          "bytesInOutput": 790
+          "bytesInOutput": 791
         },
         "node_modules/@cloudscape-design/components/status-indicator/internal.js": {
           "bytesInOutput": 1714
@@ -40709,16 +40745,16 @@
           "bytesInOutput": 1494
         },
         "node_modules/@cloudscape-design/components/table/progressive-loading/items-loader.js": {
-          "bytesInOutput": 798
+          "bytesInOutput": 800
         },
         "node_modules/@cloudscape-design/components/table/progressive-loading/styles.scoped.css": {
           "bytesInOutput": 0
         },
         "node_modules/@cloudscape-design/components/table/progressive-loading/styles.css.js": {
-          "bytesInOutput": 59
+          "bytesInOutput": 60
         },
         "node_modules/@cloudscape-design/components/table/progressive-loading/loader-cell.js": {
-          "bytesInOutput": 286
+          "bytesInOutput": 287
         },
         "node_modules/@cloudscape-design/components/table/progressive-loading/progressive-loading-utils.js": {
           "bytesInOutput": 891
@@ -42944,13 +42980,19 @@
           "bytesInOutput": 552
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23066
+          "bytesInOutput": 23473
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2958
         },
         "src/azure-arm-nsg-rules.mjs": {
           "bytesInOutput": 1845
+        },
+        "src/azure-arm-key-vault-network.jsx": {
+          "bytesInOutput": 1798
+        },
+        "src/azure-arm-key-vault-network.mjs": {
+          "bytesInOutput": 742
         },
         "src/azure-arm-cosmos-regions.jsx": {
           "bytesInOutput": 2012
@@ -43256,7 +43298,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3308125
+      "bytes": 3311080
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
