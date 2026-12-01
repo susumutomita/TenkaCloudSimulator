@@ -27,11 +27,24 @@ function exactly(text,old,next,count){
  assert.equal(text.split(old).length-1,count,`Unexpected source seam: ${old}`);
  return text.split(old).join(next);
 }
+// Keep the immutable translation-only fingerprint for the old SQS program.
+// Undo exactly the reviewed read-only attribute delta before checking it.
+const featurePattern=/\/\/ SQS message attribute inspection BEGIN\.[\s\S]*?\/\/ SQS message attribute inspection END\.\n\n/g;
+const featureSHA='604a60c34cfdad734189caf06647bb4f032c583cb2e354579235061b9f61c681';
+function withoutAttributeInspection(input){
+ const feature=input.match(featurePattern);
+ assert.equal(feature?.length,1);
+ assert.equal(hash(feature[0]),featureSHA);
+ let value=input.replace(featurePattern,'');
+ value=exactly(value,'attributes:message.Attributes||{},messageAttributes:sqsMessageAttributes(message.MessageAttributes),size:','attributes:message.Attributes||{},size:',1);
+ value=exactly(value,'<SpaceBetween size="m"><FormField label={t("Received message body","受信したメッセージ本文")}>','<FormField label={t("Received message body","受信したメッセージ本文")}>',1);
+ return exactly(value,'</FormField><SQSMessageAttributes items={messageSelection[0].messageAttributes} t={t}/></SpaceBetween></Container>','</FormField></Container>',1);
+}
 function englishErasure(input){
  // Deliberately narrow source recognizer. It accepts our literal t(en,ja)
  // expressions only; unknown syntax fails instead of erasing arbitrary logic.
  assert.equal(hash(input.match(helperPattern)?.[0]||''),helperSHA);
- let value=input.replace(helperPattern,'');
+ let value=withoutAttributeInspection(input).replace(helperPattern,'');
  value=exactly(value,"import {useLocale} from './i18n.jsx';\n",'',1);
  value=exactly(value,' const {t}=useLocale();\n','',1);
  value=exactly(value,'const identifier=(value,t)=>','const identifier=value=>',1);
@@ -64,7 +77,7 @@ function pureExports(){
 const en=english=>english,ja=(_,japanese)=>japanese;
 const presentation=pureExports();
 
-test('localized JSX parses and English erasure matches the immutable original program',()=>{
+test('localized JSX parses and exact feature/language erasure matches the immutable original program',()=>{
  assert.match(originalSourceSHA,/^[a-f0-9]{64}$/);
  assert.ok(compile(source).length>0);
  assert.equal(hash(compile(englishErasure(source))),originalEnglishCompiledSHA);
@@ -108,4 +121,31 @@ test('only static known labels/notices translate; canonical API/resource/opaque 
  assert.match(source,/errorText=\{error\}/);
  assert.match(source,/>\{error\}<\/Alert>/);
  assert.doesNotMatch(source,/localizeSqs(?:Label|Notice)\(error/);
+});
+
+
+test('message attribute projection keeps precision and custom types, not system fields or handles',()=>{
+ const attributes=presentation.sqsMessageAttributes({
+  Z:{DataType:'String.text',StringValue:'値\nnext',BinaryValue:'unused',ReceiptHandle:'unused'},
+  B:{DataType:'Binary.blob',BinaryValue:'AAH/'},
+  A:{DataType:'Number.usd',StringValue:'12345678901234567890.0123'}
+ });
+ assert.deepEqual(JSON.parse(JSON.stringify(attributes)),[
+  {name:'A',type:'Number.usd',text:'12345678901234567890.0123',binary:false},
+  {name:'B',type:'Binary.blob',text:'AAH/',binary:true},
+  {name:'Z',type:'String.text',text:'値\nnext',binary:false}
+ ]);
+ assert.equal(presentation.sqsMessageAttributes(undefined).length,0);
+ for(const malformed of [null,[],false,'bad'])assert.equal(presentation.sqsMessageAttributes(malformed),null);
+ assert.deepEqual(JSON.parse(JSON.stringify(presentation.sqsMessageAttributes({Missing:null}))),[
+  {name:'Missing',type:null,text:null,binary:false}
+ ]);
+ for(const [old,next] of [
+  ['sqsMessageAttributes(message.MessageAttributes)','sqsMessageAttributes(message.Attributes)'],
+  ["type.split('.',1)[0]","'String'"],
+  ['items={messageSelection[0].messageAttributes}','items={messages[0].messageAttributes}']
+ ]){
+  assert.ok(source.includes(old));
+  assert.throws(()=>withoutAttributeInspection(source.replace(old,next)));
+ }
 });
