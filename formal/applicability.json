@@ -909,7 +909,7 @@
     },
     {
       "path": "internal/aws/catalog/standalone_account.go",
-      "sha256": "dae265423089cb598e4a87728fbc3bc62047df59082fd8890b32ddf7193f122a",
+      "sha256": "5d4500b4b6db1f0a47492e16a8eda04d0a733fc15aedc77dd301302bd07ed23e",
       "disposition": "modeled",
       "reason": "The account service stores and observes the team-owned profile and existing alternate contacts through the catalog and first-party Console. The listed models govern the applicable state or readback path. Alternate-contact operations require one available policy snapshot covering both ARNs before reading or changing a row.",
       "models": [
@@ -931,7 +931,7 @@
     },
     {
       "path": "internal/aws/catalog/standalone_account_test.go",
-      "sha256": "48e10dfa6cfba4f7768c06f97ff74e7361710b809e3ae9ae7aa799585026fc73",
+      "sha256": "0207f8aba1f044859f54e6fdfcc0447376ecf5da4fb0402c0c831f58921d0a1f",
       "disposition": "test-support",
       "reason": "Checks official Account operations, correct state and failure behavior using native clients and persisted data.",
       "models": []
@@ -1026,7 +1026,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f5ef4f7140c10a4002f0c62123627a5f183957c7c968b38dbe713f19f349ff25",
+      "sha256": "2116657b9b0292221d156897ef3df2750d27499a1d3ac0db6d986e4a1d7f7c4a",
       "disposition": "modeled",
       "reason": "The account service stores and observes the team-owned profile and existing alternate contacts through the catalog and first-party Console. The listed models govern the applicable state or readback path.",
       "models": [
@@ -1865,7 +1865,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ddf852a2b7119def2e846793f9d649c90d9f08adb105277882efd3b98617c3c1",
+      "sha256": "551d904f0a9dfd327bbc96d3bc32268d433b5e8c9d999bdcaaf87e3a3bdf899e",
       "disposition": "modeled",
       "reason": "The account service stores and observes the team-owned profile and existing alternate contacts through the catalog and first-party Console. The listed models govern the applicable state or readback path.",
       "models": [
@@ -1944,7 +1944,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "29c9549c81019afc0711896121175b45fa24a2db9bcc260ab1765ed42ade3dbe",
+      "sha256": "6f226cd6654b37c2a26a22075b1aa60bc704fe92964c2efb7b744c6f23ab6d35",
       "disposition": "modeled",
       "reason": "The account service stores and observes the team-owned profile and existing alternate contacts through the catalog and first-party Console. The listed models govern the applicable state or readback path.",
       "models": [
@@ -2023,7 +2023,7 @@
     },
     {
       "path": "tools/console/src/account-profile.jsx",
-      "sha256": "0ba9845913f29d6f896387e21b3c74e17d5bc5235f082b3c7fb1a9e8dc18e147",
+      "sha256": "1119f1d1b231e626e83d6a2b1ecc488e88c24d7faa7ba38c7a888fa08cd008f1",
       "disposition": "modeled",
       "reason": "The account service stores and observes the team-owned profile and existing alternate contacts through the catalog and first-party Console. The listed models govern the applicable state or readback path.",
       "models": [

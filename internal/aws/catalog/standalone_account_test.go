@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,8 +30,17 @@ func TestStandaloneAccountSavedProfile(t *testing.T) {
 	first := call("getAccountInformation", nil)
 	expect(t, first, 200, "")
 	stamp := first.body["AccountCreatedDate"]
-	if stamp != json.Number(strconv.FormatInt(h.now.Unix(), 10)) || first.body["AccountId"] != "000000000000" || first.body["AccountName"] != "Local simulator account" {
+	if stamp != h.now.Format(time.RFC3339Nano) || first.body["AccountId"] != "000000000000" || first.body["AccountName"] != "Local simulator account" {
 		t.Fatalf("initial standalone account: %v", first.body)
+	}
+	// The wire response retains the milliseconds recorded in SQLite.
+	created := h.now.Add(123 * time.Millisecond)
+	if _, err := h.db.Exec("UPDATE aws_account_profile SET created_ms=?", created.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	stamp = created.Format(time.RFC3339Nano)
+	if got := call("getAccountInformation", nil).body["AccountCreatedDate"]; got != stamp {
+		t.Fatalf("creation timestamp on the wire = %v, want %s", got, stamp)
 	}
 	expect(t, call("getContactInformation", nil), 404, "ResourceNotFoundException")
 	contact := map[string]any{"AddressLine1": "1 Example St", "FullName": "Example", "PhoneNumber": "+1 206 555 0100", "CountryCode": "US", "PostalCode": "98101", "City": "Seattle", "CompanyName": "Example Group"}

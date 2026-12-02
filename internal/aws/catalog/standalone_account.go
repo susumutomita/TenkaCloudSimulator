@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // Copy a recorded local origin if one exists. On legacy databases the scalar
@@ -73,7 +74,7 @@ func accountProfile(q *request) (map[string]any, error) {
 		}
 		out := map[string]any{"AccountId": id, "AccountName": name}
 		if created.Valid {
-			out["AccountCreatedDate"] = float64(created.Int64) / 1000
+			out["AccountCreatedDate"] = time.UnixMilli(created.Int64).UTC().Format(time.RFC3339Nano)
 		}
 		return out, nil
 	case "GetContactInformation":

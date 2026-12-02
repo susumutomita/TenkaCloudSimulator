@@ -85,8 +85,8 @@ export default function AccountProfile({region,request,onPending}) {
         selectedOption={{value:type,label:type}} options={['OPERATIONS','BILLING','SECURITY'].map(v=>({value:v,label:v}))}
         onChange={({detail})=>{reset();setType(detail.selectedOption.value);}}/></FormField>}
       <Button disabled={busy} onClick={()=>send('get')}>{t('Load saved settings','保存済み設定を読み込む')}</Button>
-      {info && <div>{t('Account ID','アカウント ID')} {info.id}{typeof info.date==='number'&&
-        <div>{t('Created','作成日時')} {new Date(info.date*1000).toISOString()}</div>}</div>}
+      {info && <div>{t('Account ID','アカウント ID')} {info.id}{info.date&&
+        <div>{t('Created','作成日時')} <time dateTime={info.date}>{new Date(info.date).toISOString()}</time></div>}</div>}
       {binding.fields.map(([key,en,ja,required])=><FormField key={key} label={t(en,ja)}
         constraintText={required?undefined:t('Optional','任意')}><Input value={values[key]||''} disabled={busy}
         onChange={({detail})=>setValues(current=>({...current,[key]:detail.value}))}/></FormField>)}
