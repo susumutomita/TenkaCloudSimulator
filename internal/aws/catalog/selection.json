@@ -1,8 +1,12 @@
 {
   "account": [
     "DeleteAlternateContact",
+    "GetAccountInformation",
     "GetAlternateContact",
-    "PutAlternateContact"
+    "GetContactInformation",
+    "PutAccountName",
+    "PutAlternateContact",
+    "PutContactInformation"
   ],
   "acm": [
     "AddTagsToCertificate",

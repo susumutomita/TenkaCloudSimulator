@@ -18,6 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DependencyAutomationClassificationTests(unittest.TestCase):
+    def test_platform_fixture_manifests_are_validation_tooling(self):
+        for path in ('tools/platform/package.json', 'tools/platform/package-lock.json'):
+            self.assertEqual(disposition(path), 'validation-tooling')
+        for path in ('tools/platform/setup.mjs', 'tools/platform/other-package.json'):
+            self.assertIsNone(disposition(path))
+
     def test_only_exact_dependabot_config_is_build_metadata(self):
         self.assertEqual(disposition('.github/dependabot.yml'), 'build-metadata')
         for path in ('.github/dependabot.py', '.github/dependabot.yml.py',

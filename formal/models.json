@@ -45684,6 +45684,181 @@
           "expect_invariant": "CurrentViewOnly"
         }
       ]
+    },
+    {
+      "id": "StandaloneAccountProfile",
+      "model": "formal/StandaloneAccountProfile.tla",
+      "config": "formal/StandaloneAccountProfile.cfg",
+      "bounds": "One fresh or upgraded account, an isolated peer, two alternate contacts, three operations, three independent decisions on each ARN, availability of a single policy snapshot, a validation and storage outcome, read and reopen.",
+      "properties": [
+        "TypeOK",
+        "CreationHistory",
+        "FailedWriteFrame",
+        "NameOnly",
+        "CompleteReplacement",
+        "OneAlternate",
+        "LocalRead",
+        "PrivateRead",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients.",
+      "source_scope": [
+        "internal/aws/catalog/standalone_account.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/account-profile.jsx",
+        "tools/console/src/catalog.jsx",
+        "internal/aws/catalog/store.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AssignCreationDateOnUpgrade",
+          "edits": [
+            {
+              "old": "date'=IF legacy THEN \"absent\" ELSE \"provisioned\"",
+              "new": "date'=IF legacy THEN \"provisioned\" ELSE \"provisioned\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationHistory"
+        },
+        {
+          "id": "LoseFreshCreationDate",
+          "edits": [
+            {
+              "old": "date'=IF legacy THEN \"absent\" ELSE \"provisioned\"",
+              "new": "date'=IF legacy THEN \"absent\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationHistory"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == active /\\ ~denied",
+              "new": "ok == active /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == active /\\ ~denied",
+              "new": "ok == TRUE /\\ ~denied",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "~denied /\\ valid /\\ durable",
+              "new": "~denied /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "~denied /\\ valid /\\ durable",
+              "new": "~denied /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "LoseNameChange",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.name=\"renamed\"]",
+              "new": "profile",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameOnly"
+        },
+        {
+          "id": "RetainOptionalContactField",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.contact=\"withoutOptional\"]",
+              "new": "[profile EXCEPT !.contact=\"withOptional\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteReplacement"
+        },
+        {
+          "id": "DeleteSiblingContact",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.security=0]",
+              "new": "[profile EXCEPT !.billing=0, !.security=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneAlternate"
+        },
+        {
+          "id": "LeakForeignProfile",
+          "edits": [
+            {
+              "old": "IF local THEN profile.name ELSE \"absent\"",
+              "new": "IF local THEN profile.name ELSE profile.name",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateRead"
+        },
+        {
+          "id": "ReturnInitialName",
+          "edits": [
+            {
+              "old": "IF local THEN profile.name ELSE \"absent\"",
+              "new": "IF local THEN \"local\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalRead"
+        },
+        {
+          "id": "AlterPeerOnReopen",
+          "edits": [
+            {
+              "old": "UNCHANGED <<date,legacy,profile,op,permit,shown,peer>>",
+              "new": "UNCHANGED <<date,legacy,profile,op,permit,shown>> /\\ peer'= [peer EXCEPT !.name=\"renamed\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "MutateWithoutPolicySnapshot",
+          "edits": [
+            {
+              "old": "(~isAlternate \\/ snapshot)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
     }
   ]
 }

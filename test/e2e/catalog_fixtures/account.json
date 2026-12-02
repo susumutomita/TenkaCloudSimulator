@@ -6,16 +6,26 @@
   {"op": "put_alternate_contact", "args": {"AlternateContactType": "OPERATIONS", "EmailAddress": "ops@example.com", "Name": "Fixture Ops", "PhoneNumber": "+1 555 0100", "Title": "Operations lead"}},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "OPERATIONS"}, "expect": {"AlternateContact.Title": "Operations lead"}},
   {"op": "put_alternate_contact", "args": {"AccountId": "000000000000", "AlternateContactType": "BILLING", "EmailAddress": "bill@example.com", "Name": "Bill", "PhoneNumber": "+1 555 0101", "Title": "Billing"}, "error": "ValidationException", "status": 400},
-  {"op": "get_contact_information", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_account_information", "args": {}, "expect": {"AccountId": "000000000000"}, "save": {"originalName": "AccountName"}},
+  {"op": "put_account_name", "args": {"AccountName": "Catalog fixture team"}},
+  {"op": "get_contact_information", "args": {}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_contact_information", "args": {"ContactInformation": {"AddressLine1": "1 Example Street", "City": "Seattle", "CountryCode": "US", "FullName": "Fixture Primary", "PhoneNumber": "+1 206 555 0100", "PostalCode": "98101"}}},
+  {"op": "get_contact_information", "args": {}, "expect": {"ContactInformation.FullName": "Fixture Primary"}},
+  {"op": "get_primary_email", "args": {"AccountId": "000000000000"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "BILLING"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
+  {"op": "get_contact_information", "args": {}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "OPERATIONS"}, "error": "ResourceNotFoundException"}
  ],
  "after_restart": [
+  {"op": "get_account_information", "args": {}, "expect": {"AccountName": "Catalog fixture team"}},
+  {"op": "get_contact_information", "args": {}, "expect": {"ContactInformation.PostalCode": "98101"}},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "OPERATIONS"}, "expect": {"AlternateContact.Name": "Fixture Ops"}}
  ],
  "cleanup": [
+  {"op": "put_account_name", "args": {"AccountName": "${originalName}"}},
+  {"op": "get_account_information", "args": {}, "expect": {"AccountName": "${originalName}"}},
   {"op": "delete_alternate_contact", "args": {"AlternateContactType": "OPERATIONS"}},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "OPERATIONS"}, "error": "ResourceNotFoundException"}
  ]

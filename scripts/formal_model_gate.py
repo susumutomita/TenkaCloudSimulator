@@ -7356,3 +7356,43 @@ BASE_MODELS.add('CloudWatchAlarmEvaluation')
 BASE_INVARIANTS['CloudWatchAlarmEvaluation'] = {'AcknowledgedAtomic', 'FreshIdentity', 'PeerFrame', 'NoStagedPublish', 'TypeOK', 'MeasuredValueExact', 'RefusedFrame', 'ActualSampleState', 'UpdatePreservesState', 'DeleteKeepsSamples', 'InitialState'}
 REQUIRED_MUTANTS['CloudWatchAlarmEvaluation'] = {'AdmitCanceledWrite', 'AdmitDeniedWrite', 'AdoptOldAlarmState', 'DeduplicateObservations', 'DeleteMetricSamples', 'EvaluateDeniedRead', 'FabricateAlarm', 'IgnoreMetricScope', 'IgnoreUnit', 'IncludeEndBoundary', 'IncludeOldWindow', 'InventMeasuredZero', 'MaximumUsesMinimum', 'MinimumUsesMaximum', 'MutatePeer', 'PublishBeforeCommit', 'PublishFailedSamples', 'ResetStateOnUpdate', 'ReuseRetiredIdentity', 'SeparateSampleFromState', 'SumUsesAverage', 'ThresholdEqualityWrong', 'UnweightedAverage'}
 REQUIRED_SOURCE_SCOPES['CloudWatchAlarmEvaluation'] = {'internal/server/server.go', 'internal/aws/cloudwatchmetrics/store.go', 'internal/aws/cloudwatch_metrics_gateway.go', 'internal/aws/cloudwatchmetrics/alarm_store.go', 'internal/aws/cloudwatchmetrics/http.go', 'internal/aws/cloudwatchmetrics/alarm_form.go', 'internal/aws/cloudwatchmetrics/alarm_http.go'}
+
+BASE_MODELS.add('StandaloneAccountProfile')
+BASE_INVARIANTS['StandaloneAccountProfile'] = {
+    'TypeOK',
+    'CreationHistory',
+    'FailedWriteFrame',
+    'NameOnly',
+    'CompleteReplacement',
+    'OneAlternate',
+    'LocalRead',
+    'PrivateRead',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['StandaloneAccountProfile'] = {
+    'MutateWithoutPolicySnapshot',
+    'AssignCreationDateOnUpgrade',
+    'LoseFreshCreationDate',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'LoseNameChange',
+    'RetainOptionalContactField',
+    'DeleteSiblingContact',
+    'LeakForeignProfile',
+    'ReturnInitialName',
+    'AlterPeerOnReopen',
+}
+REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/standalone_account.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'tools/console/src/account-profile.jsx',
+    'tools/console/src/catalog.jsx',
+}
