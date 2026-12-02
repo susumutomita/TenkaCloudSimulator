@@ -86,9 +86,14 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if cfg.CostExplorerMicrosPerByteDay < 0 || cfg.CostExplorerMicrosPerByteDay > 1_000_000 {
 		return nil, errors.New("the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day")
 	}
-	s, err := newStore(db)
+	s, err := newStoreAt(db, cfg.Now())
 	if err != nil {
 		return nil, err
+	}
+	if slices.ContainsFunc(services, func(s *Service) bool { return s != nil && s.Model == "account" }) {
+		if err := initStandaloneAccount(db, cfg.Account); err != nil {
+			return nil, err
+		}
 	}
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
 	seen := map[string]bool{}

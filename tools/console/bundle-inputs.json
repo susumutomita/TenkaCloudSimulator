@@ -37054,6 +37054,72 @@
       ],
       "format": "esm"
     },
+    "src/account-profile.jsx": {
+      "bytes": 7013,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/tabs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/tabs"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        }
+      ],
+      "format": "esm"
+    },
     "src/catalog-input.mjs": {
       "bytes": 10765,
       "imports": [],
@@ -38051,7 +38117,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 69424,
+      "bytes": 69683,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -38087,6 +38153,11 @@
           "path": "src/ses-template-preview.jsx",
           "kind": "import-statement",
           "original": "./ses-template-preview.jsx"
+        },
+        {
+          "path": "src/account-profile.jsx",
+          "kind": "import-statement",
+          "original": "./account-profile.jsx"
         },
         {
           "path": "src/appstream-app-block.jsx",
@@ -40793,7 +40864,7 @@
           "bytesInOutput": 496
         },
         "node_modules/@cloudscape-design/components/table/use-column-widths.js": {
-          "bytesInOutput": 3089
+          "bytesInOutput": 3095
         },
         "node_modules/@cloudscape-design/components/table/column-widths-utils.js": {
           "bytesInOutput": 421
@@ -43202,7 +43273,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 48852
+          "bytesInOutput": 49007
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10359
@@ -43218,6 +43289,9 @@
         },
         "src/ses-template-preview.mjs": {
           "bytesInOutput": 3005
+        },
+        "src/account-profile.jsx": {
+          "bytesInOutput": 5437
         },
         "src/appstream-app-block.jsx": {
           "bytesInOutput": 7758
@@ -43397,7 +43471,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3317435
+      "bytes": 3323033
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

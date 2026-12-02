@@ -34,11 +34,85 @@
      }
     },
     "type": "object"
+   },
+   "ContactInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "AddressLine1": {
+      "maxLength": 60,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AddressLine2": {
+      "maxLength": 60,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AddressLine3": {
+      "maxLength": 60,
+      "minLength": 1,
+      "type": "string"
+     },
+     "City": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CompanyName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "DistrictOrCounty": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FullName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PhoneNumber": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PostalCode": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StateOrRegion": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WebsiteUrl": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AddressLine1",
+     "City",
+     "CountryCode",
+     "FullName",
+     "PhoneNumber",
+     "PostalCode"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Account API (2021-02-01). Every other official operation returns HTTP 501 UnknownOperationException. The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified. Each contact type is authorized as arn:aws:account::000000000000:account/alternate-contact/\u003cTYPE\u003e because the engine stores one resource per contact, so IAM policies that name the official account ARN need a trailing wildcard to match. AccountId is refused because the simulator account is not in an organization; contact information, account names, primary email, Region opt-in and Region listing return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Account API (2021-02-01). Every other official operation returns HTTP 501 UnknownOperationException. The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified. The account name and primary contact are stored globally in the team's database. A new local account records its creation time. An upgraded database omits the unknown historical date. An unset primary contact returns ResourceNotFoundException. Account operations use the standalone account ARN. Existing type-scoped alternate-contact policies continue to operate for that type, and an explicit denial on either ARN takes precedence. Organization AccountId arguments are refused. Primary email and Region opt-in and listing are unsupported.",
   "title": "AWS Account Management (simulator catalog)",
   "version": "2021-02-01"
  },
@@ -101,6 +175,81 @@
      }
     },
     "summary": "DeleteAlternateContact",
+    "tags": [
+     "AWS Account Management"
+    ]
+   }
+  },
+  "/getAccountInformation": {
+   "post": {
+    "operationId": "accountGetAccountInformation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "account"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccountCreatedDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "AccountId": {
+           "type": "string"
+          },
+          "AccountName": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAccountInformation",
     "tags": [
      "AWS Account Management"
     ]
@@ -175,6 +324,128 @@
      }
     },
     "summary": "GetAlternateContact",
+    "tags": [
+     "AWS Account Management"
+    ]
+   }
+  },
+  "/getContactInformation": {
+   "post": {
+    "operationId": "accountGetContactInformation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "account"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ContactInformation": {
+           "$ref": "#/components/schemas/ContactInformation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetContactInformation",
+    "tags": [
+     "AWS Account Management"
+    ]
+   }
+  },
+  "/putAccountName": {
+   "post": {
+    "operationId": "accountPutAccountName",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "account"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "type": "string"
+         },
+         "AccountName": {
+          "maxLength": 50,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "AccountName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutAccountName",
     "tags": [
      "AWS Account Management"
     ]
@@ -265,6 +536,63 @@
      "AWS Account Management"
     ]
    }
+  },
+  "/putContactInformation": {
+   "post": {
+    "operationId": "accountPutContactInformation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "account"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "type": "string"
+         },
+         "ContactInformation": {
+          "$ref": "#/components/schemas/ContactInformation"
+         }
+        },
+        "required": [
+         "ContactInformation"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutContactInformation",
+    "tags": [
+     "AWS Account Management"
+    ]
+   }
   }
  },
  "servers": [
@@ -275,7 +603,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Account API (2021-02-01). Every other official operation returns HTTP 501 UnknownOperationException. The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified. Each contact type is authorized as arn:aws:account::000000000000:account/alternate-contact/\u003cTYPE\u003e because the engine stores one resource per contact, so IAM policies that name the official account ARN need a trailing wildcard to match. AccountId is refused because the simulator account is not in an organization; contact information, account names, primary email, Region opt-in and Region listing return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Account API (2021-02-01). Every other official operation returns HTTP 501 UnknownOperationException. The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified. The account name and primary contact are stored globally in the team's database. A new local account records its creation time. An upgraded database omits the unknown historical date. An unset primary contact returns ResourceNotFoundException. Account operations use the standalone account ARN. Existing type-scoped alternate-contact policies continue to operate for that type, and an explicit denial on either ARN takes precedence. Organization AccountId arguments are refused. Primary email and Region opt-in and listing are unsupported.",
    "name": "AWS Account Management"
   }
  ],

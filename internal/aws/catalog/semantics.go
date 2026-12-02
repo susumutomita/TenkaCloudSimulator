@@ -406,6 +406,9 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 }
 
 func (q *request) authorize(resource string) error {
+	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
+		return q.authorizeAlternateContact(resource)
+	}
 	if q.b.isResourceGroupServiceAction(q.op.Name) {
 		resource = "*"
 	}
@@ -1189,7 +1192,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1202,7 +1205,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
+	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
