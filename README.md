@@ -85,6 +85,8 @@ the provider for you or change ordinary Simulator startup. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout; this does not revoke existing JWTs.
 
+With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).
@@ -266,7 +268,7 @@ See [API navigation](docs/api-reference.md) and [SDK connection examples](test/p
 Use an explicit local endpoint and the guide's local authentication, never real cloud credentials.
 
 - **Frontend Web and Mobile → AWS Amplify** reads saved [regional app metadata](docs/console.md#aws-amplify) without running builds, hosting, or deployments.
-- **Analytics → Amazon Kinesis Data Streams** lists regional streams and opens their saved [configuration](docs/console.md#kinesis-data-streams). This view does not process records or run shards.
+- **Analytics → Amazon Kinesis Data Streams** lists regional streams, opens their saved [configuration](docs/console.md#kinesis-data-streams), and reads and writes records in fixed local shards. The SDK and stream detail view share those records and their five-minute iterators. [Local stream records](docs/kinesis-data-streams.md)
 - Kinesis Video Streams accepts bounded local Matroska/AVC uploads. Use the native media endpoint to store fragments and read back their original encoded frames across restarts. [Local video media](docs/kinesis-video-media.md)
 
 ## Before using it with others

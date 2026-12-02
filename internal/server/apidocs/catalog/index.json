@@ -499,7 +499,7 @@
  {
   "model": "firehose",
   "official": 12,
-  "operations": 6,
+  "operations": 8,
   "protocol": "json",
   "title": "Amazon Data Firehose"
  },
@@ -702,7 +702,7 @@
  {
   "model": "kinesis",
   "official": 39,
-  "operations": 12,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kinesis Data Streams"
  },

@@ -25,6 +25,7 @@ type S3Version struct {
 func NewS3Store(db *sql.DB) (*S3Store, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT);
  CREATE TABLE IF NOT EXISTS aws_s3_versions(seq INTEGER PRIMARY KEY AUTOINCREMENT,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,version TEXT NOT NULL,marker INTEGER NOT NULL CHECK(marker IN (0,1)),content_type TEXT NOT NULL,etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,UNIQUE(bucket,key,version));
+ CREATE TABLE IF NOT EXISTS aws_s3_bucket_generations(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,generation TEXT NOT NULL UNIQUE CHECK(length(generation)=32));
  CREATE TABLE IF NOT EXISTS aws_s3_tags(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,document TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS aws_s3_version_keys ON aws_s3_versions(bucket,key,seq DESC);
  CREATE TABLE IF NOT EXISTS aws_s3_uploads(id TEXT PRIMARY KEY,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,content_type TEXT NOT NULL,initiated TEXT NOT NULL);
@@ -32,6 +33,25 @@ func NewS3Store(db *sql.DB) (*S3Store, error) {
  CREATE TABLE IF NOT EXISTS aws_s3_parts(upload TEXT NOT NULL REFERENCES aws_s3_uploads(id) ON DELETE CASCADE,number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 10000),etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,PRIMARY KEY(upload,number));`)
 	return &S3Store{db}, err
 }
+
+// s3BucketGeneration binds a caller to this incarnation of a native bucket.
+// The foreign key retires the identifier with the bucket, including when a
+// replacement has the same name, region and creation time.
+func s3BucketGeneration(ctx context.Context, tx *sql.Tx, region, bucket string) (string, error) {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO aws_s3_bucket_generations(bucket,generation)
+ SELECT name,lower(hex(randomblob(16))) FROM buckets WHERE name=? AND region=?
+ ON CONFLICT(bucket) DO NOTHING`, bucket, region); err != nil {
+		return "", err
+	}
+	var generation string
+	err := tx.QueryRowContext(ctx, `SELECT g.generation FROM buckets b
+ LEFT JOIN aws_s3_bucket_generations g ON g.bucket=b.name WHERE b.name=? AND b.region=?`, bucket, region).Scan(&generation)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return generation, err
+}
+
 func s3BucketExists(tx s3Query, bucket string) error {
 	var n int
 	err := tx.QueryRow("SELECT 1 FROM buckets WHERE name=?", bucket).Scan(&n)

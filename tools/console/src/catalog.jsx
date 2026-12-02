@@ -24,8 +24,10 @@ import ServiceQuotas from './service-quotas.jsx';
 import CostExplorer from './cost-explorer.jsx';
 import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
+import FirehoseRecords from './firehose-records.jsx';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
 import {currentStream} from './kinesis-video-media.mjs';
+import KinesisStreamRecords from './kinesis-stream-records.jsx';
 import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
@@ -333,7 +335,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      // the native list. The catalog's existing items state owns the rows.
      pipelineList.current={scope:pipelineScope,rows:new WeakSet(rows.filter(row=>row&&typeof row==='object'))};
     }
-    setItems(rows);setNext(list.outputToken?page[list.outputToken]||'':'');
+    setItems(rows);
+    const continuation=list.moreResults&&page[list.moreResults] ? page[list.valueItems]?.at(-1) : page[list.outputToken];
+    setNext(continuation||'');
    }
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
@@ -676,7 +680,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    if(v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(x=>isScalar(x)||Array.isArray(x)&&x.every(isScalar))&&Object.keys(v).length)
     return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}>
      <KeyValuePairs columns={2} items={Object.entries(v).map(([n,x])=>({label:<span className="catalog-key">{humanize(n)}</span>,value:<span className="catalog-key">{display(x)}</span>}))}/></Container>;
-   return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json">{JSON.stringify(v,null,2)}</pre></Container>;
+   return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json" tabIndex={0} aria-label={humanize(k)+' JSON'}>{JSON.stringify(v,null,2)}</pre></Container>;
   };
   const pairs=tagPairs(tags);
   const showPipelineStages=!loading&&page==='detail'&&pipelineScope&&pipelineRead?.scope===pipelineScope&&
@@ -718,6 +722,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='firehose'&&detail?.DeliveryStreamStatus==='ACTIVE'&&
+      <FirehoseRecords key={region+'-'+detail.DeliveryStreamARN} stream={detail.DeliveryStreamName} service={service} region={region} request={request} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -725,6 +733,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
+    {!loading&&page==='detail'&&service.model==='kinesis'&&resource.kind==='stream'&&detail?.StreamARN&&<KinesisStreamRecords key={region+'|'+detail.StreamARN+'|'+detail.StreamCreationTimestamp}
+      stream={detail} region={region} request={request} busy={busy} t={t} write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='kinesisvideo'&&resource.kind==='stream'&&currentStream(detail,region)&&<KinesisVideoMedia key={region+'|'+detail.StreamARN} stream={detail} region={region} mediaRequest={mediaRequest} t={t}/>}
     {!loading&&page==='detail'&&service.model==='timestream-write'&&resource.kind==='table'&&detail?.Arn&&detail.TableName&&detail.DatabaseName&&
       <TimestreamRecords key={region+'|'+detail.Arn+'|'+detail.CreationTime} table={detail} region={region} request={request} t={t} busy={busy} write={()=>{
@@ -799,7 +810,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
      countText={filter?shown.length+' '+t('matches','件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
-    pagination={resource.operations.list?.outputToken?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
+    pagination={resource.operations.list?.outputToken||resource.operations.list?.moreResults?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
      ariaLabels={{nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>t('Page ','ページ ')+n}}
      onChange={e=>turnPage(e.detail.currentPageIndex-1)} onNextPageClick={e=>{if(!e.detail.requestedPageAvailable)turnPage(pager.index+1)}}/>:undefined}
     empty={scopeMembers.some(m=>!scope[m.name])?<Box textAlign="center" color="inherit">{(names=>t('Enter '+names+' to list '+phrase(many)+'.','一覧表示するには次を入力してください: '+names))(scopeMembers.filter(m=>!scope[m.name]).map(m=>humanize(m.name)).join(', '))}</Box>:loadError?<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><StatusIndicator type="error">{loadError}</StatusIndicator><Button onClick={()=>load(pager.tokens[pager.index])}>{t('Retry','再試行')}</Button></SpaceBetween></Box>

@@ -5560,6 +5560,32 @@ REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'] = {
     'internal/gcp/catalog/spec.go',
 }
 
+BASE_MODELS.add('FirehoseS3Delivery')
+BASE_INVARIANTS['FirehoseS3Delivery'] = {
+    'TypeOK', 'Admission', 'BufferedOrder',
+    'PeerIsolation', 'FirstVisible', 'FailureFrame',
+    'ExactInternalRetry', 'GenerationBound', 'ProducerReplay',
+    'Retirement', 'MixedRetention',
+}
+REQUIRED_MUTANTS['FirehoseS3Delivery'] = {
+    'AdmitLegacy', 'AdmitUntrusted', 'AdmitWrongRegion',
+    'AdmitPassDeny', 'AdmitS3Deny', 'AdmitNewRole',
+    'AdmitNewBucket', 'AcceptUnauthorizedProducer', 'ReverseAppend',
+    'SkipPeerIsolation', 'IgnoreTimerFlush', 'IgnoreSizeFlush',
+    'IgnoreImmediateFlush', 'DeliverOnRevoke', 'DeliverOnReplaceRole',
+    'DeliverOnReplaceBucket', 'PublishOnCancel', 'PublishOnFailS3',
+    'FailToClearAcceptedRecords', 'PrematureReceipt', 'AggregatePeerBytes',
+    'LoseRestartQueue', 'RetryDuplicatesDeliveredBatch', 'ReplaceRoleInRetry',
+    'ReplaceBucketInRetry', 'DeduplicateExplicitProducerRetry', 'KeepExpiredQueue',
+    'DeleteOutputWithStream', 'RollbackExpiryOnDeniedDelivery', 'ExpireYoungerTogether',
+}
+REQUIRED_SOURCE_SCOPES['FirehoseS3Delivery'] = {
+    'cmd/simulator/main.go', 'internal/aws/catalog/engine.go', 'internal/aws/catalog/firehose_delivery.go',
+    'internal/aws/catalog/semantics.go', 'internal/aws/catalog/services_data.go', 'internal/aws/firehose_delivery.go', 'internal/aws/s3_versions.go',
+    'internal/aws/iam_roles.go', 'internal/server/sakura_provider.go', 'internal/server/server.go',
+    'tools/console/src/firehose-records.jsx',
+}
+
 BASE_MODELS.add('CloudTraceObservations')
 BASE_INVARIANTS['CloudTraceObservations'] = {
     'TypeOK', 'FirstPageOrdered', 'PendingInvisible', 'AdmitEligible', 'CallerBound',
@@ -7118,6 +7144,60 @@ REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('KinesisStreamRecords')
+BASE_INVARIANTS['KinesisStreamRecords'] = {
+    'TypeOK',
+    'BatchAgreement',
+    'IteratorAgreement',
+    'RestartKeepsPosition',
+    'RetentionAgreement',
+    'ScopedRecordView',
+}
+REQUIRED_MUTANTS['KinesisStreamRecords'] = {
+    'IgnoreWriteIAM',
+    'AcknowledgeRolledBack',
+    'RejectPartialBatch',
+    'ReportWholeBatch',
+    'CorruptRecordBytes',
+    'PublishWrongShard',
+    'ReuseSequence',
+    'ReadAsDenied',
+    'ReadOtherTeam',
+    'ReadOtherRegion',
+    'ReuseDeletedStream',
+    'ReadExpiredIterator',
+    'MixShards',
+    'SkipFirstRecord',
+    'RepeatCursor',
+    'LoseIteratorOnRestart',
+    'RestoreExpiredAfterExtension',
+    'RetainExpiredAfterShrink',
+    'ChangeRetentionOnFailure',
+    'PublishLateShardRead',
+}
+REQUIRED_SOURCE_SCOPES['KinesisStreamRecords'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/kinesis_io.go',
+    'internal/aws/catalog/kinesis_records.go',
+    'internal/aws/catalog/kinesis_shards.go',
+    'internal/aws/catalog/kinesis_reference.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/kinesis.json',
+    'internal/aws/catalog/openapi.go',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/kinesis-data-streams.jsx',
+    'tools/console/src/kinesis-data-streams.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/kinesis-stream-records.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+}
+
 
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)

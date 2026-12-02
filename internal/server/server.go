@@ -218,6 +218,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	catalogConfig.Organizations = organizationStore.Invoke
+	if options.FirehoseS3Delivery {
+		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
+	}
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
@@ -437,6 +440,11 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}()
 	controlDone := make(chan struct{})
 	go func() { defer close(controlDone); cloudControl.Run(healthContext) }()
+	var firehoseDone chan struct{}
+	if options.FirehoseS3Delivery {
+		firehoseDone = make(chan struct{})
+		go func() { defer close(firehoseDone); catalogEngine.RunFirehoseDelivery(healthContext) }()
+	}
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -450,6 +458,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		stopHealth()
 		<-organizationsDone
 		<-controlDone
+		if firehoseDone != nil {
+			<-firehoseDone
+		}
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

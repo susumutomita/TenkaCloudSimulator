@@ -115,7 +115,7 @@ func TestKinesisCapacityIdentityRetentionAndEncryption(t *testing.T) {
 	if s := summary(map[string]any{"StreamName": "events"}); asText(s["OpenShardCount"]) != "4" {
 		t.Fatalf("on-demand shards %v", s)
 	}
-	expect(t, h.json1("kinesis", "PutRecord", map[string]any{"StreamName": "clicks", "Data": "aGk=", "PartitionKey": "k"}), 501, "UnknownOperationException")
+	expect(t, h.json1("kinesis", "PutRecord", map[string]any{"StreamName": "clicks", "Data": "aGk=", "PartitionKey": "k"}), 200, "")
 	expect(t, h.json1("kinesis", "DeleteStream", map[string]any{"StreamARN": arn}), 200, "")
 	expect(t, h.json1("kinesis", "DescribeStreamSummary", map[string]any{"StreamARN": arn}), 400, "ResourceNotFoundException")
 }
