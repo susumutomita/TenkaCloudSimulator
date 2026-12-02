@@ -1,4 +1,5 @@
 import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import KinesisStreamRecords from './kinesis-stream-records.jsx';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -13,7 +14,7 @@ import {KINESIS_DATA_STREAMS_PRODUCT, KINESIS_DATA_STREAMS_VIEW_LIMIT, kinesisDa
   kinesisDataStreamsClient, kinesisDataStreamsReadSequence} from './kinesis-data-streams.mjs';
 
 export default function KinesisDataStreams({request, capabilities, authenticationRequired, region, principal,
-  origin = globalThis.location?.origin, scopeKey = null}) {
+  origin = globalThis.location?.origin, scopeKey = null, busy = false, acquireWrite}) {
   const {t} = useLocale();
   if (typeof request !== 'function' || !kinesisDataStreamsAvailable(capabilities, authenticationRequired, region, principal, origin)) {
     return <Alert type="warning" header={t('Data streams unavailable', 'データストリームを表示できません')}>
@@ -22,13 +23,13 @@ export default function KinesisDataStreams({request, capabilities, authenticatio
   }
   return <DataStreamsPane key={JSON.stringify([origin, principal, region, scopeKey])}
     request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region}
-    principal={principal} origin={origin}/>;
+    principal={principal} origin={origin} busy={busy} acquireWrite={acquireWrite}/>;
 }
 export {KinesisDataStreams};
 
 const initialView = Object.freeze({inventory:null, selected:null, detail:null, busy:true, error:''});
 
-function DataStreamsPane({request, capabilities, authenticationRequired, region, principal, origin}) {
+function DataStreamsPane({request, capabilities, authenticationRequired, region, principal, origin, busy, acquireWrite}) {
   const {t} = useLocale();
   const [sequence] = useState(kinesisDataStreamsReadSequence);
   const [snapshot, setSnapshot] = useState(null);
@@ -68,12 +69,10 @@ function DataStreamsPane({request, capabilities, authenticationRequired, region,
     value === 'PROVISIONED' ? t('Provisioned', 'プロビジョンド') : noValue;
   const inventory = view.inventory, detail = view.detail;
   return <ContentLayout header={<Header variant="h1" description={`${t('Region', 'リージョン')}: ${region}`} actions={view.selected ?
-    <Button onClick={back}>{t('Back to data streams', 'データストリーム一覧に戻る')}</Button> :
+    <Button disabled={busy} onClick={back}>{t('Back to data streams', 'データストリーム一覧に戻る')}</Button> :
     <Button disabled={view.busy} onClick={list}>{t('Refresh', '更新')}</Button>
   }>{KINESIS_DATA_STREAMS_PRODUCT.label}</Header>}>
     <SpaceBetween size="l">
-      <Alert type="info">{t('Saved local configuration only. The simulator does not process stream records or run shards.',
-        'ローカルに保存された設定のみ表示します。このシミュレーターはストリームレコードの処理やシャードの実行を行いません。')}</Alert>
       {!!view.error && <Alert type="error" header={t('Could not load stream configuration', 'ストリーム設定を取得できませんでした')}>{view.error}</Alert>}
       {view.busy && <Box role="status">{t('Loading stream configuration…', 'ストリーム設定を読み込み中…')}</Box>}
       {!view.selected && inventory && <SpaceBetween size="m">
@@ -96,6 +95,9 @@ function DataStreamsPane({request, capabilities, authenticationRequired, region,
           {label:t('Saved encryption type', '保存済みの暗号化タイプ'), value:detail.encryptionType || noValue},
         ]}/>
       </Container>}
+      {detail && inventory?.records && <KinesisStreamRecords key={detail.arn + '|' + detail.createdAtSeconds}
+        stream={{StreamARN:detail.arn, EncryptionType:detail.encryptionType}} region={region} request={request}
+        busy={busy} write={acquireWrite} t={t}/>}
     </SpaceBetween>
   </ContentLayout>;
 }

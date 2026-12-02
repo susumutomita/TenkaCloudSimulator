@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 )
 
 // Local physical budgets for catalog metadata. They are simulator limits,
@@ -39,10 +40,31 @@ type row struct {
 type store struct{ db *sql.DB }
 
 func newStore(db *sql.DB) (*store, error) {
+	return newStoreAt(db, time.Now())
+}
+
+func newStoreAt(db *sql.DB, now time.Time) (*store, error) {
 	if db == nil {
 		return nil, errors.New("the AWS catalog requires a provider database")
 	}
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_catalog_resources(
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	// The catalog can be initialized by CloudFormation before the full AWS
+	// catalog engine starts. Record its actual origin once, in that first
+	// transaction. A legacy database has no evidence for this timestamp.
+	if _, err = tx.Exec(`CREATE TABLE IF NOT EXISTS aws_catalog_origin(
+		id INTEGER PRIMARY KEY CHECK(id=1), created_ms INTEGER NOT NULL)`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(`INSERT INTO aws_catalog_origin(id,created_ms)
+		SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='aws_catalog_resources')
+		ON CONFLICT(id) DO NOTHING`, now.UnixMilli()); err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS aws_catalog_resources(
  service TEXT NOT NULL, region TEXT NOT NULL, kind TEXT NOT NULL, parent TEXT NOT NULL,
  id TEXT NOT NULL, name TEXT NOT NULL, arn TEXT NOT NULL, document TEXT NOT NULL,
  tags TEXT NOT NULL, seq INTEGER NOT NULL, generation INTEGER NOT NULL,
@@ -56,6 +78,9 @@ CREATE TABLE IF NOT EXISTS aws_catalog_idempotency(
 CREATE TABLE IF NOT EXISTS aws_catalog_sequence(id INTEGER PRIMARY KEY CHECK(id = 1), next INTEGER NOT NULL);
 INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1, 1);`)
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return &store{db}, nil

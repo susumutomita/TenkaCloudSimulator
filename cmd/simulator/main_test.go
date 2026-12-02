@@ -16,12 +16,21 @@ type readyOutput struct{ ready chan string }
 
 func (w readyOutput) Write(data []byte) (int, error) { w.ready <- string(data); return len(data), nil }
 func TestLifecycleServesRealRequestsAndStops(t *testing.T) {
+	t.Run("default", func(t *testing.T) { testLocalLifecycle(t, false) })
+	t.Run("with Firehose delivery", func(t *testing.T) { testLocalLifecycle(t, true) })
+}
+
+func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	output := readyOutput{make(chan string, 1)}
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"--unsafe-no-auth", "--listen", "127.0.0.1:0", "--state", t.TempDir() + "/state.db"}, output)
+		args := []string{"--unsafe-no-auth", "--listen", "127.0.0.1:0", "--state", t.TempDir() + "/state.db"}
+		if firehoseEnabled {
+			args = append(args, "--firehose-s3-delivery")
+		}
+		done <- run(ctx, args, output)
 	}()
 	var message string
 	select {
@@ -58,6 +67,25 @@ func TestLifecycleServesRealRequestsAndStops(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != 200 {
 		t.Fatal(response.StatusCode)
+	}
+	producer, err := http.NewRequest("POST", endpoint+"/", strings.NewReader(`{"DeliveryStreamName":"missing","Record":{"Data":"YQ=="}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	producer.Header.Set("X-Amz-Target", "Firehose_20150804.PutRecord")
+	producer.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	response, err = client.Do(producer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err = io.ReadAll(response.Body)
+	response.Body.Close()
+	code, want := 500, "ServiceUnavailableException"
+	if firehoseEnabled {
+		code, want = 400, "ResourceNotFoundException"
+	}
+	if err != nil || response.StatusCode != code || !bytes.Contains(body, []byte(want)) {
+		t.Fatalf("Firehose readiness %d %s: %v", response.StatusCode, body, err)
 	}
 	cancel()
 	select {

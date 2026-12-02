@@ -6253,7 +6253,12 @@
         "tools/console/src/main.jsx",
         "tools/console/src/cloudwatch-metrics.jsx",
         "tools/console/src/cloudwatch-metrics.mjs",
-        "tools/console/src/console-navigation.mjs"
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/organizations.mjs",
+        "tools/console/src/organizations.jsx",
+        "test/e2e/organizations_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {
@@ -45682,6 +45687,1194 @@
             }
           ],
           "expect_invariant": "CurrentViewOnly"
+        }
+      ]
+    },
+    {
+      "id": "StandaloneAccountProfile",
+      "model": "formal/StandaloneAccountProfile.tla",
+      "config": "formal/StandaloneAccountProfile.cfg",
+      "bounds": "One fresh or upgraded account, an isolated peer, two alternate contacts, three operations, three independent decisions on each ARN, availability of a single policy snapshot, a validation and storage outcome, read and reopen.",
+      "properties": [
+        "TypeOK",
+        "CreationHistory",
+        "FailedWriteFrame",
+        "NameOnly",
+        "CompleteReplacement",
+        "OneAlternate",
+        "LocalRead",
+        "PrivateRead",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients.",
+      "source_scope": [
+        "internal/aws/catalog/standalone_account.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/account-profile.jsx",
+        "tools/console/src/catalog.jsx",
+        "internal/aws/catalog/store.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AssignCreationDateOnUpgrade",
+          "edits": [
+            {
+              "old": "date'=IF legacy THEN \"absent\" ELSE \"provisioned\"",
+              "new": "date'=IF legacy THEN \"provisioned\" ELSE \"provisioned\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationHistory"
+        },
+        {
+          "id": "LoseFreshCreationDate",
+          "edits": [
+            {
+              "old": "date'=IF legacy THEN \"absent\" ELSE \"provisioned\"",
+              "new": "date'=IF legacy THEN \"absent\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationHistory"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == active /\\ ~denied",
+              "new": "ok == active /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == active /\\ ~denied",
+              "new": "ok == TRUE /\\ ~denied",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "~denied /\\ valid /\\ durable",
+              "new": "~denied /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "~denied /\\ valid /\\ durable",
+              "new": "~denied /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "LoseNameChange",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.name=\"renamed\"]",
+              "new": "profile",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameOnly"
+        },
+        {
+          "id": "RetainOptionalContactField",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.contact=\"withoutOptional\"]",
+              "new": "[profile EXCEPT !.contact=\"withOptional\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteReplacement"
+        },
+        {
+          "id": "DeleteSiblingContact",
+          "edits": [
+            {
+              "old": "[profile EXCEPT !.security=0]",
+              "new": "[profile EXCEPT !.billing=0, !.security=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneAlternate"
+        },
+        {
+          "id": "LeakForeignProfile",
+          "edits": [
+            {
+              "old": "IF local THEN profile.name ELSE \"absent\"",
+              "new": "IF local THEN profile.name ELSE profile.name",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateRead"
+        },
+        {
+          "id": "ReturnInitialName",
+          "edits": [
+            {
+              "old": "IF local THEN profile.name ELSE \"absent\"",
+              "new": "IF local THEN \"local\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalRead"
+        },
+        {
+          "id": "AlterPeerOnReopen",
+          "edits": [
+            {
+              "old": "UNCHANGED <<date,legacy,profile,op,permit,shown,peer>>",
+              "new": "UNCHANGED <<date,legacy,profile,op,permit,shown>> /\\ peer'= [peer EXCEPT !.name=\"renamed\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "MutateWithoutPolicySnapshot",
+          "edits": [
+            {
+              "old": "(~isAlternate \\/ snapshot)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
+      "id": "OrganizationsMembership",
+      "model": "formal/OrganizationsMembership.tla",
+      "config": "formal/OrganizationsMembership.cfg",
+      "bounds": "Two teams each create one organization and OU, submit and complete a member request, move the member, remove it, then remove the empty OU and organization. Each step may be refused for IAM, invalid source or failed storage. The sequence of completed transitions is retained after removal. Each current member can independently acquire a second direct SCP before removal. A committed removal must retire all direct policy links.",
+      "properties": [
+        "TypeOK",
+        "RefusalAtomic",
+        "OtherTeamPreserved",
+        "ActualDirectory",
+        "CreationReceipt",
+        "NativeGeneration",
+        "OneCorrectParent",
+        "MembershipHistory",
+        "NoOrphanAttachments"
+      ],
+      "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/organizations.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/organizations.json",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/apidocs/catalog/organizations.json",
+        "internal/aws/organizations/organizations_test.go",
+        "test/e2e/catalog_fixtures/organizations.json",
+        "test/e2e/organizations_console.py",
+        "internal/aws/organizations/store.go",
+        "internal/aws/organizations/accounts.go",
+        "internal/aws/organizations/lists.go",
+        "internal/aws/organizations/tree.go",
+        "test/e2e/aws_catalog_fixtures.py",
+        "internal/server/organizations_test.go",
+        "internal/aws/organizations/transaction_test.go",
+        "internal/aws/organizations/scp.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/organizations/recovery_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipIAM",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == TRUE /\\ source /\\ storeOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "SkipSource",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == authorized /\\ TRUE /\\ storeOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "SkipCommit",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == authorized /\\ source /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "ChangePeer",
+          "edits": [
+            {
+              "old": "[records EXCEPT ![t]=Advance(k,t,@)]",
+              "new": "[p \\in Teams |-> Advance(k,t,records[p])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OtherTeamPreserved"
+        },
+        {
+          "id": "SkipRoot",
+          "edits": [
+            {
+              "old": "!.org=TRUE",
+              "new": "!.org=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "DropOU",
+          "edits": [
+            {
+              "old": "!.unit=TRUE",
+              "new": "!.unit=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "CompleteAtSubmission",
+          "edits": [
+            {
+              "old": "!.receipt=1",
+              "new": "!.receipt=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationReceipt"
+        },
+        {
+          "id": "KeepPending",
+          "edits": [
+            {
+              "old": "!.receipt=2, !.generation",
+              "new": "!.receipt=1, !.generation",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationReceipt"
+        },
+        {
+          "id": "WrongGeneration",
+          "edits": [
+            {
+              "old": "!.generation=t",
+              "new": "!.generation=3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeGeneration"
+        },
+        {
+          "id": "JoinWrongParent",
+          "edits": [
+            {
+              "old": "!.parent=1",
+              "new": "!.parent=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "LoseMovedParent",
+          "edits": [
+            {
+              "old": "!.parent=2",
+              "new": "!.parent=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "DropMoveEvent",
+          "edits": [
+            {
+              "old": "Append(@,2)",
+              "new": "@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipHistory"
+        },
+        {
+          "id": "KeepLeftMember",
+          "edits": [
+            {
+              "old": "!.parent=0",
+              "new": "!.parent=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "EraseHistoryAtLeave",
+          "edits": [
+            {
+              "old": "Append(@,3)",
+              "new": " <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipHistory"
+        },
+        {
+          "id": "KeepDeletedOrg",
+          "edits": [
+            {
+              "old": "!.org=FALSE",
+              "new": "!.org=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "LeaveOneTargetLink",
+          "edits": [
+            {
+              "old": "!.links=0]",
+              "new": "!.links=IF r.links=2 THEN 1 ELSE 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAttachments"
+        }
+      ]
+    },
+    {
+      "id": "OrganizationsSCP",
+      "model": "formal/OrganizationsSCP.tla",
+      "config": "formal/OrganizationsSCP.cfg",
+      "bounds": "Root, one OU and one member account. The member can be at root or inside the OU. Independently mutable effective policy modes allow both actions, only the organization read, or deny both. Evaluate both native read classes with independent IAM, ownership and caller role decisions.",
+      "properties": [
+        "TypeOK",
+        "MemberDecision",
+        "ManagementDecision",
+        "UnknownPrincipalDenied"
+      ],
+      "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/organizations.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/organizations.json",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/apidocs/catalog/organizations.json",
+        "internal/aws/organizations/organizations_test.go",
+        "test/e2e/catalog_fixtures/organizations.json",
+        "test/e2e/organizations_console.py",
+        "cmd/simulator/main.go",
+        "internal/aws/organizations/store.go",
+        "internal/aws/organizations/tree.go",
+        "internal/aws/organizations/scp.go",
+        "internal/aws/organizations/lists.go",
+        "internal/server/organizations_test.go",
+        "internal/aws/organizations/transaction_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/organizations/recovery_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreMemberIAM",
+          "edits": [
+            {
+              "old": "iam /\\ (role=\"management\" \\/ member)",
+              "new": "(iam /\\ role=\"management\") \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreManagementIAM",
+          "edits": [
+            {
+              "old": "iam /\\ (role=\"management\" \\/ member)",
+              "new": "role=\"management\" \\/ (iam /\\ member)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementDecision"
+        },
+        {
+          "id": "IgnoreMemberOwnership",
+          "edits": [
+            {
+              "old": "role=\"member\" /\\ owner /\\ allow",
+              "new": "role=\"member\" /\\ TRUE /\\ allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreAllSCP",
+          "edits": [
+            {
+              "old": "role=\"member\" /\\ owner /\\ allow",
+              "new": "role=\"member\" /\\ owner /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DropRoot",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "IF inside THEN Levels\\{\"root\"} ELSE {\"account\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DropAccount",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "IF inside THEN Levels\\{\"account\"} ELSE {\"root\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreOU",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "Levels\\{\"ou\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "ApplyOldOU",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "Levels",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreNarrowAction",
+          "edits": [
+            {
+              "old": "policies[l]=\"narrow\" /\\ a=\"org\"",
+              "new": "policies[l]=\"narrow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DenyAsAllow",
+          "edits": [
+            {
+              "old": "policies[l]=\"full\" \\/",
+              "new": "policies[l]#\"narrow\" \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "ConstrainManagement",
+          "edits": [
+            {
+              "old": "role=\"management\" \\/ member",
+              "new": "(role=\"management\" /\\ allow) \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementDecision"
+        },
+        {
+          "id": "AllowUnknown",
+          "edits": [
+            {
+              "old": "role=\"management\" \\/ member",
+              "new": "role#\"member\" \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnknownPrincipalDenied"
+        }
+      ]
+    },
+    {
+      "id": "FirehoseS3Delivery",
+      "model": "formal/FirehoseS3Delivery.tla",
+      "config": "formal/FirehoseS3Delivery.cfg",
+      "bounds": "Two independently populated local owners, an earlier delivered object and a buffered record, a two-record producer submission, one delivery trigger and one retry. Admission, recipient generation and queue state use finite symbols.",
+      "properties": [
+        "TypeOK",
+        "Admission",
+        "BufferedOrder",
+        "PeerIsolation",
+        "FirstVisible",
+        "FailureFrame",
+        "ExactInternalRetry",
+        "GenerationBound",
+        "ProducerReplay",
+        "Retirement",
+        "MixedRetention"
+      ],
+      "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/firehose_delivery.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/firehose_delivery.go",
+        "internal/aws/s3_versions.go",
+        "internal/aws/iam_roles.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go",
+        "tools/console/src/firehose-records.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "AdmitLegacy",
+          "edits": [
+            {
+              "old": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"wrongRegion\",\"passDeny\"}",
+              "new": "Verified == condition \\notin {\"untrusted\",\"wrongRegion\",\"passDeny\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitUntrusted",
+          "edits": [
+            {
+              "old": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"wrongRegion\",\"passDeny\"}",
+              "new": "Verified == condition \\notin {\"legacy\",\"wrongRegion\",\"passDeny\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitWrongRegion",
+          "edits": [
+            {
+              "old": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"wrongRegion\",\"passDeny\"}",
+              "new": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"passDeny\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitPassDeny",
+          "edits": [
+            {
+              "old": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"wrongRegion\",\"passDeny\"}",
+              "new": "Verified == condition \\notin {\"legacy\",\"untrusted\",\"wrongRegion\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitS3Deny",
+          "edits": [
+            {
+              "old": "OwnsDestination == condition \\notin {\"newRole\",\"newBucket\",\"s3Deny\"}",
+              "new": "OwnsDestination == condition \\notin {\"newRole\",\"newBucket\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitNewRole",
+          "edits": [
+            {
+              "old": "OwnsDestination == condition \\notin {\"newRole\",\"newBucket\",\"s3Deny\"}",
+              "new": "OwnsDestination == condition \\notin {\"newBucket\",\"s3Deny\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitNewBucket",
+          "edits": [
+            {
+              "old": "OwnsDestination == condition \\notin {\"newRole\",\"newBucket\",\"s3Deny\"}",
+              "new": "OwnsDestination == condition \\notin {\"newRole\",\"s3Deny\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AcceptUnauthorizedProducer",
+          "edits": [
+            {
+              "old": "/\\ condition # \"producerDeny\"",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ReverseAppend",
+          "edits": [
+            {
+              "old": "![owner].queue = @ \\o Batch(owner)",
+              "new": "![owner].queue = Batch(owner) \\o @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BufferedOrder"
+        },
+        {
+          "id": "SkipPeerIsolation",
+          "edits": [
+            {
+              "old": "[ledger EXCEPT ![Peer(owner)]=Publish(@)]",
+              "new": "[ledger EXCEPT ![owner]=Publish(@)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        },
+        {
+          "id": "IgnoreTimerFlush",
+          "edits": [
+            {
+              "old": "Due == event \\in {\"size\",\"timer\",\"immediate\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "new": "Due == event \\in {\"size\",\"immediate\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "IgnoreSizeFlush",
+          "edits": [
+            {
+              "old": "Due == event \\in {\"size\",\"timer\",\"immediate\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "new": "Due == event \\in {\"timer\",\"immediate\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "IgnoreImmediateFlush",
+          "edits": [
+            {
+              "old": "Due == event \\in {\"size\",\"timer\",\"immediate\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "new": "Due == event \\in {\"size\",\"timer\",\"failS3\",\"cancel\",\"replaceRole\",\"replaceBucket\",\"revoke\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "DeliverOnRevoke",
+          "edits": [
+            {
+              "old": "Authorized == event \\notin {\"revoke\",\"replaceRole\",\"replaceBucket\"}",
+              "new": "Authorized == event \\notin {\"replaceRole\",\"replaceBucket\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "DeliverOnReplaceRole",
+          "edits": [
+            {
+              "old": "Authorized == event \\notin {\"revoke\",\"replaceRole\",\"replaceBucket\"}",
+              "new": "Authorized == event \\notin {\"revoke\",\"replaceBucket\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "DeliverOnReplaceBucket",
+          "edits": [
+            {
+              "old": "Authorized == event \\notin {\"revoke\",\"replaceRole\",\"replaceBucket\"}",
+              "new": "Authorized == event \\notin {\"revoke\",\"replaceRole\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "PublishOnCancel",
+          "edits": [
+            {
+              "old": "Durable == event \\notin {\"failS3\",\"cancel\"}",
+              "new": "Durable == event \\notin {\"failS3\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "PublishOnFailS3",
+          "edits": [
+            {
+              "old": "Durable == event \\notin {\"failS3\",\"cancel\"}",
+              "new": "Durable == event \\notin {\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "FailToClearAcceptedRecords",
+          "edits": [
+            {
+              "old": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner]=Publish(@)]",
+              "new": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner].objects=Append(@,ledger[owner].queue)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "PrematureReceipt",
+          "edits": [
+            {
+              "old": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner]=Publish(@)]",
+              "new": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner].queue= <<>>]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "AggregatePeerBytes",
+          "edits": [
+            {
+              "old": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner]=Publish(@)]",
+              "new": "Due /\\ Authorized /\\ Durable -> [ledger EXCEPT ![owner]=Publish(ledger[Peer(owner)])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstVisible"
+        },
+        {
+          "id": "LoseRestartQueue",
+          "edits": [
+            {
+              "old": "[] OTHER -> ledger",
+              "new": "[] event=\"restart\" -> [ledger EXCEPT ![owner].queue= <<>>]\n                  [] OTHER -> ledger",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureFrame"
+        },
+        {
+          "id": "RetryDuplicatesDeliveredBatch",
+          "edits": [
+            {
+              "old": "THEN [ledger EXCEPT ![owner]=Publish(@)] ELSE ledger",
+              "new": "THEN [ledger EXCEPT ![owner].objects=Append(Append(@,ledger[owner].queue),ledger[owner].queue), ![owner].queue= <<>>] ELSE ledger",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactInternalRetry"
+        },
+        {
+          "id": "ReplaceRoleInRetry",
+          "edits": [
+            {
+              "old": "IF reason \\in {\"failS3\",\"cancel\",\"revoke\",\"restart\"}",
+              "new": "IF reason \\in {\"failS3\",\"cancel\",\"revoke\",\"restart\",\"replaceRole\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GenerationBound"
+        },
+        {
+          "id": "ReplaceBucketInRetry",
+          "edits": [
+            {
+              "old": "IF reason \\in {\"failS3\",\"cancel\",\"revoke\",\"restart\"}",
+              "new": "IF reason \\in {\"failS3\",\"cancel\",\"revoke\",\"restart\",\"replaceBucket\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GenerationBound"
+        },
+        {
+          "id": "DeduplicateExplicitProducerRetry",
+          "edits": [
+            {
+              "old": "![owner].queue=@ \\o Batch(owner)",
+              "new": "![owner].queue=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProducerReplay"
+        },
+        {
+          "id": "KeepExpiredQueue",
+          "edits": [
+            {
+              "old": "event=\"expire\" -> [ledger EXCEPT ![owner].queue= <<>>]",
+              "new": "event=\"expire\" -> ledger",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retirement"
+        },
+        {
+          "id": "DeleteOutputWithStream",
+          "edits": [
+            {
+              "old": "![owner].live=FALSE, ![owner].queue= <<>>",
+              "new": "![owner].live=FALSE, ![owner].queue= <<>>, ![owner].objects= <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retirement"
+        },
+        {
+          "id": "RollbackExpiryOnDeniedDelivery",
+          "edits": [
+            {
+              "old": "event=\"partialExpiry\" -> [ledger EXCEPT ![owner].queue=Tail(@)]",
+              "new": "event=\"partialExpiry\" -> ledger",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MixedRetention"
+        },
+        {
+          "id": "ExpireYoungerTogether",
+          "edits": [
+            {
+              "old": "event=\"partialExpiry\" -> [ledger EXCEPT ![owner].queue=Tail(@)]",
+              "new": "event=\"partialExpiry\" -> [ledger EXCEPT ![owner].queue= <<>>]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MixedRetention"
+        }
+      ]
+    },
+    {
+      "id": "KinesisStreamRecords",
+      "model": "formal/KinesisStreamRecords.tla",
+      "config": "formal/KinesisStreamRecords.cfg",
+      "bounds": "Four independent finite trials: two shard IDs, two payloads and two record slots for single/batch commit; a three-record two-shard reader with two stream incarnations, four sequence positions, expiry and one reopen; one stored record with two retention periods and three clock ages; one pending read and two component mount scopes.",
+      "properties": [
+        "TypeOK",
+        "BatchAgreement",
+        "IteratorAgreement",
+        "RestartKeepsPosition",
+        "RetentionAgreement",
+        "ScopedRecordView"
+      ],
+      "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/kinesis_io.go",
+        "internal/aws/catalog/kinesis_records.go",
+        "internal/aws/catalog/kinesis_shards.go",
+        "internal/aws/catalog/kinesis_reference.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/kinesis.json",
+        "internal/aws/catalog/openapi.go",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/kinesis-data-streams.jsx",
+        "tools/console/src/kinesis-data-streams.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/kinesis-stream-records.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreWriteIAM",
+          "edits": [
+            {
+              "old": "IF authorized /\\ commit THEN count",
+              "new": "IF commit THEN count",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "AcknowledgeRolledBack",
+          "edits": [
+            {
+              "old": "IF authorized /\\ commit THEN count",
+              "new": "IF authorized THEN count",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "RejectPartialBatch",
+          "edits": [
+            {
+              "old": "IF width<room THEN width ELSE room",
+              "new": "IF width<=room THEN width ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "ReportWholeBatch",
+          "edits": [
+            {
+              "old": "ack |-> accepted",
+              "new": "ack |-> width",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "CorruptRecordBytes",
+          "edits": [
+            {
+              "old": "IF i=1 THEN \"first\" ELSE \"other\"",
+              "new": "IF i=1 THEN \"other\" ELSE \"first\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "PublishWrongShard",
+          "edits": [
+            {
+              "old": "IF i=1 THEN shard ELSE 1-shard",
+              "new": "IF i=1 THEN 1-shard ELSE shard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "ReuseSequence",
+          "edits": [
+            {
+              "old": "Entry(s.next+i-1",
+              "new": "Entry(s.next",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchAgreement"
+        },
+        {
+          "id": "ReadAsDenied",
+          "edits": [
+            {
+              "old": "eligible == auth /\\ owner",
+              "new": "eligible == owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "ReadOtherTeam",
+          "edits": [
+            {
+              "old": "eligible == auth /\\ owner /\\ region",
+              "new": "eligible == auth /\\ region",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "ReadOtherRegion",
+          "edits": [
+            {
+              "old": "owner /\\ region /\\ c.epoch=s.epoch",
+              "new": "owner /\\ c.epoch=s.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "ReuseDeletedStream",
+          "edits": [
+            {
+              "old": "region /\\ c.epoch=s.epoch /\\ ~s.expired",
+              "new": "region /\\ ~s.expired",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "ReadExpiredIterator",
+          "edits": [
+            {
+              "old": "c.epoch=s.epoch /\\ ~s.expired",
+              "new": "c.epoch=s.epoch",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "MixShards",
+          "edits": [
+            {
+              "old": "Stored[i].shard=c.shard /\\ i>c.after",
+              "new": "i>c.after",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "SkipFirstRecord",
+          "edits": [
+            {
+              "old": "i<=j ELSE 0",
+              "new": "i>=j ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "RepeatCursor",
+          "edits": [
+            {
+              "old": "[c EXCEPT !.after=picked]",
+              "new": "[c EXCEPT !.after=c.after]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IteratorAgreement"
+        },
+        {
+          "id": "LoseIteratorOnRestart",
+          "edits": [
+            {
+              "old": "!.reopened=TRUE, !.reopenFrame=",
+              "new": "!.reopened=TRUE, !.token=None, !.reopenFrame=",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartKeepsPosition"
+        },
+        {
+          "id": "RestoreExpiredAfterExtension",
+          "edits": [
+            {
+              "old": "s.present /\\ s.age<s.period /\\ s.age<period",
+              "new": "s.present /\\ s.age<period",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionAgreement"
+        },
+        {
+          "id": "RetainExpiredAfterShrink",
+          "edits": [
+            {
+              "old": "s.age<s.period /\\ s.age<period",
+              "new": "s.age<s.period",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionAgreement"
+        },
+        {
+          "id": "ChangeRetentionOnFailure",
+          "edits": [
+            {
+              "old": "!.period=IF commit THEN period ELSE s.period",
+              "new": "!.period=period",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionAgreement"
+        },
+        {
+          "id": "PublishLateShardRead",
+          "edits": [
+            {
+              "old": "IF s.job=s.scope THEN s.job ELSE s.displayed",
+              "new": "s.job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedRecordView"
         }
       ]
     }

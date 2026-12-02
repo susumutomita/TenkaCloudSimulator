@@ -108,6 +108,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
+  product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
   product('service-quotas', 'Service Quotas', 'management', model('service-quotas', 'ListServices', 'catalog-panel')),
@@ -166,8 +167,8 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('appconfig', 'StartDeployment', 'not-selected'),
   limitation('imagebuilder', 'CreateImage', 'not-selected'),
   limitation('imagebuilder', 'StartImagePipelineExecution', 'not-selected'),
-  limitation('kinesis', 'ListShards', 'not-selected'),
-  limitation('kinesis', 'PutRecord', 'not-selected'),
+  limitation('kinesis', 'SplitShard', 'not-selected'),
+  limitation('kinesis', 'MergeShards', 'not-selected'),
   limitation('amplify', 'StartJob', 'not-selected'),
   limitation('timestream-query', 'CreateScheduledQuery', 'not-selected'),
   limitation('timestream-influxdb', null, 'model-not-selected'),

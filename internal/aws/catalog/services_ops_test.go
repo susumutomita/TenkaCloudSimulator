@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -101,6 +102,15 @@ func opsRows(t *testing.T, h *harness, service string) int {
 
 func TestAccountAlternateContactsAreKeyedByType(t *testing.T) {
 	h := opsHarness(t)
+	h.engine.cfg.AuthorizeSnapshot = func(ctx context.Context, principal string) (func(string, string) string, error) {
+		return func(action, arn string) string {
+			decision, err := h.policy.authorize(ctx, principal, action, arn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return decision
+		}, nil
+	}
 	contact := map[string]any{"AlternateContactType": "SECURITY", "EmailAddress": "sec@example.com", "Name": "Sec", "PhoneNumber": "+1 555 0100", "Title": "CISO"}
 	expect(t, h.rest("account", "POST", "/getAlternateContact", map[string]any{"AlternateContactType": "SECURITY"}), 404, "ResourceNotFoundException")
 	expect(t, h.rest("account", "POST", "/putAlternateContact", contact), 200, "")
@@ -115,7 +125,8 @@ func TestAccountAlternateContactsAreKeyedByType(t *testing.T) {
 		t.Fatalf("authorization resource %v", h.policy.calls)
 	}
 	expect(t, h.rest("account", "POST", "/getAlternateContact", map[string]any{"AlternateContactType": "SECURITY", "AccountId": "000000000000"}), 400, "ValidationException")
-	expect(t, h.rest("account", "POST", "/getContactInformation", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("account", "POST", "/getContactInformation", map[string]any{}), 404, "ResourceNotFoundException")
+	expect(t, h.rest("account", "POST", "/getPrimaryEmail", map[string]any{"AccountId": "000000000000"}), 501, "UnknownOperationException")
 	expect(t, h.rest("account", "POST", "/deleteAlternateContact", map[string]any{"AlternateContactType": "SECURITY"}), 200, "")
 	expect(t, h.rest("account", "POST", "/deleteAlternateContact", map[string]any{"AlternateContactType": "SECURITY"}), 404, "ResourceNotFoundException")
 	if opsRows(t, h, "account") != 0 {

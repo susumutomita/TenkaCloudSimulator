@@ -108,8 +108,6 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"firehose customer key without ARN", firehoseEncryption, map[string]any{"DeliveryStreamEncryptionConfigurationInput": map[string]any{"KeyType": "CUSTOMER_MANAGED_CMK"}}, "InvalidArgumentException"},
 		{"firehose owned key with ARN", firehoseEncryption, map[string]any{"DeliveryStreamEncryptionConfigurationInput": map[string]any{"KeyType": "AWS_OWNED_CMK", "KeyARN": keyARN}}, "InvalidArgumentException"},
 		{"firehose default key", firehoseEncryption, map[string]any{}, ""},
-		{"firehose list", firehoseList, map[string]any{}, ""},
-		{"firehose list limit", firehoseList, map[string]any{"Limit": int64(1)}, "ValidationException"},
 		{"msk balanced", mskCreateCluster, msk(4, "subnet-a", "subnet-b"), ""},
 		{"msk unbalanced", mskCreateCluster, msk(3, "subnet-a", "subnet-b"), "BadRequestException"},
 		{"msk no subnets", mskCreateCluster, msk(3), "BadRequestException"},
@@ -271,7 +269,7 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 	if status := h.json1("firehose", "DescribeDeliveryStream", map[string]any{"DeliveryStreamName": "s"}).body["DeliveryStreamDescription"].(map[string]any)["DeliveryStreamEncryptionConfiguration"].(map[string]any); status["KeyType"] != "AWS_OWNED_CMK" || status["Status"] != "ENABLED" {
 		t.Fatalf("firehose default encryption %v", status)
 	}
-	expect(t, h.json1("firehose", "ListDeliveryStreams", map[string]any{"Limit": 1}), 400, "ValidationException")
+	expect(t, h.json1("firehose", "ListDeliveryStreams", map[string]any{"Limit": 1}), 200, "")
 	expect(t, h.json1("firehose", "TagDeliveryStream", map[string]any{"DeliveryStreamName": "s", "Tags": []any{map[string]any{"Key": "k"}}}), 501, "UnknownOperationException")
 
 	cluster := h.rest("kafka", "POST", "/v1/clusters", map[string]any{"clusterName": "c", "kafkaVersion": "3.6.0", "numberOfBrokerNodes": 2,

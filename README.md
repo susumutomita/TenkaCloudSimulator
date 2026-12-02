@@ -85,6 +85,8 @@ the provider for you or change ordinary Simulator startup. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout; this does not revoke existing JWTs.
 
+With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).
@@ -208,6 +210,7 @@ console, CloudFormation adapter or Challenge integration.
 - **SES v2 local mail.** `SendEmail` accepts simple UTF-8 messages and saved templates for a verified local sender. The operator can inspect a local receipt and download the MIME bytes that reached the team inbox. [Local mail workflow](docs/ses-domain-identities.md#send-and-inspect-a-local-message)
 - **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
+- **AWS Account Management.** The console and SDK can rename the local account, replace its primary contact, and manage its three alternate contacts. Each team keeps its own account data. [Account operations](docs/aws-account-management.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
@@ -245,6 +248,7 @@ console, CloudFormation adapter or Challenge integration.
   To delete a compute environment, disable it and remove it from every job queue in the same Region.
   Batch also stores and deregisters bounded EC2 single-container job definition
   revisions; it does not pull images, run containers, or submit jobs.
+  AWS Organizations creates a local organization, member accounts and OUs, moves members, and enforces a bounded SCP on actual member Organizations reads. [Organization tree, account creation and policy scope](docs/aws-organizations.md)
   Service Quotas shows the AWS default and the enforced local limit for regional B2B Data Interchange Profiles. It stores account-level increase requests that you can retrieve by ID or filter by status. [Supported quota and request lifecycle](docs/aws-catalog.md#b2b-data-interchange-profile-quota).
   Resource Groups shows local ECR repository ARNs matching a named group’s tag key and value. Open the group in the service catalog to edit its saved filter.
   Policies for `CreateGroup` and `ListGroups` require `Resource: "*"`, including when all groups share an ARN pattern. All eleven supported operations return HTTP 403 `ForbiddenException` on IAM denial. Plain and tag-query groups omit `ApplicationTag`. [Resource Groups workflow and IAM requirements](docs/aws-catalog.md#ecr-repository-group-membership)
@@ -264,7 +268,7 @@ See [API navigation](docs/api-reference.md) and [SDK connection examples](test/p
 Use an explicit local endpoint and the guide's local authentication, never real cloud credentials.
 
 - **Frontend Web and Mobile → AWS Amplify** reads saved [regional app metadata](docs/console.md#aws-amplify) without running builds, hosting, or deployments.
-- **Analytics → Amazon Kinesis Data Streams** lists regional streams and opens their saved [configuration](docs/console.md#kinesis-data-streams). This view does not process records or run shards.
+- **Analytics → Amazon Kinesis Data Streams** lists regional streams, opens their saved [configuration](docs/console.md#kinesis-data-streams), and reads and writes records in fixed local shards. The SDK and stream detail view share those records and their five-minute iterators. [Local stream records](docs/kinesis-data-streams.md)
 - Kinesis Video Streams accepts bounded local Matroska/AVC uploads. Use the native media endpoint to store fragments and read back their original encoded frames across restarts. [Local video media](docs/kinesis-video-media.md)
 
 ## Before using it with others

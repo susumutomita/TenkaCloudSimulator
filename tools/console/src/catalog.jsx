@@ -5,6 +5,7 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
+import AccountProfile from './account-profile.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BudgetUsage from './budget-usage.jsx';
@@ -18,12 +19,15 @@ import Cloud9Memberships from './cloud9-memberships.jsx';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
+import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
 import CostExplorer from './cost-explorer.jsx';
 import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
+import FirehoseRecords from './firehose-records.jsx';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
 import {currentStream} from './kinesis-video-media.mjs';
+import KinesisStreamRecords from './kinesis-stream-records.jsx';
 import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
@@ -315,7 +319,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
-  if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol','organizations'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   pipelineList.current=null;
   if(!token)setPager({tokens:[''],index:0});
   try{
@@ -331,7 +335,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      // the native list. The catalog's existing items state owns the rows.
      pipelineList.current={scope:pipelineScope,rows:new WeakSet(rows.filter(row=>row&&typeof row==='object'))};
     }
-    setItems(rows);setNext(list.outputToken?page[list.outputToken]||'':'');
+    setItems(rows);
+    const continuation=list.moreResults&&page[list.moreResults] ? page[list.valueItems]?.at(-1) : page[list.outputToken];
+    setNext(continuation||'');
    }
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
@@ -596,14 +602,14 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <Alert type="info">{t('The regional Timestream table view is unavailable.','リージョンの Timestream テーブルビューは利用できません。')}</Alert>}
  </SpaceBetween>;
  }
- if(['service-quotas','cloudcontrol'].includes(service?.model))return <SpaceBetween size="l">
+ if(['service-quotas','cloudcontrol','organizations'].includes(service?.model))return <SpaceBetween size="l">
   <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
    <CloudControl key={region} request={request} region={region} t={t} beginWrite={()=>{
     if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
     return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
    }}/> : <Alert type="info">{t('Cloud Control operations are unavailable.','Cloud Control の操作は利用できません。')}</Alert>) :
-   quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
+   service.model==='organizations'?<Organizations key={region} request={request} region={region} onSaving={onSaving}/>:quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
  </SpaceBetween>;
  const singular=kindName(resource),many=appBlock?t('App blocks','App Block'):plural(singular);
  const createLabel=appBlock?t('Create app block','App Block を作成'):t('Create ','作成: ')+phrase(singular);
@@ -674,7 +680,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    if(v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(x=>isScalar(x)||Array.isArray(x)&&x.every(isScalar))&&Object.keys(v).length)
     return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}>
      <KeyValuePairs columns={2} items={Object.entries(v).map(([n,x])=>({label:<span className="catalog-key">{humanize(n)}</span>,value:<span className="catalog-key">{display(x)}</span>}))}/></Container>;
-   return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json">{JSON.stringify(v,null,2)}</pre></Container>;
+   return <Container key={k} header={<Header variant="h2" description={official(k)}>{humanize(k)}</Header>}><pre className="catalog-json" tabIndex={0} aria-label={humanize(k)+' JSON'}>{JSON.stringify(v,null,2)}</pre></Container>;
   };
   const pairs=tagPairs(tags);
   const showPipelineStages=!loading&&page==='detail'&&pipelineScope&&pipelineRead?.scope===pipelineScope&&
@@ -716,6 +722,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <CloudMapInstances key={region+'-'+detail.Id} request={request} region={region} service={detail} t={t}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='firehose'&&detail?.DeliveryStreamStatus==='ACTIVE'&&
+      <FirehoseRecords key={region+'-'+detail.DeliveryStreamARN} stream={detail.DeliveryStreamName} service={service} region={region} request={request} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -723,6 +733,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
+    {!loading&&page==='detail'&&service.model==='kinesis'&&resource.kind==='stream'&&detail?.StreamARN&&<KinesisStreamRecords key={region+'|'+detail.StreamARN+'|'+detail.StreamCreationTimestamp}
+      stream={detail} region={region} request={request} busy={busy} t={t} write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='kinesisvideo'&&resource.kind==='stream'&&currentStream(detail,region)&&<KinesisVideoMedia key={region+'|'+detail.StreamARN} stream={detail} region={region} mediaRequest={mediaRequest} t={t}/>}
     {!loading&&page==='detail'&&service.model==='timestream-write'&&resource.kind==='table'&&detail?.Arn&&detail.TableName&&detail.DatabaseName&&
       <TimestreamRecords key={region+'|'+detail.Arn+'|'+detail.CreationTime} table={detail} region={region} request={request} t={t} busy={busy} write={()=>{
@@ -775,7 +788,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
    </ExpandableSection>
    {alerts}
-   {service.model!=='discovery'&&<>
+   {service.model==='account' && service.operations.includes('GetAccountInformation') ?
+    <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {parentResource&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
@@ -796,7 +810,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
      countText={filter?shown.length+' '+t('matches','件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
-    pagination={resource.operations.list?.outputToken?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
+    pagination={resource.operations.list?.outputToken||resource.operations.list?.moreResults?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
      ariaLabels={{nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>t('Page ','ページ ')+n}}
      onChange={e=>turnPage(e.detail.currentPageIndex-1)} onNextPageClick={e=>{if(!e.detail.requestedPageAvailable)turnPage(pager.index+1)}}/>:undefined}
     empty={scopeMembers.some(m=>!scope[m.name])?<Box textAlign="center" color="inherit">{(names=>t('Enter '+names+' to list '+phrase(many)+'.','一覧表示するには次を入力してください: '+names))(scopeMembers.filter(m=>!scope[m.name]).map(m=>humanize(m.name)).join(', '))}</Box>:loadError?<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><StatusIndicator type="error">{loadError}</StatusIndicator><Button onClick={()=>load(pager.tokens[pager.index])}>{t('Retry','再試行')}</Button></SpaceBetween></Box>

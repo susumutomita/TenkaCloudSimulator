@@ -97,7 +97,9 @@ export function kinesisDataStreamsNativeDescriptor(payload, capabilities) {
       !bodyMember(list, 'ExclusiveStartStreamName', 'string', 1, 128) || !operation(read, detailOp, 2) ||
       read.wrapper !== 'StreamDescriptionSummary' || read.lookup !== 'StreamName' || read.lookupKey !== 'name' ||
       !bodyMember(read, 'StreamName', 'string', 1, 128) || !bodyMember(read, 'StreamARN', 'string', 1, 2048)) return null;
-  return {account:source.account};
+  const recordActions = ['ListShards', 'GetShardIterator', 'GetRecords', 'PutRecord'];
+  const canUseRecords = recordActions.every(action => source.operations.includes(action));
+  return canUseRecords ? {account:source.account, records:true} : {account:source.account};
 }
 
 function identity(value, region, account) {
@@ -134,7 +136,7 @@ export function kinesisDataStreamsReadSequence() {
 // Discard old inventories before a reload: only exact issued rows may open.
 export function kinesisDataStreamsClient({request, capabilities, authenticationRequired, region, principal, origin} = {}) {
   if (typeof request !== 'function' || !kinesisDataStreamsAvailable(capabilities, authenticationRequired, region, principal, origin)) return null;
-  let account, generation = 0, detailSequence = 0, listed = new WeakSet();
+  let account, records = false, generation = 0, detailSequence = 0, listed = new WeakSet();
   async function read(path, options, expectedMedia, signal) {
     signal.throwIfAborted();
     const response = await request(path, {...options, signal, credentials:'same-origin', redirect:'error', cache:'no-store'});
@@ -163,6 +165,7 @@ export function kinesisDataStreamsClient({request, capabilities, authenticationR
         const scope = kinesisDataStreamsNativeDescriptor(descriptor, capabilities);
         if (!scope) throw unavailable();
         account = scope.account;
+        records = scope.records === true;
       }
       const rows = [], arns = new Set(), tokens = new Set();
       let cursor;
@@ -188,7 +191,7 @@ export function kinesisDataStreamsClient({request, capabilities, authenticationR
       }
       current(revision, signal);
       listed = new WeakSet(rows);
-      return Object.freeze({rows:Object.freeze(rows), truncated:cursor !== undefined});
+      return Object.freeze({rows:Object.freeze(rows), truncated:cursor !== undefined, ...(records && {records:true})});
     },
     async open(row, signal = new AbortController().signal) {
       signal.throwIfAborted();

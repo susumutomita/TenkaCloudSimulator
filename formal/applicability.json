@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "5fa740272932cd70294dc4656adb16e3419e87af",
+  "base_sha": "f0955cd29e9e688435f1b75639d3c75ecf66d90d",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "591c82c2063e23a99c3a5ca0788d26f3cbbe7cec86da77b226e6b284ec04e911",
+      "sha256": "d910b25851e7f613383c9382ad684d0a6348b0aa650c50095528f26386cfa3da",
       "disposition": "modeled",
       "reason": "Regenerate the exact pinned shared console bundle. The new feature only displays a single optional saved value in the existing read-only Image Builder scene. Keep the existing generic catalog request/epoch logic independently unchanged.",
       "models": [
@@ -34,7 +34,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1838afdb5788a24f8859481b75e756ea159b493132e77af4c92785dd916cc0cc",
+      "sha256": "565386c9afa71011ce63677710db3dd7b8b8b6a7ff800d25a300b44958d6101f",
       "disposition": "modeled",
       "reason": "Bind complete pinned build output following only the Image Builder read-only presentation change; preserve every other generated artifact and package.",
       "models": [
@@ -50,7 +50,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "1e13c09a87c4b8e4deb21c6be7b38d3805cff23933249acff5aa80e7e095eb0a",
+      "sha256": "621e0f50a85e3dddb52d816518c11e18a4fcf92f305626b7e16cd5802d3766d1",
       "disposition": "modeled",
       "reason": "Bind the retained console dependency graph and exact input/output sizing while preserving membership and unchanged unrelated application paths.",
       "models": [

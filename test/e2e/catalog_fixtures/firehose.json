@@ -7,7 +7,8 @@
   {"op": "start_delivery_stream_encryption", "args": {"DeliveryStreamName": "fixture-stream", "DeliveryStreamEncryptionConfigurationInput": {"KeyType": "AWS_OWNED_CMK"}}},
   {"op": "describe_delivery_stream", "args": {"DeliveryStreamName": "fixture-stream"}, "expect": {"DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration.Status": "ENABLED", "DeliveryStreamDescription.DeliveryStreamEncryptionConfiguration.KeyType": "AWS_OWNED_CMK"}},
   {"op": "create_delivery_stream", "args": {"DeliveryStreamName": "fixture-redshift", "RedshiftDestinationConfiguration": {"RoleARN": "arn:aws:iam::000000000000:role/firehose", "ClusterJDBCURL": "jdbc:redshift://example:5439/db", "CopyCommand": {"DataTableName": "t"}, "Username": "admin", "Password": "secret-password", "S3Configuration": {"RoleARN": "arn:aws:iam::000000000000:role/firehose", "BucketARN": "arn:aws:s3:::fixture-bucket"}}}, "error": "InvalidArgumentException"},
-  {"op": "put_record", "args": {"DeliveryStreamName": "fixture-stream", "Record": {"Data": "aGVsbG8="}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_record_batch", "args": {"DeliveryStreamName": "fixture-stream", "Records": [{"Data": "legacy"}]}, "error": "ServiceUnavailableException", "status": 500},
+  {"op": "put_record", "args": {"DeliveryStreamName": "fixture-stream", "Record": {"Data": "aGVsbG8="}}, "error": "ServiceUnavailableException", "status": 500},
   {"op": "describe_delivery_stream", "args": {"DeliveryStreamName": "missing-stream"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [

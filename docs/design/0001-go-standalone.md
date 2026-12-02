@@ -5,6 +5,7 @@
 [Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。
 
 [Timestream for LiveAnalytics](../timestream-records.md) は、同じ署名名とターゲット接頭辞を使う ingest/query の操作を公式モデル単位で解決する。ローカルテーブルの作成世代に測定値とページを束縛し、現在の権限・保持期間・Versionを検証して SQLite に確定する。表を削除すると同一トランザクションでその測定値と問い合わせ結果も削除する。
+AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
@@ -54,6 +55,8 @@ SNS の `SetTopicAttributes` は Standard トピックに CodeStar Notifications
 SNS の HTTP/HTTPS コンソールは native Query を呼び出し、通知先 URL をローカル SQLite に記録するだけで外部に接続しない。購読属性を読む際は ARN から親トピックを特定して IAM を先に評価し、購読と親の存在およびリージョンの一致を同じ読み取りで確認する。専用 Scalar は us-east-1 固定で通常のログインセッションを使い、コンソールの演習用 ID 選択を引き継がない。[対応範囲](../sns.md)。
 
 [Standard トピックのコンソール作成](../sns.md#standard-topics-in-the-console)は、選択中のリージョンと演習 ID で既存の `CreateTopic` を呼び、返された ARN を `GetTopicAttributes` で読み直す。保存済み設定の確認は作成要求の受理と区別し、再確認で作成を再送しない。画面やリージョンを離れた後に届く応答は表示せず、受理済みの保存を取り消さない。作成と読み取りは別々に既存の IAM 判定を通し、FIFO、暗号化、タグ、ポリシー編集、配信はこの作成画面では扱わない。
+
+AWS Organizations は各チームの SQLite に組織・OU・メンバー口座の世代、所属の時系列、SCP と割り当てを保持する。非同期の作成申請は同じファイルの再起動で回復し、作成結果と最初の所属を一括確定する。メンバーとして登録した演習主体の読み取りは IAM と root・OU・口座の実 SCP で判定する。[対象25操作と上限](../aws-organizations.md)
 
 Service Quotas の5つの読み取りは、B2B Data Interchange の Profiles に限定する。公開デフォルト5と `CreateProfile` が実際に強制する総容量を区別し、使用済みの数を上限から差し引かない。`GetServiceQuota` は対象クォータ ARN、それ以外の4操作は各 action の Resource `*` を必要とする。実在するローカルの上限定義がなければ適用値を捏造しない。[対応リージョン・空の一覧・未対応範囲](../aws-catalog.md#b2b-data-interchange-profile-quota)
 
@@ -269,7 +272,11 @@ The regional Cloudscape **Applications** pane uses the existing Amplify REST JSO
 
 ### Local Kinesis Data Streams configuration
 
-The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. It adds no SDK operation, new storage, or shard runtime. The browser bookmark does not grant permission.
+The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. The stream detail also offers the local record panel when the served descriptor exposes its four native operations. Each request uses the current regional principal and verified stream ARN.
+
+### Kinesis Data Streams records
+
+The Kinesis 2013-12-02 JSON endpoint accepts six shard and record operations in addition to its stream configuration APIs. Each request authorizes the exact stream ARN. A SQLite sequence orders committed records across concurrent writers. The stable stream creation identity and a database-owned signing key bind five-minute continuations to the stream, Region and operation. Retention changes retire expired rows in the stream transaction. Stream deletion retires its records in the same commit. The console, SDK and local Scalar reference use these native operations. [Workflow and limits](../kinesis-data-streams.md)
 
 ### Local Kinesis video fragments
 
@@ -280,3 +287,5 @@ CloudFormation はリージョン内の Web ACL と REST ステージの関連�
 Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
 
 The AWS Cloud Map HTTP service registry keeps namespace and service ownership in the regional catalog. The instance rows, discovery revision, idempotency receipts, and terminal operation records commit with their parent counters in the same team database. Each native operation captures a single IAM decision snapshot. Custom health observations use the stored transition time, including after restart. See [the service contract](../cloud-map.md).
+
+Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チームの IAM ロールと S3 バケットの世代を固定する。レコード受付を SQLite に保存し、容量または時間の条件を満たすとバイト列を受付順に結合する。既存の S3 バージョン書き込みとバッファの削除は同一トランザクションで完了する。[配送仕様](../firehose-delivery.md)

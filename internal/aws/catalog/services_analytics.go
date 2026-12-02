@@ -178,6 +178,12 @@ var kinesis = &Service{
 				"StreamModeDetails": map[string]any{"StreamMode": "PROVISIONED"}}},
 	},
 	Ops: []Op{
+		{Name: "DescribeStream", Kind: Native, Handle: (*request).kinesisData},
+		{Name: "ListShards", Kind: Native, Handle: (*request).kinesisData},
+		{Name: "PutRecord", Kind: Native, Handle: (*request).kinesisData},
+		{Name: "PutRecords", Kind: Native, Handle: (*request).kinesisData},
+		{Name: "GetShardIterator", Kind: Native, Handle: (*request).kinesisData},
+		{Name: "GetRecords", Kind: Native, Handle: (*request).kinesisData},
 		{Name: "CreateStream", Kind: Create, Resource: "stream", Check: kinesisCapacity},
 		{Name: "DescribeStreamSummary", Kind: Read, Resource: "stream", Lookup: "StreamName", Check: kinesisStream},
 		{Name: "ListStreams", Kind: List, Resource: "stream", ListValue: "StreamName", HasMore: "HasMoreStreams"},
@@ -193,8 +199,9 @@ var kinesis = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Streams are stored configuration that becomes ACTIVE immediately: no shard, record, sequence number, iterator, consumer or enhanced fan-out exists, and PutRecord, GetRecords, DescribeStream, ListShards and resharding APIs return UnknownOperationException with HTTP 501.",
-		"CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes accept 24 to 8760 hours without comparing them with the current period. Encryption stores the KMS key identifier without contacting KMS.",
+		"ACTIVE streams have fixed open shards. DescribeStream and ListShards return their hash ranges. PutRecord and PutRecords persist binary data; GetShardIterator and GetRecords read it in shard sequence order. Consumers, enhanced fan-out and resharding are unsupported.",
+		"CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes must move in the requested direction within 24 to 8760 hours. Expiry and stream deletion remove retained records. Encryption stores a local configuration only; record writes require an unencrypted stream.",
+		"The local data plane accepts up to 64 KiB of data plus partition key per record within the 256 KiB API envelope, 1024 records/4 MiB per stream and 8192 records/16 MiB per team. A GetRecords page holds at most 100 records/256 KiB. Iterators and shard listing tokens are scoped to their stream incarnation and expire in five minutes. No AWS throughput or KMS processing is simulated.",
 		"Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN.",
 	},
 }

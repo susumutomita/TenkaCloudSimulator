@@ -1,0 +1,1299 @@
+{
+ "components": {
+  "schemas": {
+   "Account": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Email": {
+      "maxLength": 64,
+      "minLength": 6,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 12,
+      "type": "string"
+     },
+     "JoinedMethod": {
+      "enum": [
+       "INVITED",
+       "CREATED"
+      ],
+      "type": "string"
+     },
+     "JoinedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "PENDING_ACTIVATION",
+       "ACTIVE",
+       "SUSPENDED",
+       "PENDING_CLOSURE",
+       "CLOSED"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ACTIVE",
+       "SUSPENDED",
+       "PENDING_CLOSURE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AttachPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyId": {
+      "maxLength": 130,
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyId",
+     "TargetId"
+    ],
+    "type": "object"
+   },
+   "Child": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "ACCOUNT",
+       "ORGANIZATIONAL_UNIT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateAccountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Email": {
+      "maxLength": 64,
+      "minLength": 6,
+      "type": "string"
+     },
+     "IamUserAccessToBilling": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "RoleName": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Email",
+     "AccountName"
+    ],
+    "type": "object"
+   },
+   "CreateAccountResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateAccountStatus": {
+      "$ref": "#/components/schemas/CreateAccountStatus"
+     }
+    },
+    "type": "object"
+   },
+   "CreateAccountStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "type": "string"
+     },
+     "AccountName": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CompletedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FailureReason": {
+      "enum": [
+       "ACCOUNT_LIMIT_EXCEEDED",
+       "EMAIL_ALREADY_EXISTS",
+       "INVALID_ADDRESS",
+       "INVALID_EMAIL",
+       "CONCURRENT_ACCOUNT_MODIFICATION",
+       "INTERNAL_FAILURE",
+       "GOVCLOUD_ACCOUNT_ALREADY_EXISTS",
+       "MISSING_BUSINESS_VALIDATION",
+       "FAILED_BUSINESS_VALIDATION",
+       "PENDING_BUSINESS_VALIDATION",
+       "INVALID_IDENTITY_FOR_BUSINESS_VALIDATION",
+       "UNKNOWN_BUSINESS_VALIDATION",
+       "MISSING_PAYMENT_INSTRUMENT",
+       "INVALID_PAYMENT_INSTRUMENT",
+       "UPDATE_EXISTING_RESOURCE_POLICY_WITH_TAGS_NOT_SUPPORTED"
+      ],
+      "type": "string"
+     },
+     "GovCloudAccountId": {
+      "maxLength": 12,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 36,
+      "type": "string"
+     },
+     "RequestedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "State": {
+      "enum": [
+       "IN_PROGRESS",
+       "SUCCEEDED",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateOrganizationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FeatureSet": {
+      "enum": [
+       "ALL",
+       "CONSOLIDATED_BILLING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateOrganizationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Organization": {
+      "$ref": "#/components/schemas/Organization"
+     }
+    },
+    "type": "object"
+   },
+   "CreateOrganizationalUnitRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ParentId": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ParentId",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "CreateOrganizationalUnitResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OrganizationalUnit": {
+      "$ref": "#/components/schemas/OrganizationalUnit"
+     }
+    },
+    "type": "object"
+   },
+   "CreatePolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Content": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "enum": [
+       "SERVICE_CONTROL_POLICY",
+       "RESOURCE_CONTROL_POLICY",
+       "TAG_POLICY",
+       "BACKUP_POLICY",
+       "AISERVICES_OPT_OUT_POLICY",
+       "CHATBOT_POLICY",
+       "DECLARATIVE_POLICY_EC2",
+       "SECURITYHUB_POLICY",
+       "INSPECTOR_POLICY",
+       "UPGRADE_ROLLOUT_POLICY",
+       "BEDROCK_POLICY",
+       "S3_POLICY"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Content",
+     "Description",
+     "Name",
+     "Type"
+    ],
+    "type": "object"
+   },
+   "CreatePolicyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Policy": {
+      "$ref": "#/components/schemas/Policy"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteOrganizationalUnitRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "OrganizationalUnitId": {
+      "maxLength": 68,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OrganizationalUnitId"
+    ],
+    "type": "object"
+   },
+   "DeletePolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyId": {
+      "maxLength": 130,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyId"
+    ],
+    "type": "object"
+   },
+   "DescribeAccountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId"
+    ],
+    "type": "object"
+   },
+   "DescribeAccountResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Account": {
+      "$ref": "#/components/schemas/Account"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeCreateAccountStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateAccountRequestId": {
+      "maxLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CreateAccountRequestId"
+    ],
+    "type": "object"
+   },
+   "DescribeCreateAccountStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateAccountStatus": {
+      "$ref": "#/components/schemas/CreateAccountStatus"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeOrganizationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Organization": {
+      "$ref": "#/components/schemas/Organization"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeOrganizationalUnitRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "OrganizationalUnitId": {
+      "maxLength": 68,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OrganizationalUnitId"
+    ],
+    "type": "object"
+   },
+   "DescribeOrganizationalUnitResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OrganizationalUnit": {
+      "$ref": "#/components/schemas/OrganizationalUnit"
+     }
+    },
+    "type": "object"
+   },
+   "DescribePolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyId": {
+      "maxLength": 130,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyId"
+    ],
+    "type": "object"
+   },
+   "DescribePolicyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Policy": {
+      "$ref": "#/components/schemas/Policy"
+     }
+    },
+    "type": "object"
+   },
+   "DetachPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyId": {
+      "maxLength": 130,
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyId",
+     "TargetId"
+    ],
+    "type": "object"
+   },
+   "ListAccountsForParentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "ParentId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ParentId"
+    ],
+    "type": "object"
+   },
+   "ListAccountsForParentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Accounts": {
+      "items": {
+       "$ref": "#/components/schemas/Account"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListAccountsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListAccountsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Accounts": {
+      "items": {
+       "$ref": "#/components/schemas/Account"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListChildrenRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ChildType": {
+      "enum": [
+       "ACCOUNT",
+       "ORGANIZATIONAL_UNIT"
+      ],
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "ParentId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ParentId",
+     "ChildType"
+    ],
+    "type": "object"
+   },
+   "ListChildrenResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Children": {
+      "items": {
+       "$ref": "#/components/schemas/Child"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListOrganizationalUnitsForParentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "ParentId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ParentId"
+    ],
+    "type": "object"
+   },
+   "ListOrganizationalUnitsForParentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "OrganizationalUnits": {
+      "items": {
+       "$ref": "#/components/schemas/OrganizationalUnit"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListParentsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ChildId": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ChildId"
+    ],
+    "type": "object"
+   },
+   "ListParentsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "Parents": {
+      "items": {
+       "$ref": "#/components/schemas/Parent"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListPoliciesForTargetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "enum": [
+       "SERVICE_CONTROL_POLICY",
+       "RESOURCE_CONTROL_POLICY",
+       "TAG_POLICY",
+       "BACKUP_POLICY",
+       "AISERVICES_OPT_OUT_POLICY",
+       "CHATBOT_POLICY",
+       "DECLARATIVE_POLICY_EC2",
+       "SECURITYHUB_POLICY",
+       "INSPECTOR_POLICY",
+       "UPGRADE_ROLLOUT_POLICY",
+       "BEDROCK_POLICY",
+       "S3_POLICY"
+      ],
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TargetId",
+     "Filter"
+    ],
+    "type": "object"
+   },
+   "ListPoliciesForTargetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "Policies": {
+      "items": {
+       "$ref": "#/components/schemas/PolicySummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListPoliciesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "enum": [
+       "SERVICE_CONTROL_POLICY",
+       "RESOURCE_CONTROL_POLICY",
+       "TAG_POLICY",
+       "BACKUP_POLICY",
+       "AISERVICES_OPT_OUT_POLICY",
+       "CHATBOT_POLICY",
+       "DECLARATIVE_POLICY_EC2",
+       "SECURITYHUB_POLICY",
+       "INSPECTOR_POLICY",
+       "UPGRADE_ROLLOUT_POLICY",
+       "BEDROCK_POLICY",
+       "S3_POLICY"
+      ],
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Filter"
+    ],
+    "type": "object"
+   },
+   "ListPoliciesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "Policies": {
+      "items": {
+       "$ref": "#/components/schemas/PolicySummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListRootsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRootsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "Roots": {
+      "items": {
+       "$ref": "#/components/schemas/Root"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListTargetsForPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "PolicyId": {
+      "maxLength": 130,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyId"
+    ],
+    "type": "object"
+   },
+   "ListTargetsForPolicyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 100000,
+      "type": "string"
+     },
+     "Targets": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyTargetSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MoveAccountRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "type": "string"
+     },
+     "DestinationParentId": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "SourceParentId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "SourceParentId",
+     "DestinationParentId"
+    ],
+    "type": "object"
+   },
+   "Organization": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "AvailablePolicyTypes": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyTypeSummary"
+      },
+      "type": "array"
+     },
+     "FeatureSet": {
+      "enum": [
+       "ALL",
+       "CONSOLIDATED_BILLING"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "MasterAccountArn": {
+      "type": "string"
+     },
+     "MasterAccountEmail": {
+      "maxLength": 64,
+      "minLength": 6,
+      "type": "string"
+     },
+     "MasterAccountId": {
+      "maxLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OrganizationalUnit": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 68,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Parent": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "ROOT",
+       "ORGANIZATIONAL_UNIT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Policy": {
+    "additionalProperties": false,
+    "properties": {
+     "Content": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicySummary": {
+      "$ref": "#/components/schemas/PolicySummary"
+     }
+    },
+    "type": "object"
+   },
+   "PolicySummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "AwsManaged": {
+      "type": "boolean"
+     },
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 130,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "SERVICE_CONTROL_POLICY",
+       "RESOURCE_CONTROL_POLICY",
+       "TAG_POLICY",
+       "BACKUP_POLICY",
+       "AISERVICES_OPT_OUT_POLICY",
+       "CHATBOT_POLICY",
+       "DECLARATIVE_POLICY_EC2",
+       "SECURITYHUB_POLICY",
+       "INSPECTOR_POLICY",
+       "UPGRADE_ROLLOUT_POLICY",
+       "BEDROCK_POLICY",
+       "S3_POLICY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PolicyTargetSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "ACCOUNT",
+       "ORGANIZATIONAL_UNIT",
+       "ROOT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PolicyTypeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "PENDING_ENABLE",
+       "PENDING_DISABLE"
+      ],
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "SERVICE_CONTROL_POLICY",
+       "RESOURCE_CONTROL_POLICY",
+       "TAG_POLICY",
+       "BACKUP_POLICY",
+       "AISERVICES_OPT_OUT_POLICY",
+       "CHATBOT_POLICY",
+       "DECLARATIVE_POLICY_EC2",
+       "SECURITYHUB_POLICY",
+       "INSPECTOR_POLICY",
+       "UPGRADE_ROLLOUT_POLICY",
+       "BEDROCK_POLICY",
+       "S3_POLICY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoveAccountFromOrganizationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId"
+    ],
+    "type": "object"
+   },
+   "Root": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 34,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyTypes": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyTypeSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key",
+     "Value"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Organizations API (2016-11-28). Every other official operation returns HTTP 501 UnknownOperationException. One global ALL-features organization in us-east-1. The team management account is 000000000000. A native SQLite ledger records local account IDs, generation, membership and join/move/leave times. CreateAccount completes asynchronously. It creates no AWS subscription or cross-account IAM role. Explicit role names, billing access settings and tags are unsupported. The managed FullAWSAccess SCP initially attaches to every target. Up to 32 active members, 64 organizational units, five OU levels, 32 customer SCPs, five attachments per target, 256 account requests and 4,096 moves per organization. Page size 1–20. Paginated reads are scoped to the authenticated caller and query. The host may bind an existing exercise principal to a member address for DescribeOrganization and self DescribeAccount. These calls require IAM and SCP permission at the root, each OU and the account. Management is exempt. See docs/aws-organizations.md for the bounded SCP syntax and unsupported cross-service enforcement.",
+  "title": "AWS Organizations (simulator catalog)",
+  "version": "2016-11-28"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "organizationsJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AWSOrganizationsV20161128.AttachPolicy",
+        "AWSOrganizationsV20161128.CreateAccount",
+        "AWSOrganizationsV20161128.CreateOrganization",
+        "AWSOrganizationsV20161128.CreateOrganizationalUnit",
+        "AWSOrganizationsV20161128.CreatePolicy",
+        "AWSOrganizationsV20161128.DeleteOrganization",
+        "AWSOrganizationsV20161128.DeleteOrganizationalUnit",
+        "AWSOrganizationsV20161128.DeletePolicy",
+        "AWSOrganizationsV20161128.DescribeAccount",
+        "AWSOrganizationsV20161128.DescribeCreateAccountStatus",
+        "AWSOrganizationsV20161128.DescribeOrganization",
+        "AWSOrganizationsV20161128.DescribeOrganizationalUnit",
+        "AWSOrganizationsV20161128.DescribePolicy",
+        "AWSOrganizationsV20161128.DetachPolicy",
+        "AWSOrganizationsV20161128.ListAccounts",
+        "AWSOrganizationsV20161128.ListAccountsForParent",
+        "AWSOrganizationsV20161128.ListChildren",
+        "AWSOrganizationsV20161128.ListOrganizationalUnitsForParent",
+        "AWSOrganizationsV20161128.ListParents",
+        "AWSOrganizationsV20161128.ListPolicies",
+        "AWSOrganizationsV20161128.ListPoliciesForTarget",
+        "AWSOrganizationsV20161128.ListRoots",
+        "AWSOrganizationsV20161128.ListTargetsForPolicy",
+        "AWSOrganizationsV20161128.MoveAccount",
+        "AWSOrganizationsV20161128.RemoveAccountFromOrganization"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "AttachPolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.AttachPolicy",
+         "value": {}
+        },
+        "CreateAccount": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.CreateAccount",
+         "value": {}
+        },
+        "CreateOrganization": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.CreateOrganization",
+         "value": {}
+        },
+        "CreateOrganizationalUnit": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.CreateOrganizationalUnit",
+         "value": {}
+        },
+        "CreatePolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.CreatePolicy",
+         "value": {}
+        },
+        "DeleteOrganization": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DeleteOrganization",
+         "value": {}
+        },
+        "DeleteOrganizationalUnit": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DeleteOrganizationalUnit",
+         "value": {}
+        },
+        "DeletePolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DeletePolicy",
+         "value": {}
+        },
+        "DescribeAccount": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DescribeAccount",
+         "value": {}
+        },
+        "DescribeCreateAccountStatus": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DescribeCreateAccountStatus",
+         "value": {}
+        },
+        "DescribeOrganization": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DescribeOrganization",
+         "value": {}
+        },
+        "DescribeOrganizationalUnit": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DescribeOrganizationalUnit",
+         "value": {}
+        },
+        "DescribePolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DescribePolicy",
+         "value": {}
+        },
+        "DetachPolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.DetachPolicy",
+         "value": {}
+        },
+        "ListAccounts": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListAccounts",
+         "value": {}
+        },
+        "ListAccountsForParent": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListAccountsForParent",
+         "value": {}
+        },
+        "ListChildren": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListChildren",
+         "value": {}
+        },
+        "ListOrganizationalUnitsForParent": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListOrganizationalUnitsForParent",
+         "value": {}
+        },
+        "ListParents": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListParents",
+         "value": {}
+        },
+        "ListPolicies": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListPolicies",
+         "value": {}
+        },
+        "ListPoliciesForTarget": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListPoliciesForTarget",
+         "value": {}
+        },
+        "ListRoots": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListRoots",
+         "value": {}
+        },
+        "ListTargetsForPolicy": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.ListTargetsForPolicy",
+         "value": {}
+        },
+        "MoveAccount": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.MoveAccount",
+         "value": {}
+        },
+        "RemoveAccountFromOrganization": {
+         "summary": "X-Amz-Target: AWSOrganizationsV20161128.RemoveAccountFromOrganization",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."
+     },
+     "500": {
+      "description": "The organization transaction or backing store failed."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Organizations JSON 1.1 operations",
+    "tags": [
+     "AWS Organizations"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Organizations API (2016-11-28). Every other official operation returns HTTP 501 UnknownOperationException. One global ALL-features organization in us-east-1. The team management account is 000000000000. A native SQLite ledger records local account IDs, generation, membership and join/move/leave times. CreateAccount completes asynchronously. It creates no AWS subscription or cross-account IAM role. Explicit role names, billing access settings and tags are unsupported. The managed FullAWSAccess SCP initially attaches to every target. Up to 32 active members, 64 organizational units, five OU levels, 32 customer SCPs, five attachments per target, 256 account requests and 4,096 moves per organization. Page size 1–20. Paginated reads are scoped to the authenticated caller and query. The host may bind an existing exercise principal to a member address for DescribeOrganization and self DescribeAccount. These calls require IAM and SCP permission at the root, each OU and the account. Management is exempt. See docs/aws-organizations.md for the bounded SCP syntax and unsupported cross-service enforcement.",
+   "name": "AWS Organizations"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/organizations/2016-11-28/service-2.json",
+  "sha256": "bd82e0ce59ee28e580a4cdd76a7babc5829ae6c257d99402c36c4acaadb0d324",
+  "license": "Apache-2.0"
+ }
+}

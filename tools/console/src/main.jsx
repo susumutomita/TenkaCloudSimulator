@@ -179,20 +179,20 @@ function Console(){
   const vpcRoute=service==='vpc'?vpcConsoleRoute(location.hash):null;
   const vpcAvailable=vpcConsoleAvailability(capabilities,authenticationRequired);
   const isStandaloneVpc=service==='vpc'&&vpcRoute?.section!=='vpcs';
-  const activeVpcWrite=useRef(null);
-  const acquireVpcWrite=useCallback(()=>{
-    if(activeVpcWrite.current)return null;
+  const activeServiceWrite=useRef(null);
+  const acquireServiceWrite=useCallback(()=>{
+    if(activeServiceWrite.current)return null;
     const lease={};
-    activeVpcWrite.current=lease;
+    activeServiceWrite.current=lease;
     setSaving(true);
     return ()=>{
-      if(activeVpcWrite.current!==lease)return;
-      activeVpcWrite.current=null;
+      if(activeServiceWrite.current!==lease)return;
+      activeServiceWrite.current=null;
       setSaving(false);
     };
   },[]);
   function navigateVpc(href,{replace=false}={}){
-    if(activeVpcWrite.current || location.hash===href)return;
+    if(activeServiceWrite.current || location.hash===href)return;
     const target=vpcConsoleRoute(href);
     if(!target || !vpcAvailable[target.section] || target.region!==region)return;
     if(replace)location.replace(href);
@@ -213,7 +213,7 @@ function Console(){
         href:vpcConsoleHref(region,section,target,vpc)}]:[])];
   };
   function followVpc(href){
-    if(saving||activeVpcWrite.current)return;
+    if(saving||activeServiceWrite.current)return;
     navigateVpc(href,{replace:vpcCreating&&href===vpcConsoleHref(region)});
   }
 
@@ -224,7 +224,7 @@ function Console(){
   const request=useCallback(async(path,options={},identity=principal)=>{
     const r=await fetch(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
     if(r.status===401){location.assign('/_simulator/login');throw Error('Sign in to continue.');}
-    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message');try{const j=JSON.parse(text);message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};throw Error((value(readXML(text),'Code')||r.status)+': '+(message||text));}
+    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message');try{const j=JSON.parse(text);message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};const failure=Error((value(readXML(text),'Code')||r.status)+': '+(message||text));failure.code=r.headers.get('X-Amzn-ErrorType')?.split(':')[0];throw failure;}
     return r;
   },[principal]);
   async function signOut(){
@@ -309,7 +309,7 @@ function Console(){
   },[]);
   function navigate(next){
     if(next==='amplify'){
-      if(saving||activeVpcWrite.current||!amplifyVisible)return;
+      if(saving||activeServiceWrite.current||!amplifyVisible)return;
       const href=amplifyAppsHref(region);
       if(!href)return;
       if(location.hash===href)setNavigationVersion(v=>v+1);
@@ -317,7 +317,7 @@ function Console(){
       return;
     }
     if(next==='kinesis'){
-      if(saving||activeVpcWrite.current||!kinesisVisible)return;
+      if(saving||activeServiceWrite.current||!kinesisVisible)return;
       const href=kinesisDataStreamsHref(region);
       if(!href)return;
       if(location.hash===href)setNavigationVersion(v=>v+1);
@@ -325,31 +325,31 @@ function Console(){
       return;
     }
     if(next==='imagebuilder'){
-      if(saving||activeVpcWrite.current||!imageBuilderVisible)return;
+      if(saving||activeServiceWrite.current||!imageBuilderVisible)return;
       const href=imageBuilderDefinitionsHref(region);
       if(href&&location.hash!==href)location.hash=href;
       return;
     }
     if(next==='cloudtrail'){
-      if(saving||activeVpcWrite.current||!trailVisible)return;
+      if(saving||activeServiceWrite.current||!trailVisible)return;
       const href=cloudTrailTrailsHref(region);
       if(href&&location.hash!==href)location.hash=href;
       return;
     }
     if(next==='ssm-appconfig'){
-      if(saving||activeVpcWrite.current||!appConfigVisible)return;
+      if(saving||activeServiceWrite.current||!appConfigVisible)return;
       const href=appConfigApplicationsHref(region);
       if(href&&location.hash!==href)location.hash=href;
       return;
     }
     if(next===TIMESTREAM_PRODUCT_ID){
-      if(saving||activeVpcWrite.current)return;
+      if(saving||activeServiceWrite.current)return;
       const href=timestreamCatalogLandingHref(capabilities,region);
       if(href&&location.hash!==href)location.hash=href;
       return;
     }
     if(next==='cloudwatch')next=cloudWatchLandingService(capabilities,region,cloudWatchSession);
-    if(saving||activeVpcWrite.current||!(next==='aiops'?aiOpsAvailable:serviceAvailable(next,capabilities)))return;
+    if(saving||activeServiceWrite.current||!(next==='aiops'?aiOpsAvailable:serviceAvailable(next,capabilities)))return;
     if(next==='vpc'){navigateVpc(vpcConsoleHref(region));return;}
     const hash=hashForService(next);if(!hash)return;setVpcCreating(false);generation.current++;setNavigationVersion(v=>v+1);setService(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');setSelected([]);dismissResourceForm();
     // This transition already committed the React screen. Keep browser history
@@ -364,7 +364,7 @@ function Console(){
     setVpcCreating(open);
   }
   function changeRegion(next){
-    if(saving||activeVpcWrite.current||capabilities?.consoleScope||next===region)return;
+    if(saving||activeServiceWrite.current||capabilities?.consoleScope||next===region)return;
     if(service==='vpc'){
       const target=vpcConsoleHref(next,vpcRoute?.section||'vpcs');
       if(!target)return;
@@ -497,10 +497,10 @@ function Console(){
   const unavailable=<ContentLayout header={<Header variant="h1">{t('Console unavailable','コンソールは利用できません')}</Header>}><Alert type="info">{t('Choose an implemented service from Services. The requested console or provider scope is not available.','サービスから実装済みの機能を選択してください。指定されたコンソールまたはプロバイダー設定は利用できません。')}</Alert></ContentLayout>;
   const awsContent=amplifyCurrent?<AmplifyApps request={amplifyRequest} capabilities={capabilities}
     authenticationRequired={authenticationRequired} region={region} principal={principal} scopeKey={navigationVersion}/>
-    :kinesisCurrent?<KinesisDataStreams request={request} capabilities={capabilities}
+    :kinesisCurrent?<KinesisDataStreams request={request} capabilities={capabilities} busy={saving} acquireWrite={acquireServiceWrite}
     authenticationRequired={authenticationRequired} region={region} principal={principal} scopeKey={navigationVersion}/>:service==='cognito-idp'?<CognitoPasswordConsole key={JSON.stringify([region,principal,navigationVersion])} capabilities={capabilities}/>:service==='cloudfront'?<CloudFrontLocal key={JSON.stringify([region,principal,navigationVersion])} request={request} onSaving={setSaving}/>:service==='elasticloadbalancing'?<ElasticLoadBalancing key={JSON.stringify([region,principal,navigationVersion])} region={region} request={request} onSaving={setSaving}/>:service==='codestar-notifications'?<NotificationRules key={JSON.stringify([region,principal,navigationVersion])} region={region} request={request} onSaving={setSaving}/>:service==='autoscaling-plans'?<AutoScalingPlans key={JSON.stringify([region,principal,navigationVersion])} region={region} request={request} onSaving={setSaving}/>:service==='support'?<SupportConsole key={principal+'|'+navigationVersion} request={invokeRequest} onSaving={setSaving} authenticationRequired={authenticationRequired}/>:service==='route53'?<Route53Console key={principal+'|'+navigationVersion} request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} onSaving={setSaving}/>:service==='simpledb'?<SimpleDBView key={principal+'|'+navigationVersion} request={request} canSelect={capabilities?.services?.simpledb?.operations?.includes('Select') === true} canDelete={capabilities?.services?.simpledb?.operations?.includes('DeleteAttributes') === true}/>:service==='ssm-inventory'?<SSMInventory key={principal+'|'+navigationVersion} scope={capabilities?.consoleScope}/>:service==='ssm-documents'?<SSMDocuments key={region+'|'+principal+'|'+navigationVersion} region={region} request={request}/>:service==='ssm-session'?<SessionManager key={region+'|'+principal+'|'+navigationVersion} scope={capabilities?.consoleScope}/>:isStandaloneVpc?<VPCResourceView key={[region,principal,navigationVersion].join('|')} route={vpcRoute} region={region}
     request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} available={vpcAvailable}
-    acquireWrite={acquireVpcWrite} navigate={navigateVpc}/>:(service==='ec2'||service==='vpc')?<EC2Readonly key={service+'|'+region+'|'+principal+'|'+navigationVersion} kind={service} region={region} request={request} sessionInstance={capabilities?.consoleScope?.instanceId} onSession={()=>navigate('ssm-session')} instanceStackLaunchVisible={service==='ec2'&&instanceStackLaunchVisible(capabilities,authenticationRequired,principal)} instanceStackLaunchAllowed={service==='ec2'&&instanceStackLaunchAvailable(capabilities,authenticationRequired,principal)} vpcLifecycle={vpcLifecycleAvailable(capabilities)} vpcDetailsCapabilities={service==='vpc'?capabilities:undefined} vpcDetailsAuthenticationRequired={service==='vpc'&&authenticationRequired}
+    acquireWrite={acquireServiceWrite} navigate={navigateVpc}/>:(service==='ec2'||service==='vpc')?<EC2Readonly key={service+'|'+region+'|'+principal+'|'+navigationVersion} kind={service} region={region} request={request} sessionInstance={capabilities?.consoleScope?.instanceId} onSession={()=>navigate('ssm-session')} instanceStackLaunchVisible={service==='ec2'&&instanceStackLaunchVisible(capabilities,authenticationRequired,principal)} instanceStackLaunchAllowed={service==='ec2'&&instanceStackLaunchAvailable(capabilities,authenticationRequired,principal)} vpcLifecycle={vpcLifecycleAvailable(capabilities)} vpcDetailsCapabilities={service==='vpc'?capabilities:undefined} vpcDetailsAuthenticationRequired={service==='vpc'&&authenticationRequired}
     initialVpcCreate={service==='vpc'&&vpcCreating} initialVpcId={service==='vpc'&&breadcrumbResource?vpcRoute.target:''} onVpcCreateView={changeVpcPage} vpcSubnet={service==='vpc'&&vpcSubnetAvailable(capabilities,authenticationRequired,principal)} vpcNativeSubnets={service==='vpc'&&vpcNativeSubnetsAvailable(capabilities,authenticationRequired)} vpcNativeSubnetPublicIPv4={service==='vpc'&&vpcNativeSubnetPublicIPv4Available(capabilities,authenticationRequired)} vpcSecurityGroups={service==='vpc'&&vpcSecurityGroupsAvailable(capabilities,authenticationRequired)} vpcNativeSecurityGroups={service==='vpc'&&vpcNativeSecurityGroupsAvailable(capabilities,authenticationRequired)} vpcNativeSecurityGroupRules={service==='vpc'&&vpcNativeSecurityGroupRulesAvailable(capabilities,authenticationRequired)} vpcNetworkACLs={service==='vpc'&&vpcNetworkACLsAvailable(capabilities,authenticationRequired)} vpcRouteTables={service==='vpc'&&vpcRouteTablesAvailable(capabilities,authenticationRequired)} vpcNativeRouteTables={service==='vpc'&&vpcNativeRouteTablesAvailable(capabilities,authenticationRequired)} vpcNativeRouteAssociations={service==='vpc'&&vpcNativeRouteTableAssociationsAvailable(capabilities,authenticationRequired)} vpcNativeRouteReplacement={service==='vpc'&&vpcNativeRouteTableReplacementAvailable(capabilities,authenticationRequired)} vpcNativeIPv4RouteLimit={service==='vpc'?vpcNativeIPv4RoutesLimit(capabilities,authenticationRequired):0} vpcInternetGateways={service==='vpc'&&internetGatewaysAvailable(capabilities,authenticationRequired)} onSaving={setSaving}/>:service==='imagebuilder'?<ImageBuilderDefinitions request={request} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} scopeKey={navigationVersion}/>:service==='cloudtrail'?<CloudTrailTrails key={region+'|'+principal+'|'+navigationVersion} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} request={request}/>:service==='ssm-appconfig'?<AppConfigApplications key={region+'|'+principal+'|'+navigationVersion} capabilities={capabilities} authenticationRequired={authenticationRequired} region={region} principal={principal} request={request}/>:service==='home'?<ConsoleHome capabilities={capabilities} onNavigate={navigate} region={region} authenticationRequired={authenticationRequired} principal={principal}/>:service==='wafv2'?<WAFv2View key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='catalog'?<CatalogView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} mediaRequest={invokeRequest} ecrNativeRequest={ecrNativeRequest} ecrSettingsRequest={ecrSettingsRequest} authenticationRequired={authenticationRequired} principal={principal} catalog={capabilities?.services?.catalog} capabilities={capabilities} initialTimestreamModel={timestreamCatalogModelFromHash(location.hash)} initialTimestreamTable={timestreamCatalogTableFromHash(location.hash)} initialAIOpsCatalog={!!cloudWatchAIOpsLegacyCatalogRoute(location.hash)} onSaving={setSaving}/>:service==='dynamodb'?<DynamoDBView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='sns'?<SNSView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='sqs'?<SQSView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='cloudwatch'?<CloudWatchMetricsView key={region+'|'+principal+'|'+navigationVersion} region={region} request={request}/>:service==='aiops'?<CloudWatchAIOps
     request={request} capabilities={capabilities} region={region} authenticationRequired={authenticationRequired} principal={principal} scopeKey={navigationVersion}/>:service==='logs'?<CloudWatchLogsView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='secretsmanager'?<SecretsManagerView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving}/>:service==='kms'?<KMSView key={region+principal+navigationVersion} region={region} principal={principal} request={request} onSaving={setSaving}/>:service==='apigateway'?<APIGatewayView key={region+principal+navigationVersion} region={region} request={request} invokeRequest={invokeRequest} onSaving={setSaving}/>:service==='iam'?<IAMView key={principal+navigationVersion} request={request} onSaving={setSaving} onLambda={()=>navigate('lambda')}/>:service==='lambda'?<LambdaView key={region+principal+navigationVersion} region={region} request={request} onSaving={setSaving} onIAM={()=>navigate('iam')}/>:pageForm?<ContentLayout header={<Header variant="h1">{modalTitle}</Header>}><form onSubmit={e=>{e.preventDefault();submit()}}><Form errorText={modalError} actions={<SpaceBetween direction="horizontal" size="xs"><Button disabled={saving} onClick={close}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={saving}>{actionText}</Button></SpaceBetween>}><Container header={<Header variant="h2">{modal==='create-bucket'?t('General configuration','全般設定'):modal==='upload'?t('Files and folders','ファイルとフォルダー'):t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><Alert type="info">{t("Only the documented simulator subset is available. Unsupported AWS settings cannot be enabled.","ドキュメントに記載された機能のみ利用できます。未対応のAWS設定は有効にできません。")}</Alert>{fields}</SpaceBetween></Container></Form></form></ContentLayout>:service==='ssm'&&detail?<ContentLayout header={<Header variant="h1" actions={<SpaceBetween direction="horizontal" size="xs"><Button iconName="refresh" ariaLabel={t('Refresh parameter','パラメータを更新')} onClick={load}/><Button onClick={()=>open('parameter',{name:detail.Name,type:detail.Type,value:detail.Value,...(detail.Description!==undefined?{description:detail.Description}:{}),overwrite:true})}>{t('Edit parameter','パラメータを編集')}</Button><Button onClick={()=>open('delete',{name:detail.Name})}>{t('Delete parameter','パラメータを削除')}</Button></SpaceBetween>}>{identifier(detail.Name)}</Header>}><SpaceBetween size="l">{error&&<Alert type="error">{error}</Alert>}{message&&<Alert type="success" dismissible onDismiss={()=>setMessage('')}>{notice(message)}</Alert>}<Alert type="info">{t("Independent local simulation. Standard text parameters only.","独立したローカルシミュレーションです。Standardのテキストパラメータのみ対応しています。")}</Alert><Tabs activeTabId="overview" tabs={[{id:'overview',label:t('Overview','概要')},{id:'history',label:t('History','履歴'),disabled:true},{id:'tags',label:t('Tags','タグ'),disabled:true}]}/><Container header={<Header variant="h2">{t('Parameter details','パラメータの詳細')}</Header>}><SpaceBetween size="l"><KeyValuePairs columns={2} minColumnWidth={280} items={[{label:t('Name','名前'),value:identifier(detail.Name)},{label:'ARN',value:identifier(detail.ARN)},{label:t('Type','タイプ'),value:detail.Type},{label:t('Version','バージョン'),value:detail.Version},{label:t('Tier','階層'),value:'Standard'},{label:t('Data type','データ型'),value:detail.DataType}]}/><FormField label={t('Value','値')}><Textarea readOnly rows={4} value={detail.Value}/></FormField></SpaceBetween></Container></SpaceBetween></ContentLayout>:<SpaceBetween size="l">
         <Alert type="info" header={t('Local simulation','ローカルシミュレーション')}>{persistent?t("Your resources survive restart.","リソースは再起動後も保持されます。"):t("Your resources reset when the process stops.","プロセスが停止するとリソースがリセットされます。")} {t('This is an independent simulator, not the AWS console.','AWSコンソールとは異なる独立したシミュレーターです。')}</Alert>

@@ -15,19 +15,25 @@ import (
 var accountManagement = &Service{
 	Model: "account", Title: "AWS Account Management", IAMPrefix: "account", Issues: []int{186}, Global: true,
 	Resources: []*Resource{
+		{Kind: "account", Shape: "GetAccountInformationResponse", ID: "name", ARN: "arn:{partition}:account::{account}:account",
+			NameMember: "AccountName", Singleton: true, Limit: 1},
 		// One alternate contact per type; the type is the identity.
 		{Kind: "alternateContact", Shape: "AlternateContact", ID: "name", ARN: "arn:{partition}:account::{account}:account/alternate-contact/{name}",
 			NameMember: "AlternateContactType", Unique: true, Limit: 3},
 	},
 	Ops: []Op{
+		{Name: "GetAccountInformation", Kind: Read, Resource: "account", Check: standaloneAccount, Handle: accountProfile},
+		{Name: "PutAccountName", Kind: Put, Resource: "account", Check: standaloneAccount, Handle: accountProfile},
+		{Name: "GetContactInformation", Kind: Read, Resource: "account", Check: standaloneAccount, Handle: accountProfile},
+		{Name: "PutContactInformation", Kind: Put, Resource: "account", Check: standaloneAccount, Handle: accountProfile},
 		{Name: "PutAlternateContact", Kind: Put, Resource: "alternateContact", Lookup: "AlternateContactType", Check: standaloneAccount},
 		{Name: "GetAlternateContact", Kind: Read, Resource: "alternateContact", Lookup: "AlternateContactType", Check: standaloneAccount},
 		{Name: "DeleteAlternateContact", Kind: Delete, Resource: "alternateContact", Lookup: "AlternateContactType", Check: standaloneAccount},
 	},
 	Bounds: []string{
 		"The BILLING, OPERATIONS and SECURITY alternate contacts of the standalone simulator account are stored metadata: no email, call or notification is ever sent to them and the address and phone number are not verified.",
-		"Each contact type is authorized as arn:aws:account::000000000000:account/alternate-contact/<TYPE> because the engine stores one resource per contact, so IAM policies that name the official account ARN need a trailing wildcard to match.",
-		"AccountId is refused because the simulator account is not in an organization; contact information, account names, primary email, Region opt-in and Region listing return UnknownOperationException with HTTP 501.",
+		"The account name and primary contact are stored globally in the team's database. A new local account records its creation time. An upgraded database omits the unknown historical date. An unset primary contact returns ResourceNotFoundException.",
+		"Account operations use the standalone account ARN. Existing type-scoped alternate-contact policies continue to operate for that type, and an explicit denial on either ARN takes precedence. Organization AccountId arguments are refused. Primary email and Region opt-in and listing are unsupported.",
 	},
 }
 

@@ -95,6 +95,13 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 assert error.response['ResponseMetadata']['HTTPStatusCode'] == step['status'], (step, error.response['ResponseMetadata'])
             continue
         assert 'error' not in step, f"{fixture['client']}.{step['op']} unexpectedly succeeded"
+        if step.get('await_account'):
+            assert name == 'organizations' and step['op'] == 'describe_create_account_status'
+            expires = time.monotonic() + 15
+            while response['CreateAccountStatus']['State'] == 'IN_PROGRESS':
+                assert time.monotonic() < expires, 'Organizations account creation timed out'
+                time.sleep(0.1)
+                response = client.describe_create_account_status(**args)
         if client is primary:
             called.add(operation)
         if 'cur_delivery' in step:
@@ -183,6 +190,9 @@ def run_group(fixtures, owner_flags=()):
             for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)
+                if name == 'firehose':
+                    from firehose_records import native_case
+                    called.update(native_case())
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)

@@ -25,7 +25,10 @@ type Config struct {
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
+	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	FirehoseS3   FirehoseSink
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
@@ -68,10 +71,11 @@ type Engine struct {
 	byTarget  map[string]*binding
 	bySigning map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
-	byQuery         map[string]*binding
-	quotaHistoryKey [32]byte
-	cePageKey       [32]byte
-	ownedPrivateRDS privateRDSLifecycle // installed only by trusted native composition
+	byQuery          map[string]*binding
+	quotaHistoryKey  [32]byte
+	kinesisCursorKey [32]byte
+	cePageKey        [32]byte
+	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 }
 
 // New validates every reviewed specification against its embedded official
@@ -86,15 +90,25 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if cfg.CostExplorerMicrosPerByteDay < 0 || cfg.CostExplorerMicrosPerByteDay > 1_000_000 {
 		return nil, errors.New("the local Cost Explorer rate must be 0–1000000 micro-USD per byte per observed day")
 	}
-	s, err := newStore(db)
+	s, err := newStoreAt(db, cfg.Now())
 	if err != nil {
 		return nil, err
+	}
+	if slices.ContainsFunc(services, func(s *Service) bool { return s != nil && s.Model == "account" }) {
+		if err := initStandaloneAccount(db, cfg.Account); err != nil {
+			return nil, err
+		}
 	}
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "firehose" {
+			if _, err := db.Exec(firehoseSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -142,6 +156,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["kinesis"] {
+		if err := e.openKinesisRecords(); err != nil {
 			return nil, err
 		}
 	}
@@ -615,6 +634,10 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "denied" && b.spec.Model == "discovery" {
 		code, status = "AuthorizationErrorException", http.StatusBadRequest
 	}
+	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
+	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
@@ -749,7 +772,10 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 func (b *binding) status(code, kind string) int {
 	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
 	// model names the exception without recording its HTTP status.
-	if b.spec.Model == "service-quotas" && code == "AccessDeniedException" {
+	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
+		return http.StatusInternalServerError
+	}
+	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

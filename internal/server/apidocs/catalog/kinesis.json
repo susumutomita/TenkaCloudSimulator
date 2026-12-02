@@ -1,6 +1,33 @@
 {
  "components": {
   "schemas": {
+   "ChildShard": {
+    "additionalProperties": false,
+    "properties": {
+     "HashKeyRange": {
+      "$ref": "#/components/schemas/HashKeyRange"
+     },
+     "ParentShards": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ShardId",
+     "ParentShards",
+     "HashKeyRange"
+    ],
+    "type": "object"
+   },
    "CreateStreamInput": {
     "additionalProperties": false,
     "properties": {
@@ -82,6 +109,44 @@
     },
     "type": "object"
    },
+   "DescribeStreamInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ExclusiveStartShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Limit": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeStreamOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "StreamDescription": {
+      "$ref": "#/components/schemas/StreamDescription"
+     }
+    },
+    "required": [
+     "StreamDescription"
+    ],
+    "type": "object"
+   },
    "DescribeStreamSummaryInput": {
     "additionalProperties": false,
     "properties": {
@@ -134,6 +199,132 @@
     },
     "type": "object"
    },
+   "GetRecordsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Limit": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ShardIterator": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ShardIterator"
+    ],
+    "type": "object"
+   },
+   "GetRecordsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ChildShards": {
+      "items": {
+       "$ref": "#/components/schemas/ChildShard"
+      },
+      "type": "array"
+     },
+     "MillisBehindLatest": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextShardIterator": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Records": {
+      "items": {
+       "$ref": "#/components/schemas/Record"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Records"
+    ],
+    "type": "object"
+   },
+   "GetShardIteratorInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ShardIteratorType": {
+      "enum": [
+       "AT_SEQUENCE_NUMBER",
+       "AFTER_SEQUENCE_NUMBER",
+       "TRIM_HORIZON",
+       "LATEST",
+       "AT_TIMESTAMP"
+      ],
+      "type": "string"
+     },
+     "StartingSequenceNumber": {
+      "type": "string"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Timestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "ShardId",
+     "ShardIteratorType"
+    ],
+    "type": "object"
+   },
+   "GetShardIteratorOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ShardIterator": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "HashKeyRange": {
+    "additionalProperties": false,
+    "properties": {
+     "EndingHashKey": {
+      "type": "string"
+     },
+     "StartingHashKey": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "StartingHashKey",
+     "EndingHashKey"
+    ],
+    "type": "object"
+   },
    "IncreaseStreamRetentionPeriodInput": {
     "additionalProperties": false,
     "properties": {
@@ -154,6 +345,64 @@
     "required": [
      "RetentionPeriodHours"
     ],
+    "type": "object"
+   },
+   "ListShardsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ExclusiveStartShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1048576,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ShardFilter": {
+      "$ref": "#/components/schemas/ShardFilter"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamCreationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListShardsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1048576,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Shards": {
+      "items": {
+       "$ref": "#/components/schemas/Shard"
+      },
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "ListStreamsInput": {
@@ -237,6 +486,279 @@
     },
     "type": "object"
    },
+   "PutRecordInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "ExplicitHashKey": {
+      "type": "string"
+     },
+     "PartitionKey": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SequenceNumberForOrdering": {
+      "type": "string"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Data",
+     "PartitionKey"
+    ],
+    "type": "object"
+   },
+   "PutRecordOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "EncryptionType": {
+      "enum": [
+       "NONE",
+       "KMS"
+      ],
+      "type": "string"
+     },
+     "SequenceNumber": {
+      "type": "string"
+     },
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ShardId",
+     "SequenceNumber"
+    ],
+    "type": "object"
+   },
+   "PutRecordsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Records": {
+      "items": {
+       "$ref": "#/components/schemas/PutRecordsRequestEntry"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Records"
+    ],
+    "type": "object"
+   },
+   "PutRecordsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "EncryptionType": {
+      "enum": [
+       "NONE",
+       "KMS"
+      ],
+      "type": "string"
+     },
+     "FailedRecordCount": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Records": {
+      "items": {
+       "$ref": "#/components/schemas/PutRecordsResultEntry"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Records"
+    ],
+    "type": "object"
+   },
+   "PutRecordsRequestEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "ExplicitHashKey": {
+      "type": "string"
+     },
+     "PartitionKey": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Data",
+     "PartitionKey"
+    ],
+    "type": "object"
+   },
+   "PutRecordsResultEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "SequenceNumber": {
+      "type": "string"
+     },
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Record": {
+    "additionalProperties": false,
+    "properties": {
+     "ApproximateArrivalTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Data": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "EncryptionType": {
+      "enum": [
+       "NONE",
+       "KMS"
+      ],
+      "type": "string"
+     },
+     "PartitionKey": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SequenceNumber": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SequenceNumber",
+     "Data",
+     "PartitionKey"
+    ],
+    "type": "object"
+   },
+   "SequenceNumberRange": {
+    "additionalProperties": false,
+    "properties": {
+     "EndingSequenceNumber": {
+      "type": "string"
+     },
+     "StartingSequenceNumber": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "StartingSequenceNumber"
+    ],
+    "type": "object"
+   },
+   "Shard": {
+    "additionalProperties": false,
+    "properties": {
+     "AdjacentParentShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HashKeyRange": {
+      "$ref": "#/components/schemas/HashKeyRange"
+     },
+     "ParentShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SequenceNumberRange": {
+      "$ref": "#/components/schemas/SequenceNumberRange"
+     },
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ShardId",
+     "HashKeyRange",
+     "SequenceNumberRange"
+    ],
+    "type": "object"
+   },
+   "ShardFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "ShardId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Timestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Type": {
+      "enum": [
+       "AFTER_SHARD_ID",
+       "AT_TRIM_HORIZON",
+       "FROM_TRIM_HORIZON",
+       "AT_LATEST",
+       "AT_TIMESTAMP",
+       "FROM_TIMESTAMP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
    "StartStreamEncryptionInput": {
     "additionalProperties": false,
     "properties": {
@@ -298,6 +820,81 @@
     "required": [
      "EncryptionType",
      "KeyId"
+    ],
+    "type": "object"
+   },
+   "StreamDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "EncryptionType": {
+      "enum": [
+       "NONE",
+       "KMS"
+      ],
+      "type": "string"
+     },
+     "EnhancedMonitoring": {
+      "items": {
+       "$ref": "#/components/schemas/EnhancedMetrics"
+      },
+      "type": "array"
+     },
+     "HasMoreShards": {
+      "type": "boolean"
+     },
+     "KeyId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RetentionPeriodHours": {
+      "type": "integer"
+     },
+     "Shards": {
+      "items": {
+       "$ref": "#/components/schemas/Shard"
+      },
+      "type": "array"
+     },
+     "StreamARN": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamCreationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StreamModeDetails": {
+      "$ref": "#/components/schemas/StreamModeDetails"
+     },
+     "StreamName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StreamStatus": {
+      "enum": [
+       "CREATING",
+       "DELETING",
+       "ACTIVE",
+       "UPDATING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "StreamName",
+     "StreamARN",
+     "StreamStatus",
+     "Shards",
+     "HasMoreShards",
+     "RetentionPeriodHours",
+     "StreamCreationTimestamp",
+     "EnhancedMonitoring"
     ],
     "type": "object"
    },
@@ -548,7 +1145,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Kinesis API (2013-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Streams are stored configuration that becomes ACTIVE immediately: no shard, record, sequence number, iterator, consumer or enhanced fan-out exists, and PutRecord, GetRecords, DescribeStream, ListShards and resharding APIs return UnknownOperationException with HTTP 501. CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes accept 24 to 8760 hours without comparing them with the current period. Encryption stores the KMS key identifier without contacting KMS. Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN.",
+  "description": "Bounded simulator subset of the official Amazon Kinesis API (2013-12-02). Every other official operation returns HTTP 501 UnknownOperationException. ACTIVE streams have fixed open shards. DescribeStream and ListShards return their hash ranges. PutRecord and PutRecords persist binary data; GetShardIterator and GetRecords read it in shard sequence order. Consumers, enhanced fan-out and resharding are unsupported. CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes must move in the requested direction within 24 to 8760 hours. Expiry and stream deletion remove retained records. Encryption stores a local configuration only; record writes require an unencrypted stream. The local data plane accepts up to 64 KiB of data plus partition key per record within the 256 KiB API envelope, 1024 records/4 MiB per stream and 8192 records/16 MiB per team. A GetRecords page holds at most 100 records/256 KiB. Iterators and shard listing tokens are scoped to their stream incarnation and expire in five minutes. No AWS throughput or KMS processing is simulated. Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN.",
   "title": "Amazon Kinesis Data Streams (simulator catalog)",
   "version": "2013-12-02"
  },
@@ -568,10 +1165,16 @@
         "Kinesis_20131202.CreateStream",
         "Kinesis_20131202.DecreaseStreamRetentionPeriod",
         "Kinesis_20131202.DeleteStream",
+        "Kinesis_20131202.DescribeStream",
         "Kinesis_20131202.DescribeStreamSummary",
+        "Kinesis_20131202.GetRecords",
+        "Kinesis_20131202.GetShardIterator",
         "Kinesis_20131202.IncreaseStreamRetentionPeriod",
+        "Kinesis_20131202.ListShards",
         "Kinesis_20131202.ListStreams",
         "Kinesis_20131202.ListTagsForResource",
+        "Kinesis_20131202.PutRecord",
+        "Kinesis_20131202.PutRecords",
         "Kinesis_20131202.StartStreamEncryption",
         "Kinesis_20131202.StopStreamEncryption",
         "Kinesis_20131202.TagResource",
@@ -598,12 +1201,28 @@
          "summary": "X-Amz-Target: Kinesis_20131202.DeleteStream",
          "value": {}
         },
+        "DescribeStream": {
+         "summary": "X-Amz-Target: Kinesis_20131202.DescribeStream",
+         "value": {}
+        },
         "DescribeStreamSummary": {
          "summary": "X-Amz-Target: Kinesis_20131202.DescribeStreamSummary",
          "value": {}
         },
+        "GetRecords": {
+         "summary": "X-Amz-Target: Kinesis_20131202.GetRecords",
+         "value": {}
+        },
+        "GetShardIterator": {
+         "summary": "X-Amz-Target: Kinesis_20131202.GetShardIterator",
+         "value": {}
+        },
         "IncreaseStreamRetentionPeriod": {
          "summary": "X-Amz-Target: Kinesis_20131202.IncreaseStreamRetentionPeriod",
+         "value": {}
+        },
+        "ListShards": {
+         "summary": "X-Amz-Target: Kinesis_20131202.ListShards",
          "value": {}
         },
         "ListStreams": {
@@ -612,6 +1231,14 @@
         },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: Kinesis_20131202.ListTagsForResource",
+         "value": {}
+        },
+        "PutRecord": {
+         "summary": "X-Amz-Target: Kinesis_20131202.PutRecord",
+         "value": {}
+        },
+        "PutRecords": {
+         "summary": "X-Amz-Target: Kinesis_20131202.PutRecords",
          "value": {}
         },
         "StartStreamEncryption": {
@@ -668,6 +1295,335 @@
      "Amazon Kinesis Data Streams"
     ]
    }
+  },
+  "/#DescribeStream": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisDescribeStream",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.DescribeStream",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.DescribeStream",
+       "enum": [
+        "Kinesis_20131202.DescribeStream"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "StreamName": "example-stream"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeStreamInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeStreamOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "DescribeStream",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
+  },
+  "/#GetRecords": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisGetRecords",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.GetRecords",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.GetRecords",
+       "enum": [
+        "Kinesis_20131202.GetRecords"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "Limit": 25,
+        "ShardIterator": "paste-a-current-shard-iterator"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/GetRecordsInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/GetRecordsOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "GetRecords",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
+  },
+  "/#GetShardIterator": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisGetShardIterator",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.GetShardIterator",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.GetShardIterator",
+       "enum": [
+        "Kinesis_20131202.GetShardIterator"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "ShardId": "shardId-000000000000",
+        "ShardIteratorType": "TRIM_HORIZON",
+        "StreamName": "example-stream"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/GetShardIteratorInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/GetShardIteratorOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "GetShardIterator",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
+  },
+  "/#ListShards": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisListShards",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.ListShards",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.ListShards",
+       "enum": [
+        "Kinesis_20131202.ListShards"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "StreamName": "example-stream"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/ListShardsInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/ListShardsOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "ListShards",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
+  },
+  "/#PutRecord": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisPutRecord",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.PutRecord",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.PutRecord",
+       "enum": [
+        "Kinesis_20131202.PutRecord"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "Data": "c2NhbGFy",
+        "PartitionKey": "example",
+        "StreamName": "example-stream"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/PutRecordInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/PutRecordOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "PutRecord",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
+  },
+  "/#PutRecords": {
+   "post": {
+    "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
+    "operationId": "kinesisPutRecords",
+    "parameters": [
+     {
+      "example": "Kinesis_20131202.PutRecords",
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "default": "Kinesis_20131202.PutRecords",
+       "enum": [
+        "Kinesis_20131202.PutRecords"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "example": {
+        "Records": [
+         {
+          "Data": "c2NhbGFy",
+          "PartitionKey": "example"
+         }
+        ],
+        "StreamName": "example-stream"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/PutRecordsInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "$ref": "#/components/schemas/PutRecordsOutput"
+        }
+       }
+      },
+      "description": "Actual response from the local stream."
+     },
+     "400": {
+      "description": "Modeled Kinesis exception."
+     }
+    },
+    "summary": "PutRecords",
+    "tags": [
+     "Amazon Kinesis Data Streams"
+    ]
+   }
   }
  },
  "servers": [
@@ -678,7 +1634,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Kinesis API (2013-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Streams are stored configuration that becomes ACTIVE immediately: no shard, record, sequence number, iterator, consumer or enhanced fan-out exists, and PutRecord, GetRecords, DescribeStream, ListShards and resharding APIs return UnknownOperationException with HTTP 501. CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes accept 24 to 8760 hours without comparing them with the current period. Encryption stores the KMS key identifier without contacting KMS. Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN.",
+   "description": "Bounded simulator subset of the official Amazon Kinesis API (2013-12-02). Every other official operation returns HTTP 501 UnknownOperationException. ACTIVE streams have fixed open shards. DescribeStream and ListShards return their hash ranges. PutRecord and PutRecords persist binary data; GetShardIterator and GetRecords read it in shard sequence order. Consumers, enhanced fan-out and resharding are unsupported. CreateStream needs ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND (stored with 4 open shards); WarmThroughputMiBps is refused. Retention changes must move in the requested direction within 24 to 8760 hours. Expiry and stream deletion remove retained records. Encryption stores a local configuration only; record writes require an unencrypted stream. The local data plane accepts up to 64 KiB of data plus partition key per record within the 256 KiB API envelope, 1024 records/4 MiB per stream and 8192 records/16 MiB per team. A GetRecords page holds at most 100 records/256 KiB. Iterators and shard listing tokens are scoped to their stream incarnation and expire in five minutes. No AWS throughput or KMS processing is simulated. Name-based tag APIs (AddTagsToStream, RemoveTagsFromStream, ListTagsForStream) are not implemented; use TagResource, UntagResource and ListTagsForResource with the stream ARN.",
    "name": "Amazon Kinesis Data Streams"
   }
  ],

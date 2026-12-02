@@ -5560,6 +5560,32 @@ REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'] = {
     'internal/gcp/catalog/spec.go',
 }
 
+BASE_MODELS.add('FirehoseS3Delivery')
+BASE_INVARIANTS['FirehoseS3Delivery'] = {
+    'TypeOK', 'Admission', 'BufferedOrder',
+    'PeerIsolation', 'FirstVisible', 'FailureFrame',
+    'ExactInternalRetry', 'GenerationBound', 'ProducerReplay',
+    'Retirement', 'MixedRetention',
+}
+REQUIRED_MUTANTS['FirehoseS3Delivery'] = {
+    'AdmitLegacy', 'AdmitUntrusted', 'AdmitWrongRegion',
+    'AdmitPassDeny', 'AdmitS3Deny', 'AdmitNewRole',
+    'AdmitNewBucket', 'AcceptUnauthorizedProducer', 'ReverseAppend',
+    'SkipPeerIsolation', 'IgnoreTimerFlush', 'IgnoreSizeFlush',
+    'IgnoreImmediateFlush', 'DeliverOnRevoke', 'DeliverOnReplaceRole',
+    'DeliverOnReplaceBucket', 'PublishOnCancel', 'PublishOnFailS3',
+    'FailToClearAcceptedRecords', 'PrematureReceipt', 'AggregatePeerBytes',
+    'LoseRestartQueue', 'RetryDuplicatesDeliveredBatch', 'ReplaceRoleInRetry',
+    'ReplaceBucketInRetry', 'DeduplicateExplicitProducerRetry', 'KeepExpiredQueue',
+    'DeleteOutputWithStream', 'RollbackExpiryOnDeniedDelivery', 'ExpireYoungerTogether',
+}
+REQUIRED_SOURCE_SCOPES['FirehoseS3Delivery'] = {
+    'cmd/simulator/main.go', 'internal/aws/catalog/engine.go', 'internal/aws/catalog/firehose_delivery.go',
+    'internal/aws/catalog/semantics.go', 'internal/aws/catalog/services_data.go', 'internal/aws/firehose_delivery.go', 'internal/aws/s3_versions.go',
+    'internal/aws/iam_roles.go', 'internal/server/sakura_provider.go', 'internal/server/server.go',
+    'tools/console/src/firehose-records.jsx',
+}
+
 BASE_MODELS.add('CloudTraceObservations')
 BASE_INVARIANTS['CloudTraceObservations'] = {
     'TypeOK', 'FirstPageOrdered', 'PendingInvisible', 'AdmitEligible', 'CallerBound',
@@ -7001,6 +7027,178 @@ REQUIRED_SOURCE_SCOPES['PCSQueueAssociations'] = {
 }
 
 
+BASE_MODELS.add('OrganizationsMembership')
+BASE_INVARIANTS['OrganizationsMembership'] = {
+    'NoOrphanAttachments',
+    'TypeOK',
+    'RefusalAtomic',
+    'OtherTeamPreserved',
+    'ActualDirectory',
+    'CreationReceipt',
+    'NativeGeneration',
+    'OneCorrectParent',
+    'MembershipHistory',
+}
+REQUIRED_MUTANTS['OrganizationsMembership'] = {
+    'LeaveOneTargetLink',
+    'SkipIAM',
+    'SkipSource',
+    'SkipCommit',
+    'ChangePeer',
+    'SkipRoot',
+    'DropOU',
+    'CompleteAtSubmission',
+    'KeepPending',
+    'WrongGeneration',
+    'JoinWrongParent',
+    'LoseMovedParent',
+    'DropMoveEvent',
+    'KeepLeftMember',
+    'EraseHistoryAtLeave',
+    'KeepDeletedOrg',
+}
+REQUIRED_SOURCE_SCOPES['OrganizationsMembership'] = {
+    'internal/aws/organizations/recovery_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/organizations/transaction_test.go',
+    'internal/aws/organizations/scp.go',
+    'internal/server/organizations_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/organizations.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/organizations.json',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/apidocs/catalog/organizations.json',
+    'internal/aws/organizations/organizations_test.go',
+    'test/e2e/catalog_fixtures/organizations.json',
+    'test/e2e/organizations_console.py',
+    'internal/aws/organizations/store.go',
+    'internal/aws/organizations/accounts.go',
+    'internal/aws/organizations/lists.go',
+    'internal/aws/organizations/tree.go',
+    'test/e2e/aws_catalog_fixtures.py',
+}
+
+
+BASE_MODELS.add('OrganizationsSCP')
+BASE_INVARIANTS['OrganizationsSCP'] = {
+    'TypeOK',
+    'MemberDecision',
+    'ManagementDecision',
+    'UnknownPrincipalDenied',
+}
+REQUIRED_MUTANTS['OrganizationsSCP'] = {
+    'IgnoreMemberIAM',
+    'IgnoreManagementIAM',
+    'IgnoreMemberOwnership',
+    'IgnoreAllSCP',
+    'DropRoot',
+    'DropAccount',
+    'IgnoreOU',
+    'ApplyOldOU',
+    'IgnoreNarrowAction',
+    'DenyAsAllow',
+    'ConstrainManagement',
+    'AllowUnknown',
+}
+REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
+    'internal/aws/organizations/recovery_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/organizations/transaction_test.go',
+    'internal/server/organizations_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/organizations.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/organizations.json',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/apidocs/catalog/organizations.json',
+    'internal/aws/organizations/organizations_test.go',
+    'test/e2e/catalog_fixtures/organizations.json',
+    'test/e2e/organizations_console.py',
+    'cmd/simulator/main.go',
+    'internal/aws/organizations/store.go',
+    'internal/aws/organizations/tree.go',
+    'internal/aws/organizations/scp.go',
+    'internal/aws/organizations/lists.go',
+}
+
+
+REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/resource-group-members.jsx',
+    'tools/console/src/gcp-catalog.jsx',
+    'tools/console/src/main.jsx',
+    'tools/console/src/cloudwatch-metrics.jsx',
+    'tools/console/src/cloudwatch-metrics.mjs',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/organizations.mjs',
+    'tools/console/src/organizations.jsx',
+    'test/e2e/organizations_console.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('KinesisStreamRecords')
+BASE_INVARIANTS['KinesisStreamRecords'] = {
+    'TypeOK',
+    'BatchAgreement',
+    'IteratorAgreement',
+    'RestartKeepsPosition',
+    'RetentionAgreement',
+    'ScopedRecordView',
+}
+REQUIRED_MUTANTS['KinesisStreamRecords'] = {
+    'IgnoreWriteIAM',
+    'AcknowledgeRolledBack',
+    'RejectPartialBatch',
+    'ReportWholeBatch',
+    'CorruptRecordBytes',
+    'PublishWrongShard',
+    'ReuseSequence',
+    'ReadAsDenied',
+    'ReadOtherTeam',
+    'ReadOtherRegion',
+    'ReuseDeletedStream',
+    'ReadExpiredIterator',
+    'MixShards',
+    'SkipFirstRecord',
+    'RepeatCursor',
+    'LoseIteratorOnRestart',
+    'RestoreExpiredAfterExtension',
+    'RetainExpiredAfterShrink',
+    'ChangeRetentionOnFailure',
+    'PublishLateShardRead',
+}
+REQUIRED_SOURCE_SCOPES['KinesisStreamRecords'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/kinesis_io.go',
+    'internal/aws/catalog/kinesis_records.go',
+    'internal/aws/catalog/kinesis_shards.go',
+    'internal/aws/catalog/kinesis_reference.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/kinesis.json',
+    'internal/aws/catalog/openapi.go',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/kinesis-data-streams.jsx',
+    'tools/console/src/kinesis-data-streams.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/kinesis-stream-records.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -7356,3 +7554,90 @@ BASE_MODELS.add('CloudWatchAlarmEvaluation')
 BASE_INVARIANTS['CloudWatchAlarmEvaluation'] = {'AcknowledgedAtomic', 'FreshIdentity', 'PeerFrame', 'NoStagedPublish', 'TypeOK', 'MeasuredValueExact', 'RefusedFrame', 'ActualSampleState', 'UpdatePreservesState', 'DeleteKeepsSamples', 'InitialState'}
 REQUIRED_MUTANTS['CloudWatchAlarmEvaluation'] = {'AdmitCanceledWrite', 'AdmitDeniedWrite', 'AdoptOldAlarmState', 'DeduplicateObservations', 'DeleteMetricSamples', 'EvaluateDeniedRead', 'FabricateAlarm', 'IgnoreMetricScope', 'IgnoreUnit', 'IncludeEndBoundary', 'IncludeOldWindow', 'InventMeasuredZero', 'MaximumUsesMinimum', 'MinimumUsesMaximum', 'MutatePeer', 'PublishBeforeCommit', 'PublishFailedSamples', 'ResetStateOnUpdate', 'ReuseRetiredIdentity', 'SeparateSampleFromState', 'SumUsesAverage', 'ThresholdEqualityWrong', 'UnweightedAverage'}
 REQUIRED_SOURCE_SCOPES['CloudWatchAlarmEvaluation'] = {'internal/server/server.go', 'internal/aws/cloudwatchmetrics/store.go', 'internal/aws/cloudwatch_metrics_gateway.go', 'internal/aws/cloudwatchmetrics/alarm_store.go', 'internal/aws/cloudwatchmetrics/http.go', 'internal/aws/cloudwatchmetrics/alarm_form.go', 'internal/aws/cloudwatchmetrics/alarm_http.go'}
+
+BASE_MODELS.add('ECRTagMutabilitySetting')
+BASE_INVARIANTS['ECRTagMutabilitySetting'] = {
+    'TypeOK',
+    'DarkHostRemainsDark',
+    'OnlyPlainSelection',
+    'RequestAllowed',
+    'CurrentExactVersion',
+    'AtomicWriteOnlyOneSetting',
+    'NoWritesOnRefusal',
+    'StaleDiscardsDraft',
+    'PrivateReceiptIsFresh',
+    'VerifiedNeedsPrivateAndNative',
+    'CurrentViewOnly',
+}
+REQUIRED_MUTANTS['ECRTagMutabilitySetting'] = {
+    'ExposeDarkHost',
+    'RouteOnDarkHost',
+    'IssueFilteredVersion',
+    'IgnoreTransport',
+    'IgnoreWriteIAM',
+    'IgnoreEditorLifetime',
+    'IgnoreTarget',
+    'IgnoreIncarnation',
+    'IgnoreRevision',
+    'WriteOnStale',
+    'ChangePeerRow',
+    'RetainStaleDraft',
+    'AcceptReusedReplyTag',
+    'AckIsVerification',
+    'AcceptWrongReadback',
+    'PublishRetiredView',
+}
+REQUIRED_SOURCE_SCOPES['ECRTagMutabilitySetting'] = {
+    'cmd/simulator/main.go',
+    'internal/aws/catalog/ecr_tag_mutability.go',
+    'internal/server/ecr_tag_mutability.go',
+    'internal/server/ecr_tag_mutability_standalone.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/ecr-tag-mutability.jsx',
+    'tools/console/src/ecr-tag-mutability.mjs',
+    'tools/console/src/main.jsx',
+}
+
+BASE_MODELS.add('StandaloneAccountProfile')
+BASE_INVARIANTS['StandaloneAccountProfile'] = {
+    'TypeOK',
+    'CreationHistory',
+    'FailedWriteFrame',
+    'NameOnly',
+    'CompleteReplacement',
+    'OneAlternate',
+    'LocalRead',
+    'PrivateRead',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['StandaloneAccountProfile'] = {
+    'MutateWithoutPolicySnapshot',
+    'AssignCreationDateOnUpgrade',
+    'LoseFreshCreationDate',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'LoseNameChange',
+    'RetainOptionalContactField',
+    'DeleteSiblingContact',
+    'LeakForeignProfile',
+    'ReturnInitialName',
+    'AlterPeerOnReopen',
+}
+REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/standalone_account.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'tools/console/src/account-profile.jsx',
+    'tools/console/src/catalog.jsx',
+}

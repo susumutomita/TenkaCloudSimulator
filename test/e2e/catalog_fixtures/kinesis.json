@@ -17,19 +17,30 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${stream}", "Tags": {"cost": "lab"}}},
   {"op": "untag_resource", "args": {"ResourceARN": "${stream}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${stream}"}, "expect": {"Tags": [{"Key": "cost", "Value": "lab"}]}},
-  {"op": "put_record", "args": {"StreamName": "fixture-clicks", "Data": "aGVsbG8=", "PartitionKey": "k"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_record", "args": {"StreamName": "fixture-clicks", "PartitionKey": "k", "Data": "kms-disabled"}, "error": "InvalidArgumentException"},
+  {"op": "describe_stream", "args": {"StreamName": "fixture-events", "Limit": 1}, "expect": {"StreamDescription.HasMoreShards": true, "StreamDescription.Shards#count": 1}},
+  {"op": "list_shards", "args": {"StreamName": "fixture-events", "MaxResults": 1}, "expect": {"Shards[0].ShardId": "shardId-000000000000"}, "save": {"shardsPage": "NextToken"}},
+  {"op": "list_shards", "args": {"NextToken": "${shardsPage}"}, "expect": {"Shards#count": 3}},
+  {"op": "put_record", "args": {"StreamName": "fixture-events", "Data": "first native record", "PartitionKey": "group", "ExplicitHashKey": "0"}, "save": {"seq1": "SequenceNumber", "shard": "ShardId"}},
+  {"op": "put_records", "args": {"StreamName": "fixture-events", "Records": [{"Data": "second native record", "PartitionKey": "group", "ExplicitHashKey": "0"}, {"Data": "other shard", "PartitionKey": "peer", "ExplicitHashKey": "340282366920938463463374607431768211455"}]}, "expect": {"FailedRecordCount": 0, "Records[0].ShardId": "${shard}", "Records[1].ShardId": "shardId-000000000003"}, "save": {"seq2": "Records[0].SequenceNumber"}},
+  {"op": "get_shard_iterator", "args": {"StreamName": "fixture-events", "ShardId": "${shard}", "ShardIteratorType": "TRIM_HORIZON"}, "save": {"it": "ShardIterator"}},
+  {"op": "get_records", "args": {"ShardIterator": "${it}", "Limit": 1}, "expect": {"Records#count": 1, "Records[0].SequenceNumber": "${seq1}"}, "expect_utf8_bytes": {"Records[0].Data": "first native record"}, "save": {"nextRecord": "NextShardIterator"}},
+  {"op": "split_shard", "args": {"StreamName": "fixture-events", "ShardToSplit": "${shard}", "NewStartingHashKey": "42"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_stream_summary", "args": {"StreamName": "fixture-missing"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
-  {"op": "list_streams", "args": {}, "expect": {"StreamNames#count": 0}}
+  {"op": "list_streams", "args": {}, "expect": {"StreamNames#count": 0}},
+  {"op": "get_shard_iterator", "args": {"StreamName": "fixture-events", "ShardId": "shardId-000000000000", "ShardIteratorType": "TRIM_HORIZON"}, "error": "ResourceNotFoundException"}
  ],
  "after_restart": [
   {"op": "describe_stream_summary", "args": {"StreamName": "fixture-clicks"}, "expect": {"StreamDescriptionSummary.StreamModeDetails.StreamMode": "ON_DEMAND", "StreamDescriptionSummary.EncryptionType": "KMS"}},
-  {"op": "describe_stream_summary", "args": {"StreamName": "fixture-events"}, "expect": {"StreamDescriptionSummary.EncryptionType": "NONE", "StreamDescriptionSummary.OpenShardCount": 4}}
+  {"op": "describe_stream_summary", "args": {"StreamName": "fixture-events"}, "expect": {"StreamDescriptionSummary.EncryptionType": "NONE", "StreamDescriptionSummary.OpenShardCount": 4}},
+  {"op": "get_records", "args": {"ShardIterator": "${nextRecord}"}, "expect": {"Records#count": 1, "Records[0].SequenceNumber": "${seq2}", "MillisBehindLatest": 0}, "expect_utf8_bytes": {"Records[0].Data": "second native record"}}
  ],
  "cleanup": [
   {"op": "delete_stream", "args": {"StreamName": "fixture-clicks", "EnforceConsumerDeletion": true}},
   {"op": "delete_stream", "args": {"StreamARN": "arn:aws:kinesis:us-east-1:000000000000:stream/fixture-events"}},
-  {"op": "list_streams", "args": {}, "expect": {"StreamNames#count": 0}}
+  {"op": "list_streams", "args": {}, "expect": {"StreamNames#count": 0}},
+  {"op": "get_records", "args": {"ShardIterator": "${it}"}, "error": "ResourceNotFoundException"}
  ]
 }

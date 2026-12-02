@@ -40,6 +40,8 @@ KNOWN_VALIDATION = {
     'scripts/check-native-provenance.py',
     'scripts/get-audit-tools.py', 'scripts/test-coverage-gate.py', 'scripts/update-go-notices.py',
     'scripts/requirements-test.txt',
+    # Node dependencies for the external platform integration test runner.
+    'tools/platform/package.json', 'tools/platform/package-lock.json',
     'scripts/requirements-azure-queue-test.txt',  # Test-only pinned SDK wheel; not a runtime dependency.
 }
 NONFORMAL = {

@@ -2,7 +2,7 @@
  {
   "model": "account",
   "official": 14,
-  "operations": 3,
+  "operations": 7,
   "protocol": "rest-json",
   "title": "AWS Account Management"
  },
@@ -499,7 +499,7 @@
  {
   "model": "firehose",
   "official": 12,
-  "operations": 6,
+  "operations": 8,
   "protocol": "json",
   "title": "Amazon Data Firehose"
  },
@@ -702,7 +702,7 @@
  {
   "model": "kinesis",
   "official": 39,
-  "operations": 12,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kinesis Data Streams"
  },
@@ -894,6 +894,13 @@
   "operations": 4,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
+ },
+ {
+  "model": "organizations",
+  "official": 63,
+  "operations": 25,
+  "protocol": "json",
+  "title": "AWS Organizations"
  },
  {
   "model": "outposts",
