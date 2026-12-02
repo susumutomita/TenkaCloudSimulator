@@ -25,6 +25,8 @@ type Config struct {
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
+	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -754,7 +756,7 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 func (b *binding) status(code, kind string) int {
 	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
 	// model names the exception without recording its HTTP status.
-	if b.spec.Model == "service-quotas" && code == "AccessDeniedException" {
+	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

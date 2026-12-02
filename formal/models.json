@@ -6253,7 +6253,12 @@
         "tools/console/src/main.jsx",
         "tools/console/src/cloudwatch-metrics.jsx",
         "tools/console/src/cloudwatch-metrics.mjs",
-        "tools/console/src/console-navigation.mjs"
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/organizations.mjs",
+        "tools/console/src/organizations.jsx",
+        "test/e2e/organizations_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {
@@ -45857,6 +45862,396 @@
             }
           ],
           "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
+      "id": "OrganizationsMembership",
+      "model": "formal/OrganizationsMembership.tla",
+      "config": "formal/OrganizationsMembership.cfg",
+      "bounds": "Two teams each create one organization and OU, submit and complete a member request, move the member, remove it, then remove the empty OU and organization. Each step may be refused for IAM, invalid source or failed storage. The sequence of completed transitions is retained after removal. Each current member can independently acquire a second direct SCP before removal. A committed removal must retire all direct policy links.",
+      "properties": [
+        "TypeOK",
+        "RefusalAtomic",
+        "OtherTeamPreserved",
+        "ActualDirectory",
+        "CreationReceipt",
+        "NativeGeneration",
+        "OneCorrectParent",
+        "MembershipHistory",
+        "NoOrphanAttachments"
+      ],
+      "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/organizations.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/organizations.json",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/apidocs/catalog/organizations.json",
+        "internal/aws/organizations/organizations_test.go",
+        "test/e2e/catalog_fixtures/organizations.json",
+        "test/e2e/organizations_console.py",
+        "internal/aws/organizations/store.go",
+        "internal/aws/organizations/accounts.go",
+        "internal/aws/organizations/lists.go",
+        "internal/aws/organizations/tree.go",
+        "test/e2e/aws_catalog_fixtures.py",
+        "internal/server/organizations_test.go",
+        "internal/aws/organizations/transaction_test.go",
+        "internal/aws/organizations/scp.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/organizations/recovery_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipIAM",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == TRUE /\\ source /\\ storeOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "SkipSource",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == authorized /\\ TRUE /\\ storeOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "SkipCommit",
+          "edits": [
+            {
+              "old": "permit == authorized /\\ source /\\ storeOK",
+              "new": "permit == authorized /\\ source /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalAtomic"
+        },
+        {
+          "id": "ChangePeer",
+          "edits": [
+            {
+              "old": "[records EXCEPT ![t]=Advance(k,t,@)]",
+              "new": "[p \\in Teams |-> Advance(k,t,records[p])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OtherTeamPreserved"
+        },
+        {
+          "id": "SkipRoot",
+          "edits": [
+            {
+              "old": "!.org=TRUE",
+              "new": "!.org=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "DropOU",
+          "edits": [
+            {
+              "old": "!.unit=TRUE",
+              "new": "!.unit=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "CompleteAtSubmission",
+          "edits": [
+            {
+              "old": "!.receipt=1",
+              "new": "!.receipt=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationReceipt"
+        },
+        {
+          "id": "KeepPending",
+          "edits": [
+            {
+              "old": "!.receipt=2, !.generation",
+              "new": "!.receipt=1, !.generation",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreationReceipt"
+        },
+        {
+          "id": "WrongGeneration",
+          "edits": [
+            {
+              "old": "!.generation=t",
+              "new": "!.generation=3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeGeneration"
+        },
+        {
+          "id": "JoinWrongParent",
+          "edits": [
+            {
+              "old": "!.parent=1",
+              "new": "!.parent=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "LoseMovedParent",
+          "edits": [
+            {
+              "old": "!.parent=2",
+              "new": "!.parent=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "DropMoveEvent",
+          "edits": [
+            {
+              "old": "Append(@,2)",
+              "new": "@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipHistory"
+        },
+        {
+          "id": "KeepLeftMember",
+          "edits": [
+            {
+              "old": "!.parent=0",
+              "new": "!.parent=2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCorrectParent"
+        },
+        {
+          "id": "EraseHistoryAtLeave",
+          "edits": [
+            {
+              "old": "Append(@,3)",
+              "new": " <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipHistory"
+        },
+        {
+          "id": "KeepDeletedOrg",
+          "edits": [
+            {
+              "old": "!.org=FALSE",
+              "new": "!.org=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActualDirectory"
+        },
+        {
+          "id": "LeaveOneTargetLink",
+          "edits": [
+            {
+              "old": "!.links=0]",
+              "new": "!.links=IF r.links=2 THEN 1 ELSE 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAttachments"
+        }
+      ]
+    },
+    {
+      "id": "OrganizationsSCP",
+      "model": "formal/OrganizationsSCP.tla",
+      "config": "formal/OrganizationsSCP.cfg",
+      "bounds": "Root, one OU and one member account. The member can be at root or inside the OU. Independently mutable effective policy modes allow both actions, only the organization read, or deny both. Evaluate both native read classes with independent IAM, ownership and caller role decisions.",
+      "properties": [
+        "TypeOK",
+        "MemberDecision",
+        "ManagementDecision",
+        "UnknownPrincipalDenied"
+      ],
+      "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/organizations.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/organizations.json",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/apidocs/catalog/index.json",
+        "internal/server/apidocs/catalog/organizations.json",
+        "internal/aws/organizations/organizations_test.go",
+        "test/e2e/catalog_fixtures/organizations.json",
+        "test/e2e/organizations_console.py",
+        "cmd/simulator/main.go",
+        "internal/aws/organizations/store.go",
+        "internal/aws/organizations/tree.go",
+        "internal/aws/organizations/scp.go",
+        "internal/aws/organizations/lists.go",
+        "internal/server/organizations_test.go",
+        "internal/aws/organizations/transaction_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/organizations/recovery_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreMemberIAM",
+          "edits": [
+            {
+              "old": "iam /\\ (role=\"management\" \\/ member)",
+              "new": "(iam /\\ role=\"management\") \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreManagementIAM",
+          "edits": [
+            {
+              "old": "iam /\\ (role=\"management\" \\/ member)",
+              "new": "role=\"management\" \\/ (iam /\\ member)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementDecision"
+        },
+        {
+          "id": "IgnoreMemberOwnership",
+          "edits": [
+            {
+              "old": "role=\"member\" /\\ owner /\\ allow",
+              "new": "role=\"member\" /\\ TRUE /\\ allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreAllSCP",
+          "edits": [
+            {
+              "old": "role=\"member\" /\\ owner /\\ allow",
+              "new": "role=\"member\" /\\ owner /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DropRoot",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "IF inside THEN Levels\\{\"root\"} ELSE {\"account\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DropAccount",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "IF inside THEN Levels\\{\"account\"} ELSE {\"root\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreOU",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "Levels\\{\"ou\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "ApplyOldOU",
+          "edits": [
+            {
+              "old": "IF inside THEN Levels ELSE Levels\\{\"ou\"}",
+              "new": "Levels",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "IgnoreNarrowAction",
+          "edits": [
+            {
+              "old": "policies[l]=\"narrow\" /\\ a=\"org\"",
+              "new": "policies[l]=\"narrow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "DenyAsAllow",
+          "edits": [
+            {
+              "old": "policies[l]=\"full\" \\/",
+              "new": "policies[l]#\"narrow\" \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberDecision"
+        },
+        {
+          "id": "ConstrainManagement",
+          "edits": [
+            {
+              "old": "role=\"management\" \\/ member",
+              "new": "(role=\"management\" /\\ allow) \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ManagementDecision"
+        },
+        {
+          "id": "AllowUnknown",
+          "edits": [
+            {
+              "old": "role=\"management\" \\/ member",
+              "new": "role#\"member\" \\/ member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnknownPrincipalDenied"
         }
       ]
     }
