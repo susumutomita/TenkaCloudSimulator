@@ -19,6 +19,7 @@ import Cloud9Memberships from './cloud9-memberships.jsx';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
+import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
 import CostExplorer from './cost-explorer.jsx';
 import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
@@ -316,7 +317,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope){
-  if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
+  if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol','organizations'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   pipelineList.current=null;
   if(!token)setPager({tokens:[''],index:0});
   try{
@@ -597,14 +598,14 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <Alert type="info">{t('The regional Timestream table view is unavailable.','リージョンの Timestream テーブルビューは利用できません。')}</Alert>}
  </SpaceBetween>;
  }
- if(['service-quotas','cloudcontrol'].includes(service?.model))return <SpaceBetween size="l">
+ if(['service-quotas','cloudcontrol','organizations'].includes(service?.model))return <SpaceBetween size="l">
   <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
    <CloudControl key={region} request={request} region={region} t={t} beginWrite={()=>{
     if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
     return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
    }}/> : <Alert type="info">{t('Cloud Control operations are unavailable.','Cloud Control の操作は利用できません。')}</Alert>) :
-   quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
+   service.model==='organizations'?<Organizations key={region} request={request} region={region} onSaving={onSaving}/>:quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
  </SpaceBetween>;
  const singular=kindName(resource),many=appBlock?t('App blocks','App Block'):plural(singular);
  const createLabel=appBlock?t('Create app block','App Block を作成'):t('Create ','作成: ')+phrase(singular);

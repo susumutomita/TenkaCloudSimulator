@@ -7001,6 +7001,124 @@ REQUIRED_SOURCE_SCOPES['PCSQueueAssociations'] = {
 }
 
 
+BASE_MODELS.add('OrganizationsMembership')
+BASE_INVARIANTS['OrganizationsMembership'] = {
+    'NoOrphanAttachments',
+    'TypeOK',
+    'RefusalAtomic',
+    'OtherTeamPreserved',
+    'ActualDirectory',
+    'CreationReceipt',
+    'NativeGeneration',
+    'OneCorrectParent',
+    'MembershipHistory',
+}
+REQUIRED_MUTANTS['OrganizationsMembership'] = {
+    'LeaveOneTargetLink',
+    'SkipIAM',
+    'SkipSource',
+    'SkipCommit',
+    'ChangePeer',
+    'SkipRoot',
+    'DropOU',
+    'CompleteAtSubmission',
+    'KeepPending',
+    'WrongGeneration',
+    'JoinWrongParent',
+    'LoseMovedParent',
+    'DropMoveEvent',
+    'KeepLeftMember',
+    'EraseHistoryAtLeave',
+    'KeepDeletedOrg',
+}
+REQUIRED_SOURCE_SCOPES['OrganizationsMembership'] = {
+    'internal/aws/organizations/recovery_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/organizations/transaction_test.go',
+    'internal/aws/organizations/scp.go',
+    'internal/server/organizations_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/organizations.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/organizations.json',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/apidocs/catalog/organizations.json',
+    'internal/aws/organizations/organizations_test.go',
+    'test/e2e/catalog_fixtures/organizations.json',
+    'test/e2e/organizations_console.py',
+    'internal/aws/organizations/store.go',
+    'internal/aws/organizations/accounts.go',
+    'internal/aws/organizations/lists.go',
+    'internal/aws/organizations/tree.go',
+    'test/e2e/aws_catalog_fixtures.py',
+}
+
+
+BASE_MODELS.add('OrganizationsSCP')
+BASE_INVARIANTS['OrganizationsSCP'] = {
+    'TypeOK',
+    'MemberDecision',
+    'ManagementDecision',
+    'UnknownPrincipalDenied',
+}
+REQUIRED_MUTANTS['OrganizationsSCP'] = {
+    'IgnoreMemberIAM',
+    'IgnoreManagementIAM',
+    'IgnoreMemberOwnership',
+    'IgnoreAllSCP',
+    'DropRoot',
+    'DropAccount',
+    'IgnoreOU',
+    'ApplyOldOU',
+    'IgnoreNarrowAction',
+    'DenyAsAllow',
+    'ConstrainManagement',
+    'AllowUnknown',
+}
+REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
+    'internal/aws/organizations/recovery_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/organizations/transaction_test.go',
+    'internal/server/organizations_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/organizations.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/organizations.json',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/apidocs/catalog/index.json',
+    'internal/server/apidocs/catalog/organizations.json',
+    'internal/aws/organizations/organizations_test.go',
+    'test/e2e/catalog_fixtures/organizations.json',
+    'test/e2e/organizations_console.py',
+    'cmd/simulator/main.go',
+    'internal/aws/organizations/store.go',
+    'internal/aws/organizations/tree.go',
+    'internal/aws/organizations/scp.go',
+    'internal/aws/organizations/lists.go',
+}
+
+
+REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
+    'internal/server/web/app.js',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/resource-group-members.jsx',
+    'tools/console/src/gcp-catalog.jsx',
+    'tools/console/src/main.jsx',
+    'tools/console/src/cloudwatch-metrics.jsx',
+    'tools/console/src/cloudwatch-metrics.mjs',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/organizations.mjs',
+    'tools/console/src/organizations.jsx',
+    'test/e2e/organizations_console.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

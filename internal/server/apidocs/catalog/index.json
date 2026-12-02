@@ -896,6 +896,13 @@
   "title": "Amazon OpenSearch Service"
  },
  {
+  "model": "organizations",
+  "official": 63,
+  "operations": 25,
+  "protocol": "json",
+  "title": "AWS Organizations"
+ },
+ {
   "model": "outposts",
   "official": 35,
   "operations": 11,

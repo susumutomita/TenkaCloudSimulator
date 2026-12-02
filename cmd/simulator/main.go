@@ -51,6 +51,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
+	var orgMembers []string
+	flags.Func("organizations-member", "Bind member email=exercise-principal for local Organizations reads (repeatable)", func(v string) error { orgMembers = append(orgMembers, v); return nil })
 	statePath := flags.String("state", ":memory:", "SQLite state path; default is ephemeral memory")
 	cognitoConfig := flags.Bool("cognito-local-federation-config", false, "Explicit signed local-only Cognito IdP and public client configuration (no sign-in)")
 	rdsTopology := flags.Bool("rds-private-postgres-topology", false, "Validate explicitly private standalone PostgreSQL metadata against native EC2 (does not enable a database by itself)")
@@ -126,7 +128,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{CostExplorerMicrosPerByteDay: *billingRate, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

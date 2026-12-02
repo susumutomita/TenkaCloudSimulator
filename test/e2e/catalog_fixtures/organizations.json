@@ -1,0 +1,301 @@
+{
+  "client": "organizations",
+  "denied_status": 400,
+  "steps": [
+    {
+      "op": "create_organization",
+      "args": {
+        "FeatureSet": "ALL"
+      },
+      "save": {
+        "org": "Organization.Id"
+      },
+      "expect": {
+        "Organization.MasterAccountId": "000000000000"
+      }
+    },
+    {
+      "op": "describe_organization",
+      "expect": {
+        "Organization.Id": "${org}"
+      }
+    },
+    {
+      "op": "list_roots",
+      "save": {
+        "root": "Roots[0].Id"
+      },
+      "expect": {
+        "Roots#count": 1,
+        "Roots[0].PolicyTypes[0].Status": "ENABLED"
+      }
+    },
+    {
+      "op": "create_organizational_unit",
+      "args": {
+        "ParentId": "${root}",
+        "Name": "Training"
+      },
+      "save": {
+        "unit": "OrganizationalUnit.Id"
+      }
+    },
+    {
+      "op": "describe_organizational_unit",
+      "args": {
+        "OrganizationalUnitId": "${unit}"
+      },
+      "expect": {
+        "OrganizationalUnit.Name": "Training"
+      }
+    },
+    {
+      "op": "list_organizational_units_for_parent",
+      "args": {
+        "ParentId": "${root}"
+      },
+      "expect": {
+        "OrganizationalUnits[0].Id": "${unit}"
+      }
+    },
+    {
+      "op": "create_account",
+      "args": {
+        "Email": "operations@example.invalid",
+        "AccountName": "Operations"
+      },
+      "save": {
+        "job": "CreateAccountStatus.Id"
+      },
+      "expect": {
+        "CreateAccountStatus.State": "IN_PROGRESS"
+      }
+    },
+    {
+      "op": "describe_create_account_status",
+      "args": {
+        "CreateAccountRequestId": "${job}"
+      },
+      "await_account": true,
+      "save": {
+        "member": "CreateAccountStatus.AccountId"
+      },
+      "expect": {
+        "CreateAccountStatus.State": "SUCCEEDED"
+      }
+    },
+    {
+      "op": "describe_account",
+      "args": {
+        "AccountId": "${member}"
+      },
+      "expect": {
+        "Account.Name": "Operations",
+        "Account.State": "ACTIVE",
+        "Account.JoinedMethod": "CREATED"
+      }
+    },
+    {
+      "op": "list_accounts",
+      "expect": {
+        "Accounts#count": 2
+      }
+    },
+    {
+      "op": "list_accounts_for_parent",
+      "args": {
+        "ParentId": "${root}"
+      },
+      "expect": {
+        "Accounts#count": 2
+      }
+    },
+    {
+      "op": "move_account",
+      "args": {
+        "AccountId": "${member}",
+        "SourceParentId": "${root}",
+        "DestinationParentId": "${unit}"
+      }
+    },
+    {
+      "op": "list_parents",
+      "args": {
+        "ChildId": "${member}"
+      },
+      "expect": {
+        "Parents[0].Id": "${unit}"
+      }
+    },
+    {
+      "op": "list_children",
+      "args": {
+        "ParentId": "${unit}",
+        "ChildType": "ACCOUNT"
+      },
+      "expect": {
+        "Children[0].Id": "${member}"
+      }
+    },
+    {
+      "op": "create_policy",
+      "args": {
+        "Content": "{\"Version\":\"2012-10-17\",\"Statement\":{\"Effect\":\"Deny\",\"Action\":\"organizations:DescribeAccount\",\"Resource\":\"*\"}}",
+        "Name": "MemberReadBoundary",
+        "Description": "Member read boundary",
+        "Type": "SERVICE_CONTROL_POLICY"
+      },
+      "save": {
+        "policy": "Policy.PolicySummary.Id"
+      },
+      "expect": {
+        "Policy.Content": "{\"Version\":\"2012-10-17\",\"Statement\":{\"Effect\":\"Deny\",\"Action\":\"organizations:DescribeAccount\",\"Resource\":\"*\"}}"
+      }
+    },
+    {
+      "op": "list_policies",
+      "args": {
+        "Filter": "SERVICE_CONTROL_POLICY"
+      },
+      "expect": {
+        "Policies#count": 2
+      }
+    },
+    {
+      "op": "describe_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      },
+      "expect": {
+        "Policy.Content": "{\"Version\":\"2012-10-17\",\"Statement\":{\"Effect\":\"Deny\",\"Action\":\"organizations:DescribeAccount\",\"Resource\":\"*\"}}"
+      }
+    },
+    {
+      "op": "attach_policy",
+      "args": {
+        "PolicyId": "${policy}",
+        "TargetId": "${unit}"
+      }
+    },
+    {
+      "op": "list_policies_for_target",
+      "args": {
+        "TargetId": "${unit}",
+        "Filter": "SERVICE_CONTROL_POLICY"
+      },
+      "expect": {
+        "Policies#count": 2
+      }
+    },
+    {
+      "op": "list_targets_for_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      },
+      "expect": {
+        "Targets[0].TargetId": "${unit}"
+      }
+    },
+    {
+      "op": "delete_organizational_unit",
+      "args": {
+        "OrganizationalUnitId": "${unit}"
+      },
+      "error": "OrganizationalUnitNotEmptyException",
+      "status": 400
+    },
+    {
+      "op": "delete_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      },
+      "error": "PolicyInUseException",
+      "status": 400
+    }
+  ],
+  "isolation": [
+    {
+      "op": "describe_organization",
+      "error": "AWSOrganizationsNotInUseException",
+      "status": 400
+    }
+  ],
+  "after_restart": [
+    {
+      "op": "describe_organization",
+      "expect": {
+        "Organization.Id": "${org}"
+      }
+    },
+    {
+      "op": "list_accounts_for_parent",
+      "args": {
+        "ParentId": "${unit}"
+      },
+      "expect": {
+        "Accounts[0].Id": "${member}"
+      }
+    },
+    {
+      "op": "list_targets_for_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      },
+      "expect": {
+        "Targets[0].TargetId": "${unit}"
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "op": "detach_policy",
+      "args": {
+        "PolicyId": "${policy}",
+        "TargetId": "${unit}"
+      }
+    },
+    {
+      "op": "list_targets_for_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      },
+      "expect": {
+        "Targets#count": 0
+      }
+    },
+    {
+      "op": "delete_policy",
+      "args": {
+        "PolicyId": "${policy}"
+      }
+    },
+    {
+      "op": "remove_account_from_organization",
+      "args": {
+        "AccountId": "${member}"
+      }
+    },
+    {
+      "op": "describe_account",
+      "args": {
+        "AccountId": "${member}"
+      },
+      "error": "AccountNotFoundException",
+      "status": 400
+    },
+    {
+      "op": "delete_organizational_unit",
+      "args": {
+        "OrganizationalUnitId": "${unit}"
+      }
+    },
+    {
+      "op": "delete_organization"
+    },
+    {
+      "op": "describe_organization",
+      "error": "AWSOrganizationsNotInUseException",
+      "status": 400
+    }
+  ]
+}

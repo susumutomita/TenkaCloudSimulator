@@ -17,6 +17,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/organizations"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/simpledb"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/supportcases"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -210,6 +211,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
+	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	catalogConfig.Organizations = organizationStore.Invoke
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
@@ -420,6 +428,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	// Health checks run only for health-enabled Lambda target groups in use by
 	// a listener. Stop them, then abort any running guest, before closing state.
 	healthContext, stopHealth := context.WithCancel(context.Background())
+	organizationsDone := make(chan struct{})
+	go func() { defer close(organizationsDone); organizationStore.Run(healthContext) }()
 	healthDone := make(chan struct{})
 	go func() {
 		defer close(healthDone)
@@ -438,6 +448,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	return result, func() error {
 		stopHealth()
+		<-organizationsDone
 		<-controlDone
 		if notificationsDone != nil {
 			<-notificationsDone

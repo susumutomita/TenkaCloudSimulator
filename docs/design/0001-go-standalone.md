@@ -56,6 +56,8 @@ SNS の HTTP/HTTPS コンソールは native Query を呼び出し、通知先 U
 
 [Standard トピックのコンソール作成](../sns.md#standard-topics-in-the-console)は、選択中のリージョンと演習 ID で既存の `CreateTopic` を呼び、返された ARN を `GetTopicAttributes` で読み直す。保存済み設定の確認は作成要求の受理と区別し、再確認で作成を再送しない。画面やリージョンを離れた後に届く応答は表示せず、受理済みの保存を取り消さない。作成と読み取りは別々に既存の IAM 判定を通し、FIFO、暗号化、タグ、ポリシー編集、配信はこの作成画面では扱わない。
 
+AWS Organizations は各チームの SQLite に組織・OU・メンバー口座の世代、所属の時系列、SCP と割り当てを保持する。非同期の作成申請は同じファイルの再起動で回復し、作成結果と最初の所属を一括確定する。メンバーとして登録した演習主体の読み取りは IAM と root・OU・口座の実 SCP で判定する。[対象25操作と上限](../aws-organizations.md)
+
 Service Quotas の5つの読み取りは、B2B Data Interchange の Profiles に限定する。公開デフォルト5と `CreateProfile` が実際に強制する総容量を区別し、使用済みの数を上限から差し引かない。`GetServiceQuota` は対象クォータ ARN、それ以外の4操作は各 action の Resource `*` を必要とする。実在するローカルの上限定義がなければ適用値を捏造しない。[対応リージョン・空の一覧・未対応範囲](../aws-catalog.md#b2b-data-interchange-profile-quota)
 
 上限引き上げ要求はチームの SQLite に保存し、リージョン別に ID と履歴を照会できる。`SupportCaseAllowed=false` は `NOT_APPROVED`、省略または true は `PENDING` として保存する。要求を受け付けた後も B2BI の適用上限は同じ値を返す。ローカルの要求に外部サポートケースの発行や自動承認の処理はない。
