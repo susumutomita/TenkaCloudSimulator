@@ -7357,6 +7357,53 @@ BASE_INVARIANTS['CloudWatchAlarmEvaluation'] = {'AcknowledgedAtomic', 'FreshIden
 REQUIRED_MUTANTS['CloudWatchAlarmEvaluation'] = {'AdmitCanceledWrite', 'AdmitDeniedWrite', 'AdoptOldAlarmState', 'DeduplicateObservations', 'DeleteMetricSamples', 'EvaluateDeniedRead', 'FabricateAlarm', 'IgnoreMetricScope', 'IgnoreUnit', 'IncludeEndBoundary', 'IncludeOldWindow', 'InventMeasuredZero', 'MaximumUsesMinimum', 'MinimumUsesMaximum', 'MutatePeer', 'PublishBeforeCommit', 'PublishFailedSamples', 'ResetStateOnUpdate', 'ReuseRetiredIdentity', 'SeparateSampleFromState', 'SumUsesAverage', 'ThresholdEqualityWrong', 'UnweightedAverage'}
 REQUIRED_SOURCE_SCOPES['CloudWatchAlarmEvaluation'] = {'internal/server/server.go', 'internal/aws/cloudwatchmetrics/store.go', 'internal/aws/cloudwatch_metrics_gateway.go', 'internal/aws/cloudwatchmetrics/alarm_store.go', 'internal/aws/cloudwatchmetrics/http.go', 'internal/aws/cloudwatchmetrics/alarm_form.go', 'internal/aws/cloudwatchmetrics/alarm_http.go'}
 
+BASE_MODELS.add('ECRTagMutabilitySetting')
+BASE_INVARIANTS['ECRTagMutabilitySetting'] = {
+    'TypeOK',
+    'DarkHostRemainsDark',
+    'OnlyPlainSelection',
+    'RequestAllowed',
+    'CurrentExactVersion',
+    'AtomicWriteOnlyOneSetting',
+    'NoWritesOnRefusal',
+    'StaleDiscardsDraft',
+    'PrivateReceiptIsFresh',
+    'VerifiedNeedsPrivateAndNative',
+    'CurrentViewOnly',
+}
+REQUIRED_MUTANTS['ECRTagMutabilitySetting'] = {
+    'ExposeDarkHost',
+    'RouteOnDarkHost',
+    'IssueFilteredVersion',
+    'IgnoreTransport',
+    'IgnoreWriteIAM',
+    'IgnoreEditorLifetime',
+    'IgnoreTarget',
+    'IgnoreIncarnation',
+    'IgnoreRevision',
+    'WriteOnStale',
+    'ChangePeerRow',
+    'RetainStaleDraft',
+    'AcceptReusedReplyTag',
+    'AckIsVerification',
+    'AcceptWrongReadback',
+    'PublishRetiredView',
+}
+REQUIRED_SOURCE_SCOPES['ECRTagMutabilitySetting'] = {
+    'cmd/simulator/main.go',
+    'internal/aws/catalog/ecr_tag_mutability.go',
+    'internal/server/ecr_tag_mutability.go',
+    'internal/server/ecr_tag_mutability_standalone.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/ecr-tag-mutability.jsx',
+    'tools/console/src/ecr-tag-mutability.mjs',
+    'tools/console/src/main.jsx',
+}
+
 BASE_MODELS.add('StandaloneAccountProfile')
 BASE_INVARIANTS['StandaloneAccountProfile'] = {
     'TypeOK',

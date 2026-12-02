@@ -1837,9 +1837,9 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d8ca8b7735ad5b44f7e2831ebcac479c0c64199c6401c6a27c7447d8cb2ea2be",
+      "sha256": "926ac18327bce3b399266d46f2998eff693892b0bb398002eb11502aafa022c4",
       "disposition": "formal-infrastructure",
-      "reason": "Registers and independently inventories the account transition and its controls.",
+      "reason": "Registers the standalone account transition and its controls. Keeps the existing ECR tag mutability model, properties, mutation controls and source scope mandatory.",
       "models": []
     },
     {
