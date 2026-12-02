@@ -249,6 +249,7 @@ console, CloudFormation adapter or Challenge integration.
   Batch also stores and deregisters bounded EC2 single-container job definition
   revisions; it does not pull images, run containers, or submit jobs.
   AWS Organizations creates a local organization, member accounts and OUs, moves members, and enforces a bounded SCP on actual member Organizations reads. [Organization tree, account creation and policy scope](docs/aws-organizations.md)
+  AWS Application Auto Scaling changes an existing DynamoDB table’s provisioned read or write capacity using registered bounds, a custom CloudWatch metric or a one-time UTC schedule. [Supported targets, policies and schedules](docs/aws-application-auto-scaling.md)
   Service Quotas shows the AWS default and the enforced local limit for regional B2B Data Interchange Profiles. It stores account-level increase requests that you can retrieve by ID or filter by status. [Supported quota and request lifecycle](docs/aws-catalog.md#b2b-data-interchange-profile-quota).
   Resource Groups shows local ECR repository ARNs matching a named group’s tag key and value. Open the group in the service catalog to edit its saved filter.
   Policies for `CreateGroup` and `ListGroups` require `Resource: "*"`, including when all groups share an ARN pattern. All eleven supported operations return HTTP 403 `ForbiddenException` on IAM denial. Plain and tag-query groups omit `ApplicationTag`. [Resource Groups workflow and IAM requirements](docs/aws-catalog.md#ecr-repository-group-membership)

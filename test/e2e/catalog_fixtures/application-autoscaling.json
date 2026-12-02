@@ -1,0 +1,481 @@
+{
+  "client": "application-autoscaling",
+  "steps": [
+    {
+      "op": "describe_scalable_targets",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceIds": [
+          "table/fixture-autoscaling"
+        ],
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalableTargets#count": 0
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "create_table",
+      "args": {
+        "TableName": "fixture-autoscaling",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ],
+        "ProvisionedThroughput": {
+          "ReadCapacityUnits": 3,
+          "WriteCapacityUnits": 6
+        }
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "expect": {
+        "Table.ProvisionedThroughput.ReadCapacityUnits": 3
+      },
+      "save": {
+        "table_id": "Table.TableId",
+        "table": "Table.TableName"
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "put_item",
+      "args": {
+        "TableName": "fixture-autoscaling",
+        "Item": {
+          "id": {
+            "S": "keep"
+          },
+          "sample": {
+            "N": "17"
+          }
+        }
+      }
+    },
+    {
+      "op": "register_scalable_target",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+        "MinCapacity": 5,
+        "MaxCapacity": 8
+      },
+      "save": {
+        "target_arn": "ScalableTargetARN"
+      }
+    },
+    {
+      "op": "describe_scalable_targets",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceIds": [
+          "table/fixture-autoscaling"
+        ],
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalableTargets#count": 1,
+        "ScalableTargets[0].ScalableTargetARN": "${target_arn}",
+        "ScalableTargets[0].MinCapacity": 5,
+        "ScalableTargets[0].MaxCapacity": 8
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "expect": {
+        "Table.TableId": "${table_id}",
+        "Table.ProvisionedThroughput.ReadCapacityUnits": 5,
+        "Table.ProvisionedThroughput.WriteCapacityUnits": 6
+      }
+    },
+    {
+      "op": "put_scaling_policy",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+        "PolicyName": "fixture-read-target",
+        "PolicyType": "TargetTrackingScaling",
+        "TargetTrackingScalingPolicyConfiguration": {
+          "TargetValue": 50,
+          "ScaleInCooldown": 0,
+          "ScaleOutCooldown": 0,
+          "DisableScaleIn": false,
+          "CustomizedMetricSpecification": {
+            "Namespace": "Workshop/Scaling",
+            "MetricName": "ReadUtilization",
+            "Statistic": "Average",
+            "Unit": "Percent",
+            "Dimensions": [
+              {
+                "Name": "TableName",
+                "Value": "fixture-autoscaling"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "Alarms#count": 0
+      },
+      "save": {
+        "policy_arn": "PolicyARN"
+      }
+    },
+    {
+      "op": "describe_scaling_policies",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingPolicies#count": 1,
+        "ScalingPolicies[0].PolicyARN": "${policy_arn}",
+        "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification": {
+          "Namespace": "Workshop/Scaling",
+          "MetricName": "ReadUtilization",
+          "Statistic": "Average",
+          "Unit": "Percent",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "fixture-autoscaling"
+            }
+          ]
+        }
+      },
+      "save": {
+        "metric_name": "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification.MetricName",
+        "metric_namespace": "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification.Namespace"
+      }
+    },
+    {
+      "op": "put_scheduled_action",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+        "ScheduledActionName": "fixture-future",
+        "Schedule": "${future_schedule}",
+        "ScalableTargetAction": {
+          "MinCapacity": 6,
+          "MaxCapacity": 8
+        }
+      }
+    },
+    {
+      "op": "describe_scheduled_actions",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScheduledActions#count": 1,
+        "ScheduledActions[0].Schedule": "${future_schedule}",
+        "ScheduledActions[0].ScalableTargetAction": {
+          "MinCapacity": 6,
+          "MaxCapacity": 8
+        }
+      }
+    }
+  ],
+  "isolation": [
+    {
+      "op": "describe_scalable_targets",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceIds": [
+          "table/fixture-autoscaling"
+        ],
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalableTargets#count": 0
+      }
+    },
+    {
+      "op": "describe_scaling_policies",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingPolicies#count": 0
+      }
+    },
+    {
+      "op": "describe_scheduled_actions",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScheduledActions#count": 0
+      }
+    },
+    {
+      "op": "describe_scaling_activities",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingActivities#count": 0
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "error": "ResourceNotFoundException",
+      "status": 400
+    }
+  ],
+  "after_restart": [
+    {
+      "op": "describe_scalable_targets",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceIds": [
+          "table/fixture-autoscaling"
+        ],
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalableTargets#count": 1,
+        "ScalableTargets[0].ScalableTargetARN": "${target_arn}",
+        "ScalableTargets[0].MinCapacity": 5,
+        "ScalableTargets[0].MaxCapacity": 8
+      }
+    },
+    {
+      "op": "describe_scaling_policies",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingPolicies#count": 1,
+        "ScalingPolicies[0].PolicyARN": "${policy_arn}",
+        "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification": {
+          "Namespace": "Workshop/Scaling",
+          "MetricName": "ReadUtilization",
+          "Statistic": "Average",
+          "Unit": "Percent",
+          "Dimensions": [
+            {
+              "Name": "TableName",
+              "Value": "fixture-autoscaling"
+            }
+          ]
+        }
+      },
+      "save": {
+        "metric_name": "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification.MetricName",
+        "metric_namespace": "ScalingPolicies[0].TargetTrackingScalingPolicyConfiguration.CustomizedMetricSpecification.Namespace"
+      }
+    },
+    {
+      "op": "describe_scheduled_actions",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScheduledActions#count": 1,
+        "ScheduledActions[0].Schedule": "${future_schedule}",
+        "ScheduledActions[0].ScalableTargetAction": {
+          "MinCapacity": 6,
+          "MaxCapacity": 8
+        }
+      }
+    },
+    {
+      "op": "describe_scaling_activities",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingActivities[0].StatusCode": "Successful",
+        "ScalingActivities[0].ResourceId": "table/fixture-autoscaling"
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "expect": {
+        "Table.TableId": "${table_id}",
+        "Table.ProvisionedThroughput.ReadCapacityUnits": 8,
+        "Table.ProvisionedThroughput.WriteCapacityUnits": 6
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "get_item",
+      "args": {
+        "TableName": "fixture-autoscaling",
+        "Key": {
+          "id": {
+            "S": "keep"
+          }
+        }
+      },
+      "expect": {
+        "Item": {
+          "id": {
+            "S": "keep"
+          },
+          "sample": {
+            "N": "17"
+          }
+        }
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "op": "delete_scheduled_action",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+        "ScheduledActionName": "fixture-future"
+      }
+    },
+    {
+      "op": "describe_scheduled_actions",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScheduledActions#count": 0
+      }
+    },
+    {
+      "op": "delete_scaling_policy",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+        "PolicyName": "fixture-read-target"
+      }
+    },
+    {
+      "op": "describe_scaling_policies",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalingPolicies#count": 0
+      }
+    },
+    {
+      "op": "deregister_scalable_target",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceId": "table/fixture-autoscaling",
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      }
+    },
+    {
+      "op": "describe_scalable_targets",
+      "args": {
+        "ServiceNamespace": "dynamodb",
+        "ResourceIds": [
+          "table/fixture-autoscaling"
+        ],
+        "ScalableDimension": "dynamodb:table:ReadCapacityUnits"
+      },
+      "expect": {
+        "ScalableTargets#count": 0
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "expect": {
+        "Table.TableId": "${table_id}",
+        "Table.ProvisionedThroughput.ReadCapacityUnits": 8,
+        "Table.ProvisionedThroughput.WriteCapacityUnits": 6
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "get_item",
+      "args": {
+        "TableName": "fixture-autoscaling",
+        "Key": {
+          "id": {
+            "S": "keep"
+          }
+        }
+      },
+      "expect": {
+        "Item": {
+          "id": {
+            "S": "keep"
+          },
+          "sample": {
+            "N": "17"
+          }
+        }
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "delete_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      }
+    },
+    {
+      "client": "dynamodb",
+      "op": "describe_table",
+      "args": {
+        "TableName": "fixture-autoscaling"
+      },
+      "error": "ResourceNotFoundException",
+      "status": 400
+    }
+  ]
+}

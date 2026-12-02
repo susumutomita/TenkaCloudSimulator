@@ -27,8 +27,9 @@ type Config struct {
 
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
-	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
-	FirehoseS3   FirehoseSink
+	CloudControl       func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	FirehoseS3         FirehoseSink
+	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
@@ -425,6 +426,12 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, model, failure.code, failure.status, failure.message)
 		return
 	}
+	if b.spec.Model == "application-autoscaling" {
+		if err := appScalingWireRequest(r); err != nil {
+			e.fail(w, b, op, err)
+			return
+		}
+	}
 	region, err := e.region(r, b)
 	if err != nil {
 		e.fail(w, b, op, err)
@@ -439,7 +446,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, invalid("Local foundation model catalog reads do not accept filters, query parameters or a body."))
 		return
 	}
-	if (b.spec.Model == "cloudcontrol" || b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
+	if (b.spec.Model == "cloudcontrol" || b.spec.Model == "application-autoscaling" || b.spec.Model == "resource-groups" && op.Name == "CreateGroup" || b.isResourceGroupQueryOperation(op.Name)) && !uniqueGroupJSON(body) {
 		e.fail(w, b, op, invalid("Expected one JSON request without duplicate fields."))
 		return
 	}

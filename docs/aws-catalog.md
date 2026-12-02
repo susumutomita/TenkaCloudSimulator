@@ -31,10 +31,12 @@ and execution are outside its scope. [AWS Batch scope (#105)](https://github.com
 
 AWS Organizations manages the team’s local organization tree and member identities, with scoped SCP evaluation for enrolled participants. [Organizations operations and constraints](aws-organizations.md)
 
+AWS Application Auto Scaling owns registered read or write capacity on existing provisioned DynamoDB tables. Real custom CloudWatch data and due UTC schedules can change that capacity. [Targets, policies and scaling activities](aws-application-auto-scaling.md)
+
 Services whose official API needs behavior the engine cannot express truthfully
 remain unimplemented rather than approximated, for example Managed Service for
 Apache Flink, AWS Data Pipeline, Amazon SWF, Amazon Managed Grafana,
-Application Auto Scaling, Amazon Cognito, AWS Control
+Amazon Cognito, AWS Control
 Tower, AWS Launch Wizard, Amazon Keyspaces and Amazon Comprehend Medical.
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the

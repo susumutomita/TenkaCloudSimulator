@@ -1627,6 +1627,118 @@ COMMAND_DISPATCH_CONFIG = 'INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nINVARIANT
 
 
 # Independent bounded Auto Scaling plan capacity-target contract.
+BASE_MODELS.add('ApplicationScalingScheduleRecovery')
+BASE_INVARIANTS['ApplicationScalingScheduleRecovery'] = {
+    'TypeOK',
+    'ObservedTimeOnly',
+    'DueNameOrder',
+    'ReceiptAndAck',
+    'FailedBoundsKeepCapacity',
+    'SuccessChangesCapacity',
+    'PriorWorkDurable',
+    'NextTargetAfterFault',
+    'PolicyAfterDrain',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ApplicationScalingScheduleRecovery'] = {
+    'AckOnClock',
+    'SelectNewestDue',
+    'ExecuteFutureDue',
+    'ReprocessAcknowledged',
+    'DiscardActionReceipt',
+    'DiscardActionAck',
+    'LosePriorEntries',
+    'AcknowledgeIncompatibleAsSuccess',
+    'ClampToConflictingUpper',
+    'SkipSuccessfulCapacity',
+    'UndoEarlierOnFault',
+    'CrashForgetsReceipt',
+    'TransientFailureStopsOtherTarget',
+    'EvaluateBeforeAction',
+    'SkipMinuteCheckpoint',
+    'WritePeerDuringMainAction',
+    'SkipPeerNativeWrite',
+}
+REQUIRED_SOURCE_SCOPES['ApplicationScalingScheduleRecovery'] = {
+    'internal/aws/application_scaling_schedule.go',
+    'internal/aws/application_scaling_store.go',
+    'internal/aws/application_scaling_worker.go',
+}
+
+BASE_MODELS.add('ApplicationScalingWorker')
+BASE_INVARIANTS['ApplicationScalingWorker'] = {
+    'TypeOK',
+    'Authority',
+    'ExclusiveOwner',
+    'ClockDoesNotExecute',
+    'ReadKeepsWork',
+    'RestartKeepsWork',
+    'RefusalPreservesStore',
+    'ExpiredScheduleRecorded',
+    'ExactWorkerTarget',
+    'OnlyWorkerAtDue',
+    'SelectedWorkIsDue',
+    'PendingOnly',
+    'ScheduledPublication',
+    'MetricPublication',
+    'ActivityMatches',
+    'PeerAndDimension',
+    'DeregisterKeepsTable',
+}
+REQUIRED_MUTANTS['ApplicationScalingWorker'] = {
+    'IgnoreScalingGrant',
+    'IgnoreTableGrant',
+    'AcquirePlanDimension',
+    'PlanTakesAppDimension',
+    'MarkDoneAtDue',
+    'DescribeExecutesPending',
+    'RestartLosesSchedule',
+    'PublishCanceledWork',
+    'PublishFailedTransaction',
+    'OmitFailureReceipt',
+    'RetryTerminalGeneration',
+    'ResizeExpiredGeneration',
+    'IgnoreTargetUID',
+    'AdoptRecreatedTable',
+    'SelectFutureAction',
+    'SelectConsumedSchedule',
+    'ReplayCommittedMinute',
+    'LoseCapacityOnSchedule',
+    'OmitScheduledBounds',
+    'OmitExecutionMarker',
+    'LoseEvaluatedMinute',
+    'AcceptOneHigh',
+    'AcceptFourteenLow',
+    'JoinForeignSeries',
+    'AdmitOpenBucket',
+    'BridgeMissingMinute',
+    'BypassScaleOutCooldown',
+    'BypassScaleInCooldown',
+    'BypassScaleInSuppression',
+    'OmitActivity',
+    'PublishPeerCapacity',
+    'OverwriteOtherDimension',
+    'DeleteChangesNativeCapacity',
+}
+REQUIRED_SOURCE_SCOPES['ApplicationScalingWorker'] = {
+    'internal/aws/application_scaling_api.go',
+    'internal/aws/application_scaling_list.go',
+    'internal/aws/application_scaling_schedule.go',
+    'internal/aws/application_scaling_store.go',
+    'internal/aws/application_scaling_worker.go',
+    'internal/aws/autoscalingplans_store.go',
+    'internal/aws/catalog/application_scaling.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/application-autoscaling.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/application-autoscaling.jsx',
+    'tools/console/src/application-autoscaling.mjs',
+    'tools/console/src/catalog.jsx',
+}
+
 BASE_MODELS.add('AutoScalingPlanTargets')
 BASE_INVARIANTS['AutoScalingPlanTargets'] = {'TypeOK', 'BoundedWhileOwned', 'OnlyAuthorizedValid', 'NoOwnershipSteal', 'DeleteKeepsCapacity', 'RejectionFrame', 'OtherTeamUnchanged', 'PendingInvisible'}
 REQUIRED_MUTANTS['AutoScalingPlanTargets'] = {'OmitAuthorization', 'OmitValidation', 'SkipCapacityBound', 'ClampLowerOnly', 'StealOwnership', 'RevertOnDelete', 'WriteOtherTeam', 'ExposePendingState', 'ReuseTableGeneration', 'RejectWritesCapacity', 'RejectClaimsOwner'}

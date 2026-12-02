@@ -221,6 +221,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}
+	applicationScaling, err := aws.NewApplicationScaling(store.Database(), autoScalingPlans, identities.DecisionSnapshot)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	catalogConfig.ApplicationScaling = applicationScaling.Invoke
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
@@ -445,6 +452,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		firehoseDone = make(chan struct{})
 		go func() { defer close(firehoseDone); catalogEngine.RunFirehoseDelivery(healthContext) }()
 	}
+	scalingDone := make(chan struct{})
+	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -461,6 +470,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		if firehoseDone != nil {
 			<-firehoseDone
 		}
+		<-scalingDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

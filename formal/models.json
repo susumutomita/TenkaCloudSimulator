@@ -46877,6 +46877,628 @@
           "expect_invariant": "ScopedRecordView"
         }
       ]
+    },
+    {
+      "id": "ApplicationScalingWorker",
+      "model": "formal/ApplicationScalingWorker.tla",
+      "config": "formal/ApplicationScalingWorker.cfg",
+      "bounds": "One active DynamoDB read dimension with an observable sibling write dimension and peer database, two physical table and target generations, two UTC instants, three capacity levels, twelve one-shot or metric input representatives and four ownership and authorization admission gates. One selected worker may restart, fail, or retry.",
+      "properties": [
+        "TypeOK",
+        "Authority",
+        "ExclusiveOwner",
+        "ClockDoesNotExecute",
+        "ReadKeepsWork",
+        "RestartKeepsWork",
+        "RefusalPreservesStore",
+        "ExpiredScheduleRecorded",
+        "ExactWorkerTarget",
+        "OnlyWorkerAtDue",
+        "SelectedWorkIsDue",
+        "PendingOnly",
+        "ScheduledPublication",
+        "MetricPublication",
+        "ActivityMatches",
+        "PeerAndDimension",
+        "DeregisterKeepsTable"
+      ],
+      "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence.",
+      "source_scope": [
+        "internal/aws/application_scaling_api.go",
+        "internal/aws/application_scaling_list.go",
+        "internal/aws/application_scaling_schedule.go",
+        "internal/aws/application_scaling_store.go",
+        "internal/aws/application_scaling_worker.go",
+        "internal/aws/autoscalingplans_store.go",
+        "internal/aws/catalog/application_scaling.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/application-autoscaling.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/src/application-autoscaling.jsx",
+        "tools/console/src/application-autoscaling.mjs",
+        "tools/console/src/catalog.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreScalingGrant",
+          "edits": [
+            {
+              "old": "input # \"noGrant\" /\\ input # \"noTableGrant\"",
+              "new": "input # \"noTableGrant\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "IgnoreTableGrant",
+          "edits": [
+            {
+              "old": "input # \"noGrant\" /\\ input # \"noTableGrant\"",
+              "new": "input # \"noGrant\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authority"
+        },
+        {
+          "id": "AcquirePlanDimension",
+          "edits": [
+            {
+              "old": "/\\ ~st.plan\n",
+              "new": "\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExclusiveOwner"
+        },
+        {
+          "id": "PlanTakesAppDimension",
+          "edits": [
+            {
+              "old": "!.plan = (st.target = 0)",
+              "new": "!.plan = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExclusiveOwner"
+        },
+        {
+          "id": "MarkDoneAtDue",
+          "edits": [
+            {
+              "old": "st' = st /\\ Mark(\"clock\")",
+              "new": "st' = [st EXCEPT !.executed = TRUE] /\\ Mark(\"clock\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClockDoesNotExecute"
+        },
+        {
+          "id": "DescribeExecutesPending",
+          "edits": [
+            {
+              "old": "st' = st /\\ Mark(\"read\")",
+              "new": "st' = [st EXCEPT !.executed = TRUE] /\\ Mark(\"read\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadKeepsWork"
+        },
+        {
+          "id": "RestartLosesSchedule",
+          "edits": [
+            {
+              "old": "st' = st /\\ Mark(\"restart\")",
+              "new": "st' = [st EXCEPT !.scheduled = FALSE] /\\ Mark(\"restart\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartKeepsWork"
+        },
+        {
+          "id": "PublishCanceledWork",
+          "edits": [
+            {
+              "old": "valid /\\ outcome = \"commit\"",
+              "new": "valid /\\ outcome \\in {\"commit\",\"cancel\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalPreservesStore"
+        },
+        {
+          "id": "PublishFailedTransaction",
+          "edits": [
+            {
+              "old": "valid /\\ outcome = \"commit\"",
+              "new": "valid /\\ outcome \\in {\"commit\",\"fault\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalPreservesStore"
+        },
+        {
+          "id": "OmitFailureReceipt",
+          "edits": [
+            {
+              "old": "THEN [st EXCEPT !.executed = TRUE, !.failed = TRUE] ELSE st",
+              "new": "THEN [st EXCEPT !.executed = TRUE] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredScheduleRecorded"
+        },
+        {
+          "id": "RetryTerminalGeneration",
+          "edits": [
+            {
+              "old": "THEN [st EXCEPT !.executed = TRUE, !.failed = TRUE] ELSE st",
+              "new": "THEN [st EXCEPT !.failed = TRUE] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredScheduleRecorded"
+        },
+        {
+          "id": "ResizeExpiredGeneration",
+          "edits": [
+            {
+              "old": "THEN [st EXCEPT !.executed = TRUE, !.failed = TRUE] ELSE st",
+              "new": "THEN [st EXCEPT !.executed = TRUE, !.failed = TRUE, !.cap = 3] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredScheduleRecorded"
+        },
+        {
+          "id": "IgnoreTargetUID",
+          "edits": [
+            {
+              "old": "selected = st.target /\\ st.table = st.bound",
+              "new": "st.table = st.bound",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactWorkerTarget"
+        },
+        {
+          "id": "AdoptRecreatedTable",
+          "edits": [
+            {
+              "old": "selected = st.target /\\ st.table = st.bound",
+              "new": "selected = st.target",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactWorkerTarget"
+        },
+        {
+          "id": "SelectFutureAction",
+          "edits": [
+            {
+              "old": "st.scheduled /\\ now = 1 /\\ ~st.executed",
+              "new": "st.scheduled /\\ ~st.executed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SelectedWorkIsDue"
+        },
+        {
+          "id": "SelectConsumedSchedule",
+          "edits": [
+            {
+              "old": "st.scheduled /\\ now = 1 /\\ ~st.executed",
+              "new": "st.scheduled /\\ now = 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingOnly"
+        },
+        {
+          "id": "ReplayCommittedMinute",
+          "edits": [
+            {
+              "old": "st.policy /\\ now = 1 /\\ ~st.evaluated",
+              "new": "st.policy /\\ now = 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingOnly"
+        },
+        {
+          "id": "LoseCapacityOnSchedule",
+          "edits": [
+            {
+              "old": "SetCapacity(st, 3)",
+              "new": "SetCapacity(st, st.cap)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScheduledPublication"
+        },
+        {
+          "id": "OmitScheduledBounds",
+          "edits": [
+            {
+              "old": "!.lower = 3, !.executed = TRUE",
+              "new": "!.lower = st.lower, !.executed = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScheduledPublication"
+        },
+        {
+          "id": "OmitExecutionMarker",
+          "edits": [
+            {
+              "old": "!.lower = 3, !.executed = TRUE",
+              "new": "!.lower = 3, !.executed = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScheduledPublication"
+        },
+        {
+          "id": "LoseEvaluatedMinute",
+          "edits": [
+            {
+              "old": "!.evaluated = TRUE]",
+              "new": "!.evaluated = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "AcceptOneHigh",
+          "edits": [
+            {
+              "old": "High /\\ Count >= 2",
+              "new": "High /\\ Count >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "AcceptFourteenLow",
+          "edits": [
+            {
+              "old": "Count >= 15 /\\ input",
+              "new": "Count >= 14 /\\ input",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "JoinForeignSeries",
+          "edits": [
+            {
+              "old": "\\/ ~SeriesMatches \\/",
+              "new": "\\/ FALSE \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "AdmitOpenBucket",
+          "edits": [
+            {
+              "old": "\\/ ~ClosedWindow \\/",
+              "new": "\\/ FALSE \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "BridgeMissingMinute",
+          "edits": [
+            {
+              "old": "\\/ ~Contiguous THEN",
+              "new": "THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "BypassScaleOutCooldown",
+          "edits": [
+            {
+              "old": "/\\ input # \"coolOut\" THEN",
+              "new": "THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "BypassScaleInCooldown",
+          "edits": [
+            {
+              "old": "{\"coolIn\",\"disableIn\",\"equal\"}",
+              "new": "{\"disableIn\",\"equal\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "BypassScaleInSuppression",
+          "edits": [
+            {
+              "old": "{\"coolIn\",\"disableIn\",\"equal\"}",
+              "new": "{\"coolIn\",\"equal\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MetricPublication"
+        },
+        {
+          "id": "OmitActivity",
+          "edits": [
+            {
+              "old": "THEN old.moves + 1 ELSE old.moves",
+              "new": "THEN old.moves ELSE old.moves",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActivityMatches"
+        },
+        {
+          "id": "PublishPeerCapacity",
+          "edits": [
+            {
+              "old": "!.cap = goal, !.moves",
+              "new": "!.cap = goal, !.peer = goal, !.moves",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerAndDimension"
+        },
+        {
+          "id": "OverwriteOtherDimension",
+          "edits": [
+            {
+              "old": "!.cap = goal, !.moves",
+              "new": "!.cap = goal, !.otherDim = goal, !.moves",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerAndDimension"
+        },
+        {
+          "id": "DeleteChangesNativeCapacity",
+          "edits": [
+            {
+              "old": "!.target = 0, !.bound = 0, !.scheduled",
+              "new": "!.target = 0, !.bound = 0, !.cap = 1, !.scheduled",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeregisterKeepsTable"
+        }
+      ]
+    },
+    {
+      "id": "ApplicationScalingScheduleRecovery",
+      "model": "formal/ApplicationScalingScheduleRecovery.tla",
+      "config": "formal/ApplicationScalingScheduleRecovery.cfg",
+      "bounds": "Two targets. Main target has two one-time actions with the same UTC instant and ordered names and one later action. Peer has one due action. Three UTC instants, one selected pass, finite capacities and two policy minute checkpoints. Transient failure, cancellation and restart may interrupt between durable action commits.",
+      "properties": [
+        "TypeOK",
+        "ObservedTimeOnly",
+        "DueNameOrder",
+        "ReceiptAndAck",
+        "FailedBoundsKeepCapacity",
+        "SuccessChangesCapacity",
+        "PriorWorkDurable",
+        "NextTargetAfterFault",
+        "PolicyAfterDrain",
+        "PeerFrame"
+      ],
+      "limits": "Bounded safety of per-action ordering, terminal conflicts, atomic checkpoint and receipt publication, preservation of earlier work, isolation and worker eligibility. The fixed queue is already registered. New submissions during scans, SQLite/Go implementation, real time, IAM, general capacity arithmetic, scheduling fairness and progress are outside this model. Native worker/SDK/restart checks are required for implementation evidence.",
+      "source_scope": [
+        "internal/aws/application_scaling_schedule.go",
+        "internal/aws/application_scaling_store.go",
+        "internal/aws/application_scaling_worker.go"
+      ],
+      "mutants": [
+        {
+          "id": "AckOnClock",
+          "edits": [
+            {
+              "old": "/\\ Mark(\"clock\",0)\n         /\\ UNCHANGED <<store,tick,phase,quota>>",
+              "new": "/\\ Mark(\"clock\",0) /\\ store' = [store EXCEPT !.state[1] = \"Successful\"]\n         /\\ UNCHANGED <<tick,phase,quota>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ObservedTimeOnly"
+        },
+        {
+          "id": "SelectNewestDue",
+          "edits": [
+            {
+              "old": "/\\ \\A j \\in Ready(s,t) : i <= j",
+              "new": "/\\ \\A j \\in Ready(s,t) : i >= j",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DueNameOrder"
+        },
+        {
+          "id": "ExecuteFutureDue",
+          "edits": [
+            {
+              "old": "/\\ i \\in Ready(s,t)",
+              "new": "/\\ i \\in {j \\in Ids : s.state[j] = \"pending\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DueNameOrder"
+        },
+        {
+          "id": "ReprocessAcknowledged",
+          "edits": [
+            {
+              "old": "i \\in Ready(s,t)\n",
+              "new": "i \\in Ids\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DueNameOrder"
+        },
+        {
+          "id": "DiscardActionReceipt",
+          "edits": [
+            {
+              "old": "!.entries = Append(@, <<i,status>>)",
+              "new": "!.entries = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptAndAck"
+        },
+        {
+          "id": "DiscardActionAck",
+          "edits": [
+            {
+              "old": "!.state[i] = status",
+              "new": "!.state[i] = \"pending\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptAndAck"
+        },
+        {
+          "id": "LosePriorEntries",
+          "edits": [
+            {
+              "old": "!.entries = Append(@, <<i,status>>)",
+              "new": "!.entries = <<<<i,status>>>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReceiptAndAck"
+        },
+        {
+          "id": "AcknowledgeIncompatibleAsSuccess",
+          "edits": [
+            {
+              "old": "IF invalid THEN \"Failed\" ELSE \"Successful\"",
+              "new": "\"Successful\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedBoundsKeepCapacity"
+        },
+        {
+          "id": "ClampToConflictingUpper",
+          "edits": [
+            {
+              "old": "IF invalid THEN store.capacity ELSE nextFloor",
+              "new": "IF invalid THEN 5 ELSE nextFloor",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedBoundsKeepCapacity"
+        },
+        {
+          "id": "SkipSuccessfulCapacity",
+          "edits": [
+            {
+              "old": "IF invalid THEN store.capacity ELSE nextFloor",
+              "new": "store.capacity",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessChangesCapacity"
+        },
+        {
+          "id": "UndoEarlierOnFault",
+          "edits": [
+            {
+              "old": "store' = store /\\ phase' = \"peer\" /\\ Mark(\"fault\",0)",
+              "new": "store' = [store EXCEPT !.entries = <<>>] /\\ phase' = \"peer\" /\\ Mark(\"fault\",0)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PriorWorkDurable"
+        },
+        {
+          "id": "CrashForgetsReceipt",
+          "edits": [
+            {
+              "old": "store' = store /\\ Mark(\"interrupt\",0)",
+              "new": "store' = [store EXCEPT !.entries = <<>>] /\\ Mark(\"interrupt\",0)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PriorWorkDurable"
+        },
+        {
+          "id": "TransientFailureStopsOtherTarget",
+          "edits": [
+            {
+              "old": "phase' = \"peer\" /\\ Mark(\"fault\",0)",
+              "new": "phase' = \"idle\" /\\ Mark(\"fault\",0)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NextTargetAfterFault"
+        },
+        {
+          "id": "EvaluateBeforeAction",
+          "edits": [
+            {
+              "old": "/\\ Ready(store,tick) = {} /\\ phase' = \"peer\"",
+              "new": "/\\ phase' = \"peer\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyAfterDrain"
+        },
+        {
+          "id": "SkipMinuteCheckpoint",
+          "edits": [
+            {
+              "old": "!.policyAt = tick",
+              "new": "!.policyAt = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyAfterDrain"
+        },
+        {
+          "id": "WritePeerDuringMainAction",
+          "edits": [
+            {
+              "old": "!.floor = nextFloor, !.capacity = nextCap",
+              "new": "!.floor = nextFloor, !.capacity = nextCap, !.peerCapacity = nextCap",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "SkipPeerNativeWrite",
+          "edits": [
+            {
+              "old": "!.peerDone = TRUE, !.peerCapacity = 4] ELSE store",
+              "new": "!.peerDone = TRUE] ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

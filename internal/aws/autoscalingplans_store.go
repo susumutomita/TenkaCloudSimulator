@@ -124,7 +124,7 @@ func NewAutoScalingPlansStore(db *sql.DB, dynamo *DynamoDBStore) (*AutoScalingPl
 	if db == nil || dynamo == nil || dynamo.db != db {
 		return nil, errors.New("Auto Scaling plans require the DynamoDB store of the same database")
 	}
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_autoscaling_plans(region TEXT NOT NULL,name TEXT NOT NULL,source_key TEXT NOT NULL,source TEXT NOT NULL,created INTEGER NOT NULL,status_start INTEGER NOT NULL,generation TEXT NOT NULL,PRIMARY KEY(region,name),UNIQUE(region,source_key));
+	_, err := db.Exec(appScalingTargetSchema + `CREATE TABLE IF NOT EXISTS aws_autoscaling_plans(region TEXT NOT NULL,name TEXT NOT NULL,source_key TEXT NOT NULL,source TEXT NOT NULL,created INTEGER NOT NULL,status_start INTEGER NOT NULL,generation TEXT NOT NULL,PRIMARY KEY(region,name),UNIQUE(region,source_key));
  CREATE TABLE IF NOT EXISTS aws_autoscaling_plan_resources(region TEXT NOT NULL,plan TEXT NOT NULL,ordinal INTEGER NOT NULL,namespace TEXT NOT NULL,resource_id TEXT NOT NULL,dimension TEXT NOT NULL,instruction TEXT NOT NULL,table_id TEXT NOT NULL,PRIMARY KEY(region,plan,ordinal),UNIQUE(region,namespace,resource_id,dimension),FOREIGN KEY(region,plan) REFERENCES aws_autoscaling_plans(region,name) ON DELETE CASCADE);`)
 	if err != nil {
 		return nil, err
@@ -172,6 +172,13 @@ func (s *AutoScalingPlansStore) applyInstructions(tx *sql.Tx, region, plan strin
 	}
 	for ordinal, instruction := range instructions {
 		name := aspTableName(instruction.ResourceID)
+		var registered int
+		if err := tx.QueryRow(`SELECT count(*) FROM aws_app_scaling_targets WHERE region=? AND resource=? AND dimension=?`, region, instruction.ResourceID, instruction.ScalableDimension).Scan(&registered); err != nil {
+			return err
+		}
+		if registered != 0 {
+			return aspInvalid("This dimension is already registered with Application Auto Scaling.")
+		}
 		var owner string
 		err := tx.QueryRow(`SELECT plan FROM aws_autoscaling_plan_resources WHERE region=? AND namespace=? AND resource_id=? AND dimension=?`, region, instruction.ServiceNamespace, instruction.ResourceID, instruction.ScalableDimension).Scan(&owner)
 		if err == nil {
