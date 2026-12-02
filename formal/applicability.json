@@ -2896,7 +2896,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",
@@ -3767,6 +3767,13 @@
       ]
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "44f5840772dd613345c5257212243f47afc3d46824f0fc3f1eb57a1e8b863a32",
+      "disposition": "presentation",
+      "reason": "Maps the native Organizations directory panel to Management and Governance with its initial DescribeOrganization read as the witness.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "3936828f16fa49ab520a2a4b7a5f05fd341d29be3ace5b417756beb6f12f96d3",
       "disposition": "modeled",
@@ -4536,6 +4543,13 @@
           "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
         }
       ]
+    },
+    {
+      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
+      "sha256": "3ec6bcd3d8841fa408131427ec38307467cc7655530fa27530f5dd1a015e46e0",
+      "disposition": "presentation",
+      "reason": "Checks the actual Organizations catalog panel type, category and DescribeOrganization witness.",
+      "models": []
     }
   ]
 }

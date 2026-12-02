@@ -95,6 +95,10 @@ test('categories and family boundaries do not follow a coincidentally shared SDK
   assert.equal(known('model', 'imagebuilder').primary, false);
   assert.equal(known('route', 'vpc').productId, 'vpc');
   assert.equal(known('route', 'vpc').category, 'networking');
+  const organizations = known('model', 'organizations');
+  assert.equal(organizations.category, 'management');
+  assert.equal(organizations.surface, 'catalog-panel');
+  assert.equal(organizations.witness, 'DescribeOrganization');
   assert.equal(known('route', 'ssm-inventory').productId, 'systems-manager');
   assert.equal(known('route', 'ssm-session').productId, 'systems-manager');
   assert.equal(known('route', 'ssm-appconfig').primary, false);
