@@ -2202,6 +2202,117 @@
     ],
     "type": "object"
    },
+   "PutRecordBatchInput": {
+    "additionalProperties": false,
+    "properties": {
+     "DeliveryStreamName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Records": {
+      "items": {
+       "$ref": "#/components/schemas/Record"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "DeliveryStreamName",
+     "Records"
+    ],
+    "type": "object"
+   },
+   "PutRecordBatchOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Encrypted": {
+      "type": "boolean"
+     },
+     "FailedPutCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "RequestResponses": {
+      "items": {
+       "$ref": "#/components/schemas/PutRecordBatchResponseEntry"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "FailedPutCount",
+     "RequestResponses"
+    ],
+    "type": "object"
+   },
+   "PutRecordBatchResponseEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "RecordId": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PutRecordInput": {
+    "additionalProperties": false,
+    "properties": {
+     "DeliveryStreamName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Record": {
+      "$ref": "#/components/schemas/Record"
+     }
+    },
+    "required": [
+     "DeliveryStreamName",
+     "Record"
+    ],
+    "type": "object"
+   },
+   "PutRecordOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Encrypted": {
+      "type": "boolean"
+     },
+     "RecordId": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RecordId"
+    ],
+    "type": "object"
+   },
+   "Record": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "contentEncoding": "base64",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Data"
+    ],
+    "type": "object"
+   },
    "RedshiftDestinationConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -3074,7 +3185,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Kinesis Firehose API (2015-08-04). Every other official operation returns HTTP 501 UnknownOperationException. Firehose streams are configuration records that stay CREATING: no record is accepted, buffered, transformed or delivered, and PutRecord, PutRecordBatch and UpdateDestination return UnknownOperationException with HTTP 501. Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. The bucket and role are not checked or written. Server-side encryption becomes ENABLED or DISABLED immediately and keys are not checked with KMS. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams returns every stream in one page and refuses Limit.",
+  "description": "Bounded simulator subset of the official Amazon Kinesis Firehose API (2015-08-04). Every other official operation returns HTTP 501 UnknownOperationException. Enable --firehose-s3-delivery to create verified DirectPut streams and send real records to native S3. Configuration-only streams remain CREATING and cannot accept records. UpdateDestination is unavailable. Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. Verified delivery binds the bucket region and creation identity and the service role generation, flushes on size or time, and writes one uncompressed S3 object per buffer. Configuration-only encryption remains metadata. Verified streams only accept unencrypted bytes. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams pages regionally by the last name, with a default of ten streams.",
   "title": "Amazon Data Firehose (simulator catalog)",
   "version": "2015-08-04"
  },
@@ -3095,6 +3206,8 @@
         "Firehose_20150804.DeleteDeliveryStream",
         "Firehose_20150804.DescribeDeliveryStream",
         "Firehose_20150804.ListDeliveryStreams",
+        "Firehose_20150804.PutRecord",
+        "Firehose_20150804.PutRecordBatch",
         "Firehose_20150804.StartDeliveryStreamEncryption",
         "Firehose_20150804.StopDeliveryStreamEncryption"
        ],
@@ -3120,6 +3233,14 @@
         },
         "ListDeliveryStreams": {
          "summary": "X-Amz-Target: Firehose_20150804.ListDeliveryStreams",
+         "value": {}
+        },
+        "PutRecord": {
+         "summary": "X-Amz-Target: Firehose_20150804.PutRecord",
+         "value": {}
+        },
+        "PutRecordBatch": {
+         "summary": "X-Amz-Target: Firehose_20150804.PutRecordBatch",
          "value": {}
         },
         "StartDeliveryStreamEncryption": {
@@ -3174,7 +3295,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Kinesis Firehose API (2015-08-04). Every other official operation returns HTTP 501 UnknownOperationException. Firehose streams are configuration records that stay CREATING: no record is accepted, buffered, transformed or delivered, and PutRecord, PutRecordBatch and UpdateDestination return UnknownOperationException with HTTP 501. Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. The bucket and role are not checked or written. Server-side encryption becomes ENABLED or DISABLED immediately and keys are not checked with KMS. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams returns every stream in one page and refuses Limit.",
+   "description": "Bounded simulator subset of the official Amazon Kinesis Firehose API (2015-08-04). Every other official operation returns HTTP 501 UnknownOperationException. Enable --firehose-s3-delivery to create verified DirectPut streams and send real records to native S3. Configuration-only streams remain CREATING and cannot accept records. UpdateDestination is unavailable. Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. Verified delivery binds the bucket region and creation identity and the service role generation, flushes on size or time, and writes one uncompressed S3 object per buffer. Configuration-only encryption remains metadata. Verified streams only accept unencrypted bytes. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams pages regionally by the last name, with a default of ten streams.",
    "name": "Amazon Data Firehose"
   }
  ],

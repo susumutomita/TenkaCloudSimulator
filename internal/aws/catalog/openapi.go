@@ -108,6 +108,9 @@ func (b *binding) openAPI() map[string]any {
 		if b.spec.Model == "timestream-write" || b.spec.Model == "timestream-query" {
 			b.timestreamReference(paths, schemas, media, tag)
 		}
+		if b.spec.Model == "kinesis" {
+			b.kinesisReference(paths, schemas, media, tag)
+		}
 	} else {
 		service := b.signingName()
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}

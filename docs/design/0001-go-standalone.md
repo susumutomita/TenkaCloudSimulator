@@ -272,7 +272,11 @@ The regional Cloudscape **Applications** pane uses the existing Amplify REST JSO
 
 ### Local Kinesis Data Streams configuration
 
-The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. It adds no SDK operation, new storage, or shard runtime. The browser bookmark does not grant permission.
+The regional Cloudscape **Data streams** view uses the existing Kinesis JSON 1.1 `ListStreams` and `DescribeStreamSummary` bindings over authenticated numeric loopback. The view checks the exact native descriptor and uses an ARN from the current list before reading the saved configuration in the same SQLite state. The stream detail also offers the local record panel when the served descriptor exposes its four native operations. Each request uses the current regional principal and verified stream ARN.
+
+### Kinesis Data Streams records
+
+The Kinesis 2013-12-02 JSON endpoint accepts six shard and record operations in addition to its stream configuration APIs. Each request authorizes the exact stream ARN. A SQLite sequence orders committed records across concurrent writers. The stable stream creation identity and a database-owned signing key bind five-minute continuations to the stream, Region and operation. Retention changes retire expired rows in the stream transaction. Stream deletion retires its records in the same commit. The console, SDK and local Scalar reference use these native operations. [Workflow and limits](../kinesis-data-streams.md)
 
 ### Local Kinesis video fragments
 
@@ -283,3 +287,5 @@ CloudFormation はリージョン内の Web ACL と REST ステージの関連�
 Google Cloud の Compute v1 は、公開された Dedicated Interconnect 拠点と Cross-Cloud Interconnect 対向拠点の対応を、認証済みプロジェクトの読み取り専用ディレクトリで提供する。チーム別のカーソルと URL を使い、物理回線を注文する操作は扱わない。[データの出典と対象範囲](../gcp-interconnect-locations.md)
 
 The AWS Cloud Map HTTP service registry keeps namespace and service ownership in the regional catalog. The instance rows, discovery revision, idempotency receipts, and terminal operation records commit with their parent counters in the same team database. Each native operation captures a single IAM decision snapshot. Custom health observations use the stored transition time, including after restart. See [the service contract](../cloud-map.md).
+
+Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チームの IAM ロールと S3 バケットの世代を固定する。レコード受付を SQLite に保存し、容量または時間の条件を満たすとバイト列を受付順に結合する。既存の S3 バージョン書き込みとバッファの削除は同一トランザクションで完了する。[配送仕様](../firehose-delivery.md)

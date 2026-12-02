@@ -221,6 +221,10 @@ func (s *iamTrustStatements) UnmarshalJSON(data []byte) error {
 }
 
 func iamTrust(document string) (bool, error) {
+	return iamTrustForService(document, "lambda.amazonaws.com")
+}
+
+func iamTrustForService(document, service string) (bool, error) {
 	var trust struct {
 		Version   string
 		Statement iamTrustStatements
@@ -240,7 +244,7 @@ func iamTrust(document string) (bool, error) {
 			if !iamServicePrincipal.MatchString(principal) {
 				return false, ssmFailure{"MalformedPolicyDocument", "Use an explicit supported service principal."}
 			}
-			if principal == "lambda.amazonaws.com" && len(statement.Condition) == 0 {
+			if principal == service && len(statement.Condition) == 0 {
 				if statement.Effect == "Deny" {
 					denied = true
 				} else {

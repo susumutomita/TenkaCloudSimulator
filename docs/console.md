@@ -30,7 +30,7 @@ This pane uses the same native API and store as the SDK and Scalar reference. It
 
 A signed-in local operator can open **Services → Analytics → Amazon Kinesis Data Streams**, or search for **Kinesis**. The numeric-loopback console keeps the currently selected Region in the link. **Data streams** lists at most 50 saved streams; selecting a stream shows its ARN, recorded capacity mode, retention period and encryption type. The [AWS console guide](https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html) describes the corresponding regional list and configuration view.
 
-This is a read-only view of the local simulator. It does not run shards, process records, run monitoring or provide a Data Viewer. The separate generic **Service catalog**, SDK and API reference still expose their existing supported operations. Amazon Data Firehose and Kinesis Video Streams retain separate models and are not part of this view.
+In the selected stream, **Stream records** lists fixed local shards, pages retained records, and writes a base64-encoded record with a partition key. Writes require an unencrypted stream. The regional view, generic **Service catalog**, SDK and API reference use the same local records. [Record limits and retention](kinesis-data-streams.md)
 
 ## 一次資料との比較（2026-11-03）
 

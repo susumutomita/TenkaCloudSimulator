@@ -574,7 +574,13 @@ test('only the authorized regional Kinesis Data Streams landing is counted, with
     assert.ok(nativeSelection.kinesis.includes(name));
     assert.ok(native.includes(`{Name: "${name}", Kind: ${kind}, Resource: "stream"`));
   }
-  for(const op of ['ListShards','PutRecord'])assert.ok(!nativeSelection.kinesis.includes(op));
+  const recordPanel=readSource('kinesis-stream-records.jsx');
+  assert.match(readSource('kinesis-data-streams.jsx'), /<KinesisStreamRecords\b/);
+  for(const op of ['ListShards','GetShardIterator','GetRecords','PutRecord']){
+    assert.ok(nativeSelection.kinesis.includes(op));
+    assert.ok(recordPanel.includes(`send('${op}'`));
+  }
+  for(const op of ['SplitShard','MergeShards'])assert.ok(!nativeSelection.kinesis.includes(op));
   const entry=browse('Kinesis')[0];
   for(const href of [undefined,'#/kinesis','#/catalog?region='+west+'&service=kinesis',entry.href+'&region='+east]){
     const rejected=audit([{...entry,href}]);

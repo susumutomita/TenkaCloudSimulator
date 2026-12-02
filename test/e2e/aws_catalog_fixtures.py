@@ -190,6 +190,9 @@ def run_group(fixtures, owner_flags=()):
             for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)
+                if name == 'firehose':
+                    from firehose_records import native_case
+                    called.update(native_case())
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)

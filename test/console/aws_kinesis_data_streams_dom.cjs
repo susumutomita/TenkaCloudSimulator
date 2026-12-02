@@ -73,8 +73,11 @@ async function checkBinary(file) {
     const {services}=await (await request(catalogPath)).json();
     const desc=services.filter(s=>s.model==='kinesis');assert.equal(desc.length,1);
     const d=desc[0];assert.equal(d.account,account);assert.equal(d.source.sha256,'2e9f91e8dc0c6e110dd2190744b408703572db7e5e806061661d7b10f6400d91');
-    assert.equal(d.operations.length,12);assert.ok(['ListStreams','DescribeStreamSummary'].every(op=>d.operations.includes(op)));
-    assert.ok(!d.operations.includes('PutRecord'));
+    assert.equal(d.operations.length,18);
+    for(const name of ['ListStreams','DescribeStreamSummary','DescribeStream','ListShards','GetShardIterator','GetRecords','PutRecord','PutRecords']) {
+      assert.ok(d.operations.includes(name),name);
+    }
+    assert.ok(!d.operations.includes('SplitShard'));
     const [html,app]=await Promise.all(['','app.js'].map(async path=>{
       const result=await request(consolePath+path);assert.equal(result.status,200);return Buffer.from(await result.arrayBuffer());
     }));
@@ -133,7 +136,7 @@ async function checkBinary(file) {
           assert.equal(headers.get('X-Simulator-Principal'),owner);
           const region=headers.get('X-Simulator-Region'), op=headers.get('X-Amz-Target'), input=JSON.parse(init.body);
           assert.ok([east,west].includes(region));
-          assert.ok([target('ListStreams'),target('DescribeStreamSummary')].includes(op),'dedicated UI may not mutate or process data');
+          assert.ok([target('ListStreams'),target('DescribeStreamSummary')].includes(op),'configuration browsing must not request record operations automatically');
           if(op===target('ListStreams')){
             if(window.location.hash.startsWith('#/kinesis')){
               assert.deepEqual(Object.keys(input).sort(),input.NextToken?['Limit','NextToken']:['Limit']);assert.equal(input.Limit,25);
@@ -222,9 +225,11 @@ async function checkBinary(file) {
     let from=calls.length;await click(product,menu());await inventory(west,from,true);
     assert.equal(w.history.length,hist+1);
     const nav=await ready(()=>all('nav a').find(n=>label(n)==='Data streams'),'regional sidebar route');assert.equal(nav.getAttribute('href'),href(west));
-    assert.ok(dome.body.textContent.includes('Saved local configuration only.'));
+    assert.ok(!head('Stream records','h2'),'record actions require a selected stream');
     assert.ok(!/Create data stream|Data Viewer|Shard count|Monitoring/.test(dome.body.textContent));
     from=calls.length;await openShared();await details(westShared,from);
+    assert.ok(head('Stream records','h2') && control('Load shards'),'selected stream advertises manual shard reads');
+    assert.ok(all('button').some(el=>visible(el)&&label(el)==='Put record'&&el.disabled),'encrypted streams cannot accept a producer write');
     from=calls.length;await click('Back to data streams');await ready(()=>row(westShared),'original list retained after detail');
     assert.deepEqual(nativeCalls(from),[]);
 

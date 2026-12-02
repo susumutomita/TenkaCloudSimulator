@@ -126,6 +126,20 @@ test('checks the exact pinned JSON 1.1 descriptor, distinct from sibling models'
   }
 });
 
+test('records require the four native operations advertised together on the pinned regional descriptor',async()=>{
+  const operations=['ListShards','GetShardIterator','GetRecords','PutRecord'];
+  for(const missing of [null,...operations]) {
+    const f=fixture();
+    f.kinesis.operations.push(...operations.filter(name=>name!==missing));
+    f.catalog.services[1].operations=f.kinesis.operations.length;
+    const expected=missing===null?{records:true}:{};
+    assert.deepEqual(kinesisDataStreamsNativeDescriptor(f.descriptor,f.capabilities),{account,...expected});
+    const {api,calls}=mock(f,()=>resp(page([])));
+    assert.deepEqual(await api.list(),{rows:[],truncated:false,...expected});
+    assert.deepEqual(calls,['descriptor',[target('ListStreams'),{Limit:25}]]);
+  }
+});
+
 test('uses the two native JSON operations with exact issued ARN and only saved projection', async ()=>{
   const options=fixture(west), name='Same.environment-1';
   const {api,calls}=mock(options,(operation,input)=>{

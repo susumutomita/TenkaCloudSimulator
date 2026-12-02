@@ -114,6 +114,8 @@ type OpDescriptor struct {
 	// InputToken is an input member name; OutputToken a serialized key.
 	InputToken  string `json:"inputToken,omitempty"`
 	OutputToken string `json:"outputToken,omitempty"`
+	// MoreResults identifies a boolean continuation flag for last-name pagination.
+	MoreResults string `json:"moreResults,omitempty"`
 	Lookup      string `json:"lookup,omitempty"`
 	// LookupKey says which resource identity the lookup member names:
 	// "arn", "id" or "name".
@@ -372,6 +374,9 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if op.Kind == List {
 		q := &request{b: b, official: official}
 		od.InputToken, od.OutputToken, _ = q.pagination()
+		if b.spec.Model == "firehose" && op.Name == "ListDeliveryStreams" {
+			od.InputToken, od.MoreResults = "ExclusiveStartDeliveryStreamName", "HasMoreDeliveryStreams"
+		}
 		if output := b.model.Shapes[official.Output]; output != nil {
 			if member, ok := output.Members[od.OutputToken]; ok {
 				od.OutputToken = member.wire(od.OutputToken)

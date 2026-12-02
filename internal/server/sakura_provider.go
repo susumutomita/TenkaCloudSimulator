@@ -17,6 +17,7 @@ type ProviderConfig struct {
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
 	CostExplorerMicrosPerByteDay int64
 
+	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error
 	battleCapabilities http.Handler

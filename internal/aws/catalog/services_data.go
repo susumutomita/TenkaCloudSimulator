@@ -578,9 +578,11 @@ var firehose = &Service{
 	},
 	Ops: []Op{
 		{Name: "CreateDeliveryStream", Kind: Create, Resource: "deliveryStream", Check: firehoseCreate},
+		{Name: "PutRecord", Kind: Put, Resource: "deliveryStream", Lookup: "DeliveryStreamName", Handle: (*request).firehoseRecords},
+		{Name: "PutRecordBatch", Kind: Put, Resource: "deliveryStream", Lookup: "DeliveryStreamName", Handle: (*request).firehoseRecords},
 		{Name: "DescribeDeliveryStream", Kind: Read, Resource: "deliveryStream", Lookup: "DeliveryStreamName"},
 		{Name: "ListDeliveryStreams", Kind: List, Resource: "deliveryStream", ListValue: "DeliveryStreamName", HasMore: "HasMoreDeliveryStreams",
-			Filters: map[string]string{"DeliveryStreamType": "DeliveryStreamType"}, Check: firehoseList},
+			Filters: map[string]string{"DeliveryStreamType": "DeliveryStreamType"}, ListRequiresWildcard: true},
 		{Name: "DeleteDeliveryStream", Kind: Delete, Resource: "deliveryStream", Lookup: "DeliveryStreamName", Accept: []string{"AllowForceDelete"}},
 		{Name: "StartDeliveryStreamEncryption", Kind: Update, Resource: "deliveryStream", Lookup: "DeliveryStreamName",
 			Fields: []string{"DeliveryStreamEncryptionConfiguration"}, Check: firehoseEncryption},
@@ -588,9 +590,9 @@ var firehose = &Service{
 			Set: map[string]any{"DeliveryStreamEncryptionConfiguration": map[string]any{"Status": "DISABLED"}}},
 	},
 	Bounds: []string{
-		"Firehose streams are configuration records that stay CREATING: no record is accepted, buffered, transformed or delivered, and PutRecord, PutRecordBatch and UpdateDestination return UnknownOperationException with HTTP 501.",
-		"Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. The bucket and role are not checked or written.",
-		"Server-side encryption becomes ENABLED or DISABLED immediately and keys are not checked with KMS. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams returns every stream in one page and refuses Limit.",
+		"Enable --firehose-s3-delivery to create verified DirectPut streams and send real records to native S3. Configuration-only streams remain CREATING and cannot accept records. UpdateDestination is unavailable.",
+		"Only DirectPut streams with one Amazon S3 destination (ExtendedS3DestinationConfiguration) are supported; buffering defaults to 5 MiB and 300 seconds, compression to UNCOMPRESSED and encryption to NoEncryption. Lambda processing, S3 backup, format conversion, dynamic partitioning, Kinesis, MSK and database sources and every other destination are refused, so no Redshift password, Splunk token, HTTP endpoint key or Snowflake private key is stored. Verified delivery binds the bucket region and creation identity and the service role generation, flushes on size or time, and writes one uncompressed S3 object per buffer.",
+		"Configuration-only encryption remains metadata. Verified streams only accept unencrypted bytes. Tags are refused because TagDeliveryStream, UntagDeliveryStream and ListTagsForDeliveryStream address streams by name, which the catalog tagging model does not support. ListDeliveryStreams pages regionally by the last name, with a default of ten streams.",
 	},
 }
 
@@ -653,13 +655,6 @@ func firehoseEncryption(input map[string]any) error {
 		configuration["KeyARN"] = requested["KeyARN"]
 	}
 	input["DeliveryStreamEncryptionConfiguration"] = configuration
-	return nil
-}
-
-func firehoseList(input map[string]any) error {
-	if _, ok := input["Limit"]; ok {
-		return Failure("ValidationException", "Limit is not supported: the simulator returns every stream in one page.")
-	}
 	return nil
 }
 

@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "base_sha": "5279a37e67e3530b7782fc8e26e20ecfea1a50dd",
+  "base_sha": "9ed1954c1e0298981608ce69277038cdb5d2466e",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "1da020d9b3dcc8d7e7d86d6c9a0060d72b3df55d163083db9b749d562923b4f2",
+      "sha256": "df1c5cc527997b80f289223744592dc6e8eada887c0aa822f01891b701c39d6d",
       "disposition": "documentation",
-      "reason": "Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence.",
+      "reason": "Document the explicit native Firehose destination option and its local byte delivery. Documents stable shard selection, ordered record bytes, scoped continuation, expiry and stream deletion for original Issue 71.",
       "models": []
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "245f095a830917a189bc0ad3127f630e56c27879aebddd09bb4102f11f1724a3",
+      "sha256": "7682e9e71ed9eccb55d84d7e8e073b70b7c84c56e4e8540de3c024989a76108e",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Expose the explicit opt-in to delivery against the local S3 and IAM backends.",
       "models": [
         {
           "id": "BedrockRuntimeAdmission",
@@ -110,6 +110,22 @@
             "PublicVerificationOnly"
           ],
           "limits": "Admission and bounded output classification only; no OS bind semantics, HTTP parsing, cryptographic proof, clocks, process restart, production Entra, Cognito, SAML, browser authorization or code refinement."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         },
         {
           "id": "LocalSAMLManagedSetup",
@@ -212,123 +228,207 @@
       ]
     },
     {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "3f537f715b12a930dc0b40b35830058b4df0e8885c0e305221c9c33bc06fb955",
+      "disposition": "test-support",
+      "reason": "Exercise the enabled and disabled command options over a real loopback listener, including graceful worker shutdown.",
+      "models": []
+    },
+    {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "23a8b9a5ebe0eb4d0181a1cb4fcc31a34429dfc51822e0c6304b841730374484",
+      "sha256": "7b2f7d3c2b596a6de2c2cb7fb1d6ad24e2aab95be0f7502a0b9e853b5cfbbd1f",
       "disposition": "documentation",
-      "reason": "Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence.",
+      "reason": "Generate the bound official producer operations and Firehose delivery limits in the service index. Documents stable shard selection, ordered record bytes, scoped continuation, expiry and stream deletion for original Issue 71.",
       "models": []
     },
     {
-      "path": "docs/aws-catalog.md",
-      "sha256": "57aeffdd8383dc1d9520032760a359cc6c40e3c133c189302e653f3cd203cedb",
+      "path": "docs/console.md",
       "disposition": "documentation",
-      "reason": "Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-organizations.md",
-      "sha256": "a71824f142b3dc42ec1e49a5c5d84acf79b43b0eb961878cda2f5ee79579979d",
-      "disposition": "documentation",
-      "reason": "Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence.",
+      "reason": "Documents the regional stream record panel, its write condition and the shared native record store.",
+      "sha256": "e0800c916d66b764d3465a757b5b45d3ee9cfa0112def2d767103f3579070b64",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ffebe39cb17575c4c5e115ff0d13b86e94836b3df77c7551dcb1ecd7203a9098",
+      "sha256": "dbcfeff90e0228d8f7e275e7a0363e59d1de50cec00810bea49288f70407a502",
       "disposition": "documentation",
-      "reason": "Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence.",
+      "reason": "Document the native Firehose buffer, transaction boundary and destination authority. Documents stable shard selection, ordered record bytes, scoped continuation, expiry and stream deletion for original Issue 71.",
       "models": []
     },
     {
-      "path": "formal/OrganizationsMembership.cfg",
-      "sha256": "7a58414eebbd2611ace1e5eea427b5c1e8bc507c805a5a0f90d17fd067c69a76",
+      "path": "docs/firehose-delivery.md",
+      "sha256": "bc590c9acc43f763d23d72104349eec2674237cf769a35845188ec39b85b5dff",
+      "disposition": "documentation",
+      "reason": "Map the original producer workflow and official API to the accepted S3 subset, queue, limits and retry behavior. Requires verified durable destination and bucket-generation rows, retires previous bucket incarnations and refuses unverifiable legacy bindings.",
+      "models": []
+    },
+    {
+      "path": "docs/kinesis-data-streams.md",
+      "sha256": "1d4a7b86e89b6ac0971834d4735b951a4082c9b5bb0a3a609b0e86b724717395",
+      "disposition": "documentation",
+      "reason": "Documents stable shard selection, ordered record bytes, scoped continuation, expiry and stream deletion for original Issue 71.",
+      "models": []
+    },
+    {
+      "path": "formal/FirehoseS3Delivery.cfg",
+      "sha256": "bdf8b503171f0fed9781a9f3cb32691c49dccd1376d2eabaee44bb3522b2686b",
       "disposition": "modeled",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Check the ordered queue, scoped admission, generation, retry, retention and peer invariants.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         }
       ]
     },
     {
-      "path": "formal/OrganizationsMembership.tla",
-      "sha256": "26f3045c31dee72717b93b4772cd30eebd35092fde99247d97ace9e590373a2f",
+      "path": "formal/FirehoseS3Delivery.tla",
+      "sha256": "1295b9fcbbcecc28ff8203aedf45bac6bc50c5b245d7ec6f2c4dea4a0562f6b8",
       "disposition": "modeled",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Model producer acceptance and two independently populated stores across delivery, retry, partial expiry and stream retirement.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         }
       ]
     },
     {
-      "path": "formal/OrganizationsSCP.cfg",
-      "sha256": "308076a2b854db458bd24249c7840dca2b6368afb51ca8e3ebefe8be564df05d",
+      "path": "formal/KinesisStreamRecords.cfg",
+      "sha256": "b697ca8085a58f36c073ba78c9c5cdaba553136d2e62c59a83f9764a3522a21d",
       "disposition": "modeled",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
-          "id": "OrganizationsSCP",
+          "id": "KinesisStreamRecords",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         }
       ]
     },
     {
-      "path": "formal/OrganizationsSCP.tla",
-      "sha256": "c0f673f0ae5dd40bc75bbdf61aee2dffbf0ef45b36e3b7a3c2ca5f7a17485d00",
+      "path": "formal/KinesisStreamRecords.tla",
+      "sha256": "b480c3f68ff507411161b3720a367e1148789cc8c83104662733578eaf73ee42",
       "disposition": "modeled",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
-          "id": "OrganizationsSCP",
+          "id": "KinesisStreamRecords",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e61068112d97f6f6034cda1824b931f83993b57076ad5fdea7f1fa1123f8734a",
+      "sha256": "8b5b7fb9446ce47113e033adfd425dc4443b1697bc5b8967859f7e68e2e5b19b",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Register the Firehose model and its exact source scope, limits and sensitivity controls. Registers the Kinesis state and view model with its required controls and independent inventory.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "20d01bc999b27a059057061c65cc22704e54586dfdcd5048cfd3a167f11efabb",
+      "path": "internal/aws/catalog/describe.go",
+      "sha256": "bad570531b8fa53de85be1bb30b3fa3ce27aa22241fccba032c2f3d3492e75d0",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Publish the official named cursor and continuation flag to native Console clients.",
+      "models": [
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. The generic model covers abstract catalog admission, failure and ownership. It does not model canonical Git or CodeCommit request decoding. The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "dbad0b6f7d4bb64ac320b9c5d547f7d6eedf8381c0708600a98815ff7bd4acca",
+      "disposition": "modeled",
+      "reason": "Persist the optional private queue and route the two producer operations through the native engine. Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -481,6 +581,34 @@
             "ForecastValue"
           ],
           "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         },
         {
           "id": "KinesisVideoRetention",
@@ -654,36 +782,185 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/models/organizations.json",
-      "sha256": "a87cd53ed3ae1ca5f004e4dfcbadd610c24319b42140aaab0c988e4bf7b98361",
+      "path": "internal/aws/catalog/firehose_delivery.go",
+      "sha256": "c3f2e2c47e8ae1b2935943450c5c13b9b77875b74201f0a757314713c513465f",
       "disposition": "modeled",
-      "reason": "Publishes the selected official Organizations SDK operations and wire shapes used by the native handler.",
+      "reason": "Bind destinations and enqueue ordered producer bytes, retire expired records, and atomically publish due data through the local sink. Check the producer context before its commit and the worker context before acknowledging a buffered delivery. Verifies exact queued bytes, expiry pruning and complete acknowledgement before committing a producer receipt or S3 publication. Requires verified durable destination and bucket-generation rows, retires previous bucket incarnations and refuses unverifiable legacy bindings.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "ActualDirectory",
-            "CreationReceipt",
-            "OneCorrectParent"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_contract_test.go",
+      "sha256": "b9a76f5aa5caf9c3b20ef84a65f67ee34ea0a0abf7de9f0f344b104653576423",
+      "disposition": "test-support",
+      "reason": "Exercises bounded native Kinesis calls, actual authorization and rollback, or cross-checks a shipped client against durable stream data. An altered batch append and a silently refused retention write must preserve the previous record and lifetime.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_io.go",
+      "sha256": "1ae01159c3efa2781d852979db9043303dc65f2fbc0c1207158d3727ca9a965d",
+      "disposition": "modeled",
+      "reason": "Kinesis writes acknowledge only committed entries and ordered reads expose retained bytes from the selected shard.",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RetentionAgreement"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_records.go",
+      "sha256": "b38cebb148bee0c2c555186b8c20f815c2ffde36bcd5c7f80ed1d868eef75865",
+      "disposition": "modeled",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary. Check the caller context at commit for data and retention transactions.",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_records_test.go",
+      "sha256": "2812fec087525b47731e1aa7fc784cc054e3df6a40963d99784227038e781f1d",
+      "disposition": "test-support",
+      "reason": "Exercises bounded native Kinesis calls, actual authorization and rollback, or cross-checks a shipped client against durable stream data. Cancel at the final physical record check; retain an earlier record and verify one successful retry.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_reference.go",
+      "sha256": "8d87c0dc557c3292906107d7bd7be5e75dd0870291d72ee052e7d692d55ebeb8",
+      "disposition": "modeled",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/kinesis_shards.go",
+      "sha256": "ec66c9ae54a96df07b19725a4bb3f0781ebeb6588febc26fa941c668b5a6c056",
+      "disposition": "modeled",
+      "reason": "The official shard and position projections use stream-specific shard order and stable cursor authority.",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "IteratorAgreement",
+            "RestartKeepsPosition"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/firehose.json",
+      "sha256": "f04fe8ae5d90b318e8493342f8ffd06d7bb9fdd56e3d0ea2fa77be7489ef4b42",
+      "disposition": "modeled",
+      "reason": "Re-extract both official producer requests and responses from the pinned Firehose service model.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/kinesis.json",
+      "sha256": "66f02482fee493a230ede7fc7f85986f065458e42cb1b9c28a612555e2ef5ea6",
+      "disposition": "modeled",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "KinesisStreamRecords",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "de692ba9e468efa223f156b41b63250b8709f944bd5cc490f241706496283596",
+      "sha256": "d7e43a31b15eeba9971a385b1beffa1d3c37572f7b1daf09c90067ef04c7bbe3",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -739,36 +1016,17 @@
           "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
         },
         {
-          "id": "OrganizationsMembership",
+          "id": "KinesisStreamRecords",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/organizations.go",
-      "sha256": "85dfaf0afade0ccd3bfe0cea5000aae948e459b3a5281f6c9fe95813e517e868",
-      "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
-      "models": [
         {
           "id": "OrganizationsMembership",
           "properties": [
@@ -796,9 +1054,9 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "50feadb298d8407df50a3b506439f81b218ecdd87cf8f62fadc37514d804447b",
+      "sha256": "d4bb4c3894409327a96f34ffc69aad737f85e126282da243826fcb16f3bfe3ac",
       "disposition": "modeled",
-      "reason": "Publishes the selected official Organizations SDK operations and wire shapes used by the native handler.",
+      "reason": "Add the two producer operations to the selected official Firehose shapes. Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -891,6 +1149,18 @@
           "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
         },
         {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
           "id": "MigrationHubTracking",
           "properties": [
             "ActualInventory",
@@ -948,11 +1218,53 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/services.go",
-      "sha256": "d54f9ae61eb4a624d208806ede764d556ea8eaf2c593227f4d001b3e07f76969",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "ca2fa6d10f3dfd02ae17756a7c3c976753e1b53af009cac9bf23e6115c584879",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Admit only supported native DirectPut settings and keep legacy stream state identifiable. The authorized configuration transaction retires records against previous and new deadlines and reports only a committed change. Retain the direct submitting context for both streaming services at final commit.",
       "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "RestartKeepsDelivery"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
@@ -969,24 +1281,97 @@
             "TokenBinding",
             "TokenOnce"
           ],
-          "limits": "The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. The model covers abstract catalog authorization and unchanged state on refusal or in a peer. Native tests cover the SES route, regional template ARN, string substitutions, MIME encoding and byte limits. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. The generic model covers abstract catalog admission, failure and ownership. It does not model canonical Git or CodeCommit request decoding. The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. The finite model covers authorization and refusal frames. Native and SDK checks establish the two literal IAM targets, error shapes, tag projection, pagination and real account/region state. The model abstracts guarded reads/writes, failed writes and peer frames. It does not model serialized query syntax, ECR tag matching, multi-action IAM, pagination, HTTP or SQLite snapshots. Request lifetimes, SQL commit timing and physical runtime cleanup require native tests. The model covers the authorization, failure, peer and generation frames of catalog writes. The concrete DISABLED state, Batch queue references, and SQLite transaction are checked by native and SDK tests. The bounded abstract catalog models permission and unchanged failure/peer state. Optional Query member omission and copy-on-write of stored nested JSON are verified in the concrete tests, not modeled. The existing bounded abstraction covers only the selected authorization, atomic failure and peer/writer properties. It does not model named Batch revision allocation, inactive retention or exact quota, IAM targets and decisions, the official wire/operation schema, cursor mechanics, tags, SQL locking/disconnects or Go refinement. These concrete bounds are checked with local native SDK/HTTP and kernel tests; this slice adds no executing jobs. Existing bounded catalog abstraction for authorization, failed/stale writes and peer scope only. It does not model the Batch state field, the exact DISABLED predicate, references, same-ARN recreation, actual IAM, wire, Go/SQLite transaction/refinement, browser or workloads. Scoped local tests exercise the concrete deletion, generation and preserved-state contracts. Binds only the existing bounded authorized operation and no-mutation refusal/peer frames. This is not a model of the non-parent Batch queue-to-policy edge, static error text, names, ARN syntax, actual IAM, SQL transactions/driver, concurrency, transports, job scheduling or Go refinement. Scoped native tests and the local SDK receipt check the specific contract. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors."
         },
         {
-          "id": "CloudControlParameterRequest",
+          "id": "Cloud9Memberships",
           "properties": [
             "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately. Finite two-repository, two-branch schedules with abstract commit and blob identities. Actual Git serialization, SQLite, real HTTP cancellation, limits and IAM evaluation are tested separately."
+        },
+        {
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model. The existing ECS task revision property remains applicable to separate ECS paths in this file. It does not characterize CodeCommit history."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "BatchAgreement",
+            "RetentionAgreement"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event. Finite receipt and retention histories; codec parsing, actual SQL fault injection, deadlines and SigV4 transport have separate physical tests."
         },
         {
           "id": "MigrationHubTracking",
@@ -1005,27 +1390,114 @@
           "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
         },
         {
-          "id": "OrganizationsMembership",
+          "id": "PCSQueueAssociations",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Finite Boolean admission and metadata reference edges only; no ARN/action-table/policy-revision, SQL, codec, legacy-data or Go refinement proof. Exact native/SDK tests are separate."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "RDSOwnedGenerationFence",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL. The separate RDS process ownership contract remains unchanged. Its model does not execute CodeCommit transactions. The existing symbolic local owner fence still does not publish an endpoint. Current workload health, SQL and JSON refinement are out of scope. Symbolic one-generation lease and lifecycle only. No Go refinement, SQL engine/concurrency or crash-recovery proof, topology lookup, process control, wire authentication or guest networking."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled. The existing RDS topology path remains unchanged in this shared catalog file. PostgreSQL is outside the Git model. This model tracks symbolic admission and configuration effects. No packet, database listener, SQL execution or wire-property behavior is claimed. The model detects abstract read/write ordering and refusal but is not a proof of IAM resolution, SQLite isolation, rollback implementation, or races."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal. Prior SAR target semantics are unchanged in shared catalog files. This model does not evaluate CodeCommit IAM decisions."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery. The finite histories check current exact DNS proof, authorization classes, generation and refusal frames. Native tests handle HTTP, real SQLite, pagination, DNS encoding and cancellation. It does not model signatures, randomness or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes. Finite scoped acceptance and receipt/MIME correspondence. The concrete wire, rendering, SQLite, DNS and policy timing are covered by separate native tests."
+        },
+        {
+          "id": "ServiceQuotaDiscovery",
+          "properties": [
+            "ReadPreservesFrame",
+            "ReadProjectionCorrect",
+            "PeerPreserved",
+            "RestartPreservesFrame"
+          ],
+          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support. Finite two-team projection oracle only; numeric JSON bounds/types, literal endpoint regions, IAM parsing/ARN formatting, SQL and real process/SDK behavior are native/stock fixture checks, not proved by this model. Abstract prior Create/Delete do not add quota write APIs."
+        },
+        {
+          "id": "ServiceQuotaRequests",
+          "properties": [
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
+          ],
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently. Finite team and region scopes, admission, bounded request records and page cursors. Actual IAM targets, HTTP shape validation, persistent SQLite transactions, clock changes and cursor authentication are tested separately."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "FailedWriteFrame",
+            "OneAlternate",
+            "PrivateRead"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
           "id": "TimestreamRecordLifecycle",
@@ -1041,249 +1513,302 @@
       ]
     },
     {
-      "path": "internal/aws/organizations/accounts.go",
-      "sha256": "88b66e1587361a3ed821332ba84718397935dd4f0f2c6426f7e6129fb2e3ab5d",
+      "path": "internal/aws/catalog/services_analytics.go",
+      "sha256": "2bae3e7a916a8165864444eb0b24597ca92ae7914188316a198ff084dd53380a",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior. Checks request and asynchronous account-status cancellation at the last SQLite write before publication.",
+      "reason": "Corresponds to bounded local record writes, iterator identity and retention, and the mounted shard read, each measured against its source-specific boundary.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/lists.go",
-      "sha256": "417d6e3e53554f9478b2ae7d148c5d2bdac630c0716b50a1a129e2a4569fad26",
+      "path": "internal/aws/catalog/services_analytics_test.go",
+      "sha256": "212b5916e408afb5662ebf6b2918d7277a2ea26cf03840c1f700b3a400f9c3f6",
+      "disposition": "test-support",
+      "reason": "Exercises bounded native Kinesis calls, actual authorization and rollback, or cross-checks a shipped client against durable stream data.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/services_data.go",
+      "sha256": "2d66eee353b9043614273dcff4dd38afe4664ca8f9853299e531b7bfa0fcfae3",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Bind producer actions and describe the bounds of enabled local delivery.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Only Bounds descriptions and two refusal diagnostic strings change. Existing catalog transition model remains unchanged; it does not prove prose, PostgreSQL, RDS snapshots, CLI startup, guest connectivity, error messages or Go refinement. Native refusal/lifecycle and generated-spec preservation checks cover unchanged behavior. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. The model covers abstract admission and failure/committed generation effects, not old SQLite JSON, groups, defaults, SDK shapes, or application of database settings. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/organizations_test.go",
-      "sha256": "2caa5d1a53e05c0e8d0172edd4c39a750951dbfb0c3d8fe2c84183a14daa55f3",
+      "path": "internal/aws/catalog/services_data_test.go",
+      "sha256": "58fcc673bbbfabb00cfe882dc99b37c3805625f31d585d08e54d93014e5efbc3",
+      "disposition": "test-support",
+      "reason": "Exercise the accepted ListDeliveryStreams limit alongside the original configuration-only lifecycle.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/firehose_delivery.go",
+      "sha256": "981bd928a16e39a3846b897ca938736d58c5ace0be1279e0eceda1c101eb32ed",
       "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
+      "reason": "Recheck native IAM trust, role identity, bucket region and generation before writing exact bytes in the S3 transaction. Requires verified durable destination and bucket-generation rows, retires previous bucket incarnations and refuses unverifiable legacy bindings.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/recovery_test.go",
-      "sha256": "b15d29999b6d1c5326c6b98a84a63efa361980b77b1785aebde3de9051d6d119",
+      "path": "internal/aws/firehose_delivery_test.go",
+      "sha256": "2f91a383c985409f7fd96942bb2968390ec1c2e86d5f9c3d37d158b4176ae204",
+      "disposition": "test-support",
+      "reason": "Verify actual native S3 bytes, batch order, role authorization, expiry cleanup and old generation rejection. Cancel the worker at its final queue acknowledgement and read the original bytes from native S3 after one retry. Verifies exact queued bytes, expiry pruning and complete acknowledgement before committing a producer receipt or S3 publication. Requires verified durable destination and bucket-generation rows, retires previous bucket incarnations and refuses unverifiable legacy bindings.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/iam_roles.go",
+      "sha256": "00ea8a8c32e83487d8892bd5c981a154d6db19c917e9bdd9dd1887c901d43f7b",
       "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
+      "reason": "Read a local service role and its current effective policies from the delivery transaction.",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "CFNNativeIAMTransaction",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "TypeOK",
+            "AdmissionSound",
+            "ZeroPolicyImplicitDeny",
+            "SingleRole",
+            "FinalCleanupACK",
+            "PeerFrame",
+            "RequestedStateACK",
+            "FailureAtomic",
+            "PendingFrame"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Requested-state transaction specification, not a Go refinement proof. Abstract canonical names/trust/action admission, set-valued policy semantics, SQL transaction isolation and one fault at a time; no parser/ARN proof, arbitrary interleavings, crashes, EC2/SSM/Battle execution or full legacy CFN semantics. See docs/formal-cfn-native-iam-transaction.md."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "IAMBuiltinPinTransaction",
+          "properties": [
+            "TypeOK",
+            "AdmissionSound",
+            "PinPreserved",
+            "RequestedAttachmentACK",
+            "AggregateExact",
+            "RetiredRoleFinalACK",
+            "CustomerFrame",
+            "RequestedStateACK",
+            "FailureAtomic",
+            "PendingFrame",
+            "NormalRequestCompletes"
+          ],
+          "limits": "Finite requested-state specification, not Go refinement. Exact serialized document/metadata are pin atoms; no SQL/parser proof, concurrent transactions, arbitrary trigger peer writes, customer-policy algorithm replacement, SSM handler/agent or Battle execution claim. See docs/formal-iam-builtin-pin-transaction.md."
+        },
+        {
+          "id": "IAMInstanceProfiles",
+          "properties": [
+            "TypeOK",
+            "AuthorizationRequired",
+            "PassRoleRequired",
+            "ProfileGenerationGuard",
+            "RoleGenerationGuard",
+            "FailureFrame",
+            "SingleRole",
+            "AttachmentAuthority",
+            "FreshProfileIdentity",
+            "PeerFrame",
+            "RemovalExact"
+          ],
+          "limits": "Finite lifecycle and admission abstraction only. Not Go/SQLite refinement, IAM parsing or concrete ARN/permission evaluation, HTTP concurrency, random ID uniqueness, pagination, disk/VM isolation, EC2 execution, IMDS credentials, Session Manager, liveness or unbounded history."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "TypeOK",
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
+            "PeerFrame",
+            "ImmutableVersions"
+          ],
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate. Exact blob binding records scope, not semantic equivalence. For regenerated app.js, only the existing Secrets reveal epoch projection is bound; the new IAM UI is browser-tested and is not proven by that model."
+        },
+        {
+          "id": "NativeIAMOwnership",
+          "properties": [
+            "TypeOK",
+            "OwnershipExclusive"
+          ],
+          "limits": "Atomic name ownership abstraction only; not service trust parsing, complete IAM semantics, SQL isolation or HTTP authorization. Exact blob binding records scope, not semantic equivalence. For regenerated app.js, only the existing Secrets reveal epoch projection is bound; the new IAM UI is browser-tested and is not proven by that model."
+        },
+        {
+          "id": "STSSessionLifecycle",
+          "properties": [
+            "IssueRequiresAllGuards"
+          ],
+          "limits": "Finite issue/use guard and role-generation/session-lifetime abstraction only. Assumes a coherent generation-and-policy authorization snapshot. Does not prove concrete trust/JSON/query parsing, SigV4 cryptography, HTTP/context routing, clocks, randomness, SQL isolation, concurrency or cross-process tenant isolation; these require native/SDK tests. No Go refinement or liveness proof."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/scp.go",
-      "sha256": "41b7fc08c77cf72fee136c1e3577a92d7e6daf005bac105c752c7a49e7b09ddd",
+      "path": "internal/aws/s3_versions.go",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Stores an opaque generation for each bound native S3 bucket. Native deletion cascades to the generation and a later bucket acquires a distinct identifier even if its name and timestamp match.",
+      "sha256": "f6f9aa1026b35b86d8339cfb1df43bff5affa1965759e5896b72e5ec6f5d4bf3",
       "models": [
         {
-          "id": "OrganizationsMembership",
+          "id": "FirehoseS3Delivery",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "S3MultipartState",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        },
+        {
+          "id": "S3Versions",
+          "properties": [
+            "NoHistoryOrphans",
+            "CurrentMatchesLatest"
+          ],
+          "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/store.go",
-      "sha256": "c40669445a1969f7378c1efb90ed354e8fbf0e44d5eb3a37611f648645fcd9e6",
-      "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior. Checks request and asynchronous account-status cancellation at the last SQLite write before publication.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/organizations/transaction_test.go",
-      "sha256": "c2d7338280a9a7a6c6414c637a8359db9801a1ebbc30bf47b54ddeb302229e7e",
-      "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view. Checks request and asynchronous account-status cancellation at the last SQLite write before publication.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/organizations/tree.go",
-      "sha256": "43f03ec89287bce8faec95b4eb7254e4a20ab05701c2eed3b5dd8de6ffda98df",
-      "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior. Checks request and asynchronous account-status cancellation at the last SQLite write before publication.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
+      "path": "internal/server/apidocs/catalog/firehose.json",
+      "sha256": "8ab98ad690e6dea2eeec0ea3a4ee87167338e47feace40ba7ea16468d2142e17",
+      "disposition": "presentation",
+      "reason": "Regenerate the served official producer schemas, examples and headers.",
+      "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "e842474094339deda8cbc131e86bab1189f981b0614d5b9679346f882889de4f",
+      "sha256": "d9c21841fcd88d9bdf9ec799f1af606a7a2e193417f8e5562c46839e5d3c1512",
       "disposition": "modeled",
-      "reason": "Publishes the selected official Organizations SDK operations and wire shapes used by the native handler.",
+      "reason": "Reflect the native Firehose producer operation count in the served reference. Projects the selected official Kinesis operations and wire examples into the embedded local reference.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1345,67 +1870,17 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/organizations.json",
-      "sha256": "2a7d176e39f6b5e8378cad8a9a008a098bcadef6870039640cdadf2d9263248c",
-      "disposition": "modeled",
-      "reason": "Publishes the selected official Organizations SDK operations and wire shapes used by the native handler.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "ActualDirectory",
-            "CreationReceipt",
-            "OneCorrectParent"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/organizations_test.go",
-      "sha256": "01d7ca0a1b05e716dffa88128bb8ccad1966d54ef6d956b769c5ae3e25ed104f",
-      "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
+      "path": "internal/server/apidocs/catalog/kinesis.json",
+      "sha256": "847fe9f3d54cb4f4c0f1f37d0e57dcf9f39bafc9b46973d86fb09852298b77b0",
+      "disposition": "presentation",
+      "reason": "Projects the selected official Kinesis operations and wire examples into the embedded local reference.",
+      "models": []
     },
     {
       "path": "internal/server/sakura_provider.go",
-      "sha256": "d060654af56db1da55ec3c71ee2739a2787f8ff846815473562effbad82711fc",
+      "sha256": "ca25b66bcb56b8494d475985f91158ce61d27daa611dacce1977d4628e15f322",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Pass the chosen Firehose destination option to the shared local provider.",
       "models": [
         {
           "id": "BedrockRuntimeAdmission",
@@ -1479,6 +1954,22 @@
           "limits": "Finite three UX generations with one reply in flight, actor roles and a configuration observation. An admission sample does not exclude expiry between discovery and CreateStack. This models only the workflow and no replay/retarget acknowledgment, not actual token/HTTP bounds, runtime health, SQLite rollback, live guest launch or cleanup, React or browser refinement."
         },
         {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
           "id": "OrganizationsMembership",
           "properties": [
             "RefusalAtomic",
@@ -1544,9 +2035,9 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "be5cc71d35ac0a74360e3eacfdcd52b92d8c138206fd19fed7814a92058a9201",
+      "sha256": "9973a11dc280f5d988849a3a1ee4f287e732212252d2da295f43863a9e808cb0",
       "disposition": "modeled",
-      "reason": "Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior.",
+      "reason": "Connect the optional Firehose database worker and native S3 writer to the process lifecycle.",
       "models": [
         {
           "id": "ALBConsoleWorkflow",
@@ -2227,6 +2718,22 @@
           "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently. Adds the SimpleDB store constructor and configured Gateway fields. Existing modeled contracts remain; startup/cleanup and SimpleDB dependency wiring are not covered by these models. Finite abstract model only; see the model document. Thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, Lambda resource-policy evaluation, guest execution, SQL/Go refinement, crashes and liveness are covered by native, server and SDK tests, not the model. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently. Adds the SimpleDB store constructor and configured Gateway fields. Existing modeled contracts remain; startup/cleanup and SimpleDB dependency wiring are not covered by these models. Finite abstract model only; see the model document. Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently. Thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, Lambda resource-policy evaluation, guest execution, SQL/Go refinement, crashes and liveness are covered by native, server and SDK tests, not the model."
         },
         {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
           "id": "IAMInstanceProfiles",
           "properties": [
             "TypeOK",
@@ -2658,10 +3165,17 @@
       ]
     },
     {
+      "path": "internal/server/web/app.css",
+      "disposition": "presentation",
+      "reason": "Embeds the styles emitted by the ordinary console build for the regional stream and record controls.",
+      "sha256": "7786e1f8a5dbbb1362c250c8a8b999de09f9ba25cbbba840925e30ce2a6a0936",
+      "models": []
+    },
+    {
       "path": "internal/server/web/app.js",
-      "sha256": "724477a32f58a62f0767131b4aeba6ce7ac2b6f46f72231b23107c9be45da0fb",
+      "sha256": "91f61c15345134fe2671c53df2c2754df1e39c9d7a545e26c020161f33291eab",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
+      "reason": "Regenerate the production Cloudscape console with the Firehose record form and current-response guards. The mounted Kinesis stream view requests the signed native shard page for its current selection and drops a retired completion.",
       "models": [
         {
           "id": "ALBConsoleWorkflow",
@@ -2896,7 +3410,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",
@@ -3225,6 +3739,13 @@
           "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Existing finite view/input invariants cover retained bundled components. These models do not execute or prove the favorites code, browser storage, focus behavior, IAM enforcement or full UI refinement; native/browser tests remain independent requirements. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. Compiled bundle binding covers only this declared state/guard projection, not unrelated bundle code or a compiler refinement proof."
         },
         {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
           "id": "LambdaLogTailDisclosure",
           "properties": [
             "TypeOK",
@@ -3463,23 +3984,30 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f4469281b667554f2152b519e589f1a90d76c10d4542866a17799680d6ff337f",
+      "sha256": "3c3c84c61267eeeb910d1507022420964c273f6e27dc9b25e7e27384e296c245",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Require the Firehose invariants, mutant controls and protected source scope. Registers the Kinesis state and view model with its required controls and independent inventory.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b412088a24fccd8a129242a070fa07886024a5fe8793d95b99732f66354b26c6",
+      "sha256": "aad43d4c52bc982280edaac804cdcb39fae90ac2e8b5de26ea5af8f942dba7b1",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples.",
+      "reason": "Extend the independent literal registry inventory and assert all protected Firehose controls. Registers the Kinesis state and view model with its required controls and independent inventory.",
+      "models": []
+    },
+    {
+      "path": "test/console/aws_kinesis_data_streams_dom.cjs",
+      "disposition": "test-support",
+      "reason": "Exercises geographic and principal isolation on the stock regional route. The exact eighteen-operation native descriptor advertises the record surface. Fixture reads stay explicit and an encrypted stream exposes a disabled producer button.",
+      "sha256": "4644fff0e774a1ff0fa0aae1ae2295de44045f772e0c734799371a142d9e9b5b",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "bb49d892a7b3eef933c5b35e20c2111090a9c3c1a668a4e77fa7bc8eeb5b4641",
+      "sha256": "49dad3db30362e9594e47e26c32be48a3b7ece72f5e68e3f4e58d4e00097f1a5",
       "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
+      "reason": "Run real Firehose producer, S3 and restart checks alongside the historical native lifecycle.",
       "models": [
         {
           "id": "MigrationHubTracking",
@@ -3514,83 +4042,87 @@
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/organizations.json",
-      "sha256": "8ae0c94e889aad049fd8e0ec812a8cf987ce86f4c79891a33e5b40769b2bdf0b",
-      "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
+      "path": "test/e2e/catalog_fixtures/firehose.json",
+      "sha256": "d9f4520780d6260773560b3e55ea770f25ba49244a23b91363e92257d55b1e1a",
+      "disposition": "test-support",
+      "reason": "Declare and exercise the official two producer responses with an isolated verified delivery stream.",
+      "models": []
     },
     {
-      "path": "test/e2e/organizations_console.py",
-      "sha256": "391a0ca61a8eeb9480a688c71e8d7f3f0ae2bf80d1742813447e3ff973aa2031",
-      "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        }
-      ]
+      "path": "test/e2e/catalog_fixtures/kinesis.json",
+      "sha256": "4d85b06dfc99e5888b31cfdbb4e6ef4d6600739954825ae0c6780d4b13f68e17",
+      "disposition": "test-support",
+      "reason": "Exercises bounded native Kinesis calls, actual authorization and rollback, or cross-checks a shipped client against durable stream data.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/check.py",
+      "sha256": "87bc303464f3dca3888126b0e2a09aefa76718b69638a0d392b4b676027d1551",
+      "disposition": "test-support",
+      "reason": "Include the Firehose browser and SDK readback in the regular E2E entry point.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/firehose_console.py",
+      "sha256": "dd5c3e1dd17a9e80e20ad597a4e155e7a2b8087613c229ccd36db8f120dda93a",
+      "disposition": "test-support",
+      "reason": "Submit actual records using Cloudscape and Scalar Send at two widths and read the resulting S3 bytes.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/firehose_records.py",
+      "sha256": "f16ca7ca4c5d96934e61eb9d6ed81ef6408f992ba94b77bd36dd30c1cef6e9ce",
+      "disposition": "test-support",
+      "reason": "Create real IAM and local S3 resources, exercise distinct producer calls, read output across restart and delete owned resources.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/kinesis_stream_records.py",
+      "sha256": "2db6a76dd51b7b595504507f2dd881d2ca18f981d0a00870b3851307169adb4c",
+      "disposition": "test-support",
+      "reason": "Exercises bounded native Kinesis calls, actual authorization and rollback, or cross-checks a shipped client against durable stream data. Writes from the ordinary regional service detail and checks the same bytes from the generic catalog.",
+      "models": []
+    },
+    {
+      "path": "third_party/independent-native-source.json",
+      "sha256": "93b10c9cbe4ab193720b14f33bd9e01a53ef9760b37a60c77b6f6ce636280ceb",
+      "disposition": "documentation",
+      "reason": "Bind the reviewed current IAM trust evaluator digest and its exact independent source receipt.",
+      "models": []
+    },
+    {
+      "path": "third_party/kumo-apigateway.json",
+      "sha256": "b1e5759349d513d3aafa42028b96c3eab2d6be490e94740f12c11d87c4379480",
+      "disposition": "documentation",
+      "reason": "Update the reviewed replacement identity while preserving the verified historical attribution and source hashes.",
+      "models": []
+    },
+    {
+      "path": "third_party/kumo-cloudwatch-logs.json",
+      "sha256": "6a2efa45b661b709599e966b4a2038168f15a62712acf9b0e0b31e1b27942c01",
+      "disposition": "documentation",
+      "reason": "Update the reviewed replacement identity while preserving the verified historical attribution and source hashes.",
+      "models": []
+    },
+    {
+      "path": "third_party/kumo-iam.json",
+      "sha256": "a996e24e639886059507f849454c9d61edd1a61c5d2a8dfe4abb0f0508ddee83",
+      "disposition": "documentation",
+      "reason": "Update the reviewed replacement identity while preserving the verified historical attribution and source hashes.",
+      "models": []
+    },
+    {
+      "path": "third_party/kumo-kms.json",
+      "sha256": "0af85123e7f5b8fc2cfd0f304ed995c38e55f8b26c5c928103d0b9909b88355b",
+      "disposition": "documentation",
+      "reason": "Update the reviewed replacement identity while preserving the verified historical attribution and source hashes.",
+      "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "8830ae1debbc6dab66d26e52bb08cb1c8570a9d36bd476e5d1d1a0b01a5e16e1",
+      "sha256": "01b5c8cfd52e48e879b15c6acfd314f383e05e752314d783b87c4120f699a301",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
+      "reason": "Record the digest of the canonical rebuilt Firehose console asset. The mounted Kinesis stream view requests the signed native shard page for its current selection and drops a retired completion.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3650,6 +4182,13 @@
             "RestartDropsCursor"
           ],
           "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately. Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement. Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code. Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof. Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior. Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement. Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement. Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior. Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics. Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics. Existing catalog directory/links in the pinned graph only; no modeled SSM metadata, IAM, network, browser, or build-system refinement. Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate. Only previously registered, unchanged Interconnect directory and links in shared generated graph/digests are associated here. Does not verify the new Compute Global operations query, presentation, permissions, scopes, build or JS/Go refinement. Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         },
         {
           "id": "MigrationHubInventoryView",
@@ -3678,9 +4217,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9c20df0deaffb688ba21c9fca0abb26ca3cc49bf6da3d826a605c47b9ef58662",
+      "sha256": "4938defc9cc41dfc9bf0b6f1f1dd7e3024949e995d215c5e10a7bafedf210a37",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
+      "reason": "Track the new producer component in the established bundle dependency graph. The mounted Kinesis stream view requests the signed native shard page for its current selection and drops a retired completion.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3742,6 +4281,13 @@
           "limits": "Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately. Existing GCP catalog graph/artifact binding only, not proof of AppConfig rendering, authorization, native wire state or implementation refinement. Existing catalog artifact/graph binding for unchanged GCP saved link declarations only; not a proof of the new S3 location or general shell, authentication, runtime or code. Existing catalog link scope in locked graph/artifact descriptors, not new repository references, Firebase, build/rollout or formal code proof. Existing catalog link scope in locked graph/artifact metadata only, not proof of Key Vault selected metadata, IAM, network or build behavior. Existing Interconnect catalog link assertions apply to locked graph/artifact declarations only, not CodePipeline publication/retirement, IAM, native reads or build refinement. Existing Interconnect published/scoped links binding for locked generated manifests; no new proof of Logging request guards, storage, rendering, delivery or build refinement. Existing catalog link scope in pinned graph/artifact metadata only; not a proof of Service Bus UI, message execution, native API, IAM or build behavior. Existing catalog link scope in pinned graphs only, not a proof of new Cosmos feature, build process, ARM, UI, HTTP or IAM semantics. Existing catalog link provenance only; not a Cloud Trace model or proof of bundle assembly, UI/request races, authorization, native composition or scoped semantics. Existing catalog directory/links in the pinned graph only; no modeled SSM metadata, IAM, network, browser, or build-system refinement. Existing catalog directory/links in the pinned graph only; no model result for new NSG domain, ARM/HTTP/IAM, JavaScript or build proof. Scoped linked asset reproduction and native fixtures are separate. Only previously registered, unchanged Interconnect directory and links in shared generated graph/digests are associated here. Does not verify the new Compute Global operations query, presentation, permissions, scopes, build or JS/Go refinement. Declared shared console input/output graph only for the unchanged Interconnect directory. This does not establish GCS or bundle refinement; exact pinned reconstruction checks bytes separately."
         },
         {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
           "id": "MigrationHubInventoryView",
           "properties": [
             "TypeOK",
@@ -3768,16 +4314,16 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "44f5840772dd613345c5257212243f47afc3d46824f0fc3f1eb57a1e8b863a32",
       "disposition": "presentation",
-      "reason": "Maps the native Organizations directory panel to Management and Governance with its initial DescribeOrganization read as the witness.",
+      "reason": "Names the unsupported split and merge shard operations alongside the verified native regional landing.",
+      "sha256": "a08716ac20f5768f260f639bad803cf263ada16c31a2a58fd1573f332f648a08",
       "models": []
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "3936828f16fa49ab520a2a4b7a5f05fd341d29be3ace5b417756beb6f12f96d3",
+      "sha256": "ea3fa5e7458a4d7d9f2319a52f8de0487115b6b1f7ad3095c94511343f115749",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
+      "reason": "Attach the native Firehose operation form to the selected active delivery stream. The mounted Kinesis stream view requests the signed native shard page for its current selection and drops a retired completion.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3907,6 +4453,13 @@
           "limits": "Native IAM, actual SQLite and browser ordering require execution evidence; readback confirms observable state, not internal generation."
         },
         {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
           "id": "KinesisVideoConsole",
           "properties": [
             "TypeOK",
@@ -3970,10 +4523,87 @@
       ]
     },
     {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "abc89720a8d6acfe70f087955c0c519e82c68386cb8e7a211057a19f13eba0ee",
+      "path": "tools/console/src/firehose-records.jsx",
+      "sha256": "d9906bd0d107ebdd2a4e8eaaf30f13e469140fcf06e001d6e8253188e7d8c54a",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
+      "reason": "Send text or ordered batches to the current local stream and render the resulting record identifiers.",
+      "models": [
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/kinesis-data-streams.jsx",
+      "disposition": "modeled",
+      "reason": "Mounts record reads and writes for the selected stream generation, current authority and region.",
+      "sha256": "9ac65c221dae3054ecf910c8fc96ed1bf574187a0ccb34cde41eaaa793115888",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/kinesis-data-streams.mjs",
+      "disposition": "modeled",
+      "reason": "Verifies the pinned stream descriptor advertises all four native record operations before exposing them.",
+      "sha256": "8ad363bec2561833249007605a053e5f912ef544bb4ffc785f59f025fb6949af",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/kinesis-stream-records.jsx",
+      "sha256": "d35f9c125d991eb00b302f542bf6618cacdc62e140ba01f7fc7d0f3402172d05",
+      "disposition": "modeled",
+      "reason": "The mounted Kinesis stream view requests the signed native shard page for its current selection and drops a retired completion.",
+      "models": [
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "disposition": "modeled",
+      "reason": "Shares the regional browser write lease so stream writes settle on their authenticated service context.",
+      "sha256": "057585472422e3781b7aa2fdfa5cae17d82bccf690cd1ff5fd17e5d1f112a88b",
       "models": [
         {
           "id": "ALBConsoleWorkflow",
@@ -4331,6 +4961,17 @@
           "limits": "Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Finite abstract model only; see the model document. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI. This declaration does not prove the new Home/SSM layout, static document paths or browser rendering; those require native and browser tests. Models are unchanged. The added CloudFormation history view is outside this model; its asynchronous rendering and pagination require separate UI tests."
         },
         {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
           "id": "KinesisVideoConsole",
           "properties": [
             "TypeOK",
@@ -4507,48 +5148,17 @@
       ]
     },
     {
-      "path": "tools/console/src/organizations.jsx",
-      "sha256": "fda85541a326079df674311312526913c04bcbdfbe78755861f1c485c64e117c",
-      "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/organizations.mjs",
-      "sha256": "637e1ce537eefcfa7fbcd1757ee6229a4d87bc0d53e3949955f536e3e336567a",
-      "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
       "path": "tools/console/test/aws-navigation-coverage.test.mjs",
-      "sha256": "3ec6bcd3d8841fa408131427ec38307467cc7655530fa27530f5dd1a015e46e0",
       "disposition": "presentation",
-      "reason": "Checks the actual Organizations catalog panel type, category and DescribeOrganization witness.",
+      "reason": "Verifies the shipped regional panel and official record bindings, with split and merge still unbound.",
+      "sha256": "c646edca7b487e564c63d84e2a81fb884ee570fdf2e43bb2de5802740754d7e6",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/kinesis-data-streams.test.mjs",
+      "disposition": "presentation",
+      "reason": "Exercises complete and partial native stream record declarations against the pinned regional descriptor.",
+      "sha256": "c660a9ac2478a60e95cb7d0c5f2794b1aa7bcdbdcd3d7ff43ab82a7f46bdbf72",
       "models": []
     }
   ]

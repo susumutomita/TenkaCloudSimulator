@@ -885,6 +885,15 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	res := q.resource()
 	tokenMember := idempotencyMember(q.b.model.shape(q.official.Input))
+	var stream *firehoseStream
+	if r.Service == "firehose" && q.e.cfg.FirehoseS3 != nil {
+		verified, err := q.configureFirehose(r)
+		if err != nil {
+			return nil, err
+		}
+		stream = &verified
+		r.Document["DeliveryStreamStatus"] = "ACTIVE"
+	}
 	var videoTime int64
 	if q.isVideoStreamCreate() {
 		videoTime, err = q.videoCreationTime(&r)
@@ -964,6 +973,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	q.curDocument(r)
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
+	}
+	if stream != nil {
+		if err := q.bindFirehose(tx, r, *stream); err != nil {
+			return nil, err
+		}
 	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
@@ -1053,6 +1067,9 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 }
 
 func (q *request) read() (map[string]any, error) {
+	if q.b.spec.Model == "firehose" {
+		return q.describeFirehoseStream()
+	}
 	if err := q.rejectUnconsumed(nil); err != nil {
 		return nil, err
 	}
@@ -1070,6 +1087,9 @@ func (q *request) read() (map[string]any, error) {
 // The native PCS availability boundary uses the same body/ref validation as
 // metadata storage, while refusing unavailable provisioning before a write.
 func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
+	if r.Service == "firehose" && r.Document["DeliveryStreamStatus"] == "ACTIVE" && q.op.Name == "StartDeliveryStreamEncryption" {
+		return row{}, Failure("InvalidArgumentException", "Verified local Firehose delivery does not encrypt records.")
+	}
 	res := q.resource()
 	if err := q.checkToken(res, r); err != nil {
 		return row{}, err
@@ -1170,6 +1190,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == "kinesis" && (q.op.Name == "IncreaseStreamRetentionPeriod" || q.op.Name == "DecreaseStreamRetentionPeriod") {
+			if err := q.changeKinesisRetention(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "kinesisvideo" && q.op.Name == "UpdateDataRetention" {
 			if err := q.updateVideoRetention(tx, r); err != nil {
 				return err
@@ -1192,7 +1217,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1205,7 +1230,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query":
+	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1364,6 +1389,9 @@ func pageAfter(text, op, region, scope string) (int64, bool) {
 }
 
 func (q *request) list() (map[string]any, error) {
+	if q.b.spec.Model == "firehose" {
+		return q.listFirehoseStreams()
+	}
 	res := q.resource()
 	parent, err := q.parentRow(res)
 	if err != nil {
