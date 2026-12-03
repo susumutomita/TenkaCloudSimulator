@@ -1559,6 +1559,13 @@
       ]
     },
     {
+      "path": "internal/server/server_poisoned_state_test.go",
+      "sha256": "aa3e00c0e8283cdde4985c9a55986fe5edeffac1deb8648be98d80d05f1cc5e3",
+      "disposition": "test-support",
+      "reason": "Distribute the existing server startup refusal, repair and reopen checks for foreign objects occupying simulator table names across both CI server shards.",
+      "models": []
+    },
+    {
       "path": "internal/server/web/app.js",
       "sha256": "b8f919e603941bdc60d7656b11c8f2e30e17574ecfdcfed4d60e2b86b40a90d9",
       "disposition": "modeled",
