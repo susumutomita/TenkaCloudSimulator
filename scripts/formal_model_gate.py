@@ -7311,6 +7311,150 @@ REQUIRED_SOURCE_SCOPES['KinesisStreamRecords'] = {
 }
 
 
+BASE_MODELS.add('RegionalLicenseManager')
+BASE_INVARIANTS['RegionalLicenseManager'] = {
+    'TypeOK',
+    'RejectedAtomic',
+    'AcceptedResource',
+    'AcceptedOperation',
+    'DoneSnapshot',
+    'ForgottenHandle',
+    'PrivateRead',
+    'LocalRead',
+    'CalendarCount',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['RegionalLicenseManager'] = {
+    'AuthorizeForeignScope',
+    'AdmitDisabledProject',
+    'AcceptUnknownProduct',
+    'AdmitOutOfRangeCount',
+    'IgnoreCommitFailure',
+    'PermitSecondRegionalProduct',
+    'ModifyWrongConfiguration',
+    'DropSuccessfulResource',
+    'LoseOperationReceipt',
+    'PublishEmptySnapshot',
+    'DeleteResourceWhenForgetting',
+    'ExposeForeignRead',
+    'DropOwnerRead',
+    'IgnoreScheduledReduction',
+    'ChangeOtherProject',
+}
+REQUIRED_SOURCE_SCOPES['RegionalLicenseManager'] = {
+    'internal/gcp/licensemanager/model.go',
+    'internal/gcp/licensemanager/store.go',
+    'internal/gcp/licensemanager/http.go',
+    'internal/gcp/licensemanager/engine_test.go',
+    'internal/server/cloud_storage.go',
+    'internal/server/gcp_licensemanager.go',
+    'internal/server/server.go',
+    'cmd/simulator/main.go',
+    'tools/console/src/gcp-license-manager.jsx',
+    'tools/console/src/gcp-license-manager.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'internal/server/apidocs/gcp-license-manager-init.js',
+    'internal/server/apidocs/gcp-license-manager/licensemanager.v1.json',
+    'test/e2e/gcp_license_manager.py',
+}
+
+
+BASE_MODELS.add('RegionalLicenseView')
+BASE_INVARIANTS['RegionalLicenseView'] = {
+    'TypeOK',
+    'SwitchClears',
+    'RejectedFrame',
+    'ConfirmedRead',
+    'OwnScopeOnly',
+}
+REQUIRED_MUTANTS['RegionalLicenseView'] = {
+    'PreserveOldVisibleScope',
+    'AcceptChangedScope',
+    'AcceptPending',
+    'AcceptUntyped',
+    'AcceptOtherTarget',
+    'SkipNativeRead',
+    'HideConfirmedRead',
+}
+REQUIRED_SOURCE_SCOPES['RegionalLicenseView'] = {
+    'internal/server/gcp_licensemanager.go',
+    'internal/server/server.go',
+    'tools/console/src/gcp-license-manager.jsx',
+    'tools/console/src/gcp-license-manager.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+    'internal/server/apidocs/gcp-license-manager-init.js',
+    'test/e2e/gcp_license_manager.py',
+}
+
+
+BASE_MODELS.add('GCPErrorReporting')
+BASE_INVARIANTS['GCPErrorReporting'] = {
+    'TypeOK',
+    'ProjectAuthority',
+    'SourceReceipt',
+    'OccurrenceReceipt',
+    'RecurrenceState',
+    'CleanupPreservesOriginal',
+    'RefusalFrame',
+    'RestartFrame',
+    'BoundedStorage',
+}
+REQUIRED_MUTANTS['GCPErrorReporting'] = {
+    'SkipOwner',
+    'SkipProject',
+    'LoseSource',
+    'CountMuted',
+    'LoseDerived',
+    'IgnoreResolved',
+    'DeleteOriginal',
+    'EraseGroup',
+    'MutateOnRefusal',
+    'LoseStateOnRestart',
+    'IgnoreBudget',
+}
+REQUIRED_SOURCE_SCOPES['GCPErrorReporting'] = {
+    'internal/gcp/errorreporting/model.go',
+    'internal/gcp/errorreporting/store.go',
+    'internal/gcp/errorreporting/http.go',
+    'internal/gcp/errorreporting/list.go',
+    'internal/server/cloud_storage.go',
+    'internal/server/gcp_error_reporting.go',
+    'internal/server/server.go',
+}
+
+
+BASE_MODELS.add('GCPErrorReportingView')
+BASE_INVARIANTS['GCPErrorReportingView'] = {
+    'TypeOK',
+    'OwnerView',
+    'NoForeignEdit',
+    'AcknowledgedOnly',
+}
+REQUIRED_MUTANTS['GCPErrorReportingView'] = {
+    'KeepOldView',
+    'AcceptStaleRead',
+    'EditPeer',
+    'AcceptStaleWrite',
+    'PublishFailedWrite',
+}
+REQUIRED_SOURCE_SCOPES['GCPErrorReportingView'] = {
+    'internal/server/gcp_error_reporting.go',
+    'internal/server/web/app.js',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/main.jsx',
+    'tools/console/src/gcp-error-reporting.jsx',
+    'tools/console/src/gcp-error-reporting.mjs',
+    'internal/server/apidocs/gcp-error-reporting-init.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

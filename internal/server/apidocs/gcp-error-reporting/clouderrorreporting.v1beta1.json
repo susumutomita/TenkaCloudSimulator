@@ -1,0 +1,625 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Error Reporting",
+    "version": "v1beta1",
+    "description": "Project-global local error groups, error events and original Cloud Logging entries. Report ordinary single-line errors with an explicit function name. Log ingestion, IAM and regional routing are bounded to the configured local project."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp"
+    }
+  ],
+  "paths": {
+    "/clouderrorreporting/v1beta1/projects/{project}/events:report": {
+      "post": {
+        "operationId": "reportErrorEvent",
+        "summary": "Report an error and record its source log",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportedErrorEvent"
+              }
+            }
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/clouderrorreporting/v1beta1/projects/{project}/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "List events in a group",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeRange.period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "serviceFilter.service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "serviceFilter.version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errorEvents": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportedErrorEvent"
+                      }
+                    },
+                    "timeRangeBegin": {
+                      "type": "string"
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteEvents",
+        "summary": "Delete every derived event in this project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/clouderrorreporting/v1beta1/projects/{project}/groupStats": {
+      "get": {
+        "operationId": "listGroupStats",
+        "summary": "List error group statistics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeRange.period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "serviceFilter.service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "serviceFilter.version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errorGroupStats": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ErrorGroupStats"
+                      }
+                    },
+                    "timeRangeBegin": {
+                      "type": "string"
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/clouderrorreporting/v1beta1/projects/{project}/groups/{groupId}": {
+      "get": {
+        "operationId": "getGroup",
+        "summary": "Read one error group",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorGroup"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      },
+      "put": {
+        "operationId": "updateGroup",
+        "summary": "Replace status and tracking links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorGroup"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorGroup"
+              }
+            }
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/logging/v2/entries:list": {
+      "post": {
+        "operationId": "listReportedErrorLogs",
+        "summary": "Read the reported_errors source log",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Local operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Google API error status"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListLogEntries"
+              }
+            }
+          }
+        },
+        "tags": [
+          "errors"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ServiceContext": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service"
+        ],
+        "additionalProperties": false
+      },
+      "SourceLocation": {
+        "type": "object",
+        "properties": {
+          "functionName": {
+            "type": "string"
+          },
+          "filePath": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "functionName"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorContext": {
+        "type": "object",
+        "properties": {
+          "reportLocation": {
+            "$ref": "#/components/schemas/SourceLocation"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reportLocation"
+        ],
+        "additionalProperties": false
+      },
+      "ReportedErrorEvent": {
+        "type": "object",
+        "properties": {
+          "eventTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          },
+          "serviceContext": {
+            "$ref": "#/components/schemas/ServiceContext"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ErrorContext"
+          }
+        },
+        "required": [
+          "message",
+          "serviceContext",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorGroup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "resolutionStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "ACKNOWLEDGED",
+              "RESOLVED",
+              "MUTED"
+            ]
+          },
+          "trackingIssues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorGroupStats": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/ErrorGroup"
+          },
+          "count": {
+            "type": "string"
+          },
+          "affectedUsersCount": {
+            "type": "string"
+          },
+          "firstSeenTime": {
+            "type": "string"
+          },
+          "lastSeenTime": {
+            "type": "string"
+          },
+          "representative": {
+            "$ref": "#/components/schemas/ReportedErrorEvent"
+          },
+          "affectedServices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceContext"
+            }
+          },
+          "numAffectedServices": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "ListLogEntries": {
+        "type": "object",
+        "properties": {
+          "resourceNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filter": {
+            "type": "string"
+          },
+          "orderBy": {
+            "type": "string"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "pageToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceNames",
+          "filter"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "errors"
+    }
+  ]
+}

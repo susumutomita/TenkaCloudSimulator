@@ -36626,13 +36626,23 @@
       "imports": [],
       "format": "esm"
     },
+    "src/gcp-license-manager.mjs": {
+      "bytes": 897,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gcp-error-reporting.mjs": {
+      "bytes": 2672,
+      "imports": [],
+      "format": "esm"
+    },
     "src/gcp-trace.mjs": {
       "bytes": 4837,
       "imports": [],
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 31323,
+      "bytes": 32119,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -36708,6 +36718,16 @@
           "path": "src/route53-console.mjs",
           "kind": "import-statement",
           "original": "./route53-console.mjs"
+        },
+        {
+          "path": "src/gcp-license-manager.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-license-manager.mjs"
+        },
+        {
+          "path": "src/gcp-error-reporting.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-error-reporting.mjs"
         },
         {
           "path": "src/gcp-trace.mjs",
@@ -39055,6 +39075,57 @@
       ],
       "format": "esm"
     },
+    "src/gcp-license-manager.jsx": {
+      "bytes": 9592,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/gcp-error-reporting.css": {
+      "bytes": 920,
+      "imports": []
+    },
+    "src/gcp-error-reporting.jsx": {
+      "bytes": 5296,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-error-reporting.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-error-reporting.mjs"
+        },
+        {
+          "path": "src/gcp-error-reporting.css",
+          "kind": "import-statement",
+          "original": "./gcp-error-reporting.css"
+        }
+      ],
+      "format": "esm"
+    },
     "src/gcp-trace.jsx": {
       "bytes": 10772,
       "imports": [
@@ -39741,7 +39812,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 78355,
+      "bytes": 79659,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -40207,6 +40278,21 @@
           "path": "src/gcp-dns.jsx",
           "kind": "import-statement",
           "original": "./gcp-dns.jsx"
+        },
+        {
+          "path": "src/gcp-license-manager.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-license-manager.jsx"
+        },
+        {
+          "path": "src/gcp-license-manager.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-license-manager.mjs"
+        },
+        {
+          "path": "src/gcp-error-reporting.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-error-reporting.jsx"
         },
         {
           "path": "src/gcp-trace.jsx",
@@ -41042,7 +41128,7 @@
           "bytesInOutput": 1166
         },
         "node_modules/@cloudscape-design/components/select/internal.js": {
-          "bytesInOutput": 4642
+          "bytesInOutput": 4643
         },
         "node_modules/@cloudscape-design/components/dropdown/internal.js": {
           "bytesInOutput": 6836
@@ -41156,7 +41242,7 @@
           "bytesInOutput": 127
         },
         "node_modules/@cloudscape-design/components/select/parts/filter.js": {
-          "bytesInOutput": 441
+          "bytesInOutput": 442
         },
         "node_modules/@cloudscape-design/components/select/parts/styles.scoped.css": {
           "bytesInOutput": 0
@@ -41183,13 +41269,13 @@
           "bytesInOutput": 539
         },
         "node_modules/@cloudscape-design/components/internal/components/option/index.js": {
-          "bytesInOutput": 1978
+          "bytesInOutput": 1983
         },
         "node_modules/@cloudscape-design/components/internal/components/option/option-parts.js": {
-          "bytesInOutput": 1778
+          "bytesInOutput": 1783
         },
         "node_modules/@cloudscape-design/components/internal/components/option/highlight-match.js": {
-          "bytesInOutput": 760
+          "bytesInOutput": 763
         },
         "node_modules/@cloudscape-design/components/internal/components/option/styles.scoped.css": {
           "bytesInOutput": 0
@@ -42020,7 +42106,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 59506
+          "bytesInOutput": 60368
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -43594,11 +43680,17 @@
         "src/route53-console.mjs": {
           "bytesInOutput": 5687
         },
+        "src/gcp-license-manager.mjs": {
+          "bytesInOutput": 538
+        },
+        "src/gcp-error-reporting.mjs": {
+          "bytesInOutput": 1733
+        },
         "src/gcp-trace.mjs": {
           "bytesInOutput": 2891
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 21412
+          "bytesInOutput": 22024
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12081
@@ -43786,6 +43878,15 @@
         "src/gcp-dns-history.mjs": {
           "bytesInOutput": 2027
         },
+        "src/gcp-license-manager.jsx": {
+          "bytesInOutput": 9502
+        },
+        "src/gcp-error-reporting.jsx": {
+          "bytesInOutput": 4683
+        },
+        "src/gcp-error-reporting.css": {
+          "bytesInOutput": 0
+        },
         "src/gcp-trace.jsx": {
           "bytesInOutput": 8317
         },
@@ -43829,7 +43930,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3361287
+      "bytes": 3379232
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -44400,6 +44501,9 @@
         "src/gcp-dns-srv.css": {
           "bytesInOutput": 68
         },
+        "src/gcp-error-reporting.css": {
+          "bytesInOutput": 820
+        },
         "src/sns.css": {
           "bytesInOutput": 166
         },
@@ -44410,7 +44514,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1336848
+      "bytes": 1337668
     }
   }
 }

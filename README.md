@@ -184,6 +184,8 @@ console, CloudFormation adapter or Challenge integration.
   [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md)
   ([edit and verify a saved traffic split in the console](docs/gcp-appengine.md#console)),
   [Cloud DNS (bounded zone and record changes; Console SRV editor)](docs/acceptance/gcp-cloud-dns.md),
+  [Google Cloud License Manager regional configurations and operation receipts](docs/gcp-license-manager.md),
+  [Error Reporting groups, event triage and source log readback](docs/gcp-error-reporting.md),
   [Cloud Trace v1 ingestion, paginated trace views and lookup by saved ID](docs/gcp-trace.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
