@@ -10,9 +10,15 @@ No Google account was signed into and no real cloud resource was created. The
 React/CSS implementation is independent source; Kumo is architectural reference
 only, with no copied upstream service code or new dependencies.
 
+## License Manager
+
+An enrolled project exposes **License Manager** to its configured owner. Select a location to create a configuration or edit the current and next month’s license counts. The console confirms each operation against the native API. [Supported regional configuration workflow](gcp-license-manager.md)
+
 ## Trace explorer
 
 The **Trace** service opens the project owner’s Trace explorer. Set a time range to list saved traces, open a trace ID to inspect its span observations, and use the page controls for longer results. [Cloud Trace v1 operations and limits](gcp-trace.md)
+
+The project owner can open **Error Reporting → Error groups**, select a reporting period and inspect the individual events in each group. Saving a resolution status updates the native API record. [Reporting and source logs](gcp-error-reporting.md)
 
 ## Shell, language and integration
 

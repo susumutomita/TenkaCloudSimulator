@@ -47499,6 +47499,546 @@
           "expect_invariant": "PeerFrame"
         }
       ]
+    },
+    {
+      "id": "RegionalLicenseManager",
+      "model": "formal/RegionalLicenseManager.tla",
+      "config": "formal/RegionalLicenseManager.cfg",
+      "bounds": "One project-region-product slot, a peer, two candidate configuration IDs, two valid symbolic counts and two invalid boundary representatives, three mutations, local reads, completion, monthly rollover and restart.",
+      "properties": [
+        "TypeOK",
+        "RejectedAtomic",
+        "AcceptedResource",
+        "AcceptedOperation",
+        "DoneSnapshot",
+        "ForgottenHandle",
+        "PrivateRead",
+        "LocalRead",
+        "CalendarCount",
+        "PeerFrame"
+      ],
+      "limits": "Abstracts one in-flight operation and isolated peer. Real UUID replay, protobuf serialization, named pagination, browser behavior and SQLite failures are checked through the provider, SDK and browser. No vendor charge or VM activation is modeled.",
+      "source_scope": [
+        "internal/gcp/licensemanager/model.go",
+        "internal/gcp/licensemanager/store.go",
+        "internal/gcp/licensemanager/http.go",
+        "internal/gcp/licensemanager/engine_test.go",
+        "internal/server/cloud_storage.go",
+        "internal/server/gcp_licensemanager.go",
+        "internal/server/server.go",
+        "cmd/simulator/main.go",
+        "tools/console/src/gcp-license-manager.jsx",
+        "tools/console/src/gcp-license-manager.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/console-navigation.mjs",
+        "internal/server/apidocs/gcp-license-manager-init.js",
+        "internal/server/apidocs/gcp-license-manager/licensemanager.v1.json",
+        "test/e2e/gcp_license_manager.py"
+      ],
+      "mutants": [
+        {
+          "id": "AuthorizeForeignScope",
+          "edits": [
+            {
+              "old": "eligible == owner",
+              "new": "eligible == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "AdmitDisabledProject",
+          "edits": [
+            {
+              "old": "eligible == owner /\\ enrolled",
+              "new": "eligible == owner /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "AcceptUnknownProduct",
+          "edits": [
+            {
+              "old": "/\\ registered /\\ n \\in 1..2 /\\ committed\n     slot",
+              "new": "/\\ TRUE /\\ n \\in 1..2 /\\ committed\n     slot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "AdmitOutOfRangeCount",
+          "edits": [
+            {
+              "old": "eligible == owner /\\ enrolled /\\ registered /\\ n \\in 1..2",
+              "new": "eligible == owner /\\ enrolled /\\ registered /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "IgnoreCommitFailure",
+          "edits": [
+            {
+              "old": "n \\in 1..2 /\\ committed\n     slot",
+              "new": "n \\in 1..2 /\\ TRUE\n     slot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "PermitSecondRegionalProduct",
+          "edits": [
+            {
+              "old": "slot == IF k=\"create\" THEN cfg=Empty",
+              "new": "slot == IF k=\"create\" THEN TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "ModifyWrongConfiguration",
+          "edits": [
+            {
+              "old": "THEN cfg=Empty ELSE cfg.id=id\n     ok",
+              "new": "THEN cfg=Empty ELSE cfg#Empty\n     ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedAtomic"
+        },
+        {
+          "id": "DropSuccessfulResource",
+          "edits": [
+            {
+              "old": "cfg'=IF ok THEN value ELSE cfg",
+              "new": "cfg'=IF ok THEN cfg ELSE cfg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedResource"
+        },
+        {
+          "id": "LoseOperationReceipt",
+          "edits": [
+            {
+              "old": "receipt'=IF ok THEN NewOp(value,k) ELSE receipt",
+              "new": "receipt'=IF ok THEN receipt ELSE receipt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOperation"
+        },
+        {
+          "id": "PublishEmptySnapshot",
+          "edits": [
+            {
+              "old": "[receipt EXCEPT !.status=\"done\"]",
+              "new": "[receipt EXCEPT !.status=\"done\", !.result=Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DoneSnapshot"
+        },
+        {
+          "id": "DeleteResourceWhenForgetting",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<cfg,oldReceipt,command,admitted,intended,shown,peer>>",
+              "new": "/\\ cfg'=Empty /\\ UNCHANGED <<oldReceipt,command,admitted,intended,shown,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForgottenHandle"
+        },
+        {
+          "id": "ExposeForeignRead",
+          "edits": [
+            {
+              "old": "shown'=IF local THEN cfg ELSE Empty",
+              "new": "shown'=IF local THEN cfg ELSE cfg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateRead"
+        },
+        {
+          "id": "DropOwnerRead",
+          "edits": [
+            {
+              "old": "shown'=IF local THEN cfg ELSE Empty",
+              "new": "shown'=IF local THEN Empty ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalRead"
+        },
+        {
+          "id": "IgnoreScheduledReduction",
+          "edits": [
+            {
+              "old": "cfg'=[cfg EXCEPT !.current=cfg.next]",
+              "new": "cfg'=cfg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CalendarCount"
+        },
+        {
+          "id": "ChangeOtherProject",
+          "edits": [
+            {
+              "old": "UNCHANGED <<cfg,receipt,old,oldReceipt,command,admitted,intended,shown,peer>>",
+              "new": "UNCHANGED <<cfg,receipt,old,oldReceipt,command,admitted,intended,shown>> /\\ peer'=Config(1,1,1)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
+    },
+    {
+      "id": "RegionalLicenseView",
+      "model": "formal/RegionalLicenseView.tla",
+      "config": "formal/RegionalLicenseView.cfg",
+      "bounds": "Two interchangeable project/region/actor view contexts, one outstanding request, a completed and typed LRO with matching target and confirmed readback, and one visible result.",
+      "properties": [
+        "TypeOK",
+        "SwitchClears",
+        "RejectedFrame",
+        "ConfirmedRead",
+        "OwnScopeOnly"
+      ],
+      "limits": "Models the provenance of a delivered response and scope changes. DOM, native SQL, transport and actual browser timing are separately tested.",
+      "source_scope": [
+        "internal/server/gcp_licensemanager.go",
+        "internal/server/server.go",
+        "tools/console/src/gcp-license-manager.jsx",
+        "tools/console/src/gcp-license-manager.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/console-navigation.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json",
+        "internal/server/apidocs/gcp-license-manager-init.js",
+        "test/e2e/gcp_license_manager.py"
+      ],
+      "mutants": [
+        {
+          "id": "PreserveOldVisibleScope",
+          "edits": [
+            {
+              "old": "view'=1-view /\\ visible'=2",
+              "new": "view'=1-view /\\ visible'=visible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SwitchClears"
+        },
+        {
+          "id": "AcceptChangedScope",
+          "edits": [
+            {
+              "old": "current == issued=view",
+              "new": "current == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedFrame"
+        },
+        {
+          "id": "AcceptPending",
+          "edits": [
+            {
+              "old": "ok == current /\\ done",
+              "new": "ok == current /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedFrame"
+        },
+        {
+          "id": "AcceptUntyped",
+          "edits": [
+            {
+              "old": "ok == current /\\ done /\\ typed",
+              "new": "ok == current /\\ done /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedFrame"
+        },
+        {
+          "id": "AcceptOtherTarget",
+          "edits": [
+            {
+              "old": "ok == current /\\ done /\\ typed /\\ target",
+              "new": "ok == current /\\ done /\\ typed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedFrame"
+        },
+        {
+          "id": "SkipNativeRead",
+          "edits": [
+            {
+              "old": "ok == current /\\ done /\\ typed /\\ target /\\ readBack",
+              "new": "ok == current /\\ done /\\ typed /\\ target /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RejectedFrame"
+        },
+        {
+          "id": "HideConfirmedRead",
+          "edits": [
+            {
+              "old": "visible'=IF ok THEN issued ELSE visible",
+              "new": "visible'=IF ok THEN 2 ELSE visible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfirmedRead"
+        }
+      ]
+    },
+    {
+      "id": "GCPErrorReporting",
+      "model": "formal/GCPErrorReporting.tla",
+      "config": "formal/GCPErrorReporting.cfg",
+      "bounds": "One project-owned group, two retained source logs, four real statuses, two owner/project matches and a transaction-fault bit.",
+      "properties": [
+        "TypeOK",
+        "ProjectAuthority",
+        "SourceReceipt",
+        "OccurrenceReceipt",
+        "RecurrenceState",
+        "CleanupPreservesOriginal",
+        "RefusalFrame",
+        "RestartFrame",
+        "BoundedStorage"
+      ],
+      "limits": "Report, original log and derived occurrence are atomic steps. The model abstracts grouping keys, timestamps, payload and page parsing, UI navigation, SQLite scheduling, expiry and SDK behavior. Implementation and SDK/browser tests cover those boundaries.",
+      "source_scope": [
+        "internal/gcp/errorreporting/model.go",
+        "internal/gcp/errorreporting/store.go",
+        "internal/gcp/errorreporting/http.go",
+        "internal/gcp/errorreporting/list.go",
+        "internal/server/cloud_storage.go",
+        "internal/server/gcp_error_reporting.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipOwner",
+          "edits": [
+            {
+              "old": "owner /\\ project /\\ ~fault",
+              "new": "project /\\ ~fault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProjectAuthority"
+        },
+        {
+          "id": "SkipProject",
+          "edits": [
+            {
+              "old": "owner /\\ project /\\ ~fault",
+              "new": "owner /\\ ~fault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProjectAuthority"
+        },
+        {
+          "id": "LoseSource",
+          "edits": [
+            {
+              "old": "logs' = logs + 1",
+              "new": "logs' = logs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SourceReceipt"
+        },
+        {
+          "id": "CountMuted",
+          "edits": [
+            {
+              "old": "events' = IF status = \"MUTED\" THEN events ELSE events + 1",
+              "new": "events' = events + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OccurrenceReceipt"
+        },
+        {
+          "id": "LoseDerived",
+          "edits": [
+            {
+              "old": "events' = IF status = \"MUTED\" THEN events ELSE events + 1",
+              "new": "events' = events",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OccurrenceReceipt"
+        },
+        {
+          "id": "IgnoreResolved",
+          "edits": [
+            {
+              "old": "status' = IF status \\in {\"MISSING\",\"RESOLVED\"} THEN \"OPEN\" ELSE status",
+              "new": "status' = IF status = \"MISSING\" THEN \"OPEN\" ELSE status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecurrenceState"
+        },
+        {
+          "id": "DeleteOriginal",
+          "edits": [
+            {
+              "old": "Clear == /\\ events' = 0 /\\ logs' = logs",
+              "new": "Clear == /\\ events' = 0 /\\ logs' = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupPreservesOriginal"
+        },
+        {
+          "id": "EraseGroup",
+          "edits": [
+            {
+              "old": "status' = IF status = \"RESOLVED\" THEN \"OPEN\" ELSE status",
+              "new": "status' = \"MISSING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupPreservesOriginal"
+        },
+        {
+          "id": "MutateOnRefusal",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<logs, events, status>>",
+              "new": "ELSE /\\ logs' = 1 /\\ UNCHANGED <<events, status>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "LoseStateOnRestart",
+          "edits": [
+            {
+              "old": "Restart == /\\ UNCHANGED <<status, logs, events>>",
+              "new": "Restart == /\\ events' = 0 /\\ UNCHANGED <<status, logs>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestartFrame"
+        },
+        {
+          "id": "IgnoreBudget",
+          "edits": [
+            {
+              "old": "/\\ ~fault /\\ logs < 2",
+              "new": "/\\ ~fault /\\ logs < 3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundedStorage"
+        }
+      ]
+    },
+    {
+      "id": "GCPErrorReportingView",
+      "model": "formal/GCPErrorReportingView.tla",
+      "config": "formal/GCPErrorReportingView.cfg",
+      "bounds": "Two project selection generations, one active view and one pending update; an owner and a peer.",
+      "properties": [
+        "TypeOK",
+        "OwnerView",
+        "NoForeignEdit",
+        "AcknowledgedOnly"
+      ],
+      "limits": "Models scope, aborted response publication and truthful write acknowledgement. It abstracts React, the actual project cookie and native HTTP/SDK state. Browser and backend checks exercise those boundaries.",
+      "source_scope": [
+        "internal/server/gcp_error_reporting.go",
+        "internal/server/web/app.js",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/main.jsx",
+        "tools/console/src/gcp-error-reporting.jsx",
+        "tools/console/src/gcp-error-reporting.mjs",
+        "internal/server/apidocs/gcp-error-reporting-init.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeepOldView",
+          "edits": [
+            {
+              "old": "/\\ shown' = 0 /\\ request' = 0",
+              "new": "/\\ shown' = shown /\\ request' = 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerView"
+        },
+        {
+          "id": "AcceptStaleRead",
+          "edits": [
+            {
+              "old": "/\\ request = g /\\ g = epoch /\\ owner",
+              "new": "/\\ g > 0 /\\ owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerView"
+        },
+        {
+          "id": "EditPeer",
+          "edits": [
+            {
+              "old": "/\\ owner /\\ shown = epoch /\\ epoch > 0 /\\ ~pending",
+              "new": "/\\ epoch > 0 /\\ ~pending",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForeignEdit"
+        },
+        {
+          "id": "AcceptStaleWrite",
+          "edits": [
+            {
+              "old": "/\\ pending /\\ g = epoch /\\ owner",
+              "new": "/\\ pending /\\ owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcknowledgedOnly"
+        },
+        {
+          "id": "PublishFailedWrite",
+          "edits": [
+            {
+              "old": "/\\ saved'=ok",
+              "new": "/\\ saved'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcknowledgedOnly"
+        }
+      ]
     }
   ]
 }

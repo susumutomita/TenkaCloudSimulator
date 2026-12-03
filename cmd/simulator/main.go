@@ -63,6 +63,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	unsafe := flags.Bool("unsafe-no-auth", false, "Development-only: disable access tokens on numeric loopback")
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
 	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
+	defaults := server.DefaultCloudStorageConfig()
+	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
+	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
+	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
+	var lmProducts []string
+	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -84,7 +90,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(*cloudOwner) {
 		return fmt.Errorf("--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens")
 	}
-	cloudConfig := server.DefaultCloudStorageConfig()
+	cloudConfig := defaults
+	cloudConfig.GCPProject = *gcpProject
+	cloudConfig.GCPProjectNumber = *gcpNumber
+	cloudConfig.EnableLicenseManager = *lmEnable
+	cloudConfig.LicenseProducts = lmProducts
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)

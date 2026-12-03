@@ -58,7 +58,8 @@ def local_control(port, token, method, path, body=None):
 
 
 class LocalTeam:
-    def __init__(self, directory, binary):
+    def __init__(self, directory, binary, *, extra_args=()):
+        self.extra_args = tuple(extra_args)
         self.directory = Path(directory)
         self.binary = Path(binary)
         self.database = self.directory / 'state.sqlite'
@@ -73,7 +74,7 @@ class LocalTeam:
     def start(self):
         self.process = subprocess.Popen(
             [str(self.binary), '--listen', f'127.0.0.1:{self.port}', '--state', str(self.database),
-             '--token-file', str(self.token_file)], cwd=self.directory,
+             '--token-file', str(self.token_file), *self.extra_args], cwd=self.directory,
             env={k: v for k, v in os.environ.items() if k in ('HOME', 'TMPDIR', 'SYSTEMROOT')}
                 | {'PATH': '/nonexistent'},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

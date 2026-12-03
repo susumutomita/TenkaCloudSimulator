@@ -290,7 +290,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | --- | --- | --- |
 | #319 | Batch | The only create method, `jobs.create`, runs a workload |
 | #323 | Google Cloud Universal Ledger | The published v1 API lists and gets existing network endpoints. [P0 scope and discovery evidence](coverage-assessment.md#google-cloud-universal-ledger) |
-| #325 | License Manager | The v1 API manages regional license configurations. [P0 scope and service definition](coverage-assessment.md#license-manager) |
+| #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
 | #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
 | #334 | Cloud Storage for Firebase | `firebasestorage.v1beta` only links Cloud Storage buckets to Firebase; those buckets belong to the native Cloud Storage provider |
@@ -302,7 +302,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #366 | Private Service Connect | Endpoints are regional forwarding rules and producers use `serviceAttachments`; neither is bound (only global forwarding rules are) |
 | #369 | Spectrum Access System | `sasportal.v1alpha1` names resources under `customers/` and `nodes/`, not `projects/` |
 | #370 | Telecom Network Automation | No discovery document in the pinned corpus |
-| #373 | Error Reporting | No create method: groups come from reported events (`events.report`), and `groups.update` only changes their tracking state |
+| #373 | Error Reporting | [Dedicated native reporting and Logging readback](gcp-error-reporting.md). Reports derive groups, `groups.update` changes tracking metadata, and project-wide reset preserves source logs. |
 | #375 | Cloud Profiler | `profiles.create` and `createOffline` collect profile data from a profiling agent; there is no configuration resource |
 | #376 | Cloud Trace | The dedicated v1 handler appends span observations and serves complete get and paged MINIMAL, ROOTSPAN and COMPLETE list views for the local project owner. The Trace explorer reads the same stored spans. [Native data contract and implementation scope](gcp-trace.md) |
 | #378 | Android Device Streaming | `testing.v1` `deviceSessions.create` opens a streaming session on a test device |

@@ -1,0 +1,812 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Google Cloud License Manager",
+  "version": "v1",
+  "description": "Regional configuration metadata, local product enrollment and durable operation receipts. Product and VM activation APIs, vendor billing and license entitlements are outside this project-local scope."
+ },
+ "servers": [
+  {
+   "url": "/_simulator/providers/gcp/licensemanager/v1"
+  }
+ ],
+ "paths": {
+  "/projects/{project}/locations/{location}/configurations": {
+   "get": {
+    "operationId": "ListConfigurations",
+    "summary": "ListConfigurations",
+    "tags": [
+     "Configurations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageToken",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListConfigurationsResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   },
+   "post": {
+    "operationId": "CreateConfiguration",
+    "summary": "CreateConfiguration",
+    "tags": [
+     "Configurations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "configurationId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateConfiguration"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/locations/{location}/configurations/{configuration}": {
+   "get": {
+    "operationId": "GetConfiguration",
+    "summary": "GetConfiguration",
+    "tags": [
+     "Configurations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Configuration"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "UpdateConfiguration",
+    "summary": "UpdateConfiguration",
+    "tags": [
+     "Configurations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "updateMask",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateConfiguration"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "DeleteConfiguration",
+    "summary": "DeleteConfiguration",
+    "tags": [
+     "Configurations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "requestId",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   }
+  },
+  "/projects/{project}/locations/{location}/operations": {
+   "get": {
+    "operationId": "ListOperations",
+    "summary": "ListOperations",
+    "tags": [
+     "Operations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageSize",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pageToken",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOperationsResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   }
+  },
+  "/projects/{project}/locations/{location}/operations/{operation}": {
+   "get": {
+    "operationId": "GetOperation",
+    "summary": "GetOperation",
+    "tags": [
+     "Operations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "operation",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "DeleteOperation",
+    "summary": "DeleteOperation",
+    "tags": [
+     "Operations"
+    ],
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "operation",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Local persisted result.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Empty"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid argument"
+     },
+     "403": {
+      "description": "Project or actor denied"
+     },
+     "404": {
+      "description": "Resource not found"
+     },
+     "409": {
+      "description": "Regional product or configuration conflict"
+     },
+     "429": {
+      "description": "Local capacity reached"
+     },
+     "501": {
+      "description": "Unsupported contract"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "BillingInfo": {
+    "type": "object",
+    "properties": {
+     "userCountBilling": {
+      "type": "object",
+      "properties": {
+       "userCount": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000
+       }
+      },
+      "required": [
+       "userCount"
+      ]
+     }
+    },
+    "required": [
+     "userCountBilling"
+    ]
+   },
+   "CreateConfiguration": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "product": {
+      "type": "string"
+     },
+     "licenseType": {
+      "type": "string",
+      "enum": [
+       "LICENSE_TYPE_PER_MONTH_PER_USER"
+      ]
+     },
+     "currentBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "nextBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "displayName",
+     "product",
+     "licenseType",
+     "currentBillingInfo",
+     "nextBillingInfo"
+    ]
+   },
+   "UpdateConfiguration": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "product": {
+      "type": "string"
+     },
+     "licenseType": {
+      "type": "string",
+      "enum": [
+       "LICENSE_TYPE_PER_MONTH_PER_USER"
+      ]
+     },
+     "currentBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "nextBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Configuration": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "product": {
+      "type": "string"
+     },
+     "licenseType": {
+      "type": "string",
+      "enum": [
+       "LICENSE_TYPE_PER_MONTH_PER_USER"
+      ]
+     },
+     "currentBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "nextBillingInfo": {
+      "$ref": "#/components/schemas/BillingInfo"
+     },
+     "labels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "STATE_ACTIVE"
+      ]
+     },
+     "createTime": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updateTime": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "OperationMetadata": {
+    "type": "object",
+    "properties": {
+     "@type": {
+      "type": "string"
+     },
+     "createTime": {
+      "type": "string"
+     },
+     "endTime": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "verb": {
+      "type": "string"
+     },
+     "apiVersion": {
+      "type": "string"
+     }
+    }
+   },
+   "Operation": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/OperationMetadata"
+     },
+     "done": {
+      "type": "boolean"
+     },
+     "response": {
+      "type": "object"
+     }
+    }
+   },
+   "ListConfigurationsResponse": {
+    "type": "object",
+    "properties": {
+     "configurations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "ListOperationsResponse": {
+    "type": "object",
+    "properties": {
+     "operations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Operation"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "Empty": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ },
+ "externalDocs": {
+  "url": "https://github.com/googleapis/googleapis/blob/4fdff74be5e1d12849d1650f6fb58bd3179fb13f/google/cloud/licensemanager/v1/licensemanager.proto"
+ }
+}

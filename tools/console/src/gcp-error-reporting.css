@@ -1,0 +1,11 @@
+.gcp-error-reporting { max-width: 68rem; overflow-wrap: anywhere; color: #202124; }
+.gcp-error-reporting h1 { font-size: 1.75rem; font-weight: 500; }
+.gcp-error-reporting h2 { font-size: 1.2rem; margin-top: 1.6rem; }
+.gcp-error-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.gcp-error-reporting button,.gcp-error-reporting select { background: #fff; border: 1px solid #747775; border-radius: .35rem; padding: .5rem .8rem; color: #174ea6; font: inherit; }
+.gcp-error-reporting button:not(:disabled) { cursor: pointer; }
+.gcp-error-reporting button:disabled { color: #5f6368; background: #f1f3f4; }
+.gcp-error-reporting ul { background: #fff; list-style: none; padding: 0; }
+.gcp-error-reporting li { border-bottom: 1px solid #dadce0; padding: .8rem 0; }
+.gcp-error-reporting li p { margin: .35rem 0 0; }
+.gcp-error-reporting :focus-visible { outline: 3px solid #185abc; outline-offset: 2px; }
