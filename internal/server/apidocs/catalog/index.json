@@ -63,6 +63,13 @@
   "title": "Amazon AppFlow"
  },
  {
+  "model": "application-autoscaling",
+  "official": 14,
+  "operations": 10,
+  "protocol": "json",
+  "title": "AWS Application Auto Scaling"
+ },
+ {
   "model": "appmesh",
   "official": 38,
   "operations": 28,

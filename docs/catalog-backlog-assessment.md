@@ -449,15 +449,9 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - Resource policy: PutInvestigationGroupPolicy, GetInvestigationGroupPolicy, DeleteInvestigationGroupPolicy, as a Put-kind or child singleton keyed by the group identifier.
 - Check hooks: retention range, role ARN, chatbot notification channel ARN. Nothing is investigated.
 
-### #295 AWS Application Auto Scaling — B
-- Model application-autoscaling, json 1.1, target prefix AnyScaleFrontendService, signing name application-autoscaling. No collision. Already listed as unimplemented in docs/aws-catalog.md.
-- Config resources: scalable target (RegisterScalableTarget, DeregisterScalableTarget, DescribeScalableTargets), scaling policy (PutScalingPolicy, DeleteScalingPolicy, DescribeScalingPolicies), scheduled action (PutScheduledAction, DeleteScheduledAction, DescribeScheduledActions), tags on the target.
-- Missing features:
-  1. Composite identity with no id or name: (ServiceNamespace, ResourceId, ScalableDimension) plus a PolicyName or ScheduledActionName; spec.Lookup is a single member.
-  2. Register/Deregister naming instead of Create/Delete, with upsert semantics.
-  3. Describe-only reads filtered by a namespace, a ResourceIds list and a dimension.
-  4. A required reference to a resource in another service (ECS service, DynamoDB table, ...).
-- Not servable: scaling activities and the predictive forecast (GetPredictiveScalingForecast) are evaluation outputs.
+### #295 AWS Application Auto Scaling
+
+Ten native JSON 1.1 operations register a physical DynamoDB table dimension, store a target tracking policy or a one-time UTC schedule, and expose real capacity changes as scaling activities. App and plan ownership of the same table generation and dimension is exclusive. Scaling uses actual custom CloudWatch datapoints or saved schedules. Tags, predictive forecasts, physical AWS role provisioning, indexes, other services and AWS-managed utilization are outside the local contract. [Application Auto Scaling operations and scope](aws-application-auto-scaling.md)
 
 ### #298 AWS CodeStar Notifications
 

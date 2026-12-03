@@ -23,6 +23,8 @@ import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
 import CostExplorer from './cost-explorer.jsx';
 import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
+import ApplicationAutoScaling from './application-autoscaling.jsx';
+import {operations as applicationScalingOperations} from './application-autoscaling.mjs';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
 import FirehoseRecords from './firehose-records.jsx';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
@@ -584,6 +586,14 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  if(legacyAIOpsSelected&&!legacyAIOpsReady)return <Alert type="info">{t('The legacy AI Operations catalog view is unavailable.','従来の AI オペレーションのカタログビューは利用できません。')}</Alert>;
  if(!namedReady||namedTable&&!resource)return <Alert type="info">{t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。')}</Alert>;
  if(!services.length)return <Alert type="info">{t('No catalog services are enabled.','有効なカタログサービスはありません。')}</Alert>;
+ if(service?.model==='application-autoscaling')return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" disabled={busy} onChange={({detail})=>{if(writer.current)return;setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  {applicationScalingOperations.every(op=>service.operations.includes(op))?<ApplicationAutoScaling key={region} request={request} region={region} beginWrite={()=>{
+    if(busy||writer.current)return null;
+    const owner=beginCatalogWrite();setBusy(true);
+    return ()=>{if(writer.current!==owner)return;endCatalogWrite(owner);if(alive.current)setBusy(false)};
+  }}/>:<Alert type="info">{t('Application Auto Scaling operations are unavailable.','Application Auto Scaling の操作は利用できません。')}</Alert>}
+ </SpaceBetween>;
  const namedCatalogNav=()=> {
   const blockWriting=e=>{if(busy||writer.current!==null)e.preventDefault()};
   const databases=timestreamCatalogLandingHref(capabilities,region);

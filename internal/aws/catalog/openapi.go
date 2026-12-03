@@ -58,6 +58,13 @@ func (b *binding) openAPI() map[string]any {
 			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
 			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
 		}
+		if b.spec.Model == "application-autoscaling" {
+			for _, op := range ops {
+				examples[op.Name].(map[string]any)["value"] = applicationScalingExample(op.Name)
+			}
+			responses["400"] = map[string]any{"description": "Modeled validation, missing resource, conflicting ownership or local capacity limit."}
+			responses["500"] = map[string]any{"description": "The target transaction or local storage failed."}
+		}
 		if b.spec.Model == "cloud9" {
 			responses["400"] = map[string]any{"description": "Cloud9 exception in __type. Membership IAM denials return ForbiddenException."}
 			for _, name := range []string{"CreateEnvironmentMembership", "DescribeEnvironmentMemberships", "UpdateEnvironmentMembership", "DeleteEnvironmentMembership"} {

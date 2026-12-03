@@ -118,6 +118,18 @@
     "UntagResource",
     "UpdateFlow"
   ],
+  "application-autoscaling": [
+    "DeleteScalingPolicy",
+    "DeleteScheduledAction",
+    "DeregisterScalableTarget",
+    "DescribeScalableTargets",
+    "DescribeScalingActivities",
+    "DescribeScalingPolicies",
+    "DescribeScheduledActions",
+    "PutScalingPolicy",
+    "PutScheduledAction",
+    "RegisterScalableTarget"
+  ],
   "appmesh": [
     "CreateMesh",
     "CreateVirtualGateway",

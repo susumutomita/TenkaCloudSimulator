@@ -1,0 +1,2096 @@
+{
+ "components": {
+  "schemas": {
+   "Alarm": {
+    "additionalProperties": false,
+    "properties": {
+     "AlarmARN": {
+      "type": "string"
+     },
+     "AlarmName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AlarmName",
+     "AlarmARN"
+    ],
+    "type": "object"
+   },
+   "CustomizedMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDimension"
+      },
+      "type": "array"
+     },
+     "MetricName": {
+      "type": "string"
+     },
+     "Metrics": {
+      "items": {
+       "$ref": "#/components/schemas/TargetTrackingMetricDataQuery"
+      },
+      "type": "array"
+     },
+     "Namespace": {
+      "type": "string"
+     },
+     "Statistic": {
+      "enum": [
+       "Average",
+       "Minimum",
+       "Maximum",
+       "SampleCount",
+       "Sum"
+      ],
+      "type": "string"
+     },
+     "Unit": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteScalingPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyName",
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "DeleteScalingPolicyResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteScheduledActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ScheduledActionName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace",
+     "ScheduledActionName",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "DeleteScheduledActionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeregisterScalableTargetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "DeregisterScalableTargetResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeScalableTargetsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "ResourceIds": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace"
+    ],
+    "type": "object"
+   },
+   "DescribeScalableTargetsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "type": "string"
+     },
+     "ScalableTargets": {
+      "items": {
+       "$ref": "#/components/schemas/ScalableTarget"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeScalingActivitiesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "IncludeNotScaledActivities": {
+      "type": "boolean"
+     },
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace"
+    ],
+    "type": "object"
+   },
+   "DescribeScalingActivitiesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "type": "string"
+     },
+     "ScalingActivities": {
+      "items": {
+       "$ref": "#/components/schemas/ScalingActivity"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeScalingPoliciesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "PolicyNames": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace"
+    ],
+    "type": "object"
+   },
+   "DescribeScalingPoliciesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "type": "string"
+     },
+     "ScalingPolicies": {
+      "items": {
+       "$ref": "#/components/schemas/ScalingPolicy"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeScheduledActionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ScheduledActionNames": {
+      "items": {
+       "maxLength": 1600,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace"
+    ],
+    "type": "object"
+   },
+   "DescribeScheduledActionsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "type": "string"
+     },
+     "ScheduledActions": {
+      "items": {
+       "$ref": "#/components/schemas/ScheduledAction"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "MetricDimension": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "NotScaledReason": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "type": "string"
+     },
+     "CurrentCapacity": {
+      "type": "integer"
+     },
+     "MaxCapacity": {
+      "type": "integer"
+     },
+     "MinCapacity": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Code"
+    ],
+    "type": "object"
+   },
+   "PredefinedMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "enum": [
+       "DynamoDBReadCapacityUtilization",
+       "DynamoDBWriteCapacityUtilization",
+       "ALBRequestCountPerTarget",
+       "RDSReaderAverageCPUUtilization",
+       "RDSReaderAverageDatabaseConnections",
+       "EC2SpotFleetRequestAverageCPUUtilization",
+       "EC2SpotFleetRequestAverageNetworkIn",
+       "EC2SpotFleetRequestAverageNetworkOut",
+       "SageMakerVariantInvocationsPerInstance",
+       "ECSServiceAverageCPUUtilization",
+       "ECSServiceAverageMemoryUtilization",
+       "AppStreamAverageCapacityUtilization",
+       "ComprehendInferenceUtilization",
+       "LambdaProvisionedConcurrencyUtilization",
+       "CassandraReadCapacityUtilization",
+       "CassandraWriteCapacityUtilization",
+       "KafkaBrokerStorageUtilization",
+       "ElastiCacheEngineCPUUtilization",
+       "ElastiCacheDatabaseMemoryUsagePercentage",
+       "ElastiCachePrimaryEngineCPUUtilization",
+       "ElastiCacheReplicaEngineCPUUtilization",
+       "ElastiCacheDatabaseMemoryUsageCountedForEvictPercentage",
+       "NeptuneReaderAverageCPUUtilization",
+       "SageMakerVariantProvisionedConcurrencyUtilization",
+       "ElastiCacheDatabaseCapacityUsageCountedForEvictPercentage",
+       "SageMakerInferenceComponentInvocationsPerCopy",
+       "WorkSpacesAverageUserSessionsCapacityUtilization",
+       "SageMakerInferenceComponentConcurrentRequestsPerCopyHighResolution",
+       "SageMakerVariantConcurrentRequestsPerModelHighResolution"
+      ],
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingCustomizedMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricDataQueries": {
+      "items": {
+       "$ref": "#/components/schemas/PredictiveScalingMetricDataQuery"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "MetricDataQueries"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/PredictiveScalingMetricDimension"
+      },
+      "type": "array"
+     },
+     "MetricName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Namespace": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PredictiveScalingMetricDataQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Label": {
+      "type": "string"
+     },
+     "MetricStat": {
+      "$ref": "#/components/schemas/PredictiveScalingMetricStat"
+     },
+     "ReturnData": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingMetricDimension": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomizedCapacityMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedMetricSpecification"
+     },
+     "CustomizedLoadMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedMetricSpecification"
+     },
+     "CustomizedScalingMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingCustomizedMetricSpecification"
+     },
+     "PredefinedLoadMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedLoadMetricSpecification"
+     },
+     "PredefinedMetricPairSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedMetricPairSpecification"
+     },
+     "PredefinedScalingMetricSpecification": {
+      "$ref": "#/components/schemas/PredictiveScalingPredefinedScalingMetricSpecification"
+     },
+     "TargetValue": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "TargetValue"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingMetricStat": {
+    "additionalProperties": false,
+    "properties": {
+     "Metric": {
+      "$ref": "#/components/schemas/PredictiveScalingMetric"
+     },
+     "Stat": {
+      "type": "string"
+     },
+     "Unit": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Metric",
+     "Stat"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPolicyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCapacityBreachBehavior": {
+      "enum": [
+       "HonorMaxCapacity",
+       "IncreaseMaxCapacity"
+      ],
+      "type": "string"
+     },
+     "MaxCapacityBuffer": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "MetricSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/PredictiveScalingMetricSpecification"
+      },
+      "type": "array"
+     },
+     "Mode": {
+      "enum": [
+       "ForecastOnly",
+       "ForecastAndScale"
+      ],
+      "type": "string"
+     },
+     "SchedulingBufferTime": {
+      "maximum": 3600,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "MetricSpecifications"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedLoadMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedMetricPairSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PredictiveScalingPredefinedScalingMetricSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "PredefinedMetricType": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceLabel": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PredefinedMetricType"
+    ],
+    "type": "object"
+   },
+   "PutScalingPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PolicyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyType": {
+      "enum": [
+       "StepScaling",
+       "TargetTrackingScaling",
+       "PredictiveScaling"
+      ],
+      "type": "string"
+     },
+     "PredictiveScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/PredictiveScalingPolicyConfiguration"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "StepScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/StepScalingPolicyConfiguration"
+     },
+     "TargetTrackingScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/TargetTrackingScalingPolicyConfiguration"
+     }
+    },
+    "required": [
+     "PolicyName",
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "PutScalingPolicyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Alarms": {
+      "items": {
+       "$ref": "#/components/schemas/Alarm"
+      },
+      "type": "array"
+     },
+     "PolicyARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PolicyARN"
+    ],
+    "type": "object"
+   },
+   "PutScheduledActionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ScalableTargetAction": {
+      "$ref": "#/components/schemas/ScalableTargetAction"
+     },
+     "Schedule": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScheduledActionName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Timezone": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceNamespace",
+     "ScheduledActionName",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "PutScheduledActionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "RegisterScalableTargetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCapacity": {
+      "type": "integer"
+     },
+     "MinCapacity": {
+      "type": "integer"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "SuspendedState": {
+      "$ref": "#/components/schemas/SuspendedState"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension"
+    ],
+    "type": "object"
+   },
+   "RegisterScalableTargetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ScalableTargetARN": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScalableTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MaxCapacity": {
+      "type": "integer"
+     },
+     "MinCapacity": {
+      "type": "integer"
+     },
+     "PredictedCapacity": {
+      "type": "integer"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ScalableTargetARN": {
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "SuspendedState": {
+      "$ref": "#/components/schemas/SuspendedState"
+     }
+    },
+    "required": [
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension",
+     "MinCapacity",
+     "MaxCapacity",
+     "RoleARN",
+     "CreationTime"
+    ],
+    "type": "object"
+   },
+   "ScalableTargetAction": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCapacity": {
+      "type": "integer"
+     },
+     "MinCapacity": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ScalingActivity": {
+    "additionalProperties": false,
+    "properties": {
+     "ActivityId": {
+      "type": "string"
+     },
+     "Cause": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Details": {
+      "type": "string"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "NotScaledReasons": {
+      "items": {
+       "$ref": "#/components/schemas/NotScaledReason"
+      },
+      "type": "array"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StatusCode": {
+      "enum": [
+       "Pending",
+       "InProgress",
+       "Successful",
+       "Overridden",
+       "Unfulfilled",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ActivityId",
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension",
+     "Description",
+     "Cause",
+     "StartTime",
+     "StatusCode"
+    ],
+    "type": "object"
+   },
+   "ScalingPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Alarms": {
+      "items": {
+       "$ref": "#/components/schemas/Alarm"
+      },
+      "type": "array"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "PolicyARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PolicyType": {
+      "enum": [
+       "StepScaling",
+       "TargetTrackingScaling",
+       "PredictiveScaling"
+      ],
+      "type": "string"
+     },
+     "PredictiveScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/PredictiveScalingPolicyConfiguration"
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "StepScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/StepScalingPolicyConfiguration"
+     },
+     "TargetTrackingScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/TargetTrackingScalingPolicyConfiguration"
+     }
+    },
+    "required": [
+     "PolicyARN",
+     "PolicyName",
+     "ServiceNamespace",
+     "ResourceId",
+     "ScalableDimension",
+     "PolicyType",
+     "CreationTime"
+    ],
+    "type": "object"
+   },
+   "ScheduledAction": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceId": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScalableDimension": {
+      "enum": [
+       "ecs:service:DesiredCount",
+       "ec2:spot-fleet-request:TargetCapacity",
+       "elasticmapreduce:instancegroup:InstanceCount",
+       "appstream:fleet:DesiredCapacity",
+       "dynamodb:table:ReadCapacityUnits",
+       "dynamodb:table:WriteCapacityUnits",
+       "dynamodb:index:ReadCapacityUnits",
+       "dynamodb:index:WriteCapacityUnits",
+       "rds:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredInstanceCount",
+       "custom-resource:ResourceType:Property",
+       "comprehend:document-classifier-endpoint:DesiredInferenceUnits",
+       "comprehend:entity-recognizer-endpoint:DesiredInferenceUnits",
+       "lambda:function:ProvisionedConcurrency",
+       "cassandra:table:ReadCapacityUnits",
+       "cassandra:table:WriteCapacityUnits",
+       "kafka:broker-storage:VolumeSize",
+       "elasticache:cache-cluster:Nodes",
+       "elasticache:replication-group:NodeGroups",
+       "elasticache:replication-group:Replicas",
+       "neptune:cluster:ReadReplicaCount",
+       "sagemaker:variant:DesiredProvisionedConcurrency",
+       "sagemaker:inference-component:DesiredCopyCount",
+       "workspaces:workspacespool:DesiredUserSessions"
+      ],
+      "type": "string"
+     },
+     "ScalableTargetAction": {
+      "$ref": "#/components/schemas/ScalableTargetAction"
+     },
+     "Schedule": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScheduledActionARN": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScheduledActionName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceNamespace": {
+      "enum": [
+       "ecs",
+       "elasticmapreduce",
+       "ec2",
+       "appstream",
+       "dynamodb",
+       "rds",
+       "sagemaker",
+       "custom-resource",
+       "comprehend",
+       "lambda",
+       "cassandra",
+       "kafka",
+       "elasticache",
+       "neptune",
+       "workspaces"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Timezone": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ScheduledActionName",
+     "ScheduledActionARN",
+     "ServiceNamespace",
+     "Schedule",
+     "ResourceId",
+     "CreationTime"
+    ],
+    "type": "object"
+   },
+   "StepAdjustment": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricIntervalLowerBound": {
+      "type": "number"
+     },
+     "MetricIntervalUpperBound": {
+      "type": "number"
+     },
+     "ScalingAdjustment": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ScalingAdjustment"
+    ],
+    "type": "object"
+   },
+   "StepScalingPolicyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AdjustmentType": {
+      "enum": [
+       "ChangeInCapacity",
+       "PercentChangeInCapacity",
+       "ExactCapacity"
+      ],
+      "type": "string"
+     },
+     "Cooldown": {
+      "type": "integer"
+     },
+     "MetricAggregationType": {
+      "enum": [
+       "Average",
+       "Minimum",
+       "Maximum"
+      ],
+      "type": "string"
+     },
+     "MinAdjustmentMagnitude": {
+      "type": "integer"
+     },
+     "StepAdjustments": {
+      "items": {
+       "$ref": "#/components/schemas/StepAdjustment"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SuspendedState": {
+    "additionalProperties": false,
+    "properties": {
+     "DynamicScalingInSuspended": {
+      "type": "boolean"
+     },
+     "DynamicScalingOutSuspended": {
+      "type": "boolean"
+     },
+     "ScheduledScalingSuspended": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "TargetTrackingMetric": {
+    "additionalProperties": false,
+    "properties": {
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/TargetTrackingMetricDimension"
+      },
+      "type": "array"
+     },
+     "MetricName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Namespace": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TargetTrackingMetricDataQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Label": {
+      "type": "string"
+     },
+     "MetricStat": {
+      "$ref": "#/components/schemas/TargetTrackingMetricStat"
+     },
+     "ReturnData": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "TargetTrackingMetricDimension": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "TargetTrackingMetricStat": {
+    "additionalProperties": false,
+    "properties": {
+     "Metric": {
+      "$ref": "#/components/schemas/TargetTrackingMetric"
+     },
+     "Stat": {
+      "type": "string"
+     },
+     "Unit": {
+      "maxLength": 1023,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Metric",
+     "Stat"
+    ],
+    "type": "object"
+   },
+   "TargetTrackingScalingPolicyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomizedMetricSpecification": {
+      "$ref": "#/components/schemas/CustomizedMetricSpecification"
+     },
+     "DisableScaleIn": {
+      "type": "boolean"
+     },
+     "PredefinedMetricSpecification": {
+      "$ref": "#/components/schemas/PredefinedMetricSpecification"
+     },
+     "ScaleInCooldown": {
+      "type": "integer"
+     },
+     "ScaleOutCooldown": {
+      "type": "integer"
+     },
+     "TargetValue": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "TargetValue"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Application Auto Scaling API (2016-02-06). Every other official operation returns HTTP 501 UnknownOperationException. Targets are existing PROVISIONED DynamoDB tables. Read and write capacity are owned separately. Registration clamps actual native throughput in the same transaction; a recreated table has a new generation. One target tracking policy per dimension uses a custom CloudWatch Percent/Average metric with a TableName dimension. Two high or fifteen low consecutive completed one-minute periods drive real local scaling. Native AWS utilization, managed alarms, arbitrary roles and predictive scaling are unavailable. One-time UTC at(...) schedules persist across restart. Local limits are 100 targets per team, 50 scheduled actions per target, 1–40000 capacity units, and the newest 1024 scaling activities. A conflicting due action records Failed and the next scheduled action can run. Deregistration retains the table and data. The service-linked RoleARN identifies the built-in local adapter, without provisioning an IAM role.",
+  "title": "AWS Application Auto Scaling (simulator catalog)",
+  "version": "2016-02-06"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "application-autoscalingJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AnyScaleFrontendService.DeleteScalingPolicy",
+        "AnyScaleFrontendService.DeleteScheduledAction",
+        "AnyScaleFrontendService.DeregisterScalableTarget",
+        "AnyScaleFrontendService.DescribeScalableTargets",
+        "AnyScaleFrontendService.DescribeScalingActivities",
+        "AnyScaleFrontendService.DescribeScalingPolicies",
+        "AnyScaleFrontendService.DescribeScheduledActions",
+        "AnyScaleFrontendService.PutScalingPolicy",
+        "AnyScaleFrontendService.PutScheduledAction",
+        "AnyScaleFrontendService.RegisterScalableTarget"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "DeleteScalingPolicy": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DeleteScalingPolicy",
+         "value": {
+          "PolicyName": "read-utilization",
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DeleteScheduledAction": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DeleteScheduledAction",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ScheduledActionName": "scheduled-reads",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DeregisterScalableTarget": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DeregisterScalableTarget",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DescribeScalableTargets": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DescribeScalableTargets",
+         "value": {
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DescribeScalingActivities": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DescribeScalingActivities",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DescribeScalingPolicies": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DescribeScalingPolicies",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "DescribeScheduledActions": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.DescribeScheduledActions",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "PutScalingPolicy": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.PutScalingPolicy",
+         "value": {
+          "PolicyName": "read-utilization",
+          "PolicyType": "TargetTrackingScaling",
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb",
+          "TargetTrackingScalingPolicyConfiguration": {
+           "CustomizedMetricSpecification": {
+            "Dimensions": [
+             {
+              "Name": "TableName",
+              "Value": "example-orders"
+             }
+            ],
+            "MetricName": "ReadUtilization",
+            "Namespace": "Training/Capacity",
+            "Statistic": "Average",
+            "Unit": "Percent"
+           },
+           "TargetValue": 60
+          }
+         }
+        },
+        "PutScheduledAction": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.PutScheduledAction",
+         "value": {
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ScalableTargetAction": {
+           "MaxCapacity": 8,
+           "MinCapacity": 4
+          },
+          "Schedule": "at(2099-01-01T00:00:00)",
+          "ScheduledActionName": "scheduled-reads",
+          "ServiceNamespace": "dynamodb"
+         }
+        },
+        "RegisterScalableTarget": {
+         "summary": "X-Amz-Target: AnyScaleFrontendService.RegisterScalableTarget",
+         "value": {
+          "MaxCapacity": 8,
+          "MinCapacity": 2,
+          "ResourceId": "table/example-orders",
+          "ScalableDimension": "dynamodb:table:ReadCapacityUnits",
+          "ServiceNamespace": "dynamodb"
+         }
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled validation, missing resource, conflicting ownership or local capacity limit."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "500": {
+      "description": "The target transaction or local storage failed."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Application Auto Scaling JSON 1.1 operations",
+    "tags": [
+     "AWS Application Auto Scaling"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Application Auto Scaling API (2016-02-06). Every other official operation returns HTTP 501 UnknownOperationException. Targets are existing PROVISIONED DynamoDB tables. Read and write capacity are owned separately. Registration clamps actual native throughput in the same transaction; a recreated table has a new generation. One target tracking policy per dimension uses a custom CloudWatch Percent/Average metric with a TableName dimension. Two high or fifteen low consecutive completed one-minute periods drive real local scaling. Native AWS utilization, managed alarms, arbitrary roles and predictive scaling are unavailable. One-time UTC at(...) schedules persist across restart. Local limits are 100 targets per team, 50 scheduled actions per target, 1–40000 capacity units, and the newest 1024 scaling activities. A conflicting due action records Failed and the next scheduled action can run. Deregistration retains the table and data. The service-linked RoleARN identifies the built-in local adapter, without provisioning an IAM role.",
+   "name": "AWS Application Auto Scaling"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/application-autoscaling/2016-02-06/service-2.json",
+  "sha256": "a5038d239d6c23ff3f7d144c2b78fa807fa35e7fd09162599e70b685766ee695",
+  "license": "Apache-2.0"
+ }
+}

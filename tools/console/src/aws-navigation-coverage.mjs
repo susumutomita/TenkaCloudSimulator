@@ -100,6 +100,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 
+  product('application-autoscaling', 'Application Auto Scaling', 'management', model('application-autoscaling', 'DescribeScalableTargets', 'catalog-panel')),
   product('cloudformation', 'AWS CloudFormation', 'management', route('cfn')),
   // https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trails.html
   product('cloudtrail', 'AWS CloudTrail', 'management', route('cloudtrail'), model('cloudtrail', 'ListTrails')),

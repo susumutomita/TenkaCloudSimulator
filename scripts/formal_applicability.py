@@ -58,7 +58,8 @@ NONFORMAL = {
          'guest/ssm-relay/README.md', 'scripts/guest-image/SESSION-IMAGE.md', 'internal/aws/testdata/sts-original/README.md',
                       'internal/aws/testdata/sts-original/LICENSE', 'README.md', 'README.ja.md', 'SECURITY.md', 'AGENTS.md', 'docs/**', 'formal/README.md',
                       'LICENSE', 'NOTICE', 'third_party/**', 'internal/legal/assets/**'],
-    'presentation': ['internal/aws/catalog/kinesisvideo_reference.go', 'tools/console/**', 'tools/scalar/**', 'internal/server/web/**',
+    'presentation': ['internal/aws/catalog/application_scaling_reference.go',
+                     'internal/aws/catalog/kinesisvideo_reference.go', 'tools/console/**', 'tools/scalar/**', 'internal/server/web/**',
                      'internal/server/apidocs/**',
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [

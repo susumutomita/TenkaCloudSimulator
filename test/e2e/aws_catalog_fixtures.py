@@ -182,7 +182,12 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'ce':
                     from cost_explorer import capture_twice
                     saved.update(capture_twice(a))
+                if model == 'application-autoscaling':
+                    from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
+                    saved['future_schedule'] = future_schedule()
                 run_steps(a, fixture, fixture['steps'], saved, called)
+                if model == 'application-autoscaling':
+                    observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
             a.stop()
