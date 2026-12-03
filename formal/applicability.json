@@ -1367,7 +1367,7 @@
     },
     {
       "path": "internal/aws/catalog/wellarchitected_boundaries_test.go",
-      "sha256": "589bcf732af9e01cc7b26a001062db139ad91d84c120713f2a1bc7afa72d5d89",
+      "sha256": "103b83b67643ebe3d1b87a21ad94bfa1ca89f1d6c6d714369e5b2c96b4ddc990",
       "disposition": "modeled",
       "reason": "Exercises real SQLite review operations and retained legacy metadata, including rejected, faulted and bounded lifecycle cases.",
       "models": [
@@ -1807,7 +1807,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",

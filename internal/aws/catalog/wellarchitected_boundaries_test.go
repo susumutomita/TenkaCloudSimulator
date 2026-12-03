@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/ncruces/go-sqlite3"
+	"github.com/ncruces/go-sqlite3/driver"
 )
 
 type waFixtureAPI struct{ h *harness }
@@ -194,5 +197,249 @@ func TestWellArchitectedActualDocumentAndStorageBudgets(t *testing.T) {
 	expect(t, s, 400, "ValidationException")
 	if got := a.call("GET", prefix+"question00", nil, 200)["Answer"].(map[string]any)["Notes"]; got != notes {
 		t.Fatal("capacity failure changed earlier notes")
+	}
+}
+
+// Reject a particular storage access on the same physical SQLite connection
+// as the signed request. All other tables, constraints and transaction behavior
+// are real. Removing the fault must allow the original request to succeed.
+func TestWellArchitectedStorageFailuresAndRetry(t *testing.T) {
+	cases := []struct {
+		operation, table, column string
+		action                   sqlite3.AuthorizerActionCode
+	}{
+		{"ImportLens", "aws_wa_tokens", "fingerprint", sqlite3.AUTH_READ},
+		{"ImportLens", "aws_wa_lenses", "region", sqlite3.AUTH_READ},
+		{"ImportLens", "aws_wa_lenses", "", sqlite3.AUTH_INSERT},
+		{"ImportLens", "aws_wa_tokens", "", sqlite3.AUTH_DELETE},
+		{"ImportLens", "aws_wa_tokens", "", sqlite3.AUTH_READ},
+		{"ImportLens", "aws_wa_milestones", "snapshot", sqlite3.AUTH_READ},
+		{"ImportLens", "aws_wa_lenses", "updated", sqlite3.AUTH_READ},
+		{"ListLenses", "aws_wa_lenses", "spec", sqlite3.AUTH_READ},
+		{"GetLens", "aws_wa_lenses", "tags", sqlite3.AUTH_READ},
+		{"DeleteLens", "aws_wa_reviews", "lens", sqlite3.AUTH_READ},
+		{"ListLensReviews", "aws_catalog_resources", "document", sqlite3.AUTH_READ},
+		{"ListLensReviews", "aws_wa_reviews", "answers", sqlite3.AUTH_READ},
+		{"ListMilestones", "aws_wa_milestones", "name", sqlite3.AUTH_READ},
+		{"GetMilestone", "aws_wa_milestones", "snapshot", sqlite3.AUTH_READ},
+		{"CreateMilestone", "aws_wa_milestones", "name", sqlite3.AUTH_READ},
+		{"CreateMilestone", "aws_wa_milestones", "", sqlite3.AUTH_INSERT},
+		{"AssociateLenses", "aws_wa_lenses", "version", sqlite3.AUTH_READ},
+		{"AssociateLenses", "aws_wa_reviews", "", sqlite3.AUTH_INSERT},
+		{"DisassociateLenses", "aws_wa_reviews", "", sqlite3.AUTH_DELETE},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("%s/%s/%s/%d", tc.operation, tc.table, tc.column, tc.action), func(t *testing.T) {
+			h := newHarness(t, wellArchitected)
+			h.db.SetMaxOpenConns(1)
+			a := waFixtureAPI{h}
+			var req wellArchitectedMutation
+			readOnly := false
+			switch tc.operation {
+			case "ListLenses", "GetLens", "ListLensReviews", "ListMilestones", "GetMilestone":
+				readOnly = true
+				mark := prepareWellArchitectedMutation(t, h, "CreateMilestone")
+				a.call(mark.method, mark.path, mark.body, 200)
+				base := strings.TrimSuffix(mark.path, "/milestones")
+				lenses := a.call("GET", "/lenses", nil, 200)["LensSummaries"].([]any)
+				arn := lenses[0].(map[string]any)["LensArn"].(string)
+				switch tc.operation {
+				case "ListLenses":
+					req = wellArchitectedMutation{"GET", "/lenses", nil}
+				case "GetLens":
+					req = wellArchitectedMutation{"GET", "/lenses/" + url.PathEscape(arn), nil}
+				case "ListLensReviews":
+					req = wellArchitectedMutation{"GET", base + "/lensReviews", nil}
+				case "ListMilestones":
+					req = wellArchitectedMutation{"POST", base + "/milestonesSummaries", map[string]any{}}
+				case "GetMilestone":
+					req = wellArchitectedMutation{"GET", base + "/milestones/1", nil}
+				}
+			default:
+				req = prepareWellArchitectedMutation(t, h, tc.operation)
+			}
+			before := wellArchitectedState(t, h.db)
+			rejected := false
+			setFailure := func(enabled bool) {
+				conn, err := h.db.Conn(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = conn.Raw(func(raw any) error {
+					db := raw.(driver.Conn).Raw()
+					if !enabled {
+						return db.SetAuthorizer(nil)
+					}
+					return db.SetAuthorizer(func(action sqlite3.AuthorizerActionCode, table, column, _, inner string) sqlite3.AuthorizerReturnCode {
+						if action == tc.action && table == tc.table && column == tc.column && inner == "" {
+							rejected = true
+							return sqlite3.AUTH_DENY
+						}
+						return sqlite3.AUTH_OK
+					})
+				})
+				closeErr := conn.Close()
+				if err != nil || closeErr != nil {
+					t.Fatal(err, closeErr)
+				}
+			}
+			setFailure(true)
+			response := h.rest("wellarchitected", req.method, req.path, req.body)
+			setFailure(false)
+			if !rejected || response.status != 500 || wellArchitectedState(t, h.db) != before {
+				t.Fatalf("statement denied=%t, HTTP %d, unchanged state required: %s", rejected, response.status, response.raw)
+			}
+			a.call(req.method, req.path, req.body, 200)
+			if unchanged := wellArchitectedState(t, h.db) == before; unchanged != readOnly {
+				t.Fatalf("after successful retry, unchanged=%t readOnly=%t", unchanged, readOnly)
+			}
+		})
+	}
+}
+
+func TestWellArchitectedRejectsInvalidLensAndTokenReuse(t *testing.T) {
+	a := waFixtureAPI{newHarness(t, wellArchitected)}
+	for _, raw := range []string{
+		"", "{!", `{"name":!}`, strings.Repeat("[", 20) + strings.Repeat("]", 20),
+		strings.Replace(waFixture, `"riskRules":[{"condition":"owner","risk":"NO_RISK"},{"condition":"default","risk":"HIGH_RISK"}]`, `"riskRules":[]`, 1),
+	} {
+		a.call("PUT", "/importLens", map[string]any{"JSONString": raw, "ClientRequestToken": "retry"}, 400)
+	}
+	imported := a.lens(waFixture, "retry")
+	var receipt string
+	if err := a.h.db.QueryRow("SELECT result FROM aws_wa_tokens WHERE token='retry'").Scan(&receipt); err != nil {
+		t.Fatal(err)
+	}
+	a.sql("UPDATE aws_wa_tokens SET result='damaged' WHERE token='retry'")
+	before := wellArchitectedState(t, a.h.db)
+	a.call("PUT", "/importLens", map[string]any{"JSONString": waFixture, "ClientRequestToken": "retry"}, 500)
+	if wellArchitectedState(t, a.h.db) != before {
+		t.Fatal("unreadable receipt changed committed state")
+	}
+	a.sql("UPDATE aws_wa_tokens SET result=? WHERE token='retry'", receipt)
+	if got := a.lens(waFixture, "retry"); got != imported {
+		t.Fatalf("replay created another lens %s", got)
+	}
+	// A full receipt store cannot acknowledge a new import. Once one entry
+	// expires, the same request can reclaim it and publish a single lens.
+	a.sql(`WITH RECURSIVE counter(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM counter WHERE n<?)
+ INSERT INTO aws_wa_tokens SELECT 'us-east-1','ImportLens','used-'||n,'x','{}',? FROM counter`, maxIdempotencyRows-1, a.h.now.Unix())
+	body := map[string]any{"JSONString": waFixture, "ClientRequestToken": "new"}
+	r := a.h.rest("wellarchitected", "PUT", "/importLens", body)
+	expect(t, r, 402, "ServiceQuotaExceededException")
+	if got := len(a.call("GET", "/lenses", nil, 200)["LensSummaries"].([]any)); got != 1 {
+		t.Fatalf("unacknowledged import left %d lenses", got)
+	}
+	a.sql("UPDATE aws_wa_tokens SET created=? WHERE token='used-1'", a.h.now.Unix()-idempotencyLifetime)
+	if next := a.lens(waFixture, "new"); next == imported || a.lens(waFixture, "new") != next {
+		t.Fatal("expired slot did not permit one replayable new lens")
+	}
+}
+
+func TestWellArchitectedDamagedMilestoneAndRiskRules(t *testing.T) {
+	a := waFixtureAPI{newHarness(t, wellArchitected)}
+	mark := prepareWellArchitectedMutation(t, a.h, "CreateMilestone")
+	base := strings.TrimSuffix(mark.path, "/milestones")
+	a.call("GET", mark.path+"/1", nil, 404)
+	a.call(mark.method, mark.path, mark.body, 200)
+	var savedSnapshot string
+	if err := a.h.db.QueryRow("SELECT snapshot FROM aws_wa_milestones WHERE number=1").Scan(&savedSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	original := a.call("GET", mark.path+"/1", nil, 200)["Milestone"].(map[string]any)
+	for _, snapshot := range []string{`{"Workload":null}`, `{"Workload":"not an object"}`} {
+		a.sql("UPDATE aws_wa_milestones SET snapshot=? WHERE number=1", snapshot)
+		a.call("POST", base+"/milestonesSummaries", map[string]any{}, 500)
+	}
+	a.sql("UPDATE aws_wa_milestones SET snapshot=? WHERE number=1", savedSnapshot)
+	summaries := a.call("POST", base+"/milestonesSummaries", map[string]any{}, 200)["MilestoneSummaries"].([]any)
+	if len(summaries) != 1 || summaries[0].(map[string]any)["MilestoneName"] != original["MilestoneName"] {
+		t.Fatal("restoring the snapshot did not recover the original milestone", summaries)
+	}
+	lenses := a.call("GET", base+"/lensReviews", nil, 200)["LensReviewSummaries"].([]any)
+	arn := lenses[0].(map[string]any)["LensArn"].(string)
+	lensPath := base + "/lensReviews/" + url.PathEscape(arn)
+	for _, broken := range []struct {
+		from, to string
+		status   int
+	}{
+		{"schedule && evidence", "unknown_choice", 400},
+		{`"condition":"default","risk":"HIGH_RISK"`, `"condition":"schedule","risk":"HIGH_RISK"`, 500},
+	} {
+		a.sql("UPDATE aws_wa_lenses SET spec=? WHERE arn=?", strings.Replace(waFixture, broken.from, broken.to, 1), arn)
+		before := wellArchitectedState(t, a.h.db)
+		a.call("GET", lensPath+"/answers/inspections", nil, broken.status)
+		a.call("GET", lensPath+"/answers", nil, broken.status)
+		a.call("GET", base+"/lensReviews", nil, broken.status)
+		a.call("PATCH", lensPath+"/answers/inspections", map[string]any{"Notes": "unsaved"}, broken.status)
+		if wellArchitectedState(t, a.h.db) != before {
+			t.Fatal("invalid stored rule partially changed the workload or answer")
+		}
+	}
+	a.sql("UPDATE aws_wa_lenses SET spec=? WHERE arn=?", waFixture, arn)
+	// A damaged review read back after the update must roll back the answer and its aggregate together.
+	a.sql("CREATE TRIGGER damage_review AFTER UPDATE ON aws_wa_reviews BEGIN UPDATE aws_wa_reviews SET answers='null' WHERE workload=NEW.workload AND lens=NEW.lens; END")
+	before := wellArchitectedState(t, a.h.db)
+	a.call("PATCH", lensPath+"/answers/inspections", map[string]any{"Notes": "not saved"}, 500)
+	if wellArchitectedState(t, a.h.db) != before {
+		t.Fatal("unreadable updated review escaped the transaction")
+	}
+	a.sql("DROP TRIGGER damage_review")
+	fixed := a.call("PATCH", lensPath+"/answers/inspections", map[string]any{"Notes": "saved"}, 200)["Answer"].(map[string]any)
+	if fixed["Notes"] != "saved" || fixed["Risk"] != "HIGH" || original["MilestoneName"] != "audit" {
+		t.Fatal(fixed, original)
+	}
+}
+
+func TestWellArchitectedAttachmentAndMilestoneBudgets(t *testing.T) {
+	a := waFixtureAPI{newHarness(t, wellArchitected)}
+	var lens waLens
+	if err := json.Unmarshal([]byte(waFixture), &lens); err != nil {
+		t.Fatal(err)
+	}
+	// One imported lens remains below 32 KiB, but 19 of their immutable
+	// definitions no longer fit in a single 512 KiB workload snapshot.
+	q := lens.Pillars[0].Questions[1]
+	q.Description = strings.Repeat("x", 1800)
+	lens.Pillars[0].Questions = nil
+	for n := 0; n < 15; n++ {
+		q.ID = fmt.Sprintf("owner%02d", n)
+		lens.Pillars[0].Questions = append(lens.Pillars[0].Questions, q)
+	}
+	raw, err := json.Marshal(lens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arns := make([]string, 20)
+	base := a.work("wellarchitected")
+	for n := range arns {
+		token := fmt.Sprintf("lens%02d", n)
+		arn := a.lens(string(raw), token)
+		a.call("POST", "/lenses/"+url.PathEscape(arn)+"/versions", map[string]any{"LensVersion": "1", "ClientRequestToken": token}, 200)
+		arns[n] = arn
+		if n < 19 {
+			a.call("PATCH", base+"/associateLenses", map[string]any{"LensAliases": []string{arn}}, 200)
+		}
+	}
+	published := a.call("GET", "/lenses?LensStatus=PUBLISHED", nil, 200)["LensSummaries"].([]any)
+	if len(published) != 20 {
+		t.Fatalf("expected 20 published lenses, got %d", len(published))
+	}
+	before := wellArchitectedState(t, a.h.db)
+	a.call("PATCH", base+"/associateLenses", map[string]any{"LensAliases": []string{arns[19]}}, 400)
+	mark := map[string]any{"MilestoneName": "annual audit", "ClientRequestToken": "audit"}
+	a.call("POST", base+"/milestones", mark, 402)
+	if wellArchitectedState(t, a.h.db) != before {
+		t.Fatal("a rejected association or oversize snapshot changed the workload")
+	}
+	// Free attachment slots and shrink the snapshot, then retry both operations.
+	for _, arn := range arns[:10] {
+		a.call("PATCH", base+"/disassociateLenses", map[string]any{"LensAliases": []string{arn}}, 200)
+	}
+	a.call("PATCH", base+"/associateLenses", map[string]any{"LensAliases": []string{arns[19]}}, 200)
+	saved := a.call("POST", base+"/milestones", mark, 200)
+	replay := a.call("POST", base+"/milestones", mark, 200)
+	if saved["MilestoneNumber"] != json.Number("1") || replay["MilestoneNumber"] != saved["MilestoneNumber"] {
+		t.Fatal(saved, replay)
 	}
 }
