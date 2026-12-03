@@ -1220,7 +1220,7 @@
  {
   "model": "wellarchitected",
   "official": 72,
-  "operations": 10,
+  "operations": 25,
   "protocol": "rest-json",
   "title": "AWS Well-Architected Tool"
  },

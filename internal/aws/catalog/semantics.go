@@ -19,6 +19,7 @@ import (
 )
 
 type request struct {
+	waWrites         waWrites
 	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
 	budgetPolicy     func(string, string) string
@@ -420,7 +421,7 @@ func (q *request) authorize(resource string) error {
 	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
 		return q.authorizeAlternateContact(resource)
 	}
-	if q.b.isResourceGroupServiceAction(q.op.Name) {
+	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
 		resource = "*"
 	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
@@ -1047,6 +1048,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			}
 		}
 	}
+	if r.Service == "wellarchitected" && q.op.Name == "CreateWorkload" {
+		if err := q.waCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
 		// insertRow writes generation 1. Reserve the exact identity in the
@@ -1075,6 +1081,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
 		}
 		created := q.now().Unix()
+		if r.Service == "wellarchitected" {
+			q.waWrites.expect("EXISTS(SELECT 1 FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND fingerprint=? AND arn=? AND created=?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, created)
+		}
 		if r.Service == "billingconductor" {
 			q.expectConductor("SELECT EXISTS(SELECT 1 FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND fingerprint=? AND arn=? AND created=?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, created)
 		}
@@ -1269,6 +1278,11 @@ func (q *request) update() (map[string]any, error) {
 		if r.Service == "billingconductor" {
 			q.expectConductorRow(r, r.Generation+1)
 		}
+		if r.Service == "wellarchitected" {
+			if err := q.waWrites.workload(r, r.Generation+1); err != nil {
+				return err
+			}
+		}
 		q.curDocument(r)
 		if err := updateRow(tx, r); err != nil {
 			return err
@@ -1284,10 +1298,11 @@ func (q *request) update() (map[string]any, error) {
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
 	q.conductorChecks = nil
+	q.waWrites = waWrites{}
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1296,6 +1311,9 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
+	if err := q.waWrites.verify(q.ctx, tx); err != nil {
+		return err
+	}
 	for _, check := range q.conductorChecks {
 		if err := check(tx); err != nil {
 			return err
@@ -1305,7 +1323,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor":
+	case "kafka", "wellarchitected", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1399,6 +1417,11 @@ func (q *request) remove() (map[string]any, error) {
 			if err := q.checkConductorDelete(tx, r); err != nil {
 				return err
 			}
+		}
+		if r.Service == "wellarchitected" && r.Kind == "workload" {
+			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE arn=?)", r.ARN)
+			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=?)", r.ARN)
+			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=?)", r.ARN)
 		}
 		return deleteRow(tx, r)
 	})
@@ -1805,6 +1828,11 @@ func (q *request) tag() (map[string]any, error) {
 	if err := q.commit(func(tx *sql.Tx) error {
 		if r.Service == "billingconductor" {
 			q.expectConductorRow(r, r.Generation+1)
+		}
+		if r.Service == "wellarchitected" {
+			if err := q.waWrites.workload(r, r.Generation+1); err != nil {
+				return err
+			}
 		}
 		return updateRow(tx, r)
 	}); err != nil {

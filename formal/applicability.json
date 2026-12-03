@@ -1,328 +1,137 @@
 {
   "version": 1,
-  "base_sha": "7a8babf078596cea989fb72b4ae7935236054dae",
+  "base_sha": "b5dc2cb1ca1c9a60ecdb404a532e9c945e17f806",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "d60a3a261e55fd0bc8360952b896d24165acbc653aee851001c7c57b5dd32897",
+      "sha256": "8ca6f81bfe5100342d4915b1b42a6a6b9390467ea8a439138b770f4815159528",
       "disposition": "documentation",
-      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility.",
+      "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "947102b064c368e8ed1bd1fac8039a16f5d71be49aa220fa1b1b5fb9e1c51449",
+      "sha256": "484f9cf5ffe6a9cec131d4b9a941e84dcc0ee0ab464a8c1f954075a87e84cb1a",
       "disposition": "documentation",
-      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility.",
-      "models": []
-    },
-    {
-      "path": "docs/billing-conductor-pricing.md",
-      "sha256": "0ada69aeef0ca789d9fc1f1a9c170ef44d67609a45668476d6325cda53240954",
-      "disposition": "documentation",
-      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility. Document retained daily usage after an organization member leaves.",
+      "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9ebce97460484ad24d8d87d9d82003751e27541a9c9b6afbf779818c69fbee03",
+      "sha256": "2306605cd83506ddf676bdc867faae90926f510b09f306525e29d50fdd89bf74",
       "disposition": "documentation",
-      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Documents the actual Organizations directory, bounded SCP evaluation, supported operations and persistence. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility.",
+      "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
     },
     {
-      "path": "formal/ConductorGroupBilling.cfg",
-      "sha256": "cf476a96fa969c69b6a1a7a93780a26f51e692df1618b887491c480c22f8490d",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Check native group and flat-charge admission, two real store owners, retained daily measurements, priced reports, and rollback/replay boundaries."
+      "path": "docs/wellarchitected-custom-lenses.md",
+      "sha256": "eee99b3f17cfb1e935ecc58fa0807adbebacc11e0f137c532996d6ba3775563f",
+      "disposition": "documentation",
+      "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
+      "models": []
     },
     {
-      "path": "formal/ConductorGroupBilling.tla",
-      "sha256": "a44c0e93f7da1d45783de6ad017d76599db0c3de34493592fe6c8bb7da54fc94",
+      "path": "formal/WellArchitectedMilestones.cfg",
+      "sha256": "24dd764aa46016d6c03736acf4ad7227692385eddd8302b6f6084b9cc1256e67",
+      "disposition": "modeled",
+      "reason": "Specifies two-team review, immutable milestone or historical view behavior under a finite set of modeled operations.",
       "models": [
         {
-          "id": "ConductorGroupBilling",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
           ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Check native group and flat-charge admission, two real store owners, retained daily measurements, priced reports, and rollback/replay boundaries."
-    },
-    {
-      "path": "formal/ConductorPricingMembership.cfg",
-      "sha256": "f646db0e9bd004a387900f2f0a549e17b979368dcfacd8e68122890ab5a6fc4c",
-      "disposition": "modeled",
-      "reason": "Determine two-owner association validity, atomic forward and reverse memberships, live counts, create receipts, refusal, restart and replay.",
-      "models": [
-        {
-          "id": "ConductorPricingMembership",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
-          ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
-      "path": "formal/ConductorPricingMembership.tla",
-      "sha256": "303012178738992665b262d75f280526f9c8c392f0e21f171522f65f0dc45531",
+      "path": "formal/WellArchitectedMilestones.tla",
+      "sha256": "9a30ecc4d8bbd5cbce701a33a31f01cf4966975df2b28151066012d2703898a2",
       "disposition": "modeled",
-      "reason": "Determine two-owner association validity, atomic forward and reverse memberships, live counts, create receipts, refusal, restart and replay.",
+      "reason": "Specifies two-team review, immutable milestone or historical view behavior under a finite set of modeled operations.",
       "models": [
         {
-          "id": "ConductorPricingMembership",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
           ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "formal/WellArchitectedReviewView.cfg",
+      "sha256": "56185d79aad387daab6ef224d681f66b895df99b9e270c38c5134a26f4489460",
+      "disposition": "modeled",
+      "reason": "Specifies two-team review, immutable milestone or historical view behavior under a finite set of modeled operations.",
+      "models": [
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        }
+      ]
+    },
+    {
+      "path": "formal/WellArchitectedReviewView.tla",
+      "sha256": "971f3ae8448094b5025d90ffff4bfa281572ce829686b6fb6b86e11de72d3c32",
+      "disposition": "modeled",
+      "reason": "Specifies two-team review, immutable milestone or historical view behavior under a finite set of modeled operations.",
+      "models": [
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "d0ead2722212942a0fcac17702cb323b74cc74da551c4d7971dfd07204c97af4",
+      "sha256": "bb4f4e9a2a75fbbe8abad48fbd20d516b9870b7312f5dfc7dd1da0d66eccf802",
       "disposition": "formal-infrastructure",
-      "reason": "Pin the complete model inventory, specific properties, designated noninitial counterexamples and reviewed runtime sources. Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples. Register the exact ConductorGroupBilling finite bounds, source scopes and noninitial controls, and preserve independent checked inventories inherited from both prerequisites.",
+      "reason": "Registers the two bounded review models and their exact properties, negative controls and protected source scopes.",
       "models": []
-    },
-    {
-      "path": "internal/aws/catalog/ce_observations.go",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        },
-        {
-          "id": "CostExplorerMeasuredQueries",
-          "properties": [
-            "TypeOK",
-            "CaptureAtomic",
-            "PeerIsolation",
-            "ReadFrame",
-            "Admission",
-            "MissingDay",
-            "DailyValue",
-            "TagValue",
-            "ForecastValue"
-          ],
-          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Retain eligible daily billing amounts in the same CUR transaction before Cost Explorer prunes forecast inputs.",
-      "sha256": "c1b23c4655b10c63da810e3140ea3b9be7d64c5448518dbb891d6a7b63eaff4e"
-    },
-    {
-      "path": "internal/aws/catalog/conductor_charges.go",
-      "sha256": "eabeef16ce4b6c36f1de44f5b4cfe0771d11f70f67e04eaf201ecfe826ec5e37",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Verify the final flat charge and captured group account generations together before publishing a result."
-    },
-    {
-      "path": "internal/aws/catalog/conductor_groups.go",
-      "sha256": "03142721693b3f093fa3cb421402a59d419f0723a63545672f87d885b8ffe0ac",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Verify all intended account generations, the primary account, owner and plan at commit. Store compact daily billing amounts by the membership transitions that bound each capture."
-    },
-    {
-      "path": "internal/aws/catalog/conductor_groups_test.go",
-      "sha256": "d68bc1ed338d98da9ccd5da09fcbd497fa1105521680beb77ecb55e9ee52acbd",
-      "models": [],
-      "disposition": "test-support",
-      "reason": "Exercise group enrollment, scoped denials, rollback and cleanup, actual Organizations members, resource descriptors and period-bound signed costs. Run signed REST regressions for physical write reversal using genuine local Organizations members. Exercise same-day membership departure, repeated captures, ambiguous seconds, forecast retention and atomic failure before pruning."
-    },
-    {
-      "path": "internal/aws/catalog/conductor_pricing.go",
-      "sha256": "317f7a25b5395ec3ecaf9e01e2653396732c3f3c988303864363740e0c27c5b5",
-      "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Re-read expected pricing rule and plan memberships, counts, generations, documents and tags only after all dependent statements and triggers have run.",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        },
-        {
-          "id": "ConductorPricingMembership",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
-          ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/conductor_pricing_test.go",
-      "sha256": "345dde27d29bc7e851e43740253fb2736ad100a651240cf0a7f9f573b8139a95",
-      "disposition": "test-support",
-      "reason": "Exercise the official pricing configuration operations, real links and counts, denied or failed writes, repeated creates, cleanup and isolation.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/catalog/conductor_publication_test.go",
-      "sha256": "1f2aa95f26da29fe5de7b6235a872a1218a99520d09bca0504c76494c4a66064",
-      "models": [],
-      "disposition": "test-support",
-      "reason": "Check four physical SQLite write boundaries against the original canceled request, whole saved resource and receipt state, and clean retries. Roll back silently erased enrolments and charges, wrong amounts and generations, lost tokens, restored deletions and pricing links and metadata; prove repair and successful retries."
-    },
-    {
-      "path": "internal/aws/catalog/conductor_report_boundaries_test.go",
-      "sha256": "5ae992f889d52dd428ddf1c57ce2b7ae3c226cff3ca50eebf4f45b6f19f37cfd",
-      "models": [],
-      "disposition": "test-support",
-      "reason": "Exercise actual billing and Organizations dependencies, pricing adjustments, billing period crossing, bounded rules, role and error responses, stored data recovery and account departure."
-    },
-    {
-      "path": "internal/aws/catalog/conductor_reports.go",
-      "sha256": "bd67e4da399fa3be872ef2285d2d23f44fc05c027b28e498ce84551ad248863e",
-      "models": [
-        {
-          "id": "ConductorGroupBilling",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
-          ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        }
-      ],
-      "disposition": "modeled",
-      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Select the most recent eligible raw or compacted amount for each UTC date, including measurements retained before membership changes."
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "df082d800804ef0773d42652de5ec5b8435ed47e28521921aa1de4c7536525f2",
+      "sha256": "d2d96b601c4ec1215f9e90ed2e7d17a33fb98eb63c5d71e98546552d4f0580ab",
       "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Registers or implements authoritative Organizations membership, IAM/SCP evaluation and transactional read and mutation behavior. Bind Billing Conductor group, account, synthetic fixed-charge and report support to the implementation and its operator-facing entry points.",
+      "reason": "Connects regional workload identity and imported review state to authorized, transactionally committed local operations.",
       "models": [
         {
           "id": "ApplicationScalingWorker",
@@ -695,14 +504,28 @@
             "RetiredSnapshot"
           ],
           "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/billingconductor.json",
-      "sha256": "6673017e17fab08ec2412ee506bc38d4f415125ae56e32e9d117e43b6fe86710",
+      "path": "internal/aws/catalog/models/wellarchitected.json",
+      "sha256": "09e2a6686eea1965f1f1b878ccdfbb6400cd733881f415feb9e1f4ff23922695",
       "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Serve the pinned official Billing Conductor group, account, custom charge and report operations, their requests and responses.",
+      "reason": "Advertises the selected official Well-Architected operations and exact shapes to native clients and the local Scalar reference.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -720,28 +543,127 @@
             "TokenBinding",
             "TokenOnce"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
+          "limits": "Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled."
         },
         {
-          "id": "ConductorPricingMembership",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
+            "NoForeignRead",
+            "PositiveOperations"
           ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "7c5fa249a5bd4abeb9db72cce8a11f3102135e0da68e2d05ae380363d77abbaa",
+      "disposition": "modeled",
+      "reason": "Advertises the selected official Well-Architected operations and exact shapes to native clients and the local Scalar reference.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "LocalInventory",
+            "IdentityFields",
+            "NoGeneration"
+          ],
+          "limits": "Finite two-team and two-region output, IAM target and refusal abstraction. Wire schemas, actual identity evaluation, SQLite persistence, bundle generation and browser sends are separate checks."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Bounds the catalog stream-resource lifecycle; the embedded botocore and OpenAPI wire shape, endpoint origin and physical fragment bytes are tested independently. Bounds existing catalog composition and request failure. The rendered service-specific request example is verified by the generated document and a real Scalar Send. The registry associates this file with the catalog lifecycle model. That finite model covers abstract authorization and peer isolation. The embedded reference header, browser serialization and native HTTP request require the focused real-browser and SDK checks. Native HTTP status codes, JSON body examples, browser rendering and Go-to-model refinement are outside the finite lifecycle model. The finite model covers authorization and refusal frames. Native and SDK checks establish the two literal IAM targets, error shapes, tag projection, pagination and real account/region state. The catalog model abstracts authorization before observation. It does not represent policy revisions, specific dependent IAM actions, database reads or generated reference text. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "One environment and two role generations. The model abstracts IAM decisions and successful commits. It does not verify SQL, session cryptography, wire validation, pagination or actual browser use."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "NoForeignRead",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "e5e2094f456606d37ab058a8a084ffd3181a43d32ebe3c2b2936da71f0299142",
+      "sha256": "b3cb07251ef861f7a0a846e6b00432ac2d8c420caacccb7f322c8354105c89d2",
       "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Publishes the selected official Organizations SDK operations and wire shapes used by the native handler. Bind Billing Conductor group, account, synthetic fixed-charge and report support to the implementation and its operator-facing entry points.",
+      "reason": "Advertises the selected official Well-Architected operations and exact shapes to native clients and the local Scalar reference.",
       "models": [
         {
           "id": "ApplicationScalingWorker",
@@ -922,14 +844,22 @@
             "RetiredSnapshot"
           ],
           "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "NoForeignRead",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "46a9aec024c5f02e562f47812fbdb9383389e9df08d72f8abee3f666774b8dd4",
+      "sha256": "2a5bc8961473ed795f7022859f3da2f8a4b871e1c40a2977c8e68e245366f828",
       "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Verify the original catalog identity, client token, update or removal after every dependent write and before the final caller cancellation check.",
+      "reason": "Connects regional workload identity and imported review state to authorized, transactionally committed local operations.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -989,7 +919,7 @@
             "TokenBinding",
             "TokenOnce"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. The model covers abstract catalog authorization and unchanged state on refusal or in a peer. Native tests cover the SES route, regional template ARN, string substitutions, MIME encoding and byte limits. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. The generic model covers abstract catalog admission, failure and ownership. It does not model canonical Git or CodeCommit request decoding. The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. The finite model covers authorization and refusal frames. Native and SDK checks establish the two literal IAM targets, error shapes, tag projection, pagination and real account/region state. The model abstracts guarded reads/writes, failed writes and peer frames. It does not model serialized query syntax, ECR tag matching, multi-action IAM, pagination, HTTP or SQLite snapshots. Request lifetimes, SQL commit timing and physical runtime cleanup require native tests. The model covers the authorization, failure, peer and generation frames of catalog writes. The concrete DISABLED state, Batch queue references, and SQLite transaction are checked by native and SDK tests. The bounded abstract catalog models permission and unchanged failure/peer state. Optional Query member omission and copy-on-write of stored nested JSON are verified in the concrete tests, not modeled. The existing bounded abstraction covers only the selected authorization, atomic failure and peer/writer properties. It does not model named Batch revision allocation, inactive retention or exact quota, IAM targets and decisions, the official wire/operation schema, cursor mechanics, tags, SQL locking/disconnects or Go refinement. These concrete bounds are checked with local native SDK/HTTP and kernel tests; this slice adds no executing jobs. Existing bounded catalog abstraction for authorization, failed/stale writes and peer scope only. It does not model the Batch state field, the exact DISABLED predicate, references, same-ARN recreation, actual IAM, wire, Go/SQLite transaction/refinement, browser or workloads. Scoped local tests exercise the concrete deletion, generation and preserved-state contracts. Binds only the existing bounded authorized operation and no-mutation refusal/peer frames. This is not a model of the non-parent Batch queue-to-policy edge, static error text, names, ARN syntax, actual IAM, SQL transactions/driver, concurrency, transports, job scheduling or Go refinement. Scoped native tests and the local SDK receipt check the specific contract. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors."
+          "limits": "CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. The model covers abstract catalog authorization and unchanged state on refusal or in a peer. Native tests cover the SES route, regional template ARN, string substitutions, MIME encoding and byte limits. The generic model covers abstract catalog admission, failure and ownership. It does not model canonical Git or CodeCommit request decoding. The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. The finite model covers authorization and refusal frames. Native and SDK checks establish the two literal IAM targets, error shapes, tag projection, pagination and real account/region state. The model abstracts guarded reads/writes, failed writes and peer frames. It does not model serialized query syntax, ECR tag matching, multi-action IAM, pagination, HTTP or SQLite snapshots. Request lifetimes, SQL commit timing and physical runtime cleanup require native tests. The model covers the authorization, failure, peer and generation frames of catalog writes. The concrete DISABLED state, Batch queue references, and SQLite transaction are checked by native and SDK tests. The bounded abstract catalog models permission and unchanged failure/peer state. Optional Query member omission and copy-on-write of stored nested JSON are verified in the concrete tests, not modeled. The existing bounded abstraction covers only the selected authorization, atomic failure and peer/writer properties. It does not model named Batch revision allocation, inactive retention or exact quota, IAM targets and decisions, the official wire/operation schema, cursor mechanics, tags, SQL locking/disconnects or Go refinement. These concrete bounds are checked with local native SDK/HTTP and kernel tests; this slice adds no executing jobs. Existing bounded catalog abstraction for authorization, failed/stale writes and peer scope only. It does not model the Batch state field, the exact DISABLED predicate, references, same-ARN recreation, actual IAM, wire, Go/SQLite transaction/refinement, browser or workloads. Scoped local tests exercise the concrete deletion, generation and preserved-state contracts. Binds only the existing bounded authorized operation and no-mutation refusal/peer frames. This is not a model of the non-parent Batch queue-to-policy edge, static error text, names, ARN syntax, actual IAM, SQL transactions/driver, concurrency, transports, job scheduling or Go refinement. Scoped native tests and the local SDK receipt check the specific contract. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. The model covers abstract catalog authorization and unchanged state on refusal or in a peer. Native tests cover the SES route, regional template ARN, string substitutions, MIME encoding and byte limits. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. The generic model covers abstract catalog admission, failure and ownership. It does not model canonical Git or CodeCommit request decoding. The finite model abstracts regional peers, authorization and capacity. It does not model this AWS quota code, ARN construction, Go binding, SQLite, SDK response or HTTP status. The finite model covers authorization and refusal frames. Native and SDK checks establish the two literal IAM targets, error shapes, tag projection, pagination and real account/region state. The model abstracts guarded reads/writes, failed writes and peer frames. It does not model serialized query syntax, ECR tag matching, multi-action IAM, pagination, HTTP or SQLite snapshots. Request lifetimes, SQL commit timing and physical runtime cleanup require native tests. The model covers the authorization, failure, peer and generation frames of catalog writes. The concrete DISABLED state, Batch queue references, and SQLite transaction are checked by native and SDK tests. The bounded abstract catalog models permission and unchanged failure/peer state. Optional Query member omission and copy-on-write of stored nested JSON are verified in the concrete tests, not modeled. The existing bounded abstraction covers only the selected authorization, atomic failure and peer/writer properties. It does not model named Batch revision allocation, inactive retention or exact quota, IAM targets and decisions, the official wire/operation schema, cursor mechanics, tags, SQL locking/disconnects or Go refinement. These concrete bounds are checked with local native SDK/HTTP and kernel tests; this slice adds no executing jobs. Existing bounded catalog abstraction for authorization, failed/stale writes and peer scope only. It does not model the Batch state field, the exact DISABLED predicate, references, same-ARN recreation, actual IAM, wire, Go/SQLite transaction/refinement, browser or workloads. Scoped local tests exercise the concrete deletion, generation and preserved-state contracts. Binds only the existing bounded authorized operation and no-mutation refusal/peer frames. This is not a model of the non-parent Batch queue-to-policy edge, static error text, names, ARN syntax, actual IAM, SQL transactions/driver, concurrency, transports, job scheduling or Go refinement. Scoped native tests and the local SDK receipt check the specific contract. Finite abstract catalog ownership and peer-state projection; not tag filtering, Query XML, generated reference/example data, IAM evaluation or Go refinement. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Wire decoding and encoding, descriptor projection, reference generation and the service-specific rules in specification check hooks are outside the model and are checked by native tests and the boto3 end-to-end fixtures. Finite store-level model of catalog resources: authorization order, replay, quotas, names, generations, child guards and pagination tokens. Query form decoding, XML encoding, botocore wire compatibility, descriptor projection and OpenAPI generation are outside the model and are checked by native tests and the boto3 and browser end-to-end flows. Finite store projection only: no wire parsing, shape validation, ARN formatting, SQL/locking/crash behavior or Go refinement is modeled. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap. CatalogResourceLifecycle abstracts allowed and denied operations, failed state changes, and peer isolation. It does not model compound IAM snapshots, wire fields, SQL request cancellation, subnet validation, current TLS defaults or prefix paging. Native and client tests cover these behaviors."
         },
         {
           "id": "Cloud9Memberships",
@@ -1072,7 +1002,7 @@
             "RevisionIdentity",
             "CleanupExact"
           ],
-          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model. The existing ECS task revision property remains applicable to separate ECS paths in this file. It does not characterize CodeCommit history."
+          "limits": "The existing ECS task revision property remains applicable to separate ECS paths in this file. It does not characterize CodeCommit history. Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model. Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model. The existing ECS task revision property remains applicable to separate ECS paths in this file. It does not characterize CodeCommit history."
         },
         {
           "id": "FirehoseS3Delivery",
@@ -1171,7 +1101,7 @@
             "PermittedBehavior",
             "ReadPreservesStoredPolicy"
           ],
-          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal. Prior SAR target semantics are unchanged in shared catalog files. This model does not evaluate CodeCommit IAM decisions."
+          "limits": "Prior SAR target semantics are unchanged in shared catalog files. This model does not evaluate CodeCommit IAM decisions. Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal. Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal. Prior SAR target semantics are unchanged in shared catalog files. This model does not evaluate CodeCommit IAM decisions."
         },
         {
           "id": "SESLocalDomainProof",
@@ -1248,14 +1178,28 @@
             "RetiredSnapshot"
           ],
           "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "a1cd6019b410643dcc2c9ebd51eba8098607e10d39b7a1d02779557e00c971ab",
+      "sha256": "fb645cc067050c44364cb103fb1e6546aa38782eb7547bfe49c558528dd5d75d",
       "disposition": "modeled",
-      "reason": "Bind native pricing operations and persist the bidirectional plan/rule relationship, starting identity, current membership counts and scoped all-or-nothing validation. Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation.",
+      "reason": "Connects regional workload identity and imported review state to authorized, transactionally committed local operations.",
       "models": [
         {
           "id": "BudgetUsageThreshold",
@@ -1360,63 +1304,184 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
-      "path": "internal/aws/organizations/store.go",
+      "path": "internal/aws/catalog/services_ops_test.go",
+      "sha256": "bbebee64e66e114ebb096745f6b92e6027ecfd69d669100282b92e2eaa24c7d2",
+      "disposition": "modeled",
+      "reason": "Exercises real SQLite review operations and retained legacy metadata, including rejected, faulted and bounded lifecycle cases.",
       "models": [
         {
-          "id": "ConductorGroupBilling",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "TypeOK",
-            "StagedInvisible",
-            "PeerOwned",
-            "GroupAdmission",
-            "MembershipCoherent",
-            "ChargeAdmission",
-            "ReplayOutcome",
-            "DailyObservations",
-            "ReadOnly",
-            "ResultVisible",
-            "ExactBase",
-            "ExactPrice",
-            "ExactMargin"
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
           ],
-          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "TypeOK",
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
-      ],
-      "disposition": "modeled",
-      "reason": "Index membership transition timestamps so cost observation retention can find the exact events at the start and end of each capture second.",
-      "sha256": "81f52e21139b97b444b88d91d0ef1a814fd8e800c58869571ce3bfb34ea795e4"
+      ]
     },
     {
-      "path": "internal/server/apidocs/catalog/billingconductor.json",
-      "sha256": "a6fe786f91abde7e3dce3dbd8dfade58954dcc9e8a5a9addb7219c32e892668b",
-      "disposition": "presentation",
-      "reason": "Publish the pinned operation contract, request and response shapes, to the embedded AWS reference for the current pricing configuration. Serve the pinned official Billing Conductor group, account, custom charge and report operations, their requests and responses.",
+      "path": "internal/aws/catalog/wellarchitected.go",
+      "sha256": "bd38fb216187868917683dbafb6f9dd3baf14ca94882db50374e203c3dd806c2",
+      "disposition": "modeled",
+      "reason": "Owns regional lens publication, scoped requests and cursor validation, and atomically couples each retry receipt with its mutation.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/wellarchitected_boundaries_test.go",
+      "sha256": "589bcf732af9e01cc7b26a001062db139ad91d84c120713f2a1bc7afa72d5d89",
+      "disposition": "modeled",
+      "reason": "Exercises real SQLite review operations and retained legacy metadata, including rejected, faulted and bounded lifecycle cases.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/wellarchitected_lens.go",
+      "sha256": "27513c282f539e1c81dfd4177aba1f07f8a5eb6e963df02e0b10b4c51ecf7f31",
+      "disposition": "modeled",
+      "reason": "Validates imported custom lens definitions, ordered risk rules, declared question choices and physical schema limits.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/wellarchitected_milestone.go",
+      "sha256": "06dcbc35518b982bb6e06af1d472dfa0e7673959574ce4c539313b70b44c2759",
+      "disposition": "modeled",
+      "reason": "Copies the actual workload and imported lens reviews into immutable milestones and selects the recorded representation for historical reads.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/wellarchitected_publication_test.go",
+      "sha256": "5a2cfdccaeb748b874e0bffd61b5edf8447d3d2347d8f4d517dd2fac8dff26fd",
+      "disposition": "test-support",
+      "reason": "Drives each affected native transaction to its final SQLite statement, checks cancellation, observes every persisted table and retries through the ordinary HTTP entry point.",
       "models": []
     },
     {
-      "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "d637dbea3a2f9eee1a4ca7bdace2777a3ce1b54ee7e19595144ff23510e08a4e",
+      "path": "internal/aws/catalog/wellarchitected_review.go",
+      "sha256": "73caa2f0ef30b1183f4a3ab75fd7930f729c0631075c0dc477eeeb6e05d98862",
       "disposition": "modeled",
-      "reason": "Publish the pinned operation contract, request and response shapes, to the embedded AWS reference for the current pricing configuration. Publishes the selected official Organizations SDK operations and wire shapes used by the native handler. Serve the pinned official Billing Conductor group, account, custom charge and report operations, their requests and responses.",
+      "reason": "Stores review answers and calculates choice, pillar, lens and eligible workload risk totals from attached published definitions.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/wellarchitected_test.go",
+      "sha256": "501f60e39f7f020200ee8cd94e0b5181a5f480a33815e097c267affa082af2de",
+      "disposition": "modeled",
+      "reason": "Exercises real SQLite review operations and retained legacy metadata, including rejected, faulted and bounded lifecycle cases.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "644b2c6c148c9d0a6b07982576e7acd0ecfd67e6fedc3cf19718c66329cb6bfd",
+      "disposition": "modeled",
+      "reason": "Advertises the selected official Well-Architected operations and exact shapes to native clients and the local Scalar reference.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1478,10 +1543,26 @@
       ]
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "d178864779c8961e1dff0bdb462cb1a3d148d5e42ddfec6024996316ed16bd7e",
+      "path": "internal/server/apidocs/catalog/wellarchitected.json",
+      "sha256": "4d7110b2b33bad42fe287dd3c0b695e3204fcad2fc82fa6db059eb5f1765c070",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments. Expose the native customer group and flat-charge lists and scoped report, with late responses bound to the currently mounted billing group.",
+      "reason": "Advertises the selected official Well-Architected operations and exact shapes to native clients and the local Scalar reference.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "NoForeignRead",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "b8f919e603941bdc60d7656b11c8f2e30e17574ecfdcfed4d60e2b86b40a90d9",
+      "disposition": "modeled",
+      "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
         {
           "id": "ALBConsoleWorkflow",
@@ -1726,7 +1807,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",
@@ -2314,73 +2395,98 @@
             "DiscardPreservesIdentity"
           ],
           "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Finite client lifecycle contract, not JS/React/browser/fetch/WebSocket refinement. Single abstract remote lifecycle does not represent arbitrary concurrent sessions. Assumes authentic native response and component/channel identity checks; parsing, transport, DOM, token cryptography and guest termination are independent. Operation epoch is defense in depth under busy/permanent-disposal guards; no impossible overlapping operation is invented to produce an epoch-only counterexample. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Bounded client lifecycle only; JSX source/bundle hashes do not prove React, browser, WebSocket or guest behavior. Unchanged finite session/view/intent models do not prove History API event dispatch, React mount counts, Cloudscape animation or color contrast. Real loopback single-read/back-forward/same-service, strict response/receipt, first180ms opacity and axe regressions validate those browser assumptions separately. Finite client lifecycle contract, not JS/React/browser/fetch/WebSocket refinement. Single abstract remote lifecycle does not represent arbitrary concurrent sessions. Assumes authentic native response and component/channel identity checks; parsing, transport, DOM, token cryptography and guest termination are independent. Operation epoch is defense in depth under busy/permanent-disposal guards; no impossible overlapping operation is invented to produce an epoch-only counterexample."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0a84d898fbc3d6b17bd71c9ae2929e2009fe52333bf57a69f571babb4a716674",
+      "sha256": "80699b49f93ad4925d1f932825db33d15a7d10a323bc0a5f8e5e5b666d8d66ce",
       "disposition": "formal-infrastructure",
-      "reason": "Pin the complete model inventory, specific properties, designated noninitial counterexamples and reviewed runtime sources. Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples. Register the exact ConductorGroupBilling finite bounds, source scopes and noninitial controls, and preserve independent checked inventories inherited from both prerequisites.",
+      "reason": "Registers the two bounded review models and their exact properties, negative controls and protected source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "d2fc46992ebf35d01d4690df4cebb5d9131469428bf74768cd4cf97342e2c2dd",
+      "sha256": "02de8f6c17e564532af0d8fbc8f69005332c321249cefeb9e3e29533569b4248",
       "disposition": "formal-infrastructure",
-      "reason": "Pin the complete model inventory, specific properties, designated noninitial counterexamples and reviewed runtime sources. Registers the exact bounded organization tree, member identity and SCP outcome checks and their designated counterexamples. Register the exact ConductorGroupBilling finite bounds, source scopes and noninitial controls, and preserve independent checked inventories inherited from both prerequisites.",
+      "reason": "Registers the two bounded review models and their exact properties, negative controls and protected source scopes.",
       "models": []
     },
     {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "c07aa23f09871efb1ae8a78491289b51e4d136ec0f5163663b0d03da85fa9e45",
+      "path": "test/e2e/catalog_fixtures/wellarchitected.json",
+      "sha256": "8d975ca55b3a52b95440ee3a96fda5668cfa6e40591a4c902910bb9e559ccdbf",
       "disposition": "modeled",
-      "reason": "Exercises the real directory, account receipt, member policy checks, local authorization, persistence, failures or rendered SDK/Scalar view. Bind Billing Conductor group, account, synthetic fixed-charge and report support to the implementation and its operator-facing entry points.",
+      "reason": "Exercises the same native workloads and imported lens state through stock clients with observable historical state and cleanup.",
       "models": [
         {
-          "id": "MigrationHubTracking",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
           ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/billingconductor.json",
-      "sha256": "6da9c1180019fd7eb1660aa5f1df994fc422a919f2d13efb8f0d7a6e4d90c323",
-      "disposition": "test-support",
-      "reason": "Exercise the official pricing configuration operations, real links and counts, denied or failed writes, repeated creates, cleanup and isolation. Bind Billing Conductor group, account, synthetic fixed-charge and report support to the implementation and its operator-facing entry points.",
-      "models": []
+      "path": "test/e2e/wellarchitected_review.py",
+      "sha256": "2a75e2c127d3b4cf0290b067afcdca288c85e5dbf26fa5027922e8ace1db029b",
+      "disposition": "modeled",
+      "reason": "Exercises the same native workloads and imported lens state through stock clients with observable historical state and cleanup.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "DeniedAtomic",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        }
+      ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f67dea71b4a680d2a07ce2ec5ea9f4a060ef2df3ffcc970a62a56da385353b25",
+      "sha256": "80efe34abebc28209a5a036a0a25864868571b3e1268649546802df96a60ec4a",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments. Expose the native customer group and flat-charge lists and scoped report, with late responses bound to the currently mounted billing group.",
+      "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2489,14 +2595,27 @@
             "PrivateRead"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "013e6a97218b56dc7ef7994fd8741a69c4e56be9c03d5bfa1bcb8c947bb1f1d6",
+      "sha256": "5ed6cc8ffda71501ef9a9a14ad1cd3073c7bfa75e4b3caac84edd5f2620e49a5",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments. Expose the native customer group and flat-charge lists and scoped report, with late responses bound to the currently mounted billing group.",
+      "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2605,14 +2724,27 @@
             "PrivateRead"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d4a77e0037322d5f1cdbc2e392f8155b4ff4ae3b84f7d50272ae064733ab5af6",
+      "sha256": "3d8d20751c08f31738ecdc24e7261fe33f6b466fb30b013f10e2710a94c91606",
       "disposition": "modeled",
-      "reason": "Builds or renders the current authenticated organization, members, moves and service control policy attachments. Expose the native customer group and flat-charge lists and scoped report, with late responses bound to the currently mounted billing group.",
+      "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
         {
           "id": "ApplicationScalingWorker",
@@ -2818,27 +2950,42 @@
             "PrivateRead"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
       ]
     },
     {
-      "path": "tools/console/src/conductor-group-report.jsx",
-      "sha256": "d0d8d8c59fe0a23eb491ac0ec0c7364e07d3b5804eea8086696308d2e7321559",
+      "path": "tools/console/src/wellarchitected-review.jsx",
+      "sha256": "f705288dd1d7056e24deb2c018f305169b392529246f6b8b4f652cdfbac6f3e2",
+      "disposition": "modeled",
+      "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "WellArchitectedReviewView",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
         }
-      ],
-      "disposition": "modeled",
-      "reason": "Expose the native customer group and flat-charge lists and scoped report, with late responses bound to the currently mounted billing group."
+      ]
     }
   ]
 }

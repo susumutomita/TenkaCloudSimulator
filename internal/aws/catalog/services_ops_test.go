@@ -373,7 +373,12 @@ func TestWellArchitectedBudgetsPricingRulesReportsAndTemplates(t *testing.T) {
 	}
 	expect(t, h.rest("wellarchitected", "PATCH", "/global-settings", map[string]any{"OrganizationSharingStatus": "ENABLED"}), 400, "ValidationException")
 	expect(t, h.rest("wellarchitected", "PATCH", "/global-settings", map[string]any{"DiscoveryIntegrationStatus": "DISABLED"}), 200, "")
-	expect(t, h.rest("wellarchitected", "GET", "/workloads/"+id+"/lensReviews", nil), 501, "UnknownOperationException")
+	reviews := h.rest("wellarchitected", "GET", "/workloads/"+id+"/lensReviews", nil)
+	expect(t, reviews, 200, "")
+	if rows := reviews.body["LensReviewSummaries"].([]any); len(rows) != 0 {
+		t.Fatalf("legacy metadata produced a review: %v", rows)
+	}
+	expect(t, h.rest("wellarchitected", "GET", "/workloads/"+id+"/lensReviews/wellarchitected/improvements", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("wellarchitected", "DELETE", "/workloads/"+id+"?ClientRequestToken=token-3", nil), 200, "")
 
 	budget := map[string]any{"BudgetName": "monthly", "BudgetType": "COST", "TimeUnit": "MONTHLY", "BudgetLimit": map[string]any{"Amount": "100", "Unit": "USD"}}
