@@ -7242,6 +7242,7 @@ REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
 
 
 REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
+    'tools/console/src/conductor-group-report.jsx',
     'internal/server/web/app.js',
     'tools/console/src/catalog.jsx',
     'tools/console/src/resource-group-members.jsx',
@@ -7452,6 +7453,119 @@ REQUIRED_SOURCE_SCOPES['GCPErrorReportingView'] = {
     'internal/server/apidocs/gcp-error-reporting-init.js',
     'tools/console/bundle-inputs.json',
     'tools/console/bundle-digests.json',
+}
+
+
+BASE_MODELS.add('ConductorGroupBilling')
+
+BASE_INVARIANTS['ConductorGroupBilling'] = {
+    'TypeOK',
+    'StagedInvisible',
+    'PeerOwned',
+    'GroupAdmission',
+    'MembershipCoherent',
+    'ChargeAdmission',
+    'ReplayOutcome',
+    'DailyObservations',
+    'ReadOnly',
+    'ResultVisible',
+    'ExactBase',
+    'ExactPrice',
+    'ExactMargin',
+}
+
+REQUIRED_MUTANTS['ConductorGroupBilling'] = {
+    'AllowDenyGroup',
+    'AllowForeignGroup',
+    'AllowDuplicate',
+    'AllowNoPlan',
+    'AllowAbortGroup',
+    'AllowDenyFee',
+    'AllowForeignFee',
+    'AllowAbortFee',
+    'DropReverseOwnership',
+    'AdoptPayerWithoutEnrollment',
+    'EarlyVisibleGroup',
+    'PublishPendingFee',
+    'ChargeOtherStore',
+    'LoseChargeOnRestart',
+    'AcknowledgeConflict',
+    'IncludePriorPeriod',
+    'IncludeBeforePrimaryJoin',
+    'IncludeAmbiguousPrimaryJoin',
+    'IncludeForeignCapture',
+    'IncludeAmbiguousPrimaryLeave',
+    'IncludeWrongGeneration',
+    'IncludeFutureCapture',
+    'ApplyCostAfterDeparture',
+    'AdoptRecreatedMember',
+    'IgnoreObservedRate',
+    'AccumulateDuplicateDay',
+    'UseAbsentGroupOwner',
+    'DiscardMeasuredZero',
+    'AcceptUnsupportedRule',
+    'AcceptPastReport',
+    'UseAdjustedBase',
+    'DiscardDiscount',
+    'ChargeTwice',
+    'CreditsIncreaseCost',
+    'UseChargedAmountAsMargin',
+    'ReturnDeletedFee',
+    'ReportDeletesObservedRow',
+}
+
+REQUIRED_SOURCE_SCOPES['ConductorGroupBilling'] = {
+    'internal/aws/catalog/conductor_charges.go',
+    'internal/aws/catalog/conductor_groups.go',
+    'internal/aws/catalog/conductor_reports.go',
+    'internal/aws/catalog/conductor_pricing.go',
+    'internal/aws/catalog/ce_observations.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/organizations/store.go',
+}
+
+BASE_MODELS.add('ConductorPricingMembership')
+
+BASE_INVARIANTS['ConductorPricingMembership'] = {
+    'TypeOK',
+    'StagedInvisible',
+    'PeerOwned',
+    'Admission',
+    'ReverseCoherent',
+    'CountsCoherent',
+    'CreateReceipt',
+    'ReplayReply',
+}
+
+REQUIRED_MUTANTS['ConductorPricingMembership'] = {
+    'AdmitNoPlan',
+    'AdmitNoRule',
+    'AdmitForeign',
+    'AdmitMissingRule',
+    'AdmitDuplicate',
+    'AdmitAbort',
+    'ExposeStagedLink',
+    'TouchOtherTeam',
+    'OneWayAssociation',
+    'ForgetOtherPlans',
+    'StalePlanSize',
+    'StaleRuleCounter',
+    'KeepDeletedPlan',
+    'SkipDuplicateOrMissingEdges',
+    'LoseCreateToken',
+    'ClearMembershipOnRestart',
+    'DoubleCountOnReplay',
+    'AcknowledgeConflictingCreate',
+}
+
+REQUIRED_SOURCE_SCOPES['ConductorPricingMembership'] = {
+    'internal/aws/catalog/conductor_pricing.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/billingconductor.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
 }
 
 

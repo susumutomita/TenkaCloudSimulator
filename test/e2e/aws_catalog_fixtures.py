@@ -13,6 +13,7 @@ binds, but is not required to call all of them: only a model's own fixture
 (no "model" key) carries the every-operation rule. Borrowing fixtures run in a
 separate pair of binaries so they cannot disturb the model's own fixture.
 """
+from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
 import json
@@ -135,11 +136,12 @@ def main(selected=None):
         fixtures = [f for f in fixtures if f.stem in selected]
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
-    own = [f for f in fixtures if f not in borrowed and f.stem != 'ce']
-    cost_explorer = [f for f in fixtures if f.stem == 'ce']
-    if cost_explorer:
+    metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
+    own = [f for f in fixtures if f not in borrowed and f not in metered]
+    if metered:
         from cost_explorer import FLAGS
-        run_group(cost_explorer, FLAGS)
+        for fixture in metered:
+            run_group([fixture], FLAGS)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -179,6 +181,10 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'cloud9':
                     from cloud9_session_fixture import issue_cloud9_identities
                     saved.update(issue_cloud9_identities(a))
+                if model == 'billingconductor':
+                    first_day = datetime.now(timezone.utc).date().replace(day=1)
+                    next_month = (first_day + timedelta(days=32)).replace(day=1)
+                    saved.update(periodStart=first_day.strftime('%Y-%m'), periodEnd=next_month.strftime('%Y-%m'))
                 if model == 'ce':
                     from cost_explorer import capture_twice
                     saved.update(capture_twice(a))
@@ -188,6 +194,9 @@ def run_group(fixtures, owner_flags=()):
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
+                if model == 'billingconductor':
+                    from cost_explorer import capture_twice
+                    capture_twice(a)
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
             a.stop()
@@ -201,7 +210,7 @@ def run_group(fixtures, owner_flags=()):
                 if name == 'cloud9':
                     from cloud9_session_fixture import cleanup_cloud9_role
                     cleanup_cloud9_role(a)
-                if name == 'ce':
+                if name in ('ce', 'billingconductor'):
                     from cost_explorer import cleanup
                     cleanup(a)
                 if name == 'sesv2':

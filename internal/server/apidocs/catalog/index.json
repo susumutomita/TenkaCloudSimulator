@@ -170,7 +170,7 @@
  {
   "model": "billingconductor",
   "official": 32,
-  "operations": 6,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "AWS Billing Conductor"
  },

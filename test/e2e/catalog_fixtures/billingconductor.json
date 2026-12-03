@@ -10,15 +10,42 @@
   {"op": "untag_resource", "args": {"ResourceArn": "${rule}", "TagKeys": ["team"]}},
   {"op": "create_pricing_rule", "args": {"Name": "fixture-service", "Scope": "SERVICE", "Type": "DISCOUNT", "ModifierPercentage": 5}, "error": "ValidationException", "status": 400},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${rule}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "update_pricing_rule", "args": {"Arn": "arn:aws:billingconductor::000000000000:pricingrule/abcdefghij", "Name": "missing"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "update_pricing_rule", "args": {"Arn": "arn:aws:billingconductor::000000000000:pricingrule/abcdefghij", "Name": "missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_pricing_plan", "args": {"Name": "fixture-plan", "ClientToken": "fixture-plan-create"}, "save": {"plan": "Arn"}},
+  {"op": "associate_pricing_rules", "args": {"Arn": "${plan}", "PricingRuleArns": ["${rule}"]}, "expect": {"Arn": "${plan}"}},
+  {"op": "list_pricing_plans", "args": {}, "expect": {"PricingPlans#count": 1, "PricingPlans[0].Arn": "${plan}", "PricingPlans[0].Size": 1}},
+  {"op": "list_pricing_plans_associated_with_pricing_rule", "args": {"PricingRuleArn": "${rule}"}, "expect": {"PricingPlanArns[0]": "${plan}"}},
+  {"op": "list_pricing_rules_associated_to_pricing_plan", "args": {"PricingPlanArn": "${plan}"}, "expect": {"PricingRuleArns[0]": "${rule}"}},
+  {"op": "update_pricing_plan", "args": {"Arn": "${plan}", "Description": "Current exercise plan"}, "expect": {"Description": "Current exercise plan", "Size": 1}},
+  {"client": "organizations", "op": "create_organization", "args": {"FeatureSet": "ALL"}, "save": {"payer": "Organization.MasterAccountId"}},
+  {"client": "organizations", "op": "create_account", "args": {"Email": "billing-training@example.invalid", "AccountName": "Billing member"}, "save": {"job": "CreateAccountStatus.Id"}},
+  {"client": "organizations", "op": "describe_create_account_status", "args": {"CreateAccountRequestId": "${job}"}, "await_account": true, "save": {"account": "CreateAccountStatus.AccountId"}},
+  {"op": "create_billing_group", "args": {"Name": "InvoiceExercise", "PrimaryAccountId": "${account}", "AccountGrouping": {"LinkedAccountIds": ["${payer}", "${account}"]}, "ComputationPreference": {"PricingPlanArn": "${plan}"}}, "save": {"group": "Arn"}},
+  {"op": "list_billing_groups", "expect": {"BillingGroups#count": 1, "BillingGroups[0].Arn": "${group}", "BillingGroups[0].Size": 2, "BillingGroups[0].PrimaryAccountId": "${account}"}},
+  {"op": "list_account_associations", "args": {"Filters": {"AccountId": "${account}"}}, "expect": {"LinkedAccounts#count": 1, "LinkedAccounts[0].BillingGroupArn": "${group}"}},
+  {"op": "create_custom_line_item", "args": {"Name": "TrainingFee", "Description": "Monthly member fee", "AccountId": "${account}", "BillingGroupArn": "${group}", "ChargeDetails": {"Type": "FEE", "Flat": {"ChargeValue": 1.125}}, "BillingPeriodRange": {"InclusiveStartBillingPeriod": "${periodStart}", "ExclusiveEndBillingPeriod": "${periodEnd}"}}, "save": {"charge": "Arn"}},
+  {"op": "list_custom_line_items", "args": {"Filters": {"AccountIds": ["${account}"]}}, "expect": {"CustomLineItems#count": 1, "CustomLineItems[0].Arn": "${charge}", "CustomLineItems[0].CurrencyCode": "USD"}},
+  {"op": "get_billing_group_cost_report", "args": {"Arn": "${group}"}, "expect": {"BillingGroupCostReportResults#count": 1, "BillingGroupCostReportResults[0].AWSCost": "0", "BillingGroupCostReportResults[0].ProformaCost": "1.125"}}
  ],
  "isolation": [
-  {"op": "list_pricing_rules", "args": {}, "expect": {"PricingRules#count": 0}}
+  {"op": "list_pricing_plans", "args": {}, "expect": {"PricingPlans#count": 0}},
+  {"op": "list_pricing_rules", "args": {}, "expect": {"PricingRules#count": 0}},
+  {"op": "list_billing_groups", "expect": {"BillingGroups#count": 0}},
+  {"op": "list_custom_line_items", "expect": {"CustomLineItems#count": 0}}
  ],
  "after_restart": [
-  {"op": "list_pricing_rules", "args": {}, "expect": {"PricingRules[0].Description": "Partner markup", "PricingRules[0].ModifierPercentage": 12.5}}
+  {"op": "list_pricing_rules_associated_to_pricing_plan", "args": {"PricingPlanArn": "${plan}"}, "expect": {"PricingRuleArns[0]": "${rule}"}},
+  {"op": "list_pricing_rules", "args": {}, "expect": {"PricingRules[0].Description": "Partner markup", "PricingRules[0].ModifierPercentage": 12.5}},
+  {"op": "get_billing_group_cost_report", "args": {"Arn": "${group}"}, "expect": {"BillingGroupCostReportResults#count": 1, "BillingGroupCostReportResults[0].AWSCost": "0.007", "BillingGroupCostReportResults[0].ProformaCost": "1.132875", "BillingGroupCostReportResults[0].Margin": "1.125875"}},
+  {"op": "list_billing_group_cost_reports", "args": {"Filters": {"BillingGroupArns": ["${group}"]}}, "expect": {"BillingGroupCostReports#count": 1, "BillingGroupCostReports[0].Arn": "${group}", "BillingGroupCostReports[0].ProformaCost": "1.132875"}}
  ],
  "cleanup": [
+  {"op": "delete_custom_line_item", "args": {"Arn": "${charge}"}},
+  {"op": "delete_billing_group", "args": {"Arn": "${group}"}},
+  {"client": "organizations", "op": "remove_account_from_organization", "args": {"AccountId": "${account}"}},
+  {"client": "organizations", "op": "delete_organization"},
+  {"op": "disassociate_pricing_rules", "args": {"Arn": "${plan}", "PricingRuleArns": ["${rule}"]}, "expect": {"Arn": "${plan}"}},
+  {"op": "delete_pricing_plan", "args": {"Arn": "${plan}"}, "expect": {"Arn": "${plan}"}},
   {"op": "delete_pricing_rule", "args": {"Arn": "${rule}"}, "expect": {"Arn": "${rule}"}},
   {"op": "list_pricing_rules", "args": {}, "expect": {"PricingRules#count": 0}}
  ]

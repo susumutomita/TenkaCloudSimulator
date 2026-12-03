@@ -1,6 +1,194 @@
 {
  "components": {
   "schemas": {
+   "AccountAssociationsListElement": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountEmail": {
+      "type": "string"
+     },
+     "AccountId": {
+      "type": "string"
+     },
+     "AccountName": {
+      "type": "string"
+     },
+     "BillingGroupArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AccountGrouping": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoAssociate": {
+      "type": "boolean"
+     },
+     "LinkedAccountIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ResponsibilityTransferArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Attribute": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BillingGroupCostReportElement": {
+    "additionalProperties": false,
+    "properties": {
+     "AWSCost": {
+      "type": "string"
+     },
+     "Arn": {
+      "type": "string"
+     },
+     "Currency": {
+      "type": "string"
+     },
+     "Margin": {
+      "type": "string"
+     },
+     "MarginPercentage": {
+      "type": "string"
+     },
+     "ProformaCost": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BillingGroupCostReportResultElement": {
+    "additionalProperties": false,
+    "properties": {
+     "AWSCost": {
+      "type": "string"
+     },
+     "Arn": {
+      "type": "string"
+     },
+     "Attributes": {
+      "items": {
+       "$ref": "#/components/schemas/Attribute"
+      },
+      "type": "array"
+     },
+     "Currency": {
+      "type": "string"
+     },
+     "Margin": {
+      "type": "string"
+     },
+     "MarginPercentage": {
+      "type": "string"
+     },
+     "ProformaCost": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BillingGroupListElement": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountGrouping": {
+      "$ref": "#/components/schemas/ListBillingGroupAccountGrouping"
+     },
+     "Arn": {
+      "type": "string"
+     },
+     "BillingGroupType": {
+      "enum": [
+       "STANDARD",
+       "TRANSFER_BILLING"
+      ],
+      "type": "string"
+     },
+     "ComputationPreference": {
+      "$ref": "#/components/schemas/ComputationPreference"
+     },
+     "CreationTime": {
+      "type": "integer"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "type": "integer"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrimaryAccountId": {
+      "type": "string"
+     },
+     "Size": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Status": {
+      "enum": [
+       "ACTIVE",
+       "PRIMARY_ACCOUNT_MISSING",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "StatusReason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BillingPeriodRange": {
+    "additionalProperties": false,
+    "properties": {
+     "ExclusiveEndBillingPeriod": {
+      "type": "string"
+     },
+     "InclusiveStartBillingPeriod": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "InclusiveStartBillingPeriod",
+     "ExclusiveEndBillingPeriod"
+    ],
+    "type": "object"
+   },
+   "ComputationPreference": {
+    "additionalProperties": false,
+    "properties": {
+     "PricingPlanArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "PricingPlanArn"
+    ],
+    "type": "object"
+   },
    "CreateFreeTierConfig": {
     "additionalProperties": false,
     "properties": {
@@ -25,6 +213,146 @@
     ],
     "type": "object"
    },
+   "CustomLineItemBillingPeriodRange": {
+    "additionalProperties": false,
+    "properties": {
+     "ExclusiveEndBillingPeriod": {
+      "type": "string"
+     },
+     "InclusiveStartBillingPeriod": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "InclusiveStartBillingPeriod"
+    ],
+    "type": "object"
+   },
+   "CustomLineItemChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Flat": {
+      "$ref": "#/components/schemas/CustomLineItemFlatChargeDetails"
+     },
+     "LineItemFilters": {
+      "items": {
+       "$ref": "#/components/schemas/LineItemFilter"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Percentage": {
+      "$ref": "#/components/schemas/CustomLineItemPercentageChargeDetails"
+     },
+     "Type": {
+      "enum": [
+       "CREDIT",
+       "FEE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "CustomLineItemFlatChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ChargeValue": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "ChargeValue"
+    ],
+    "type": "object"
+   },
+   "CustomLineItemListElement": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "Arn": {
+      "type": "string"
+     },
+     "AssociationSize": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "BillingGroupArn": {
+      "type": "string"
+     },
+     "ChargeDetails": {
+      "$ref": "#/components/schemas/ListCustomLineItemChargeDetails"
+     },
+     "ComputationRule": {
+      "enum": [
+       "CONSOLIDATED"
+      ],
+      "type": "string"
+     },
+     "CreationTime": {
+      "type": "integer"
+     },
+     "CurrencyCode": {
+      "enum": [
+       "USD",
+       "CNY"
+      ],
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "type": "integer"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PresentationDetails": {
+      "$ref": "#/components/schemas/PresentationObject"
+     },
+     "ProductCode": {
+      "maxLength": 29,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CustomLineItemPercentageChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociatedValues": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "PercentageValue": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "PercentageValue"
+    ],
+    "type": "object"
+   },
    "FreeTierConfig": {
     "additionalProperties": false,
     "properties": {
@@ -37,6 +365,267 @@
     ],
     "type": "object"
    },
+   "LineItemFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Attribute": {
+      "enum": [
+       "LINE_ITEM_TYPE"
+      ],
+      "type": "string"
+     },
+     "MatchOption": {
+      "enum": [
+       "NOT_EQUAL"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "enum": [
+        "SAVINGS_PLAN_NEGATION"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Attribute",
+     "MatchOption",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "ListAccountAssociationsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "AccountIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Association": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBillingGroupAccountGrouping": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoAssociate": {
+      "type": "boolean"
+     },
+     "ResponsibilityTransferArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBillingGroupCostReportsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "BillingGroupArns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListBillingGroupsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Arns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "AutoAssociate": {
+      "type": "boolean"
+     },
+     "BillingGroupTypes": {
+      "items": {
+       "enum": [
+        "STANDARD",
+        "TRANSFER_BILLING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Names": {
+      "items": {
+       "$ref": "#/components/schemas/StringSearch"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "PricingPlan": {
+      "type": "string"
+     },
+     "PrimaryAccountIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "ResponsibilityTransferArns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Statuses": {
+      "items": {
+       "enum": [
+        "ACTIVE",
+        "PRIMARY_ACCOUNT_MISSING",
+        "PENDING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListCustomLineItemChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Flat": {
+      "$ref": "#/components/schemas/ListCustomLineItemFlatChargeDetails"
+     },
+     "LineItemFilters": {
+      "items": {
+       "$ref": "#/components/schemas/LineItemFilter"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Percentage": {
+      "$ref": "#/components/schemas/ListCustomLineItemPercentageChargeDetails"
+     },
+     "Type": {
+      "enum": [
+       "CREDIT",
+       "FEE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "ListCustomLineItemFlatChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ChargeValue": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "ChargeValue"
+    ],
+    "type": "object"
+   },
+   "ListCustomLineItemPercentageChargeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "PercentageValue": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "PercentageValue"
+    ],
+    "type": "object"
+   },
+   "ListCustomLineItemsFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Arns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "BillingGroups": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Names": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListPricingPlansFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Arns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListPricingRulesFilter": {
     "additionalProperties": false,
     "properties": {
@@ -47,6 +636,49 @@
       "maxItems": 100,
       "minItems": 1,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PresentationObject": {
+    "additionalProperties": false,
+    "properties": {
+     "Service": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Service"
+    ],
+    "type": "object"
+   },
+   "PricingPlanListElement": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "CreationTime": {
+      "type": "integer"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "type": "integer"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Size": {
+      "minimum": 1,
+      "type": "integer"
      }
     },
     "type": "object"
@@ -122,6 +754,27 @@
     },
     "type": "object"
    },
+   "StringSearch": {
+    "additionalProperties": false,
+    "properties": {
+     "SearchOption": {
+      "enum": [
+       "STARTS_WITH"
+      ],
+      "type": "string"
+     },
+     "SearchValue": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SearchOption",
+     "SearchValue"
+    ],
+    "type": "object"
+   },
    "Tiering": {
     "additionalProperties": false,
     "properties": {
@@ -161,12 +814,406 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWSBillingConductor API (2021-07-30). Every other official operation returns HTTP 501 UnknownOperationException. Pricing rules are stored metadata that need no AWS Organizations management account: no pricing plan, billing group or pro forma cost is computed and no billing data is read, so AssociatedPricingPlanCount stays 0 and creation and modification times are not reported. ListPricingRules lists every stored rule and refuses BillingPeriod and Filters. ListTagsForResource is not implemented because its official HTTP 204 response cannot carry the Tags body, so tags are written by CreatePricingRule, TagResource and UntagResource only. Pricing plans, billing groups, account associations, custom line items and cost reports return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWSBillingConductor API (2021-07-30). Every other official operation returns HTTP 501 UnknownOperationException. Customer pricing plans link to the actual stored rules in this simulator. Plan Size and AssociatedPricingPlanCount reflect current memberships; earlier standalone rules retain zero associations. Current UTC month only, up to 30 rules per plan; no AWS-managed plans. Standard billing groups use actual enrolled Organizations accounts and a customer pricing plan. Current-month flat fees and credits refer to explicitly enrolled accounts; a report combines eligible daily S3 observations from successful CUR publication, at most one GLOBAL markup or discount, and those account charges. Reports contain local synthetic USD amounts. ListPricingRules lists every stored rule and refuses BillingPeriod and Filters. ListTagsForResource is not implemented because its official HTTP 204 response cannot carry the Tags body, so tags are written by CreatePricingRule, TagResource and UntagResource only.",
   "title": "AWS Billing Conductor (simulator catalog)",
   "version": "2021-07-30"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/associate-pricing-rules": {
+   "put": {
+    "operationId": "billingconductorAssociatePricingRules",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         },
+         "PricingRuleArns": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "Arn",
+         "PricingRuleArns"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociatePricingRules",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/create-billing-group": {
+   "post": {
+    "operationId": "billingconductorCreateBillingGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amzn-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountGrouping": {
+          "$ref": "#/components/schemas/AccountGrouping"
+         },
+         "ComputationPreference": {
+          "$ref": "#/components/schemas/ComputationPreference"
+         },
+         "Description": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "PrimaryAccountId": {
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "AccountGrouping",
+         "ComputationPreference",
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBillingGroup",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/create-custom-line-item": {
+   "post": {
+    "operationId": "billingconductorCreateCustomLineItem",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amzn-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "type": "string"
+         },
+         "BillingGroupArn": {
+          "type": "string"
+         },
+         "BillingPeriodRange": {
+          "$ref": "#/components/schemas/CustomLineItemBillingPeriodRange"
+         },
+         "ChargeDetails": {
+          "$ref": "#/components/schemas/CustomLineItemChargeDetails"
+         },
+         "ComputationRule": {
+          "enum": [
+           "CONSOLIDATED"
+          ],
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "PresentationDetails": {
+          "$ref": "#/components/schemas/PresentationObject"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "BillingGroupArn",
+         "ChargeDetails",
+         "Description",
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateCustomLineItem",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/create-pricing-plan": {
+   "post": {
+    "operationId": "billingconductorCreatePricingPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amzn-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Description": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "PricingRuleArns": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "type": "array"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreatePricingPlan",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
   "/create-pricing-rule": {
    "post": {
     "operationId": "billingconductorCreatePricingRule",
@@ -303,6 +1350,207 @@
     ]
    }
   },
+  "/delete-billing-group": {
+   "post": {
+    "operationId": "billingconductorDeleteBillingGroup",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBillingGroup",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/delete-custom-line-item": {
+   "post": {
+    "operationId": "billingconductorDeleteCustomLineItem",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         },
+         "BillingPeriodRange": {
+          "$ref": "#/components/schemas/CustomLineItemBillingPeriodRange"
+         }
+        },
+        "required": [
+         "Arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteCustomLineItem",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/delete-pricing-plan": {
+   "post": {
+    "operationId": "billingconductorDeletePricingPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeletePricingPlan",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
   "/delete-pricing-rule": {
    "post": {
     "operationId": "billingconductorDeletePricingRule",
@@ -364,6 +1612,663 @@
      }
     },
     "summary": "DeletePricingRule",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/disassociate-pricing-rules": {
+   "put": {
+    "operationId": "billingconductorDisassociatePricingRules",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         },
+         "PricingRuleArns": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "Arn",
+         "PricingRuleArns"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociatePricingRules",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/get-billing-group-cost-report": {
+   "post": {
+    "operationId": "billingconductorGetBillingGroupCostReport",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         },
+         "BillingPeriodRange": {
+          "$ref": "#/components/schemas/BillingPeriodRange"
+         },
+         "GroupBy": {
+          "items": {
+           "enum": [
+            "PRODUCT_NAME",
+            "BILLING_PERIOD"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "MaxResults": {
+          "maximum": 300,
+          "minimum": 200,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingGroupCostReportResults": {
+           "items": {
+            "$ref": "#/components/schemas/BillingGroupCostReportResultElement"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetBillingGroupCostReport",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-account-associations": {
+   "post": {
+    "operationId": "billingconductorListAccountAssociations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListAccountAssociationsFilter"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LinkedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/AccountAssociationsListElement"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAccountAssociations",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-billing-group-cost-reports": {
+   "post": {
+    "operationId": "billingconductorListBillingGroupCostReports",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListBillingGroupCostReportsFilter"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingGroupCostReports": {
+           "items": {
+            "$ref": "#/components/schemas/BillingGroupCostReportElement"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBillingGroupCostReports",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-billing-groups": {
+   "post": {
+    "operationId": "billingconductorListBillingGroups",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListBillingGroupsFilter"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingGroups": {
+           "items": {
+            "$ref": "#/components/schemas/BillingGroupListElement"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBillingGroups",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-custom-line-items": {
+   "post": {
+    "operationId": "billingconductorListCustomLineItems",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListCustomLineItemsFilter"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "CustomLineItems": {
+           "items": {
+            "$ref": "#/components/schemas/CustomLineItemListElement"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListCustomLineItems",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-pricing-plans": {
+   "post": {
+    "operationId": "billingconductorListPricingPlans",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListPricingPlansFilter"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingPeriod": {
+           "type": "string"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "PricingPlans": {
+           "items": {
+            "$ref": "#/components/schemas/PricingPlanListElement"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPricingPlans",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-pricing-plans-associated-with-pricing-rule": {
+   "post": {
+    "operationId": "billingconductorListPricingPlansAssociatedWithPricingRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "PricingRuleArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "PricingRuleArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingPeriod": {
+           "type": "string"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "PricingPlanArns": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 100,
+           "minItems": 1,
+           "type": "array"
+          },
+          "PricingRuleArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPricingPlansAssociatedWithPricingRule",
     "tags": [
      "AWS Billing Conductor"
     ]
@@ -447,6 +2352,97 @@
      }
     },
     "summary": "ListPricingRules",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/list-pricing-rules-associated-to-pricing-plan": {
+   "post": {
+    "operationId": "billingconductorListPricingRulesAssociatedToPricingPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BillingPeriod": {
+          "type": "string"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         },
+         "PricingPlanArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "PricingPlanArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BillingPeriod": {
+           "type": "string"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "PricingPlanArn": {
+           "type": "string"
+          },
+          "PricingRuleArns": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 100,
+           "minItems": 1,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPricingRulesAssociatedToPricingPlan",
     "tags": [
      "AWS Billing Conductor"
     ]
@@ -593,6 +2589,99 @@
      }
     },
     "summary": "TagResource",
+    "tags": [
+     "AWS Billing Conductor"
+    ]
+   }
+  },
+  "/update-pricing-plan": {
+   "put": {
+    "operationId": "billingconductorUpdatePricingPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "billingconductor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Arn": {
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Arn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "Description": {
+           "maxLength": 1024,
+           "minLength": 0,
+           "type": "string"
+          },
+          "LastModifiedTime": {
+           "type": "integer"
+          },
+          "Name": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Size": {
+           "minimum": 1,
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdatePricingPlan",
     "tags": [
      "AWS Billing Conductor"
     ]
@@ -757,7 +2846,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWSBillingConductor API (2021-07-30). Every other official operation returns HTTP 501 UnknownOperationException. Pricing rules are stored metadata that need no AWS Organizations management account: no pricing plan, billing group or pro forma cost is computed and no billing data is read, so AssociatedPricingPlanCount stays 0 and creation and modification times are not reported. ListPricingRules lists every stored rule and refuses BillingPeriod and Filters. ListTagsForResource is not implemented because its official HTTP 204 response cannot carry the Tags body, so tags are written by CreatePricingRule, TagResource and UntagResource only. Pricing plans, billing groups, account associations, custom line items and cost reports return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWSBillingConductor API (2021-07-30). Every other official operation returns HTTP 501 UnknownOperationException. Customer pricing plans link to the actual stored rules in this simulator. Plan Size and AssociatedPricingPlanCount reflect current memberships; earlier standalone rules retain zero associations. Current UTC month only, up to 30 rules per plan; no AWS-managed plans. Standard billing groups use actual enrolled Organizations accounts and a customer pricing plan. Current-month flat fees and credits refer to explicitly enrolled accounts; a report combines eligible daily S3 observations from successful CUR publication, at most one GLOBAL markup or discount, and those account charges. Reports contain local synthetic USD amounts. ListPricingRules lists every stored rule and refuses BillingPeriod and Filters. ListTagsForResource is not implemented because its official HTTP 204 response cannot carry the Tags body, so tags are written by CreatePricingRule, TagResource and UntagResource only.",
    "name": "AWS Billing Conductor"
   }
  ],

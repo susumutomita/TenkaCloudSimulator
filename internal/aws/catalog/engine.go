@@ -127,6 +127,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, fmt.Errorf("catalog service %s is registered twice", spec.Model)
 		}
 		seen[spec.Model] = true
+		if spec.Model == "billingconductor" {
+			if _, err := db.Exec(conductorPricingSchema + conductorGroupsSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "cloud9" {
 			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
 				return nil, err
@@ -503,6 +508,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w}
 	output, err := q.execute()
 	if err != nil {
+		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {
+			return
+		}
 		e.fail(w, b, op, err)
 		return
 	}

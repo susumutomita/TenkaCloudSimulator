@@ -371,11 +371,28 @@
     "UpdateWorkloadIdentity"
   ],
   "billingconductor": [
+    "AssociatePricingRules",
+    "CreateBillingGroup",
+    "CreateCustomLineItem",
+    "CreatePricingPlan",
     "CreatePricingRule",
+    "DeleteBillingGroup",
+    "DeleteCustomLineItem",
+    "DeletePricingPlan",
     "DeletePricingRule",
+    "DisassociatePricingRules",
+    "GetBillingGroupCostReport",
+    "ListAccountAssociations",
+    "ListBillingGroupCostReports",
+    "ListBillingGroups",
+    "ListCustomLineItems",
+    "ListPricingPlans",
+    "ListPricingPlansAssociatedWithPricingRule",
     "ListPricingRules",
+    "ListPricingRulesAssociatedToPricingPlan",
     "TagResource",
     "UntagResource",
+    "UpdatePricingPlan",
     "UpdatePricingRule"
   ],
   "braket": [

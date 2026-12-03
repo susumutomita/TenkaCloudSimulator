@@ -132,6 +132,7 @@ console, CloudFormation adapter or Challenge integration.
   `PutObject` and `CreateMultipartUpload`; archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
+- Manage customer pricing plans, group real local Organizations accounts, and read synthetic monthly costs through [AWS Billing Conductor](docs/billing-conductor-pricing.md).
 - **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
   In the local console, Details reads saved metadata without loading the definition.
   Content lists versions and compares selected definitions. Neither tab executes them.
