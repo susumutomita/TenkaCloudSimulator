@@ -238,3 +238,84 @@ func TestConductorGroupUsesCurrentNativeOrganizationMembers(t *testing.T) {
 	}
 	ok("/delete-pricing-plan", map[string]any{"Arn": plan})
 }
+
+func TestConductorDailyCostSurvivesCURPruning(t *testing.T) {
+	h := newHarness(t, billingConductor)
+	h.engine.cfg.CostExplorerMicrosPerByteDay = 100_000
+	if err := h.engine.initCostExplorer(); err != nil {
+		t.Fatal(err)
+	}
+	payer, primary := h.engine.cfg.Account, "111111111111"
+	if _, err := organizations.New(h.db, payer, nil, func(context.Context, string) (func(string, string) string, error) {
+		return func(string, string) string { return "allowed" }, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := conductorCalls{t, h}
+	c.exec("CREATE TABLE IF NOT EXISTS aws_s3_tags(bucket TEXT PRIMARY KEY,document TEXT)")
+	c.exec("INSERT INTO buckets(name,region,created) VALUES('source','us-east-1','now')")
+	c.exec("INSERT INTO objects(bucket,key,content_type,etag,modified,data) VALUES('source','usage','text/plain','etag','now',zeroblob(1))")
+	day := time.Date(2026, 6, 2, 0, 0, 0, 0, time.UTC)
+	group := conductorGroup{org: "org-history", primary: primary, members: map[string]string{}}
+	for _, account := range []string{payer, primary} {
+		generation := account + "-generation"
+		c.exec("INSERT INTO aws_org_accounts(id,generation,created) VALUES(?,?,?)", account, generation, day.UnixMilli())
+		c.exec("INSERT INTO aws_org_events(org,root,management,account,parent,event,at) VALUES(?,'root',?,?,'root','JOIN',?)",
+			group.org, payer, account, day.UnixMilli())
+		group.members[account] = generation
+	}
+	// The primary leaves halfway through capture second 3. Only seconds 1
+	// and 2 are wholly eligible for this group.
+	c.exec("INSERT INTO aws_org_events(org,root,management,account,parent,event,at) VALUES(?,'root',?,?,'root','LEAVE',?)",
+		group.org, payer, primary, day.Add(3500*time.Millisecond).UnixMilli())
+	capture := func(n int) error {
+		c.exec("UPDATE objects SET data=zeroblob(?)", n)
+		req := request{ctx: t.Context(), e: h.engine, curDelivery: &CURDelivery{At: day.Add(time.Duration(n) * time.Second), Authorize: func(string, string) error { return nil }}}
+		tx, err := h.db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if err := req.recordCostObservation(tx); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	for _, second := range []int{1, 2} {
+		if err := capture(second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A failed compact write must preserve the original raw observation.
+	c.exec("CREATE TRIGGER ignore_cost BEFORE INSERT ON aws_conductor_observations BEGIN SELECT RAISE(IGNORE); END")
+	if err := capture(3); err == nil {
+		t.Fatal("capture discarded an unacknowledged cost")
+	}
+	var count int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_ce_observations WHERE observed IN (?,?)", day.Unix()+1, day.Unix()+2).Scan(&count); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	c.exec("DROP TRIGGER ignore_cost")
+	for n := 3; n <= 8; n++ {
+		if err := capture(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := h.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	raw, err := ceSamples(t.Context(), tx, day.Unix(), day.Unix()+9)
+	if err != nil || len(raw) != 2 || raw[0].At != day.Unix()+7 || raw[1].At != day.Unix()+8 {
+		t.Fatal(raw, err)
+	}
+	if err := tx.QueryRow("SELECT count(*) FROM aws_conductor_observations").Scan(&count); err != nil || count != 3 {
+		t.Fatal(count, err)
+	}
+	req := request{ctx: t.Context(), e: h.engine}
+	cost, found, err := req.conductorObservedCost(tx, group, day, day.Add(time.Hour))
+	if err != nil || !found || cost != 200_000 {
+		t.Fatalf("eligible daily cost = %d, found=%v, err=%v", cost, found, err)
+	}
+}

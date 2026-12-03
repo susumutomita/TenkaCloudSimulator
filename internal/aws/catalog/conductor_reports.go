@@ -36,6 +36,68 @@ func (q *request) conductorSampleEligible(tx *sql.Tx, g conductorGroup, at int64
 	return true, nil
 }
 
+func conductorSampleCost(s ceSample) (int64, error) {
+	if s.Rate < 1 || s.Rate > 1_000_000 {
+		return 0, errors.New("invalid captured synthetic byte-day price")
+	}
+	var cost int64
+	for _, bucket := range s.Buckets {
+		cost += bucket.Bytes * s.Rate
+	}
+	return cost, nil
+}
+
+// Cost Explorer keeps two full samples per day for its forecast. Before it
+// prunes older samples, retain the latest amount per membership interval.
+// Two captures with the same events at both ends of their capture seconds
+// have identical membership eligibility, even for groups created later.
+func (q *request) retainConductorObservations(tx *sql.Tx, day time.Time) error {
+	if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_conductor_observations WHERE day<?", day.AddDate(0, 0, -30).Unix()); err != nil {
+		return err
+	}
+	var before sql.NullInt64
+	if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT observed FROM aws_ce_observations
+		WHERE observed>=? ORDER BY observed DESC LIMIT 1 OFFSET 1)`, day.Unix()).Scan(&before); err != nil || !before.Valid {
+		return err
+	}
+	samples, err := ceSamples(q.ctx, tx, day.Unix(), before.Int64)
+	if err != nil || len(samples) == 0 {
+		return err
+	}
+	// CUR and Cost Explorer may run without the Organizations service.
+	var hasDirectory bool
+	if err := tx.QueryRowContext(q.ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='aws_org_events')").Scan(&hasDirectory); err != nil || !hasDirectory {
+		return err
+	}
+	for _, s := range samples {
+		micros, err := conductorSampleCost(s)
+		if err != nil {
+			return err
+		}
+		var start, end int64
+		if err := tx.QueryRowContext(q.ctx, `SELECT
+			coalesce((SELECT max(at) FROM aws_org_events WHERE at<=?),-1),
+			coalesce((SELECT max(at) FROM aws_org_events WHERE at<=?),-1)`, s.At*1000, s.At*1000+999).Scan(&start, &end); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_conductor_observations(day,start_event,end_event,observed,micros)
+			VALUES(?,?,?,?,?) ON CONFLICT(day,start_event,end_event) DO UPDATE SET observed=excluded.observed,micros=excluded.micros`,
+			day.Unix(), start, end, s.At, micros); err != nil {
+			return err
+		}
+		var saved bool
+		if err := tx.QueryRowContext(q.ctx, `SELECT EXISTS(SELECT 1 FROM aws_conductor_observations
+			WHERE day=? AND start_event=? AND end_event=? AND observed=? AND micros=?)`,
+			day.Unix(), start, end, s.At, micros).Scan(&saved); err != nil {
+			return err
+		}
+		if !saved {
+			return errors.New("daily Billing Conductor observation was not retained")
+		}
+	}
+	return nil
+}
+
 func (q *request) conductorObservedCost(tx *sql.Tx, g conductorGroup, start, through time.Time) (int64, bool, error) {
 	if g.members[q.e.cfg.Account] == "" {
 		return 0, false, nil
@@ -52,27 +114,51 @@ func (q *request) conductorObservedCost(tx *sql.Tx, g conductorGroup, start, thr
 	}
 	// ceSamples validates the bucket records and orders captures by second.
 	// The newest eligible capture for a date replaces the previous one.
-	latest := make(map[int64]int64)
-	for _, s := range samples {
-		if s.Rate < 1 || s.Rate > 1_000_000 {
-			return 0, false, errors.New("invalid captured synthetic byte-day price")
+	type amount struct{ at, micros int64 }
+	latest := make(map[int64]amount)
+	consider := func(at, micros int64) error {
+		day := ceDay(time.Unix(at, 0)).Unix()
+		if previous, ok := latest[day]; ok && previous.at > at {
+			return nil
 		}
-		eligible, err := q.conductorSampleEligible(tx, g, s.At)
+		eligible, err := q.conductorSampleEligible(tx, g, at)
+		if eligible && err == nil {
+			latest[day] = amount{at: at, micros: micros}
+		}
+		return err
+	}
+	// Read recent and legacy raw samples first. A qualifying raw amount
+	// supersedes older compacted captures on that date.
+	for _, s := range samples {
+		cost, err := conductorSampleCost(s)
 		if err != nil {
 			return 0, false, err
 		}
-		if !eligible {
-			continue
+		if err := consider(s.At, cost); err != nil {
+			return 0, false, err
 		}
-		var cost int64
-		for _, bucket := range s.Buckets {
-			cost += bucket.Bytes * s.Rate
+	}
+	rows, err := tx.QueryContext(q.ctx, `SELECT observed,micros FROM aws_conductor_observations
+		WHERE day>=? AND observed<? ORDER BY day,observed DESC`, start.Unix(), through.Unix())
+	if err != nil {
+		return 0, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at, micros int64
+		if err := rows.Scan(&at, &micros); err != nil {
+			return 0, false, err
 		}
-		latest[ceDay(time.Unix(s.At, 0)).Unix()] = cost
+		if err := consider(at, micros); err != nil {
+			return 0, false, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, err
 	}
 	var sum int64
-	for _, amount := range latest {
-		sum += amount
+	for _, item := range latest {
+		sum += item.micros
 	}
 	return sum, len(latest) != 0, nil
 }

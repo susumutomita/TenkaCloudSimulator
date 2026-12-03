@@ -18,9 +18,9 @@
     },
     {
       "path": "docs/billing-conductor-pricing.md",
-      "sha256": "10588346d671ce3d2a7f85053fd313c19f89a44bc64eb8ddb64a97bd58bc742a",
+      "sha256": "0ada69aeef0ca789d9fc1f1a9c170ef44d67609a45668476d6325cda53240954",
       "disposition": "documentation",
-      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility.",
+      "reason": "Describe the supported customer pricing plan and rule lifecycle and the separate Organizations, billing group and account-cost prerequisites. Explain the implemented current-month local cost basis, observed payer ownership, group memberships and fixed-charge eligibility. Document retained daily usage after an organization member leaves.",
       "models": []
     },
     {
@@ -132,6 +132,48 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/ce_observations.go",
+      "models": [
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        }
+      ],
+      "disposition": "modeled",
+      "reason": "Retain eligible daily billing amounts in the same CUR transaction before Cost Explorer prunes forecast inputs.",
+      "sha256": "c1b23c4655b10c63da810e3140ea3b9be7d64c5448518dbb891d6a7b63eaff4e"
+    },
+    {
       "path": "internal/aws/catalog/conductor_charges.go",
       "sha256": "eabeef16ce4b6c36f1de44f5b4cfe0771d11f70f67e04eaf201ecfe826ec5e37",
       "models": [
@@ -159,7 +201,7 @@
     },
     {
       "path": "internal/aws/catalog/conductor_groups.go",
-      "sha256": "5188d77d11d4675434c7db5efa94e6897239f57827b1e9c79689b8cde00f3b4c",
+      "sha256": "03142721693b3f093fa3cb421402a59d419f0723a63545672f87d885b8ffe0ac",
       "models": [
         {
           "id": "ConductorGroupBilling",
@@ -181,14 +223,14 @@
         }
       ],
       "disposition": "modeled",
-      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Verify all intended account generations, the primary account, owner and plan at commit."
+      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Verify all intended account generations, the primary account, owner and plan at commit. Store compact daily billing amounts by the membership transitions that bound each capture."
     },
     {
       "path": "internal/aws/catalog/conductor_groups_test.go",
-      "sha256": "9766c465b6a60a039a720d8b787d7bbda259638c86240ce9c4341609efc48015",
+      "sha256": "d68bc1ed338d98da9ccd5da09fcbd497fa1105521680beb77ecb55e9ee52acbd",
       "models": [],
       "disposition": "test-support",
-      "reason": "Exercise group enrollment, scoped denials, rollback and cleanup, actual Organizations members, resource descriptors and period-bound signed costs. Run signed REST regressions for physical write reversal using genuine local Organizations members."
+      "reason": "Exercise group enrollment, scoped denials, rollback and cleanup, actual Organizations members, resource descriptors and period-bound signed costs. Run signed REST regressions for physical write reversal using genuine local Organizations members. Exercise same-day membership departure, repeated captures, ambiguous seconds, forecast retention and atomic failure before pruning."
     },
     {
       "path": "internal/aws/catalog/conductor_pricing.go",
@@ -252,7 +294,7 @@
     },
     {
       "path": "internal/aws/catalog/conductor_reports.go",
-      "sha256": "c879bfbf091bd0a7303c76bc613170e84ee3b58c7f3a3da37f541c46eb63e03c",
+      "sha256": "bd67e4da399fa3be872ef2285d2d23f44fc05c027b28e498ce84551ad248863e",
       "models": [
         {
           "id": "ConductorGroupBilling",
@@ -274,7 +316,7 @@
         }
       ],
       "disposition": "modeled",
-      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation."
+      "reason": "Bind the native organization and payer measurement inputs to the current billing group and month, protecting atomic admissions and the exact signed flat-charge and cost calculation. Select the most recent eligible raw or compacted amount for each UTC date, including measurements retained before membership changes."
     },
     {
       "path": "internal/aws/catalog/engine.go",
@@ -1322,6 +1364,48 @@
       ]
     },
     {
+      "path": "internal/aws/organizations/store.go",
+      "models": [
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        }
+      ],
+      "disposition": "modeled",
+      "reason": "Index membership transition timestamps so cost observation retention can find the exact events at the start and end of each capture second.",
+      "sha256": "81f52e21139b97b444b88d91d0ef1a814fd8e800c58869571ce3bfb34ea795e4"
+    },
+    {
       "path": "internal/server/apidocs/catalog/billingconductor.json",
       "sha256": "a6fe786f91abde7e3dce3dbd8dfade58954dcc9e8a5a9addb7219c32e892668b",
       "disposition": "presentation",
@@ -1642,7 +1726,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",

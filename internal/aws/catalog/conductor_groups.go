@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS aws_conductor_accounts (
  org TEXT NOT NULL, account TEXT NOT NULL, generation TEXT NOT NULL,
  PRIMARY KEY(org,account,generation));
 CREATE INDEX IF NOT EXISTS aws_conductor_group_members ON aws_conductor_accounts(group_arn);
+CREATE TABLE IF NOT EXISTS aws_conductor_observations (
+ day INTEGER NOT NULL, start_event INTEGER NOT NULL, end_event INTEGER NOT NULL,
+ observed INTEGER NOT NULL, micros INTEGER NOT NULL CHECK(micros >= 0),
+ PRIMARY KEY(day,start_event,end_event));
 CREATE TABLE IF NOT EXISTS aws_conductor_charges (
  arn TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  group_arn TEXT NOT NULL REFERENCES aws_conductor_groups(arn) ON DELETE RESTRICT,

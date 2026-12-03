@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS aws_org_events (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, org TEXT NOT NULL, root TEXT NOT NULL, management TEXT NOT NULL,
  account TEXT NOT NULL REFERENCES aws_org_accounts(id), parent TEXT NOT NULL, event TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_org_event_account ON aws_org_events(account,seq);
+CREATE INDEX IF NOT EXISTS aws_org_event_time ON aws_org_events(at);
 CREATE TABLE IF NOT EXISTS aws_org_policies (
  id TEXT PRIMARY KEY, org TEXT NOT NULL REFERENCES aws_org_directory(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT NOT NULL, content TEXT NOT NULL,
  managed INTEGER NOT NULL, UNIQUE(org,name));
