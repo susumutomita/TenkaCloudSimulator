@@ -25,6 +25,7 @@ import CostExplorer from './cost-explorer.jsx';
 import CloudControl,{cloudControlAvailable} from './cloud-control.jsx';
 import ApplicationAutoScaling from './application-autoscaling.jsx';
 import {operations as applicationScalingOperations} from './application-autoscaling.mjs';
+import ConductorGroupReport from './conductor-group-report.jsx';
 import {quotaConsoleAvailable} from './service-quotas.mjs';
 import FirehoseRecords from './firehose-records.jsx';
 import KinesisVideoMedia from './kinesis-video-media.jsx';
@@ -736,6 +737,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <FirehoseRecords key={region+'-'+detail.DeliveryStreamARN} stream={detail.DeliveryStreamName} service={service} region={region} request={request} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='billingconductor'&&resource.kind==='billingGroup'&&detail?.Arn&&service.queries?.GetBillingGroupCostReport&&service.queries?.ListAccountAssociations&&
+      <ConductorGroupReport key={region+'-'+detail.Arn} arn={detail.Arn} queries={service.queries} call={call} t={t}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

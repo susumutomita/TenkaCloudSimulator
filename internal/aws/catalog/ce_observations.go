@@ -95,6 +95,11 @@ func (q *request) recordCostObservation(tx *sql.Tx) error {
 	ON CONFLICT(observed) DO UPDATE SET rate=excluded.rate,buckets=excluded.buckets`, at, q.e.cfg.CostExplorerMicrosPerByteDay, string(payload)); err != nil {
 		return err
 	}
+	if len(q.e.bySigning["billingconductor"]) != 0 {
+		if err := q.retainConductorObservations(tx, day); err != nil {
+			return err
+		}
+	}
 	_, err = tx.ExecContext(q.ctx, `DELETE FROM aws_ce_observations WHERE observed<? OR
 	(observed>=? AND observed NOT IN (SELECT observed FROM aws_ce_observations WHERE observed>=? ORDER BY observed DESC LIMIT 2))`,
 		day.AddDate(0, 0, -30).Unix(), day.Unix(), day.Unix())

@@ -6258,7 +6258,8 @@
         "tools/console/src/organizations.jsx",
         "test/e2e/organizations_console.py",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/conductor-group-report.jsx"
       ],
       "mutants": [
         {
@@ -48037,6 +48038,672 @@
             }
           ],
           "expect_invariant": "AcknowledgedOnly"
+        }
+      ]
+    },
+    {
+      "id": "ConductorPricingMembership",
+      "model": "formal/ConductorPricingMembership.tla",
+      "config": "formal/ConductorPricingMembership.cfg",
+      "bounds": "Two team stores, two pricing rules, one selected plan and a retained reference from a second plan. Create with two rules, associate, disassociate and delete. One prior create fingerprint with same or conflicting replay.",
+      "properties": [
+        "TypeOK",
+        "StagedInvisible",
+        "PeerOwned",
+        "Admission",
+        "ReverseCoherent",
+        "CountsCoherent",
+        "CreateReceipt",
+        "ReplayReply"
+      ],
+      "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations.",
+      "source_scope": [
+        "internal/aws/catalog/conductor_pricing.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/billingconductor.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go"
+      ],
+      "mutants": [
+        {
+          "id": "AdmitNoPlan",
+          "edits": [
+            {
+              "old": "mode # \"noPlan\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitNoRule",
+          "edits": [
+            {
+              "old": "mode # \"noRule\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitForeign",
+          "edits": [
+            {
+              "old": "mode # \"foreign\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitMissingRule",
+          "edits": [
+            {
+              "old": "mode # \"missingRule\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitDuplicate",
+          "edits": [
+            {
+              "old": "mode # \"duplicate\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "AdmitAbort",
+          "edits": [
+            {
+              "old": "mode # \"abort\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "ExposeStagedLink",
+          "edits": [
+            {
+              "old": "phase'=\"staged\"\n         /\\ UNCHANGED <<fixed,plans,forward,reverse,sizes,counts,receipts,same,reply>>",
+              "new": "phase'=\"staged\" /\\ forward'=[forward EXCEPT ![team]=Rules]\n         /\\ UNCHANGED <<fixed,plans,reverse,sizes,counts,receipts,same,reply>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedInvisible"
+        },
+        {
+          "id": "TouchOtherTeam",
+          "edits": [
+            {
+              "old": "THEN [forward EXCEPT ![team]=NewEdges] ELSE forward",
+              "new": "THEN [forward EXCEPT ![team]=NewEdges, ![Peer]=NewEdges] ELSE forward",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerOwned"
+        },
+        {
+          "id": "OneWayAssociation",
+          "edits": [
+            {
+              "old": "IF ok THEN [reverse EXCEPT ![team]=Reverse(NewEdges)] ELSE reverse",
+              "new": "reverse",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReverseCoherent"
+        },
+        {
+          "id": "ForgetOtherPlans",
+          "edits": [
+            {
+              "old": "[reverse EXCEPT ![team]=Reverse(NewEdges)]",
+              "new": "[reverse EXCEPT ![team]=[r \\in Rules |-> IF r \\in NewEdges THEN {1} ELSE {}]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReverseCoherent"
+        },
+        {
+          "id": "StalePlanSize",
+          "edits": [
+            {
+              "old": "IF ok THEN [sizes EXCEPT ![team]=Cardinality(NewEdges)] ELSE sizes",
+              "new": "sizes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsCoherent"
+        },
+        {
+          "id": "StaleRuleCounter",
+          "edits": [
+            {
+              "old": "IF ok THEN [counts EXCEPT ![team]=RuleCounts(NewEdges)] ELSE counts",
+              "new": "counts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsCoherent"
+        },
+        {
+          "id": "KeepDeletedPlan",
+          "edits": [
+            {
+              "old": "![team]=(op#\"delete\")",
+              "new": "![team]=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "SkipDuplicateOrMissingEdges",
+          "edits": [
+            {
+              "old": "/\\ ValidStart\n             IN",
+              "new": "/\\ TRUE\n             IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "LoseCreateToken",
+          "edits": [
+            {
+              "old": "IF ok /\\ op=\"create\" THEN [receipts EXCEPT ![team]=1] ELSE receipts",
+              "new": "receipts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateReceipt"
+        },
+        {
+          "id": "ClearMembershipOnRestart",
+          "edits": [
+            {
+              "old": "phase'=\"reopened\"\n           /\\ UNCHANGED <<fixed,plans,forward,reverse,sizes,counts,receipts,same,reply>>",
+              "new": "phase'=\"reopened\" /\\ forward'=[forward EXCEPT ![team]={}]\n           /\\ UNCHANGED <<fixed,plans,reverse,sizes,counts,receipts,same,reply>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Admission"
+        },
+        {
+          "id": "DoubleCountOnReplay",
+          "edits": [
+            {
+              "old": "UNCHANGED <<fixed,plans,forward,reverse,sizes,counts,receipts>>",
+              "new": "sizes'=[sizes EXCEPT ![team]=IF receipts[team]=1 THEN @+1 ELSE @] /\\ UNCHANGED <<fixed,plans,forward,reverse,counts,receipts>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountsCoherent"
+        },
+        {
+          "id": "AcknowledgeConflictingCreate",
+          "edits": [
+            {
+              "old": "receipts[team]=1 /\\ same'",
+              "new": "receipts[team]=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplayReply"
+        }
+      ]
+    },
+    {
+      "id": "ConductorGroupBilling",
+      "model": "formal/ConductorGroupBilling.tla",
+      "config": "formal/ConductorGroupBilling.cfg",
+      "bounds": "Two team stores, payer/primary/charge member IDs, 23 scenarios, ten ordered dated observations on two UTC dates, one charge and one replay. Quarter-unit arithmetic models a 25 percent markup/discount.",
+      "properties": [
+        "TypeOK",
+        "StagedInvisible",
+        "PeerOwned",
+        "GroupAdmission",
+        "MembershipCoherent",
+        "ChargeAdmission",
+        "ReplayOutcome",
+        "DailyObservations",
+        "ReadOnly",
+        "ResultVisible",
+        "ExactBase",
+        "ExactPrice",
+        "ExactMargin"
+      ],
+      "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings.",
+      "source_scope": [
+        "internal/aws/catalog/conductor_charges.go",
+        "internal/aws/catalog/conductor_groups.go",
+        "internal/aws/catalog/conductor_reports.go",
+        "internal/aws/catalog/conductor_pricing.go",
+        "internal/aws/catalog/ce_observations.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/organizations/store.go"
+      ],
+      "mutants": [
+        {
+          "id": "AllowDenyGroup",
+          "edits": [
+            {
+              "old": "scene#\"denyGroup\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupAdmission"
+        },
+        {
+          "id": "AllowForeignGroup",
+          "edits": [
+            {
+              "old": "scene#\"foreignGroup\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupAdmission"
+        },
+        {
+          "id": "AllowDuplicate",
+          "edits": [
+            {
+              "old": "scene#\"duplicate\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupAdmission"
+        },
+        {
+          "id": "AllowNoPlan",
+          "edits": [
+            {
+              "old": "scene#\"noPlan\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupAdmission"
+        },
+        {
+          "id": "AllowAbortGroup",
+          "edits": [
+            {
+              "old": "scene#\"abortGroup\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupAdmission"
+        },
+        {
+          "id": "AllowDenyFee",
+          "edits": [
+            {
+              "old": "scene#\"denyFee\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChargeAdmission"
+        },
+        {
+          "id": "AllowForeignFee",
+          "edits": [
+            {
+              "old": "scene#\"foreignFee\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChargeAdmission"
+        },
+        {
+          "id": "AllowAbortFee",
+          "edits": [
+            {
+              "old": "scene#\"abortFee\"",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChargeAdmission"
+        },
+        {
+          "id": "DropReverseOwnership",
+          "edits": [
+            {
+              "old": "IF ok THEN Inbound(Desired) ELSE Inbound({})",
+              "new": "Inbound({})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipCoherent"
+        },
+        {
+          "id": "AdoptPayerWithoutEnrollment",
+          "edits": [
+            {
+              "old": "IF scene=\"payerFree\" THEN {1,2} ELSE Accounts",
+              "new": "Accounts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "EarlyVisibleGroup",
+          "edits": [
+            {
+              "old": "phase'=\"groupPending\"\n              /\\ UNCHANGED <<fixed,captures,groups,",
+              "new": "phase'=\"groupPending\" /\\ groups'=[groups EXCEPT ![team]=TRUE]\n              /\\ UNCHANGED <<fixed,captures,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedInvisible"
+        },
+        {
+          "id": "PublishPendingFee",
+          "edits": [
+            {
+              "old": "phase'=\"feePending\"\n            /\\ UNCHANGED <<fixed,captures,groups,members,reverse,charges,",
+              "new": "phase'=\"feePending\" /\\ charges'=[charges EXCEPT ![team]=6]\n            /\\ UNCHANGED <<fixed,captures,groups,members,reverse,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StagedInvisible"
+        },
+        {
+          "id": "ChargeOtherStore",
+          "edits": [
+            {
+              "old": "[charges EXCEPT ![team]=IF ok THEN (IF scene=\"credit\" THEN -6 ELSE 6) ELSE 0]",
+              "new": "[charges EXCEPT ![team]=IF ok THEN (IF scene=\"credit\" THEN -6 ELSE 6) ELSE 0, ![Peer]=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerOwned"
+        },
+        {
+          "id": "LoseChargeOnRestart",
+          "edits": [
+            {
+              "old": "phase'=\"reading\"\n           /\\ readState'= <<groups,members,reverse,charges,receipt,captures>>\n           /\\ UNCHANGED <<fixed,captures,groups,members,reverse,charges,receipt,reply,index,daily,report>>",
+              "new": "phase'=\"reading\" /\\ charges'=[charges EXCEPT ![team]=0]\n           /\\ readState'= <<groups,members,reverse,charges,receipt,captures>>\n           /\\ UNCHANGED <<fixed,captures,groups,members,reverse,receipt,reply,index,daily,report>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChargeAdmission"
+        },
+        {
+          "id": "AcknowledgeConflict",
+          "edits": [
+            {
+              "old": "receipt /\\ scene#\"conflictToken\"",
+              "new": "receipt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplayOutcome"
+        },
+        {
+          "id": "IncludePriorPeriod",
+          "edits": [
+            {
+              "old": "i#1 /\\ i#6",
+              "new": "TRUE /\\ i#6",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeBeforePrimaryJoin",
+          "edits": [
+            {
+              "old": "i#2",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeAmbiguousPrimaryJoin",
+          "edits": [
+            {
+              "old": "i#3",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeForeignCapture",
+          "edits": [
+            {
+              "old": "i#6",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeAmbiguousPrimaryLeave",
+          "edits": [
+            {
+              "old": "i#8",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeWrongGeneration",
+          "edits": [
+            {
+              "old": "i#9",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IncludeFutureCapture",
+          "edits": [
+            {
+              "old": "i#10",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "ApplyCostAfterDeparture",
+          "edits": [
+            {
+              "old": "(scene#\"departed\" \\/ i<7)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "AdoptRecreatedMember",
+          "edits": [
+            {
+              "old": "i#9 /\\ scene#\"replacement\"",
+              "new": "i#9",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "IgnoreObservedRate",
+          "edits": [
+            {
+              "old": "Bytes(i)*Rate(i)",
+              "new": "Bytes(i)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "AccumulateDuplicateDay",
+          "edits": [
+            {
+              "old": "[daily EXCEPT ![SampleDay(i)]=Bytes(i)*Rate(i)]",
+              "new": "[daily EXCEPT ![SampleDay(i)]=(IF @<0 THEN 0 ELSE @)+Bytes(i)*Rate(i)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "UseAbsentGroupOwner",
+          "edits": [
+            {
+              "old": "0 \\in members[team] /\\ i#1",
+              "new": "TRUE /\\ i#1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyObservations"
+        },
+        {
+          "id": "DiscardMeasuredZero",
+          "edits": [
+            {
+              "old": "daily[1]>=0 \\/ daily[2]>=0 \\/ receipt",
+              "new": "daily[1]>0 \\/ daily[2]>0 \\/ receipt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultVisible"
+        },
+        {
+          "id": "AcceptUnsupportedRule",
+          "edits": [
+            {
+              "old": "scene#\"unsupportedRule\" /\\ evidence",
+              "new": "TRUE /\\ evidence",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultVisible"
+        },
+        {
+          "id": "AcceptPastReport",
+          "edits": [
+            {
+              "old": "scene#\"priorMonth\" /\\ scene#\"unsupportedRule\"",
+              "new": "TRUE /\\ scene#\"unsupportedRule\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultVisible"
+        },
+        {
+          "id": "UseAdjustedBase",
+          "edits": [
+            {
+              "old": "<<TRUE,4*base,adjusted,adjusted-4*base>>",
+              "new": "<<TRUE,adjusted,adjusted,adjusted-4*base>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactBase"
+        },
+        {
+          "id": "DiscardDiscount",
+          "edits": [
+            {
+              "old": "(IF scene=\"discount\" THEN 3 ELSE 5)*base + charges[team]",
+              "new": "5*base + charges[team]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactPrice"
+        },
+        {
+          "id": "ChargeTwice",
+          "edits": [
+            {
+              "old": "(IF scene=\"discount\" THEN 3 ELSE 5)*base + charges[team]",
+              "new": "(IF scene=\"discount\" THEN 3 ELSE 5)*base + 2*charges[team]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactPrice"
+        },
+        {
+          "id": "CreditsIncreaseCost",
+          "edits": [
+            {
+              "old": "(IF scene=\"credit\" THEN -6 ELSE 6)",
+              "new": "6",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChargeAdmission"
+        },
+        {
+          "id": "UseChargedAmountAsMargin",
+          "edits": [
+            {
+              "old": "adjusted,adjusted-4*base",
+              "new": "adjusted,adjusted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactMargin"
+        },
+        {
+          "id": "ReturnDeletedFee",
+          "edits": [
+            {
+              "old": "<<TRUE,4*b,5*b,b>>",
+              "new": "<<TRUE,4*b,5*b+6,b+6>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactPrice"
+        },
+        {
+          "id": "ReportDeletesObservedRow",
+          "edits": [
+            {
+              "old": "phase'=\"repeat\"\n             /\\ UNCHANGED <<fixed,captures,groups,members,reverse,charges,receipt,reply,index,daily,report,readState>>",
+              "new": "phase'=\"repeat\" /\\ captures'=[captures EXCEPT ![team]=@-1]\n             /\\ UNCHANGED <<fixed,groups,members,reverse,charges,receipt,reply,index,daily,report,readState>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadOnly"
         }
       ]
     }

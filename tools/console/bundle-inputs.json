@@ -38302,6 +38302,47 @@
       ],
       "format": "esm"
     },
+    "src/conductor-group-report.jsx": {
+      "bytes": 3244,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        }
+      ],
+      "format": "esm"
+    },
     "src/firehose-records.jsx": {
       "bytes": 3528,
       "imports": [
@@ -38452,7 +38493,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 72329,
+      "bytes": 72697,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -38588,6 +38629,11 @@
           "path": "src/application-autoscaling.mjs",
           "kind": "import-statement",
           "original": "./application-autoscaling.mjs"
+        },
+        {
+          "path": "src/conductor-group-report.jsx",
+          "kind": "import-statement",
+          "original": "./conductor-group-report.jsx"
         },
         {
           "path": "src/service-quotas.mjs",
@@ -41128,7 +41174,7 @@
           "bytesInOutput": 1166
         },
         "node_modules/@cloudscape-design/components/select/internal.js": {
-          "bytesInOutput": 4643
+          "bytesInOutput": 4644
         },
         "node_modules/@cloudscape-design/components/dropdown/internal.js": {
           "bytesInOutput": 6836
@@ -41230,13 +41276,13 @@
           "bytesInOutput": 385
         },
         "node_modules/@cloudscape-design/components/internal/components/option/utils/prepare-options.js": {
-          "bytesInOutput": 194
+          "bytesInOutput": 195
         },
         "node_modules/@cloudscape-design/components/internal/hooks/check-controlled/index.js": {
           "bytesInOutput": 216
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-load-items/index.js": {
-          "bytesInOutput": 381
+          "bytesInOutput": 383
         },
         "node_modules/@cloudscape-design/components/internal/utils/get-dropdown-min-width.js": {
           "bytesInOutput": 127
@@ -43708,7 +43754,7 @@
           "bytesInOutput": 3267
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 50845
+          "bytesInOutput": 51078
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10305
@@ -43802,6 +43848,9 @@
         },
         "src/application-autoscaling.mjs": {
           "bytesInOutput": 5656
+        },
+        "src/conductor-group-report.jsx": {
+          "bytesInOutput": 2564
         },
         "src/firehose-records.jsx": {
           "bytesInOutput": 2595
@@ -43930,7 +43979,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3379232
+      "bytes": 3382033
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

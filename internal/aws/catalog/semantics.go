@@ -19,6 +19,7 @@ import (
 )
 
 type request struct {
+	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
 	budgetPolicy     func(string, string) string
 	budgetOwner      row
@@ -133,6 +134,16 @@ func (q *request) execute() (map[string]any, error) {
 		}
 		return q.read()
 	case List:
+		if q.b.spec.Model == "billingconductor" {
+			switch q.op.Name {
+			case "ListPricingPlans":
+				return q.listConductorPlans()
+			case "ListBillingGroups":
+				return q.listConductorGroups()
+			case "ListCustomLineItems":
+				return q.listConductorCharges()
+			}
+		}
 		if q.isBatchJobDefinition() {
 			return q.describeBatchDefinitions()
 		}
@@ -901,7 +912,21 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if q.b.spec.Model == "kafka" && q.op.Name == "CreateCluster" {
+	if r.Service == "billingconductor" && r.Kind == "customLineItem" {
+		if err := q.prepareConductorCharge(&r); err != nil {
+			return nil, err
+		}
+	} else if r.Service == "billingconductor" && r.Kind == "billingGroup" {
+		if err := q.prepareConductorGroup(&r); err != nil {
+			return nil, err
+		}
+	} else if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
+		if err := q.authorizeConductorRules(""); err != nil {
+			return nil, err
+		}
+		r.Document["CreationTime"] = q.now().Unix()
+		r.Document["LastModifiedTime"] = r.Document["CreationTime"]
+	} else if q.b.spec.Model == "kafka" && q.op.Name == "CreateCluster" {
 		if err := q.authorizeMSKCreate(r); err != nil {
 			return nil, err
 		}
@@ -939,6 +964,17 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
+				if r.Service == "billingconductor" {
+					// The stored identifier is the actual resource for this token.
+					// Release the read transaction before the IAM store is queried.
+					if err := tx.Rollback(); err != nil {
+						return nil, err
+					}
+					if err := q.authorize(arn); err != nil {
+						return nil, err
+					}
+					return nil, conductorMissingOrConflict("ConflictException", "The client token was already used with different parameters.", r.Kind, arn)
+				}
 				return nil, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
 			}
 			existing, err := findARN(tx, r.Service, arn)
@@ -979,6 +1015,19 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "billingconductor" && r.Kind == "customLineItem" {
+		if err := q.attachConductorCharge(tx, r); err != nil {
+			return nil, err
+		}
+	} else if r.Service == "billingconductor" && r.Kind == "billingGroup" {
+		if err := q.attachConductorGroup(tx, r); err != nil {
+			return nil, err
+		}
+	} else if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
+		if err := q.changeConductorRules(tx, r, true); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
 			return nil, err
@@ -1008,6 +1057,12 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "billingconductor" {
+		rules, _ := q.input["PricingRuleArns"].([]any)
+		if r.Kind != "pricingPlan" || len(rules) == 0 {
+			q.expectConductorRow(r, 1)
+		}
+	}
 	if token != "" {
 		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
 			return nil, err
@@ -1019,7 +1074,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		if rows >= maxIdempotencyRows {
 			return nil, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
 		}
-		if err := exactlyOne(tx.Exec("INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, q.now().Unix())); err != nil {
+		created := q.now().Unix()
+		if r.Service == "billingconductor" {
+			q.expectConductor("SELECT EXISTS(SELECT 1 FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND fingerprint=? AND arn=? AND created=?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, created)
+		}
+		if err := exactlyOne(tx.Exec("INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, created)); err != nil {
 			return nil, err
 		}
 	}
@@ -1200,6 +1259,16 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
+			if err := q.updateConductorPlanName(tx, r); err != nil {
+				return err
+			}
+			r.Document["LastModifiedTime"] = q.now().Unix()
+			r.Name = dataText(r.Document["Name"])
+		}
+		if r.Service == "billingconductor" {
+			q.expectConductorRow(r, r.Generation+1)
+		}
 		q.curDocument(r)
 		if err := updateRow(tx, r); err != nil {
 			return err
@@ -1214,10 +1283,11 @@ func (q *request) update() (map[string]any, error) {
 // Resource Groups, MSK and Kinesis Video writes are entirely transactional. Other catalogs retain
 // their existing lifecycle, including RDS teardown before the SQLite write.
 func (q *request) beginMutation() (*sql.Tx, error) {
+	q.conductorChecks = nil
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" {
+	if q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1226,11 +1296,16 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
+	for _, check := range q.conductorChecks {
+		if err := check(tx); err != nil {
+			return err
+		}
+	}
 	if err := q.pcsAssociationContext(); err != nil {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis":
+	case "kafka", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1317,6 +1392,11 @@ func (q *request) remove() (map[string]any, error) {
 				return &fault{kind: "dependents", message: fmt.Sprintf("The %s %s still has dependent resources.", res.Kind, r.Name)}
 			}
 			if err := deleteChildren(tx, r.Service, r.Region, r.ID, kinds); err != nil {
+				return err
+			}
+		}
+		if r.Service == "billingconductor" {
+			if err := q.checkConductorDelete(tx, r); err != nil {
 				return err
 			}
 		}
@@ -1722,7 +1802,12 @@ func (q *request) tag() (map[string]any, error) {
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err
 	}
-	if err := q.commit(func(tx *sql.Tx) error { return updateRow(tx, r) }); err != nil {
+	if err := q.commit(func(tx *sql.Tx) error {
+		if r.Service == "billingconductor" {
+			q.expectConductorRow(r, r.Generation+1)
+		}
+		return updateRow(tx, r)
+	}); err != nil {
 		return nil, err
 	}
 	return map[string]any{}, nil
