@@ -11,17 +11,40 @@
   {"op": "untag_resource", "args": {"WorkloadArn": "${workloadArn}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"WorkloadArn": "${workloadArn}"}, "expect": {"Tags": {"k": "v"}}},
   {"op": "update_global_settings", "args": {"OrganizationSharingStatus": "ENABLED"}, "error": "ValidationException", "status": 400},
-  {"op": "list_lens_reviews", "args": {"WorkloadId": "${workload}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_workload", "args": {"WorkloadId": "00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "list_lens_reviews", "args": {"WorkloadId": "${workload}"}, "expect": {"LensReviewSummaries#count": 0}},
+  {"op": "get_workload", "args": {"WorkloadId": "00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_lens_review_improvements", "args": {"WorkloadId": "${workload}", "LensAlias": "wellarchitected"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "import_lens", "args": {"JSONString": "{\"schemaVersion\":\"2021-11-01\",\"name\":\"Operations\",\"description\":\"Team standard\",\"pillars\":[{\"id\":\"operations\",\"name\":\"Operations\",\"questions\":[{\"id\":\"inspections\",\"title\":\"How often is the equipment checked?\",\"description\":\"Review the current schedule.\",\"choices\":[{\"id\":\"schedule\",\"title\":\"Documented schedule\",\"improvementPlan\":{\"displayText\":\"Create a schedule.\"}},{\"id\":\"evidence\",\"title\":\"Recorded checks\",\"improvementPlan\":{\"displayText\":\"Log checks.\"}},{\"id\":\"checks_no\",\"title\":\"None of these\"}],\"riskRules\":[{\"condition\":\"schedule && evidence\",\"risk\":\"NO_RISK\"},{\"condition\":\"(schedule || evidence) && !checks_no\",\"risk\":\"MEDIUM_RISK\"},{\"condition\":\"default\",\"risk\":\"HIGH_RISK\"}]},{\"id\":\"ownership\",\"title\":\"Is an owner named?\",\"description\":\"Inspect the registry.\",\"choices\":[{\"id\":\"owner\",\"title\":\"Named owner\",\"improvementPlan\":{\"displayText\":\"Register an owner.\"}}],\"riskRules\":[{\"condition\":\"owner\",\"risk\":\"NO_RISK\"},{\"condition\":\"default\",\"risk\":\"HIGH_RISK\"}]}]}]}", "Tags": {"owner": "local"}}, "expect": {"Status": "COMPLETE"}, "save": {"lens": "LensArn"}},
+  {"op": "get_lens", "args": {"LensAlias": "${lens}"}, "expect": {"Lens.Name": "Operations", "Lens.Tags.owner": "local"}},
+  {"op": "list_lenses", "args": {"LensStatus": "DRAFT"}, "expect": {"LensSummaries#count": 1}},
+  {"op": "create_lens_version", "args": {"LensAlias": "${lens}", "LensVersion": "v1.0"}, "expect": {"LensVersion": "v1.0"}},
+  {"op": "associate_lenses", "args": {"WorkloadId": "${workload}", "LensAliases": ["${lens}"]}},
+  {"op": "list_lens_reviews", "args": {"WorkloadId": "${workload}"}, "expect": {"LensReviewSummaries[0].LensArn": "${lens}", "LensReviewSummaries[0].RiskCounts.UNANSWERED": 2}},
+  {"op": "list_answers", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}"}, "expect": {"AnswerSummaries#count": 2, "AnswerSummaries[0].QuestionTitle": "How often is the equipment checked?"}},
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections"}, "expect": {"Answer.Risk": "UNANSWERED", "Answer.Choices[0].ImprovementPlan.DisplayText": "Create a schedule."}},
+  {"op": "update_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "SelectedChoices": ["checks_no"], "Notes": "before"}, "expect": {"Answer.Risk": "HIGH"}},
+  {"op": "get_lens_review", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}"}, "expect": {"LensReview.RiskCounts.HIGH": 1, "LensReview.PillarReviewSummaries[0].RiskCounts.UNANSWERED": 1}},
+  {"op": "create_milestone", "args": {"WorkloadId": "${workload}", "MilestoneName": "Initial inspection"}, "expect": {"MilestoneNumber": 1}},
+  {"op": "update_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "SelectedChoices": ["schedule", "evidence"], "Notes": "after"}, "expect": {"Answer.Risk": "NONE"}},
+  {"op": "get_milestone", "args": {"WorkloadId": "${workload}", "MilestoneNumber": 1}, "expect": {"Milestone.Workload.WorkloadName": "fixture-shop", "Milestone.MilestoneName": "Initial inspection"}},
+  {"op": "list_milestones", "args": {"WorkloadId": "${workload}"}, "expect": {"MilestoneSummaries#count": 1}},
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH", "Answer.Notes": "before"}}
  ],
  "isolation": [
-  {"op": "list_workloads", "args": {}, "expect": {"WorkloadSummaries#count": 0}}
+  {"op": "list_workloads", "args": {}, "expect": {"WorkloadSummaries#count": 0}},
+  {"op": "list_lenses", "args": {}, "expect": {"LensSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_workload", "args": {"WorkloadId": "${workload}"}, "expect": {"Workload.Notes": "Reviewed with the team", "Workload.Tags": {"k": "v"}}}
+  {"op": "get_workload", "args": {"WorkloadId": "${workload}"}, "expect": {"Workload.Notes": "Reviewed with the team", "Workload.Tags": {"k": "v"}}},
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections"}, "expect": {"Answer.Risk": "NONE", "Answer.SelectedChoices": ["schedule", "evidence"], "Answer.Notes": "after"}},
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH", "Answer.Notes": "before"}}
  ],
  "cleanup": [
+  {"op": "disassociate_lenses", "args": {"WorkloadId": "${workload}", "LensAliases": ["${lens}"]}},
+  {"op": "delete_lens", "args": {"LensAlias": "${lens}", "LensStatus": "ALL"}},
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH"}},
   {"op": "delete_workload", "args": {"WorkloadId": "${workload}"}},
-  {"op": "list_workloads", "args": {}, "expect": {"WorkloadSummaries#count": 0}}
+  {"op": "list_workloads", "args": {}, "expect": {"WorkloadSummaries#count": 0}},
+  {"op": "list_lenses", "args": {}, "expect": {"LensSummaries#count": 0}}
  ]
 }

@@ -14,13 +14,18 @@ import (
 // refuses the file, releasing everything it opened, or never touched that name
 // during startup. Every refusal must leave the file reopenable once repaired.
 func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables(t *testing.T) {
-	sweepPoisonedState(t, func(path string) (http.Handler, func() error, error) {
-		return NewWithProviders(path, DefaultProviderConfig())
-	})
+	sweepPoisonedState(t, 0)
 }
 
-func sweepPoisonedState(t *testing.T, compose func(path string) (http.Handler, func() error, error)) {
+func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTablesRemaining(t *testing.T) {
+	sweepPoisonedState(t, 1)
+}
+
+func sweepPoisonedState(t *testing.T, part int) {
 	t.Helper()
+	compose := func(path string) (http.Handler, func() error, error) {
+		return NewWithProviders(path, DefaultProviderConfig())
+	}
 	base := filepath.Join(t.TempDir(), "reference.db")
 	_, closeAll, err := compose(base)
 	if err != nil {
@@ -33,7 +38,8 @@ func sweepPoisonedState(t *testing.T, compose func(path string) (http.Handler, f
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := reference.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('buckets','objects','identity_policies') ORDER BY rowid`)
+	// Each CI shard creates its own reference database. Table names give both shards the same ordering.
+	rows, err := reference.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('buckets','objects','identity_policies') ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +51,18 @@ func sweepPoisonedState(t *testing.T, compose func(path string) (http.Handler, f
 		}
 		names = append(names, name)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	rows.Close()
 	reference.Close()
 	if len(names) < 40 {
 		t.Fatalf("reference composition created only %d tables", len(names))
 	}
-	refused := 0
-	for _, name := range names {
+	checked, refused := 0, 0
+	for i := part; i < len(names); i += 2 {
+		checked++
+		name := names[i]
 		path := filepath.Join(t.TempDir(), "poisoned.db")
 		state, err := core.New(path)
 		if err != nil {
@@ -91,7 +102,14 @@ func sweepPoisonedState(t *testing.T, compose func(path string) (http.Handler, f
 			t.Fatal(err)
 		}
 	}
-	if refused < len(names)/3 {
-		t.Fatalf("only %d of %d foreign objects were refused at startup", refused, len(names))
+	// Split the original minimum between the two shards, assigning any odd refusal to the first.
+	globalMinimum := len(names) / 3
+	minimum := globalMinimum / 2
+	if part == 0 {
+		minimum += globalMinimum % 2
+	}
+	t.Logf("checked %d of %d tables; refused %d (minimum %d)", checked, len(names), refused, minimum)
+	if refused < minimum {
+		t.Fatalf("only %d of %d foreign objects were refused at startup in this shard, want at least %d", refused, checked, minimum)
 	}
 }

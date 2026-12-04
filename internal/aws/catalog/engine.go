@@ -76,6 +76,7 @@ type Engine struct {
 	quotaHistoryKey  [32]byte
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
+	waPageKey        [32]byte
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 }
 
@@ -134,6 +135,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "cloud9" {
 			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "wellarchitected" {
+			if err := e.initWellArchitected(); err != nil {
 				return nil, err
 			}
 		}

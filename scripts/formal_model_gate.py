@@ -7569,6 +7569,86 @@ REQUIRED_SOURCE_SCOPES['ConductorPricingMembership'] = {
 }
 
 
+BASE_MODELS.add('WellArchitectedMilestones')
+BASE_INVARIANTS['WellArchitectedMilestones'] = {
+    'TypeOK',
+    'DeniedAtomic',
+    'PeerFrame',
+    'NoForeignRead',
+    'PublishedBeforeAttach',
+    'LiveSelection',
+    'FirstSnapshot',
+    'DistinctMilestones',
+    'CleanReassociation',
+    'Cleanup',
+    'PositiveOperations',
+}
+REQUIRED_MUTANTS['WellArchitectedMilestones'] = {
+    'AllowForeignWrite',
+    'IgnoreCommitFailure',
+    'TouchPeerOnSave',
+    'RevealForeignSnapshot',
+    'AttachUnpublished',
+    'LosePositiveImport',
+    'LosePositivePublish',
+    'MiscalculateMedium',
+    'ForgetFirstReceipt',
+    'RewriteHistoryWithLiveAnswer',
+    'CopyFirstIntoSecond',
+    'PreserveDetachedAnswers',
+    'EraseHistoryOnLensRemoval',
+    'OrphanSnapshotsOnDelete',
+}
+REQUIRED_SOURCE_SCOPES['WellArchitectedMilestones'] = {
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/wellarchitected_boundaries_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/wellarchitected.go',
+    'internal/aws/catalog/wellarchitected_lens.go',
+    'internal/aws/catalog/wellarchitected_review.go',
+    'internal/aws/catalog/wellarchitected_milestone.go',
+    'internal/aws/catalog/wellarchitected_test.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/wellarchitected.json',
+    'test/e2e/catalog_fixtures/wellarchitected.json',
+    'internal/server/apidocs/catalog/wellarchitected.json',
+    'test/e2e/wellarchitected_review.py',
+}
+
+
+BASE_MODELS.add('WellArchitectedReviewView')
+BASE_INVARIANTS['WellArchitectedReviewView'] = {
+    'TypeOK',
+    'MatchingView',
+    'ImmutableSelection',
+    'CurrentReply',
+    'SuccessfulRead',
+    'ActiveRequest',
+    'Readback',
+    'NativeWrite',
+}
+REQUIRED_MUTANTS['WellArchitectedReviewView'] = {
+    'KeepPriorView',
+    'EditHistoricalAnswer',
+    'AcceptOtherScope',
+    'ShowFailedRead',
+    'AcceptCanceledRead',
+    'DiscardCurrentResult',
+    'DropConfirmedWrite',
+}
+REQUIRED_SOURCE_SCOPES['WellArchitectedReviewView'] = {
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/wellarchitected-review.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+    'test/e2e/wellarchitected_review.py',
+}
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)

@@ -74,6 +74,711 @@
     },
     "type": "object"
    },
+   "AdditionalResources": {
+    "additionalProperties": false,
+    "properties": {
+     "Content": {
+      "items": {
+       "$ref": "#/components/schemas/ChoiceContent"
+      },
+      "type": "array"
+     },
+     "Type": {
+      "enum": [
+       "HELPFUL_RESOURCE",
+       "IMPROVEMENT_PLAN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Answer": {
+    "additionalProperties": false,
+    "properties": {
+     "ChoiceAnswers": {
+      "items": {
+       "$ref": "#/components/schemas/ChoiceAnswer"
+      },
+      "type": "array"
+     },
+     "Choices": {
+      "items": {
+       "$ref": "#/components/schemas/Choice"
+      },
+      "type": "array"
+     },
+     "HelpfulResourceDisplayText": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HelpfulResourceUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImprovementPlanUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IsApplicable": {
+      "type": "boolean"
+     },
+     "JiraConfiguration": {
+      "$ref": "#/components/schemas/JiraConfiguration"
+     },
+     "Notes": {
+      "maxLength": 2084,
+      "type": "string"
+     },
+     "PillarId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionDescription": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionTitle": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Reason": {
+      "enum": [
+       "OUT_OF_SCOPE",
+       "BUSINESS_PRIORITIES",
+       "ARCHITECTURE_CONSTRAINTS",
+       "OTHER",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Risk": {
+      "enum": [
+       "UNANSWERED",
+       "HIGH",
+       "MEDIUM",
+       "NONE",
+       "NOT_APPLICABLE"
+      ],
+      "type": "string"
+     },
+     "SelectedChoices": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AnswerSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ChoiceAnswerSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/ChoiceAnswerSummary"
+      },
+      "type": "array"
+     },
+     "Choices": {
+      "items": {
+       "$ref": "#/components/schemas/Choice"
+      },
+      "type": "array"
+     },
+     "IsApplicable": {
+      "type": "boolean"
+     },
+     "JiraConfiguration": {
+      "$ref": "#/components/schemas/JiraConfiguration"
+     },
+     "PillarId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionTitle": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuestionType": {
+      "enum": [
+       "PRIORITIZED",
+       "NON_PRIORITIZED"
+      ],
+      "type": "string"
+     },
+     "Reason": {
+      "enum": [
+       "OUT_OF_SCOPE",
+       "BUSINESS_PRIORITIES",
+       "ARCHITECTURE_CONSTRAINTS",
+       "OTHER",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Risk": {
+      "enum": [
+       "UNANSWERED",
+       "HIGH",
+       "MEDIUM",
+       "NONE",
+       "NOT_APPLICABLE"
+      ],
+      "type": "string"
+     },
+     "SelectedChoices": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Choice": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalResources": {
+      "items": {
+       "$ref": "#/components/schemas/AdditionalResources"
+      },
+      "type": "array"
+     },
+     "ChoiceId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HelpfulResource": {
+      "$ref": "#/components/schemas/ChoiceContent"
+     },
+     "ImprovementPlan": {
+      "$ref": "#/components/schemas/ChoiceContent"
+     },
+     "Title": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChoiceAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "ChoiceId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Notes": {
+      "maxLength": 250,
+      "type": "string"
+     },
+     "Reason": {
+      "enum": [
+       "OUT_OF_SCOPE",
+       "BUSINESS_PRIORITIES",
+       "ARCHITECTURE_CONSTRAINTS",
+       "OTHER",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "SELECTED",
+       "NOT_APPLICABLE",
+       "UNSELECTED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChoiceAnswerSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ChoiceId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Reason": {
+      "enum": [
+       "OUT_OF_SCOPE",
+       "BUSINESS_PRIORITIES",
+       "ARCHITECTURE_CONSTRAINTS",
+       "OTHER",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "SELECTED",
+       "NOT_APPLICABLE",
+       "UNSELECTED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChoiceContent": {
+    "additionalProperties": false,
+    "properties": {
+     "DisplayText": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Url": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChoiceUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "Notes": {
+      "maxLength": 250,
+      "type": "string"
+     },
+     "Reason": {
+      "enum": [
+       "OUT_OF_SCOPE",
+       "BUSINESS_PRIORITIES",
+       "ARCHITECTURE_CONSTRAINTS",
+       "OTHER",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "SELECTED",
+       "NOT_APPLICABLE",
+       "UNSELECTED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Status"
+    ],
+    "type": "object"
+   },
+   "JiraConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "JiraIssueUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastSyncedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "JiraSelectedQuestionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "SelectedPillars": {
+      "items": {
+       "$ref": "#/components/schemas/SelectedPillar"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Lens": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensArn": {
+      "type": "string"
+     },
+     "LensVersion": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "type": "string"
+     },
+     "ShareInvitationId": {
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "LensReview": {
+    "additionalProperties": false,
+    "properties": {
+     "JiraConfiguration": {
+      "$ref": "#/components/schemas/JiraSelectedQuestionConfiguration"
+     },
+     "LensAlias": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensArn": {
+      "type": "string"
+     },
+     "LensName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensStatus": {
+      "enum": [
+       "CURRENT",
+       "NOT_CURRENT",
+       "DEPRECATED",
+       "DELETED",
+       "UNSHARED"
+      ],
+      "type": "string"
+     },
+     "LensVersion": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "Notes": {
+      "maxLength": 2084,
+      "type": "string"
+     },
+     "PillarReviewSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/PillarReviewSummary"
+      },
+      "type": "array"
+     },
+     "PrioritizedRiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "Profiles": {
+      "items": {
+       "$ref": "#/components/schemas/WorkloadProfile"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "RiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "LensReviewSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "LensAlias": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensArn": {
+      "type": "string"
+     },
+     "LensName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensStatus": {
+      "enum": [
+       "CURRENT",
+       "NOT_CURRENT",
+       "DEPRECATED",
+       "DELETED",
+       "UNSHARED"
+      ],
+      "type": "string"
+     },
+     "LensVersion": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrioritizedRiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "Profiles": {
+      "items": {
+       "$ref": "#/components/schemas/WorkloadProfile"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "RiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "LensSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensAlias": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensArn": {
+      "type": "string"
+     },
+     "LensName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LensStatus": {
+      "enum": [
+       "CURRENT",
+       "NOT_CURRENT",
+       "DEPRECATED",
+       "DELETED",
+       "UNSHARED"
+      ],
+      "type": "string"
+     },
+     "LensType": {
+      "enum": [
+       "AWS_OFFICIAL",
+       "CUSTOM_SHARED",
+       "CUSTOM_SELF"
+      ],
+      "type": "string"
+     },
+     "LensVersion": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Milestone": {
+    "additionalProperties": false,
+    "properties": {
+     "MilestoneName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "MilestoneNumber": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "RecordedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Workload": {
+      "$ref": "#/components/schemas/Workload"
+     }
+    },
+    "type": "object"
+   },
+   "MilestoneSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "MilestoneName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "MilestoneNumber": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "RecordedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "WorkloadSummary": {
+      "$ref": "#/components/schemas/WorkloadSummary"
+     }
+    },
+    "type": "object"
+   },
+   "PillarReviewSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Notes": {
+      "maxLength": 2084,
+      "type": "string"
+     },
+     "PillarId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PillarName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrioritizedRiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "RiskCounts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "SelectedPillar": {
+    "additionalProperties": false,
+    "properties": {
+     "PillarId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SelectedQuestionIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "Workload": {
     "additionalProperties": false,
     "properties": {
@@ -416,7 +1121,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Well-Architected Tool API (2020-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Workloads are stored metadata: lens aliases are stored without loading any lens, so no lens review, question, answer, improvement plan, risk count, milestone or report is produced, and AWS Trusted Advisor, AppRegistry and Jira are never contacted. Jira configuration and Trusted Advisor discovery are refused, profiles and review templates cannot be attached, ListWorkloads refuses WorkloadNamePrefix, and the delete client token is accepted without replay. Global settings stay DISABLED because the simulator account is not in an organization and discovery integration needs Trusted Advisor. Lenses, lens reviews, answers, milestones, profiles, review templates, shares and notifications return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Well-Architected Tool API (2020-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Import a custom lens using the 2021-11-01 format with plain-text improvement plans and ordered Boolean risk rules. Publish its first version before attaching the regional custom ARN to a workload. External resource content, shares, further lens versions, profiles and Jira integrations are unavailable. Reviews store the choices, notes and question applicability. Lens and pillar counts derive from those actual answers. Workload counts require all attached lenses to have local definitions. Milestones retain the workload, lens definition and answers after live updates or disassociation. Legacy official aliases remain workload metadata. Local limits are 32 KiB per imported lens, 64 KiB per answer set, 512 KiB per milestone, 100 milestones per workload and 16 MiB for lens, answer and milestone data per team. Global settings remain disabled, workload-name prefix listing and delete-workload token replay remain outside this profile.",
   "title": "AWS Well-Architected Tool (simulator catalog)",
   "version": "2020-03-31"
  },
@@ -428,10 +1133,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -489,10 +1196,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -548,16 +1257,455 @@
     ]
    }
   },
+  "/importLens": {
+   "put": {
+    "operationId": "wellarchitectedImportLens",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "JSONString": {
+          "maxLength": 500000,
+          "minLength": 2,
+          "type": "string"
+         },
+         "LensAlias": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "JSONString"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LensArn": {
+           "type": "string"
+          },
+          "Status": {
+           "enum": [
+            "IN_PROGRESS",
+            "COMPLETE",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ImportLens",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/lenses": {
+   "get": {
+    "operationId": "wellarchitectedListLenses",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LensName",
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LensStatus",
+      "schema": {
+       "enum": [
+        "ALL",
+        "DRAFT",
+        "PUBLISHED"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LensType",
+      "schema": {
+       "enum": [
+        "AWS_OFFICIAL",
+        "CUSTOM_SHARED",
+        "CUSTOM_SELF"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LensSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/LensSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListLenses",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/lenses/{LensAlias}": {
+   "delete": {
+    "operationId": "wellarchitectedDeleteLens",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ClientRequestToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LensStatus",
+      "schema": {
+       "enum": [
+        "ALL",
+        "DRAFT",
+        "PUBLISHED"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteLens",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   },
+   "get": {
+    "operationId": "wellarchitectedGetLens",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LensVersion",
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Lens": {
+           "$ref": "#/components/schemas/Lens"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetLens",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/lenses/{LensAlias}/versions": {
+   "post": {
+    "operationId": "wellarchitectedCreateLensVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "IsMajorVersion": {
+          "type": "boolean"
+         },
+         "LensVersion": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "LensVersion"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LensArn": {
+           "type": "string"
+          },
+          "LensVersion": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateLensVersion",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
   "/tags/{WorkloadArn}": {
    "delete": {
     "operationId": "wellarchitectedUntagResource",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -619,10 +1767,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -681,10 +1831,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -758,10 +1910,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -956,10 +2110,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -1010,10 +2166,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -1067,10 +2225,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -1230,16 +2390,996 @@
     ]
    }
   },
+  "/workloads/{WorkloadId}/associateLenses": {
+   "patch": {
+    "operationId": "wellarchitectedAssociateLenses",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LensAliases": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "LensAliases"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateLenses",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/disassociateLenses": {
+   "patch": {
+    "operationId": "wellarchitectedDisassociateLenses",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LensAliases": {
+          "items": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "LensAliases"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateLenses",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/lensReviews": {
+   "get": {
+    "operationId": "wellarchitectedListLensReviews",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MilestoneNumber",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LensReviewSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/LensReviewSummary"
+           },
+           "type": "array"
+          },
+          "MilestoneNumber": {
+           "maximum": 100,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListLensReviews",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/lensReviews/{LensAlias}": {
+   "get": {
+    "operationId": "wellarchitectedGetLensReview",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MilestoneNumber",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "LensReview": {
+           "$ref": "#/components/schemas/LensReview"
+          },
+          "MilestoneNumber": {
+           "maximum": 100,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetLensReview",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/lensReviews/{LensAlias}/answers": {
+   "get": {
+    "operationId": "wellarchitectedListAnswers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MilestoneNumber",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "PillarId",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "QuestionPriority",
+      "schema": {
+       "enum": [
+        "PRIORITIZED",
+        "NONE"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AnswerSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/AnswerSummary"
+           },
+           "type": "array"
+          },
+          "LensAlias": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LensArn": {
+           "type": "string"
+          },
+          "MilestoneNumber": {
+           "maximum": 100,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAnswers",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/lensReviews/{LensAlias}/answers/{QuestionId}": {
+   "get": {
+    "operationId": "wellarchitectedGetAnswer",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MilestoneNumber",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "QuestionId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Answer": {
+           "$ref": "#/components/schemas/Answer"
+          },
+          "LensAlias": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LensArn": {
+           "type": "string"
+          },
+          "MilestoneNumber": {
+           "maximum": 100,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAnswer",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   },
+   "patch": {
+    "operationId": "wellarchitectedUpdateAnswer",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "LensAlias",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "QuestionId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ChoiceUpdates": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/ChoiceUpdate"
+          },
+          "type": "object"
+         },
+         "IsApplicable": {
+          "type": "boolean"
+         },
+         "Notes": {
+          "maxLength": 2084,
+          "type": "string"
+         },
+         "Reason": {
+          "enum": [
+           "OUT_OF_SCOPE",
+           "BUSINESS_PRIORITIES",
+           "ARCHITECTURE_CONSTRAINTS",
+           "OTHER",
+           "NONE"
+          ],
+          "type": "string"
+         },
+         "SelectedChoices": {
+          "items": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Answer": {
+           "$ref": "#/components/schemas/Answer"
+          },
+          "LensAlias": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "LensArn": {
+           "type": "string"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAnswer",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/milestones": {
+   "post": {
+    "operationId": "wellarchitectedCreateMilestone",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "MilestoneName": {
+          "maxLength": 100,
+          "minLength": 3,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "MilestoneName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MilestoneNumber": {
+           "maximum": 100,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMilestone",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/milestones/{MilestoneNumber}": {
+   "get": {
+    "operationId": "wellarchitectedGetMilestone",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MilestoneNumber",
+      "required": true,
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Milestone": {
+           "$ref": "#/components/schemas/Milestone"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMilestone",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
+  "/workloads/{WorkloadId}/milestonesSummaries": {
+   "post": {
+    "operationId": "wellarchitectedListMilestones",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "wellarchitected",
+       "enum": [
+        "wellarchitected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "WorkloadId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 32,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MilestoneSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/MilestoneSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          },
+          "WorkloadId": {
+           "maxLength": 32,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMilestones",
+    "tags": [
+     "AWS Well-Architected Tool"
+    ]
+   }
+  },
   "/workloadsSummaries": {
    "post": {
     "operationId": "wellarchitectedListWorkloads",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "wellarchitected",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "wellarchitected",
        "enum": [
         "wellarchitected"
        ],
@@ -1317,7 +3457,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Well-Architected Tool API (2020-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Workloads are stored metadata: lens aliases are stored without loading any lens, so no lens review, question, answer, improvement plan, risk count, milestone or report is produced, and AWS Trusted Advisor, AppRegistry and Jira are never contacted. Jira configuration and Trusted Advisor discovery are refused, profiles and review templates cannot be attached, ListWorkloads refuses WorkloadNamePrefix, and the delete client token is accepted without replay. Global settings stay DISABLED because the simulator account is not in an organization and discovery integration needs Trusted Advisor. Lenses, lens reviews, answers, milestones, profiles, review templates, shares and notifications return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Well-Architected Tool API (2020-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Import a custom lens using the 2021-11-01 format with plain-text improvement plans and ordered Boolean risk rules. Publish its first version before attaching the regional custom ARN to a workload. External resource content, shares, further lens versions, profiles and Jira integrations are unavailable. Reviews store the choices, notes and question applicability. Lens and pillar counts derive from those actual answers. Workload counts require all attached lenses to have local definitions. Milestones retain the workload, lens definition and answers after live updates or disassociation. Legacy official aliases remain workload metadata. Local limits are 32 KiB per imported lens, 64 KiB per answer set, 512 KiB per milestone, 100 milestones per workload and 16 MiB for lens, answer and milestone data per team. Global settings remain disabled, workload-name prefix listing and delete-workload token replay remain outside this profile.",
    "name": "AWS Well-Architected Tool"
   }
  ],

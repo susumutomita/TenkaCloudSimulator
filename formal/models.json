@@ -48706,6 +48706,304 @@
           "expect_invariant": "ReadOnly"
         }
       ]
+    },
+    {
+      "id": "WellArchitectedMilestones",
+      "model": "formal/WellArchitectedMilestones.tla",
+      "config": "formal/WellArchitectedMilestones.cfg",
+      "bounds": "Two independent team schedules, one workload, one imported and published custom lens, one question with four representative selections, two metadata and note values and two separately recorded milestones per team. Both teams can advance or retry independently.",
+      "properties": [
+        "TypeOK",
+        "DeniedAtomic",
+        "PeerFrame",
+        "NoForeignRead",
+        "PublishedBeforeAttach",
+        "LiveSelection",
+        "FirstSnapshot",
+        "DistinctMilestones",
+        "CleanReassociation",
+        "Cleanup",
+        "PositiveOperations"
+      ],
+      "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/wellarchitected.go",
+        "internal/aws/catalog/wellarchitected_lens.go",
+        "internal/aws/catalog/wellarchitected_review.go",
+        "internal/aws/catalog/wellarchitected_milestone.go",
+        "internal/aws/catalog/wellarchitected_test.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/wellarchitected.json",
+        "test/e2e/catalog_fixtures/wellarchitected.json",
+        "internal/server/apidocs/catalog/wellarchitected.json",
+        "test/e2e/wellarchitected_review.py",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/wellarchitected_boundaries_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "AllowForeignWrite",
+          "edits": [
+            {
+              "old": "allowed == local /\\ committed",
+              "new": "allowed == TRUE /\\ committed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedAtomic"
+        },
+        {
+          "id": "IgnoreCommitFailure",
+          "edits": [
+            {
+              "old": "local /\\ committed /\\ k<14",
+              "new": "local /\\ TRUE /\\ k<14",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedAtomic"
+        },
+        {
+          "id": "TouchPeerOnSave",
+          "edits": [
+            {
+              "old": "[records EXCEPT ![t]=Progress(k,@)]",
+              "new": "[other \\in Teams |-> Progress(k,records[other])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "RevealForeignSnapshot",
+          "edits": [
+            {
+              "old": "THEN records[t].marks ELSE <<>>",
+              "new": "THEN records[t].marks ELSE records[t].marks",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForeignRead"
+        },
+        {
+          "id": "AttachUnpublished",
+          "edits": [
+            {
+              "old": "x.lens=\"v1\")",
+              "new": "TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedBeforeAttach"
+        },
+        {
+          "id": "LosePositiveImport",
+          "edits": [
+            {
+              "old": "k=0 -> [x EXCEPT !.lens=\"draft\"]",
+              "new": "k=0 -> x",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveOperations"
+        },
+        {
+          "id": "LosePositivePublish",
+          "edits": [
+            {
+              "old": "k=2 -> [x EXCEPT !.lens=\"v1\"]",
+              "new": "k=2 -> x",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositiveOperations"
+        },
+        {
+          "id": "MiscalculateMedium",
+          "edits": [
+            {
+              "old": "c=\"some\" -> \"MEDIUM\"",
+              "new": "c=\"some\" -> \"NONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveSelection"
+        },
+        {
+          "id": "ForgetFirstReceipt",
+          "edits": [
+            {
+              "old": "k=5 -> [x EXCEPT !.marks=Append(@,Mark(x))]",
+              "new": "k=5 -> x",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstSnapshot"
+        },
+        {
+          "id": "RewriteHistoryWithLiveAnswer",
+          "edits": [
+            {
+              "old": "k=6 -> [x EXCEPT !.answer=Answer(\"some\",2)]",
+              "new": "k=6 -> [x EXCEPT !.answer=Answer(\"some\",2), !.marks= <<Mark([x EXCEPT !.metadata=1])>>]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstSnapshot"
+        },
+        {
+          "id": "CopyFirstIntoSecond",
+          "edits": [
+            {
+              "old": "k=8 -> [x EXCEPT !.marks=Append(@,Mark(x))]",
+              "new": "k=8 -> [x EXCEPT !.marks=Append(@,@[1])]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DistinctMilestones"
+        },
+        {
+          "id": "PreserveDetachedAnswers",
+          "edits": [
+            {
+              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank]",
+              "new": "k=9 -> [x EXCEPT !.attached=FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanReassociation"
+        },
+        {
+          "id": "EraseHistoryOnLensRemoval",
+          "edits": [
+            {
+              "old": "k=12 -> [x EXCEPT !.lens=\"none\"]",
+              "new": "k=12 -> [x EXCEPT !.lens=\"none\", !.marks= <<>>]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstSnapshot"
+        },
+        {
+          "id": "OrphanSnapshotsOnDelete",
+          "edits": [
+            {
+              "old": "k=13 -> Empty",
+              "new": "k=13 -> [Empty EXCEPT !.marks=x.marks]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cleanup"
+        }
+      ]
+    },
+    {
+      "id": "WellArchitectedReviewView",
+      "model": "formal/WellArchitectedReviewView.tla",
+      "config": "formal/WellArchitectedReviewView.cfg",
+      "bounds": "One mounted workload review, a live and historical selection, one pending read, a receipt and successful, rejected or superseded observations.",
+      "properties": [
+        "TypeOK",
+        "MatchingView",
+        "ImmutableSelection",
+        "CurrentReply",
+        "SuccessfulRead",
+        "ActiveRequest",
+        "Readback",
+        "NativeWrite"
+      ],
+      "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests.",
+      "source_scope": [
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/wellarchitected-review.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json",
+        "test/e2e/wellarchitected_review.py"
+      ],
+      "mutants": [
+        {
+          "id": "KeepPriorView",
+          "edits": [
+            {
+              "old": "displayed'=\"none\" /\\ accepted'=FALSE",
+              "new": "displayed'=displayed /\\ accepted'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MatchingView"
+        },
+        {
+          "id": "EditHistoricalAnswer",
+          "edits": [
+            {
+              "old": "sent'=(scope=\"live\" /\\ pending=\"none\")",
+              "new": "sent'=(pending=\"none\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImmutableSelection"
+        },
+        {
+          "id": "AcceptOtherScope",
+          "edits": [
+            {
+              "old": "ok /\\ owns /\\ v=scope /\\ pending=v",
+              "new": "ok /\\ owns /\\ pending#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MatchingView"
+        },
+        {
+          "id": "ShowFailedRead",
+          "edits": [
+            {
+              "old": "accepted'=(ok /\\ owns",
+              "new": "accepted'=(TRUE /\\ owns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessfulRead"
+        },
+        {
+          "id": "AcceptCanceledRead",
+          "edits": [
+            {
+              "old": "ok /\\ owns /\\ v=scope",
+              "new": "ok /\\ TRUE /\\ v=scope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveRequest"
+        },
+        {
+          "id": "DiscardCurrentResult",
+          "edits": [
+            {
+              "old": "IF accepted' THEN v ELSE displayed",
+              "new": "IF accepted' THEN \"none\" ELSE displayed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Readback"
+        },
+        {
+          "id": "DropConfirmedWrite",
+          "edits": [
+            {
+              "old": "IF sent' THEN \"live\" ELSE receipt",
+              "new": "IF sent' THEN \"none\" ELSE receipt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeWrite"
+        }
+      ]
     }
   ]
 }

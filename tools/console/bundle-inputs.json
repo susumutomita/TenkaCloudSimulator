@@ -37211,6 +37211,82 @@
       ],
       "format": "esm"
     },
+    "src/wellarchitected-review.jsx": {
+      "bytes": 15455,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        }
+      ],
+      "format": "esm"
+    },
     "src/catalog-input.mjs": {
       "bytes": 10765,
       "imports": [],
@@ -38493,7 +38569,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 72697,
+      "bytes": 73485,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -38534,6 +38610,11 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/wellarchitected-review.jsx",
+          "kind": "import-statement",
+          "original": "./wellarchitected-review.jsx"
         },
         {
           "path": "src/appstream-app-block.jsx",
@@ -41210,19 +41291,19 @@
           "bytesInOutput": 120
         },
         "node_modules/@cloudscape-design/components/internal/components/dropdown-footer/index.js": {
-          "bytesInOutput": 238
+          "bytesInOutput": 239
         },
         "node_modules/@cloudscape-design/components/internal/components/dropdown-status/index.js": {
-          "bytesInOutput": 893
+          "bytesInOutput": 894
         },
         "node_modules/@cloudscape-design/components/link/internal.js": {
-          "bytesInOutput": 3069
+          "bytesInOutput": 3070
         },
         "node_modules/@cloudscape-design/components/internal/context/token-inline-context.js": {
           "bytesInOutput": 108
         },
         "node_modules/@cloudscape-design/components/link/style.js": {
-          "bytesInOutput": 692
+          "bytesInOutput": 693
         },
         "node_modules/@cloudscape-design/components/link/styles.scoped.css": {
           "bytesInOutput": 0
@@ -41255,16 +41336,16 @@
           "bytesInOutput": 121
         },
         "node_modules/@cloudscape-design/components/internal/components/option/utils/filter-options.js": {
-          "bytesInOutput": 691
+          "bytesInOutput": 694
         },
         "node_modules/@cloudscape-design/components/internal/components/listbox/selection/single-selection.js": {
           "bytesInOutput": 379
         },
         "node_modules/@cloudscape-design/components/internal/components/listbox/use-announcement.js": {
-          "bytesInOutput": 474
+          "bytesInOutput": 475
         },
         "node_modules/@cloudscape-design/components/internal/components/option/option-announcer.js": {
-          "bytesInOutput": 272
+          "bytesInOutput": 273
         },
         "node_modules/@cloudscape-design/components/internal/components/listbox/utils/check-option-value-field.js": {
           "bytesInOutput": 252
@@ -41273,10 +41354,10 @@
           "bytesInOutput": 310
         },
         "node_modules/@cloudscape-design/components/internal/components/option/utils/flatten-options.js": {
-          "bytesInOutput": 385
+          "bytesInOutput": 386
         },
         "node_modules/@cloudscape-design/components/internal/components/option/utils/prepare-options.js": {
-          "bytesInOutput": 195
+          "bytesInOutput": 196
         },
         "node_modules/@cloudscape-design/components/internal/hooks/check-controlled/index.js": {
           "bytesInOutput": 216
@@ -43754,7 +43835,7 @@
           "bytesInOutput": 3267
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 51078
+          "bytesInOutput": 51566
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10305
@@ -43773,6 +43854,9 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5438
+        },
+        "src/wellarchitected-review.jsx": {
+          "bytesInOutput": 12273
         },
         "src/appstream-app-block.jsx": {
           "bytesInOutput": 7759
@@ -43979,7 +44063,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3382033
+      "bytes": 3394805
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
