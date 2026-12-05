@@ -214,8 +214,7 @@ func (q *request) waAttach(tx *sql.Tx, w row, arns []string, detach bool) error 
 			if !slices.Contains(aliases, arn) {
 				return waMissing("The custom lens is not attached.")
 			}
-			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=? AND lens=?)", w.ARN, arn)
-			if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_wa_reviews WHERE workload=? AND lens=?", w.ARN, arn)); err != nil {
+			if err := q.waDetachReview(tx, w.ARN, arn); err != nil {
 				return err
 			}
 			aliases = slices.DeleteFunc(aliases, func(s string) bool { return s == arn })
@@ -231,9 +230,7 @@ func (q *request) waAttach(tx *sql.Tx, w row, arns []string, detach bool) error 
 			if version == "" {
 				return waConflict("Publish the custom lens before attaching it.")
 			}
-			updated := q.now().Format(time.RFC3339Nano)
-			q.waWrites.review(w.ARN, arn, "{}", updated)
-			if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_wa_reviews(workload,lens,answers,updated) VALUES(?,?,'{}',?)", w.ARN, arn, updated)); err != nil {
+			if err := q.waRestoreReview(tx, w.ARN, arn); err != nil {
 				return err
 			}
 			if !slices.Contains(aliases, arn) {
@@ -247,6 +244,40 @@ func (q *request) waAttach(tx *sql.Tx, w row, arns []string, detach bool) error 
 	w.Document["Lenses"] = waStringList(aliases)
 	return q.waRefresh(tx, &w)
 }
+
+// Detached reviews are stored separately so active review and risk reads need
+// no special cases, and a detached review cannot prevent lens deletion.
+func (q *request) waDetachReview(tx *sql.Tx, workload, lens string) error {
+	var answers, updated string
+	if err := tx.QueryRowContext(q.ctx, "SELECT answers,updated FROM aws_wa_reviews WHERE workload=? AND lens=?", workload, lens).Scan(&answers, &updated); err != nil {
+		return err
+	}
+	q.waWrites.expect("EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=? AND lens=? AND answers=? AND updated=?)", workload, lens, answers, updated)
+	if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_wa_detached_reviews(workload,lens,answers,updated) VALUES(?,?,?,?)", workload, lens, answers, updated)); err != nil {
+		return err
+	}
+	q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=? AND lens=?)", workload, lens)
+	return exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_wa_reviews WHERE workload=? AND lens=?", workload, lens))
+}
+
+func (q *request) waRestoreReview(tx *sql.Tx, workload, lens string) error {
+	var answers, updated string
+	err := tx.QueryRowContext(q.ctx, "SELECT answers,updated FROM aws_wa_detached_reviews WHERE workload=? AND lens=?", workload, lens).Scan(&answers, &updated)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		answers, updated = "{}", q.now().Format(time.RFC3339Nano)
+	case err != nil:
+		return err
+	default:
+		if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_wa_detached_reviews WHERE workload=? AND lens=?", workload, lens)); err != nil {
+			return err
+		}
+	}
+	q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=? AND lens=?)", workload, lens)
+	q.waWrites.review(workload, lens, answers, updated)
+	return exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_wa_reviews(workload,lens,answers,updated) VALUES(?,?,?,?)", workload, lens, answers, updated))
+}
+
 func (q *request) waCreated(tx *sql.Tx, w row) error {
 	var customs []string
 	for _, v := range waArray(w.Document["Lenses"]) {

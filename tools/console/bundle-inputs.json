@@ -37212,7 +37212,7 @@
       "format": "esm"
     },
     "src/wellarchitected-review.jsx": {
-      "bytes": 15455,
+      "bytes": 15522,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43856,7 +43856,7 @@
           "bytesInOutput": 5438
         },
         "src/wellarchitected-review.jsx": {
-          "bytesInOutput": 12273
+          "bytesInOutput": 12376
         },
         "src/appstream-app-block.jsx": {
           "bytesInOutput": 7759
@@ -44063,7 +44063,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3394805
+      "bytes": 3394908
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

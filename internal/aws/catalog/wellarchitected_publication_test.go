@@ -19,7 +19,7 @@ import (
 func wellArchitectedState(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var state bytes.Buffer
-	for _, table := range []string{"aws_catalog_resources", "aws_catalog_idempotency", "aws_catalog_sequence", "aws_wa_lenses", "aws_wa_reviews", "aws_wa_milestones", "aws_wa_tokens"} {
+	for _, table := range []string{"aws_catalog_resources", "aws_catalog_idempotency", "aws_catalog_sequence", "aws_wa_lenses", "aws_wa_reviews", "aws_wa_detached_reviews", "aws_wa_milestones", "aws_wa_tokens"} {
 		rows, err := db.Query("SELECT * FROM " + table + " ORDER BY rowid")
 		if err != nil {
 			t.Fatal(err)
@@ -174,6 +174,7 @@ func TestWellArchitectedVerifiesStoredMutationBeforeAcknowledging(t *testing.T) 
 		{"lost version", "CreateLensVersion", "AFTER UPDATE ON aws_wa_lenses BEGIN UPDATE aws_wa_lenses SET version=OLD.version,updated=OLD.updated WHERE arn=NEW.arn; END"},
 		{"restored lens", "DeleteLens", "AFTER DELETE ON aws_wa_lenses BEGIN INSERT INTO aws_wa_lenses VALUES(OLD.arn,OLD.region,OLD.spec,OLD.version,OLD.tags,OLD.created,OLD.updated); END"},
 		{"lost attachment", "AssociateLenses", "AFTER INSERT ON aws_wa_reviews BEGIN DELETE FROM aws_wa_reviews WHERE workload=NEW.workload AND lens=NEW.lens; END"},
+		{"lost detached answer", "DisassociateLenses", "AFTER INSERT ON aws_wa_detached_reviews BEGIN DELETE FROM aws_wa_detached_reviews WHERE workload=NEW.workload AND lens=NEW.lens; END"},
 		{"restored attachment", "DisassociateLenses", "AFTER DELETE ON aws_wa_reviews BEGIN INSERT INTO aws_wa_reviews VALUES(OLD.workload,OLD.lens,OLD.answers,OLD.updated); END"},
 		{"missing new review", "CreateWorkload", "AFTER INSERT ON aws_catalog_idempotency BEGIN DELETE FROM aws_wa_reviews WHERE workload=NEW.arn; END"},
 		{"missing workload receipt", "CreateWorkload", "AFTER INSERT ON aws_catalog_idempotency BEGIN DELETE FROM aws_catalog_idempotency WHERE arn=NEW.arn; END"},
