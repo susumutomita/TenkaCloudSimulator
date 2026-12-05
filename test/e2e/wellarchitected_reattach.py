@@ -7,6 +7,12 @@ import tempfile
 from aws_catalog import Team, refused
 
 
+def detached_count(database, workload_arn):
+    with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as db:
+        return db.execute('SELECT count(*) FROM aws_wa_detached_reviews WHERE workload=?',
+                          (workload_arn,)).fetchone()[0]
+
+
 def main():
     fixture = json.loads(Path(__file__).with_name('catalog_fixtures').joinpath('wellarchitected.json').read_text())
     document = next(step['args']['JSONString'] for step in fixture['steps'] if step['op'] == 'import_lens')
@@ -19,7 +25,8 @@ def main():
             sdk.create_lens_version(LensAlias=arn, LensVersion='v1')
             inputs = dict(Description='Review reattachment', Environment='PREPRODUCTION',
                           AwsRegions=['us-east-1'], Lenses=[arn])
-            workload = sdk.create_workload(WorkloadName='Original', **inputs)['WorkloadId']
+            original = sdk.create_workload(WorkloadName='Original', **inputs)
+            workload, workload_arn = original['WorkloadId'], original['WorkloadArn']
             other = sdk.create_workload(WorkloadName='Separate', **inputs)['WorkloadId']
             answer_key = dict(WorkloadId=workload, LensAlias=arn, QuestionId='inspections')
             sdk.update_answer(**answer_key, SelectedChoices=['checks_no'], Notes='At milestone')
@@ -43,7 +50,9 @@ def main():
             separate = sdk.get_answer(**(answer_key | {'WorkloadId': other}))['Answer']
             assert separate['Risk'] == 'UNANSWERED' and not separate.get('Notes')
             sdk.disassociate_lenses(WorkloadId=workload, LensAliases=[arn])
+            assert detached_count(team.database, workload_arn) == 1
             sdk.delete_workload(WorkloadId=workload)
+            assert detached_count(team.database, workload_arn) == 0
             sdk.disassociate_lenses(WorkloadId=other, LensAliases=[arn])
             sdk.delete_lens(LensAlias=arn, LensStatus='ALL')
             sdk.delete_workload(WorkloadId=other)

@@ -1351,8 +1351,25 @@
       ]
     },
     {
+      "path": "test/e2e/catalog_fixtures/wellarchitected.json",
+      "sha256": "30451e8d7b614d9dfb19a34832c47fa479640662c605fbb490eb9517e328e5fc",
+      "disposition": "modeled",
+      "reason": "Exercises detached invisibility before and after restart, returns the saved active answer on reattachment, and reads the same immutable historical answer.",
+      "models": [
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "CleanReassociation",
+            "RestoreReassociation",
+            "FirstSnapshot"
+          ],
+          "limits": "Checks the actual process and SDK; the bounded model does not represent SQL storage, SDK transport or process restart."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/wellarchitected_reattach.py",
-      "sha256": "00822f8ed8cce195db26fafb5aa05c2a7666cc0b251aa60d65a600b9bae6b5bd",
+      "sha256": "cec9e71b9e26125f9ade58eaaf46c0f714d2ec8a1051c9bd73f3f4b2c3f5c645",
       "disposition": "test-support",
       "reason": "Runs independent native boto3 verification across a process restart, including omitted active risk, restored answers, snapshots, isolation, and foreign-key cleanup.",
       "models": []
