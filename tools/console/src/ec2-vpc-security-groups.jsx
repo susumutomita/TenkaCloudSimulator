@@ -177,8 +177,9 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativ
     operation.release?.();
     return !operation.controller.signal.aborted;
   }
+  // The refresh button is disabled during a tag write. A scope change still
+  // loads: it removes the tag editor, which releases its lease.
   async function refresh() {
-    if (tagBusy) return;
     const operation = begin(false);
     if (!operation) return;
     setSnapshot({scope,status:'loading'});

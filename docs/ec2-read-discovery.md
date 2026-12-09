@@ -245,8 +245,9 @@ resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
 - A CloudFormation-owned group returns `UnsupportedOperation`: change its tags
   through its stack.
 
-The tags are stored in the group's own row. The group name, description and
-saved rules are separate rows; a tag change keeps them, also after a restart.
+The tags are stored in the group's own row, together with its description;
+the group name and the saved rules are separate rows. A tag change rewrites
+only the tags and keeps the description, name and rules, also after a restart.
 Read the result with `DescribeSecurityGroups`; if an acknowledged write cannot
 be confirmed, read again instead of repeating the write. Deleting the group
 removes its tags.

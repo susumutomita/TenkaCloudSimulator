@@ -25,17 +25,23 @@ const empty=()=>doc('DescribeSecurityGroups',[nd('securityGroupInfo',[])]);
 const ok=action=>doc(action,[nd('return','true')]);
 const refusal=code=>({documentElement:nd('Response',[nd('Errors',[nd('Error',[nd('Code',code),nd('Message','refused')])]),nd('RequestID','fixture-id')])});
 // Responses are queued as {status?, document}; the parser hands back the
-// document of the response just received.
+// document of the response just received. A request beyond the queue is
+// recorded before it is refused, so a call count also catches it.
 function wire(...queue) {
   const calls=[], sent=[];
   return {calls,request:async(path,options)=>{
+    calls.push([path,options]);
     assert.ok(queue.length,'never send an additional request');
     const next=queue.shift();
-    calls.push([path,options]);sent.push(next.document);
+    sent.push(next.document);
     return new Response('wire',{status:next.status??200,headers:{'Content-Type':'text/xml'}});
   },options:{parse:()=>sent.shift()}};
 }
 const reply=(document,status=200)=>({document,status});
+// The module's own refusal; the fixture's refusal of an unexpected request
+// has a different message and does not satisfy it.
+const unverified=error=>error?.message==='Could not verify the saved tags for this security group.'&&
+  securityGroupTagFailure(error)==='unconfirmed';
 function actions(calls) {
   return calls.map(([path,options])=>{
     assert.equal(path,'/');assert.equal(options.method,'POST');assert.equal(options.redirect,'error');
@@ -88,17 +94,18 @@ test('a removal names the last observed exact value, including an empty one',asy
 test('a stale value, a vanished group and an unchanged upsert send no tag write',async()=>{
   let io=wire(reply(state({Name:'a'})),reply(state({Name:'b'})));
   let snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'c'},io.options));
-  assert.equal(io.calls.length,2);
-  io=wire(reply(state({Name:'a'})),reply(empty()));
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'c'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),[describe,describe]);
+  // No tag to compare: only the missing group itself can refuse this one.
+  io=wire(reply(state({})),reply(empty()));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'c'},io.options));
-  assert.equal(io.calls.length,2);
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'c'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),[describe,describe]);
   io=wire(reply(state({Name:'a'})),reply(state({Name:'a'})));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
   const same=await changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'a'},io.options);
   assert.deepEqual(same.tags,[{key:'Name',value:'a'}]);
-  assert.equal(io.calls.length,2);
+  assert.deepEqual(actions(io.calls),[describe,describe]);
 });
 
 test('the 51st tag, reserved keys and a snapshot from another scope are refused before any write',async()=>{
@@ -107,14 +114,15 @@ test('the 51st tag, reserved keys and a snapshot from another scope are refused 
   let snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
   await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'extra',value:'x'},io.options),
     error=>securityGroupTagFailure(error)==='tag-limit');
-  assert.equal(io.calls.length,2);
+  assert.deepEqual(actions(io.calls),[describe,describe]);
   io=wire(reply(state({})));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'aws:x',value:'x'},io.options));
-  await assert.rejects(changeSecurityGroupTag(io.request,'us-west-2',target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options));
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'aws:x',value:'x'},io.options),unverified);
+  await assert.rejects(changeSecurityGroupTag(io.request,'us-west-2',target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),
+    unverified);
   await assert.rejects(changeSecurityGroupTag(io.request,region,{...target,rulesEnabled:false},snapshot,
-    {kind:'upsert',key:'Name',value:'x'},io.options));
-  assert.equal(io.calls.length,1);
+    {kind:'upsert',key:'Name',value:'x'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),[describe]);
 });
 
 test('a refused, unconfirmed or rule-changing write is never shown as saved',async()=>{
@@ -122,15 +130,20 @@ test('a refused, unconfirmed or rule-changing write is never shown as saved',asy
   let snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
   await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),
     error=>securityGroupTagFailure(error)==='denied');
+  // A refused write is not followed by a readback or a second attempt.
+  const sent=[describe,describe,write('CreateTags','Name','x')];
+  assert.deepEqual(actions(io.calls),sent);
   io=wire(reply(state({})),reply(state({})),reply(ok('CreateTags')),reply(state({})));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),
-    error=>securityGroupTagFailure(error)==='unconfirmed');
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),[...sent,describe]);
   io=wire(reply(state({})),reply(state({})),reply(ok('CreateTags')),reply(state({Name:'x'},{ingress:[]})));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),
-    error=>securityGroupTagFailure(error)==='unconfirmed');
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),[...sent,describe]);
+  // An acknowledgement for a different action is not accepted as this write's receipt.
   io=wire(reply(state({})),reply(state({})),reply(ok('DeleteTags')));
   snapshot=await loadSecurityGroupTagSnapshot(io.request,region,target,io.options);
-  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options));
+  await assert.rejects(changeSecurityGroupTag(io.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},io.options),unverified);
+  assert.deepEqual(actions(io.calls),sent);
 });

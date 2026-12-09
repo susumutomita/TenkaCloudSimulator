@@ -42,8 +42,7 @@ async function readTags(scope,{signal,parse=xml}={}) {
     {signal,parse,rulesEnabled:scope.rulesEnabled});
   const group=rows.find(row=>row.id===scope.id);
   if (!group||group.vpc!==scope.vpc) tagError();
-  // Name, description and rules are separate saved rows; a tag change must
-  // leave them as they were.
+  // A tag change must leave the name, description and rules as they were.
   const frame=JSON.stringify({name:group.name,description:group.description,ingress:group.ingress??null,egress:group.egress??null});
   const snapshot=Object.freeze({id:group.id,vpc:group.vpc,managedBy:'ec2',
     tags:Object.freeze(group.tags.map(tag=>Object.freeze({...tag})))});

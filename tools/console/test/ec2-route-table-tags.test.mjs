@@ -22,11 +22,17 @@ const row=(record,{main=false,vpcId=vpc.id}={})=>item({routeTableId:table.id,vpc
 const doc=(action,children)=>({documentElement:nd(action+'Response',[nd('requestId','fixture-id'),...children])});
 const state=(record={},options)=>doc('DescribeRouteTables',[nd('routeTableSet',[row(record,options)])]);
 const ok=action=>doc(action,[nd('return','true')]);
+// The module's own refusal; the fixture's refusal of an unexpected request
+// has a different message and does not satisfy it.
+const unverified=error=>error?.message==='Could not verify the saved tags for this route table.'&&
+  routeTableTagFailure(error)==='unconfirmed';
+// A request beyond the queued replies is recorded before it is refused, so a
+// comparison of the sent actions also catches it.
 function transport(...responses) {
   const calls=[];
   return {calls,request:async(path,options)=>{
-    assert.ok(responses.length,'never send an additional request');
     calls.push([path,options]);
+    assert.ok(responses.length,'never send an additional request');
     return new Response('wire',{status:200,headers:{'Content-Type':'text/xml'}});
   },options:{parse:()=>responses.shift()}};
 }
@@ -86,7 +92,7 @@ test('a stale value, a table that became main or moved VPC, and an unchanged ups
   for (const fresh of [state({Name:'newer'}),state({},{main:true}),state({},{vpcId:'vpc-'+'9'.repeat(17)})]) {
     const wire=transport(state({}),fresh);
     const snapshot=await loadRouteTableTagSnapshot(wire.request,region,target,wire.options);
-    await assert.rejects(changeRouteTableTag(wire.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},wire.options));
+    await assert.rejects(changeRouteTableTag(wire.request,region,target,snapshot,{kind:'upsert',key:'Name',value:'x'},wire.options),unverified);
     assert.deepEqual(actions(wire.calls),[describe,describe]);
   }
   const same=transport(state({Name:'x'}),state({Name:'x'}));
@@ -103,10 +109,11 @@ test('the 51st tag, reserved keys and a snapshot from another scope are refused 
   await assert.rejects(changeRouteTableTag(wire.request,region,target,snapshot,{kind:'upsert',key:'extra',value:''},wire.options),
     error=>routeTableTagFailure(error)==='tag-limit');
   assert.deepEqual(actions(wire.calls),[describe,describe]);
-  await assert.rejects(changeRouteTableTag(wire.request,region,target,snapshot,{kind:'upsert',key:'aws:x',value:''},wire.options));
-  await assert.rejects(changeRouteTableTag(()=>{},region,target,snapshot,{kind:'upsert',key:'k',value:''},wire.options));
-  await assert.rejects(changeRouteTableTag(wire.request,'us-west-2',target,snapshot,{kind:'upsert',key:'k',value:''},wire.options));
-  assert.equal(wire.calls.length,2);
+  await assert.rejects(changeRouteTableTag(wire.request,region,target,snapshot,{kind:'upsert',key:'aws:x',value:''},wire.options),unverified);
+  await assert.rejects(changeRouteTableTag(()=>assert.fail('a snapshot crossed transports'),region,target,snapshot,
+    {kind:'upsert',key:'k',value:''},wire.options),unverified);
+  await assert.rejects(changeRouteTableTag(wire.request,'us-west-2',target,snapshot,{kind:'upsert',key:'k',value:''},wire.options),unverified);
+  assert.deepEqual(actions(wire.calls),[describe,describe]);
 });
 
 test('a refused or unconfirmed write is never shown as saved',async()=>{
@@ -123,6 +130,6 @@ test('a refused or unconfirmed write is never shown as saved',async()=>{
   assert.deepEqual(actions(denied.calls),[describe,describe]);
   const lost=transport(state({}),state({}),ok('CreateTags'),state({}));
   const prior=await loadRouteTableTagSnapshot(lost.request,region,target,lost.options);
-  await assert.rejects(changeRouteTableTag(lost.request,region,target,prior,{kind:'upsert',key:'Name',value:'x'},lost.options),
-    error=>routeTableTagFailure(error)==='unconfirmed');
+  await assert.rejects(changeRouteTableTag(lost.request,region,target,prior,{kind:'upsert',key:'Name',value:'x'},lost.options),unverified);
+  assert.deepEqual(actions(lost.calls),[describe,describe,write('CreateTags','Name','x'),describe]);
 });

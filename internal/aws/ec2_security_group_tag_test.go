@@ -100,6 +100,13 @@ func TestEC2NativeSecurityGroupTagsKeepRulesNameAndRestart(t *testing.T) {
 	}
 	f.expect(f.call("sg-tag-writer", vpcTagRegion, nil, remove), 403, "UnauthorizedOperation")
 	f.expect(f.call("sg-tag-writer", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, peer, "Name", "other")), 403, "UnauthorizedOperation")
+	// Authorization is decided on the requested ARN before the lookup, so a
+	// caller without that permission cannot tell a missing group from a
+	// stack-owned one.
+	for _, id := range []string{"sg-0123456789abcdef0", owned} {
+		f.expect(f.call("sg-tag-writer", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, id, "Name", "x")), 403, "UnauthorizedOperation")
+		f.expect(f.call("sg-tag-remover", vpcTagRegion, nil, vpcTagForm(ec2DeleteVPCTag, id, "Name")), 403, "UnauthorizedOperation")
+	}
 	f.expect(f.call("", igwOther, nil, add), 400, "InvalidGroup.NotFound")
 	f.expect(f.call("", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, "sg-0123456789abcdef0", "Name", "x")), 400, "InvalidGroup.NotFound")
 	f.expect(f.call("", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, "sg-invalid", "Name", "x")), 400, "InvalidGroupId.Malformed")
@@ -171,15 +178,22 @@ func TestEC2NativeSecurityGroupTagsKeepRulesNameAndRestart(t *testing.T) {
 }
 
 func TestEC2NativeSecurityGroupTagRefusesStoredDrift(t *testing.T) {
+	claim := `INSERT INTO aws_cfn_ownership SELECT '` + stackResourceNamespace(vpcTagRegion, ec2SecurityGroupKind) + `','` +
+		ec2SecurityGroupKind + `',?,id FROM aws_cfn_stacks LIMIT 1`
 	for _, test := range []struct{ name, drift string }{
 		// A field the decoder would drop is not normalized by a metadata-only rewrite.
 		{"unknown document field", `UPDATE aws_ec2_network_resources SET document=json_set(document,'$.Unknown',1) WHERE id=?`},
 		{"document disagrees with its row", `UPDATE aws_ec2_network_resources SET document=json_set(document,'$.Revision',7) WHERE id=?`},
 		{"group carries a CIDR", `UPDATE aws_ec2_network_resources SET document=json_set(document,'$.CIDR','10.0.0.0/16') WHERE id=?`},
 		{"group carries a reserved tag", `UPDATE aws_ec2_network_resources SET document=json_set(document,'$.Tags',json('{"aws:reserved":"x"}')) WHERE id=?`},
+		{"group has no name row", `DELETE FROM aws_ec2_native_security_groups WHERE id=?`},
+		{"group claimed by a stack", claim},
+		{"parent VPC CIDR is outside the supported range", `UPDATE aws_ec2_network_resources SET document=json_set(document,'$.CIDR','10.0.0.0/8')
+			WHERE id=(SELECT vpc_id FROM aws_ec2_native_security_groups WHERE id=?)`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := vpcTagFileFixture(t, filepath.Join(t.TempDir(), "sg-tag-drift.sqlite"))
+			internetGatewayTestStack(t, f) // A saved stack that a stray claim can name.
 			vpc := nativeRouteTableTestVPC(t, f.stacks, vpcTagRegion, "10.93.0.0/16")
 			group := createSGForRuleTest(t, f, vpc, "drift")
 			db := f.store.Database()

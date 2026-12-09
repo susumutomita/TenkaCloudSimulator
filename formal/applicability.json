@@ -25,9 +25,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cd47b7e97d5949684ad41487cc3f9f8be8f08b2b7b6f4ce5f9c2c84c223db2a8",
+      "sha256": "46eec17dbc534d7c85aacf783c021c0556ce7a7ca11039d324d317ac671f44c1",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing. States that the security group description is stored with the tags.",
       "models": []
     },
     {
@@ -39,9 +39,9 @@
     },
     {
       "path": "docs/ec2-read-discovery.md",
-      "sha256": "56b2872725e78e5acc0a7bb77ec9299e69bc4227cd52ebfdfe84cdbc01f01e5f",
+      "sha256": "4b44288b8d277086a978fc7197334707b41fc4dd4d82ab4b253b82fcc7ec798b",
       "disposition": "documentation",
-      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables. Also documents tag editing on EC2-managed security groups. Also corrects two stale statements that tag edits are unavailable.",
+      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables. Also documents tag editing on EC2-managed security groups. Also corrects two stale statements that tag edits are unavailable. States that the security group description is stored with the tags.",
       "models": []
     },
     {
@@ -167,9 +167,9 @@
     },
     {
       "path": "internal/aws/ec2_security_group_tag_test.go",
-      "sha256": "445350643126aad939a30469ed667e65555ef3bb75878ffae42f4f2eb435dea1",
+      "sha256": "ef2b4a0151db6cccec2fb7e2ffdb3a8a51de14622df198f38974f4e8b0f62322",
       "disposition": "test-support",
-      "reason": "Covers native security group tag admission, IAM, region and CloudFormation refusal, name and rule preservation, refusal atomicity, drift and restart.",
+      "reason": "Covers native security group tag admission, IAM, region and CloudFormation refusal, name and rule preservation, refusal atomicity, drift and restart. Also covers an unauthorized caller on a missing or stack-owned group, a missing name row, a stray stack claim and an unsupported parent VPC range.",
       "models": []
     },
     {
@@ -388,9 +388,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "42103a55b28aba8577750912fa8ec093cf99db8b0c25326a969a73a7d99945ac",
+      "sha256": "a528932aba56c2725cc0f7321a03552111a699bd02eb9d1d6a6996b701cc9107",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor. Also contains the Security groups page load on a scope change during a tag write.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -514,9 +514,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4cfbbd8ad206f82fc0d5c52511b8d11372a7d9718d207149f351510a93d40877",
+      "sha256": "72d9966e7d53cc9da5184a2df782a1e1f8038d0fbcecec732f4022bef05a1c37",
       "disposition": "modeled",
-      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources.",
+      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -546,9 +546,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "66502b3f5369536d6a97e752dfb750efe3d1bedf5ee474356489bbb1d2bfa769",
+      "sha256": "acfd3174a329c52bd76679e9c12e05c1a1901f056808849c46d570aec8957677",
       "disposition": "modeled",
-      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources.",
+      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -683,7 +683,7 @@
     },
     {
       "path": "tools/console/src/ec2-security-group-tags.mjs",
-      "sha256": "f314d21ae13e4fccfd62aa823c6427c521ddeae4d773ab56f89ba0d40dc08d75",
+      "sha256": "9ae5a0b2844c991852ec0df93e602a0caabbbf6b9d69bdc21eb2e08273760325",
       "disposition": "presentation",
       "reason": "Security group tag capability predicate, exact-group target, fresh pre-read, one CreateTags or DeleteTags request and exact-ID readback that also checks the group name, description and rules.",
       "models": []
@@ -747,9 +747,9 @@
     },
     {
       "path": "tools/console/src/ec2-vpc-security-groups.jsx",
-      "sha256": "81d05a195cad5c1231bb2f817aa522be1e0600c4052ced4d08c7573f4bc257d2",
+      "sha256": "f1692c620f2492cc4a7c76a8a0d4956d043ca3b857c63c0b26cd08f8caec1e03",
       "disposition": "modeled",
-      "reason": "Shows the shared tag editor for a selected EC2-managed security group when tag editing is advertised, and holds the page write lease while a tag change is in flight.",
+      "reason": "Shows the shared tag editor for a selected EC2-managed security group when tag editing is advertised, and holds the page write lease while a tag change is in flight. A scope change during a tag write still loads the new scope.",
       "models": [
         {
           "id": "EC2DetachedNetworkConsole",
@@ -825,16 +825,16 @@
     },
     {
       "path": "tools/console/test/ec2-route-table-tags.test.mjs",
-      "sha256": "06821217f1e0626f3699ead65417ef809b2259b3d62629838789b2ef325cdb08",
+      "sha256": "f5e712463cefb4517dc2d22fe14c4308cab163518fc496c6b2fd3307af3e2494",
       "disposition": "presentation",
-      "reason": "Checks the route table tag capability predicate, main-table exclusion, exact wire requests, fail-closed readback and failure categories.",
+      "reason": "Checks the route table tag capability predicate, main-table exclusion, exact wire requests, fail-closed readback and failure categories. Also records an unexpected request before refusing it and requires the module's own refusal.",
       "models": []
     },
     {
       "path": "tools/console/test/ec2-security-group-tags.test.mjs",
-      "sha256": "947b38a81db2b2756187967e9fed1778179ba3391777af36656ea6eb617a9aeb",
+      "sha256": "468897cdab417b55f1396550900a3f18600e86779c51997e637fe8a3779cf61d",
       "disposition": "presentation",
-      "reason": "Checks the security group tag capability predicate, exact wire requests, fail-closed readback including unchanged rules and failure categories.",
+      "reason": "Checks the security group tag capability predicate, exact wire requests, fail-closed readback including unchanged rules and failure categories. Also records an unexpected request before refusing it and requires the module's own refusal.",
       "models": []
     },
     {

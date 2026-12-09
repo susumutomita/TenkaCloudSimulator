@@ -30378,7 +30378,7 @@
       "format": "esm"
     },
     "src/ec2-security-group-tags.mjs": {
-      "bytes": 6203,
+      "bytes": 6172,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30537,7 +30537,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-security-groups.jsx": {
-      "bytes": 24346,
+      "bytes": 24463,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43592,7 +43592,7 @@
           "bytesInOutput": 5106
         },
         "src/ec2-vpc-security-groups.jsx": {
-          "bytesInOutput": 22266
+          "bytesInOutput": 22254
         },
         "src/ec2-security-group-tags.mjs": {
           "bytesInOutput": 3522
@@ -44336,7 +44336,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3434920
+      "bytes": 3434908
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
