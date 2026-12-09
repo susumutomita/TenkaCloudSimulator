@@ -30808,8 +30808,24 @@
       ],
       "format": "esm"
     },
+    "src/ec2-route-table-tags.mjs": {
+      "bytes": 5693,
+      "imports": [
+        {
+          "path": "src/ec2-route-table-pages.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-route-table-pages.mjs"
+        },
+        {
+          "path": "src/ec2-native-route-tables.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-native-route-tables.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/ec2-vpc-tags-panel.jsx": {
-      "bytes": 11550,
+      "bytes": 12522,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -30885,6 +30901,11 @@
           "path": "src/ec2-internet-gateways.mjs",
           "kind": "import-statement",
           "original": "./ec2-internet-gateways.mjs"
+        },
+        {
+          "path": "src/ec2-route-table-tags.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-route-table-tags.mjs"
         }
       ],
       "format": "esm"
@@ -31304,7 +31325,7 @@
       "format": "esm"
     },
     "src/ec2-route-table-console.jsx": {
-      "bytes": 23549,
+      "bytes": 24471,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31405,6 +31426,16 @@
           "path": "src/ec2-vpc-native-route-tables.jsx",
           "kind": "import-statement",
           "original": "./ec2-vpc-native-route-tables.jsx"
+        },
+        {
+          "path": "src/ec2-vpc-tags-panel.jsx",
+          "kind": "import-statement",
+          "original": "./ec2-vpc-tags-panel.jsx"
+        },
+        {
+          "path": "src/ec2-route-table-tags.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-route-table-tags.mjs"
         },
         {
           "path": "src/ec2-native-route-tables.mjs",
@@ -35602,7 +35633,7 @@
       "format": "esm"
     },
     "src/s3-default-storage-class.jsx": {
-      "bytes": 5781,
+      "bytes": 5972,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41326,13 +41357,13 @@
           "bytesInOutput": 79
         },
         "node_modules/@cloudscape-design/components/internal/utils/flatten-children.js": {
-          "bytesInOutput": 119
+          "bytesInOutput": 120
         },
         "node_modules/@cloudscape-design/components/internal/vendor/react-keyed-flatten-children/index.js": {
-          "bytesInOutput": 502
+          "bytesInOutput": 504
         },
         "node_modules/@cloudscape-design/components/internal/utils/react-version.js": {
-          "bytesInOutput": 135
+          "bytesInOutput": 138
         },
         "node_modules/@cloudscape-design/components/grid/styles.scoped.css": {
           "bytesInOutput": 0
@@ -43543,7 +43574,10 @@
           "bytesInOutput": 10614
         },
         "src/ec2-vpc-tags-panel.jsx": {
-          "bytesInOutput": 10203
+          "bytesInOutput": 11277
+        },
+        "src/ec2-route-table-tags.mjs": {
+          "bytesInOutput": 3135
         },
         "src/ec2-vpc-delete-review.jsx": {
           "bytesInOutput": 9008
@@ -43564,7 +43598,7 @@
           "bytesInOutput": 807
         },
         "src/ec2-route-table-console.jsx": {
-          "bytesInOutput": 18166
+          "bytesInOutput": 18532
         },
         "src/ec2-network-acl-inventory.jsx": {
           "bytesInOutput": 19839
@@ -43846,7 +43880,7 @@
           "bytesInOutput": 588
         },
         "src/s3-default-storage-class.jsx": {
-          "bytesInOutput": 4582
+          "bytesInOutput": 4729
         },
         "src/s3-default-storage-class.mjs": {
           "bytesInOutput": 1020
@@ -44263,7 +44297,7 @@
           "bytesInOutput": 10105
         }
       },
-      "bytes": 3425004
+      "bytes": 3429732
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

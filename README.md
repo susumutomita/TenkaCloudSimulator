@@ -164,6 +164,7 @@ console, CloudFormation adapter or Challenge integration.
   [read-only Resource map for a selected VPC](docs/ec2-vpc-console.md#read-only-resource-map),
   [local internet gateway allocation, VPC attachment and tags in SDK and Console](docs/ec2-internet-gateways.md),
   [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),
+  [tags on EC2-managed custom route tables in SDK and Console](docs/ec2-read-discovery.md#native-route-table-tag-editing),
   [native IPv4 route configuration](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),

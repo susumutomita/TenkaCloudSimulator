@@ -69,7 +69,7 @@ at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
 XML text, reserved case-insensitive `aws:` keys, additional tags or resource
 IDs and `DryRun=true` are refused. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing) and an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags). There is no general `DescribeTags` or bulk tag editing.
+The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags) and an [existing EC2-managed custom route table](#native-route-table-tag-editing). There is no general `DescribeTags` or bulk tag editing.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot
@@ -344,6 +344,39 @@ create token digests to prevent replay after deletion. A custom table starts
 with no explicit associations or saved gateway routes; the `local` route
 does not count toward the [16 saved IPv4 destinations](ec2-native-default-route.md).
 Propagation and forwarding are not provided.
+
+### Native route table tag editing
+
+`CreateTags` and `DeleteTags` also change one tag on one existing
+EC2-managed custom route table (`rtb-…`) in the caller's region. They follow
+the [native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
+explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
+tags per table, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
+valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
+resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`ec2:DeleteTags` on the exact local route table ARN.
+
+- A missing table, or a table in another region, returns
+  `InvalidRouteTableID.NotFound`; an invalid `rtb-` ID returns
+  `InvalidRouteTableID.Malformed`.
+- A VPC's main route table returns `UnsupportedOperation`. In this simulator
+  the main table has no tags, and the native API does not add any.
+- A CloudFormation-owned table returns `UnsupportedOperation`: change its tags
+  through its stack.
+
+The tags are stored in the table's own row. A tag change keeps the table's
+routes, explicit subnet associations, VPC and ownership, also after a restart.
+Read the result with the exact-ID `DescribeRouteTables`; if an acknowledged
+write cannot be confirmed, read again instead of repeating the write.
+Deleting the table still requires removing its subnet associations first, and
+it removes its tags.
+
+In the signed-in **VPC → Route tables** page, select an EC2-managed custom
+table and open **Tags** to add, edit or delete one tag at a time. The console
+reads the table by exact ID before and after one native request, deletes only
+the value currently shown, and reports a change only after readback. Changing
+`Name` updates the displayed name. The main table and CloudFormation-owned
+tables have no **Tags** editor.
 
 ### Native subnet route table associations
 

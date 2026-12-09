@@ -145,6 +145,8 @@ API Reference の EC2 用プリセットは、既存の Query API の `DescribeI
 
 [DescribeRouteTables](../ec2-read-discovery.md#route-table-readback) は、CloudFormation 管理とネイティブ EC2 管理のテーブルを同じリージョンの SQLite から返す。新規の EC2 管理 VPC にはメインルートテーブルを同じトランザクションで作成し、その VPC 内の各テーブルに書き換えできない IPv4 `local` を記録する。メインの関連付けにサブネット ID は付かず、通常の Console は現在のサブネットと全テーブルを読んで暗黙にメインを利用するサブネットを区別する。既存 VPC は自動移行せず、CloudFormation の設定と所有権も変えない。
 
+EC2 管理のメイン以外のルートテーブルは、[`CreateTags` / `DeleteTags`](../ec2-read-discovery.md#native-route-table-tag-editing) で 1 件ずつタグを変更できる。`ec2:CreateTags` / `ec2:DeleteTags` を対象テーブルの ARN で評価し、制約は VPC のタグと同じにする。メインルートテーブルはタグを持たない不変条件を保つため、CloudFormation 管理のテーブルとともに `UnsupportedOperation` で拒否する。タグはテーブルの保存行にあり、ルート・明示的な関連付け・所有権は変えず、再起動後も保たれる。Console のルートテーブル詳細の「タグ」は、操作前後にテーブルを ID で読み直し、読み戻せた場合だけ変更を表示する。
+
 [旧ネイティブ VPC のオフライン修復](../ec2-legacy-native-main-repair.md)は、停止した SQLite の別コピーに対するローカルファイル所有者専用の CLI。読み取り専用の `plan` と、元のバイト列・対象リージョン・VPC ID に紐づく `apply` を分ける。排他トランザクションで親と既存テーブルの世代を更新し、1行のメインテーブルを追加する。既存の関連付け、静的ルート、リプレイ記録、IAM、CloudFormation や他の VPC は変更しない。起動、API、Console に修復の書き込み経路は追加しない。
 
 明示的なサブネット関連付けの検索（`association.subnet-id`）は、リージョン全体の整合性検査と IAM 判定の後に行い、暗黙の利用は結果に含めない。ネイティブのテーブルとサブネットは、同じ VPC 内で [明示的に関連付け・変更・解除](../ec2-read-discovery.md#native-subnet-route-table-associations)できる。変更時は変更先テーブルの IAM 許可も確認し、同じトランザクションで以前の関連付け ID を廃止する。`MaxResults=5..100` は同じリージョン、利用者、条件、読み取った状態に結び付け、表示と操作完了は全ページの確認後に行う。単一表の `RouteTableId.1` とページ指定は併用しない。メインは親 VPC の削除時にのみ削除し、他の依存関係が残る場合は拒否する。実通信は扱わない。

@@ -549,6 +549,7 @@ func addEC2NetworkReadbackCapabilities(w http.ResponseWriter, r *http.Request, c
 	ec2["subnetLifecycle"] = []string{"DescribeSubnets", "CreateSubnet", "DeleteSubnet", "ModifySubnetAttribute"}
 	ec2["subnetTagMutationProfile"] = "single-native-subnet"
 	ec2["internetGatewayTagMutationProfile"] = "single-native-internet-gateway"
+	ec2["routeTableTagMutationProfile"] = "single-native-custom-route-table"
 }
 
 // DNS is registered on every successfully composed instance at present.
