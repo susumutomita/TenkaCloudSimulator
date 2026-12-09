@@ -207,7 +207,7 @@ IAMはglobal namespaceなので、自動Role名はStack固有IDとlogical IDか�
 
 S3 version history/public-access-blockはAWS layerのaws_s3_versions/aws_s3_configに保存する。current-object viewは既存coreのobjectsと共有し、history/current/null置換・marker除去を単一transactionで更新する。GET時の旧状態importもtransaction内。config XMLの読込/検証は共有DB transactionより前で行い、遅い本文送信で他操作の接続を塞がない。bucket削除はcurrentだけでなく全history/markersを確認。provider-neutral coreへS3 versioningの分岐を持ち込まない。[保存・IAM・quota詳細](../s3.md)。
 
-S3 REST/XMLは既存のIAM判定後、通常の`PutObject`と`CreateMultipartUpload`だけで、単一の`x-amz-storage-class: STANDARD`を省略と同じ扱いにする。既存の保存形式・応答・トランザクションは変えない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。
+S3のストレージクラスはAWS layerが版ごと・uploadごとに保存し、bucketのデフォルトは`aws_s3_config.default_storage_class`に置く（`STANDARD`か`INTELLIGENT_TIERING`、SQLiteのCHECK制約付き）。`PutObject`と`CreateMultipartUpload`は既存のIAM判定後、単一の`x-amz-storage-class`があればそれを、なければ同じwrite transaction内で読んだbucketのデフォルトを保存する。multipartは開始時に決めたクラスを結合まで保持する。デフォルトの変更は以後の省略時の書き込みだけに効き、既存の版とuploadは変えない。ListObjectsV2は現在のobjectとそのクラスを1つのtransactionで読む。既存DBには起動時に3列を`STANDARD`既定で追加する。provider中立coreにはクラスを持ち込まない。他のstorage class、`RestoreObject`、対象外の操作での当該ヘッダーは引き続き`NotImplemented`。クラスはラベルであり、lifecycleやアクセス階層は再現しない。
 
 `GetObject`と`HeadObject`は既存のIAM判定とバージョン解決の後、`If-Match`の送信側文法に沿った空要素のないリストを検証し、選択した版に強いETagが1つでも一致すると条件を満たす。`*`の単独指定は従来どおり。不正な書式や一致なしは`412 PreconditionFailed`。版の参照処理、他の条件の優先順位、書き込みは変えない。
 

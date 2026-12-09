@@ -3,6 +3,7 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -143,12 +144,12 @@ func validText(s string) bool {
 	return true
 }
 
-// STANDARD is the existing persisted class, so an explicit value is an alias
-// for omission, only on the two operations that choose the object's class.
-func acceptsExplicitStandardStorageClass(r *http.Request, query url.Values) bool {
+// An explicit class overrides the bucket default, only on the two operations
+// that choose a new object's class and only for the classes this simulator saves.
+func acceptsExplicitStorageClass(r *http.Request, query url.Values) bool {
 	values := r.Header.Values("X-Amz-Storage-Class")
 	bucket, key, object := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(values) != 1 || values[0] != "STANDARD" || !object || bucket == "" || key == "" {
+	if len(values) != 1 || !s3SavedStorageClass(values[0]) || !object || bucket == "" || key == "" {
 		return false
 	}
 	switch r.Method {
@@ -183,7 +184,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch k {
-		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging":
+		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging", "default-storage-class":
 		default:
 			fail(w, r, "NotImplemented", "Unsupported S3 query: "+k)
 			return
@@ -224,7 +225,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(strings.ToLower(name), "x-amz-") {
 			switch strings.ToLower(name) {
 			case "x-amz-storage-class":
-				if queryErr != nil || !acceptsExplicitStandardStorageClass(r, query) {
+				if queryErr != nil || !acceptsExplicitStorageClass(r, query) {
 					fail(w, r, "NotImplemented", "Unsupported option: x-amz-storage-class")
 					return
 				}
@@ -281,7 +282,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		g.multipart(w, r, name, "")
 		return
 	}
-	for _, kind := range []string{"versioning", "publicAccessBlock", "versions", "tagging"} {
+	for _, kind := range []string{"versioning", "publicAccessBlock", "versions", "tagging", "default-storage-class"} {
 		if r.URL.Query().Has(kind) {
 			allowed := map[string]bool{kind: true, "x-id": true}
 			if kind == "versions" {
@@ -443,7 +444,7 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 		fail(w, r, "NotImplemented", "Use ListObjectsV2 (list-type=2).")
 		return
 	}
-	b, err := g.Store.BucketContext(r.Context(), name)
+	b, classes, err := g.currentObjects(r.Context(), name)
 	if err != nil {
 		fromError(w, r, err)
 		return
@@ -541,10 +542,24 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 			result.CommonPrefixes = append(result.CommonPrefixes, commonPrefix{encode(e.name)})
 		} else {
 			o := e.obj
-			result.Contents = append(result.Contents, listedObject{encode(o.Key), o.Modified.Format(time.RFC3339), o.ETag, o.Size, "STANDARD"})
+			class := classes[o.Key]
+			if class == "" {
+				class = s3StandardClass
+			}
+			result.Contents = append(result.Contents, listedObject{encode(o.Key), o.Modified.Format(time.RFC3339), o.ETag, o.Size, class})
 		}
 	}
 	writeXML(w, 200, result)
+}
+
+// currentObjects reads the current object view and each object's saved class
+// from one snapshot. Without the version store every object is STANDARD.
+func (g *Gateway) currentObjects(ctx context.Context, name string) (core.Bucket, map[string]string, error) {
+	if g.S3 == nil {
+		b, err := g.Store.BucketContext(ctx, name)
+		return b, nil, err
+	}
+	return g.S3.CurrentObjectsContext(ctx, name)
 }
 
 // s3ReadIfMatch validates the entire combined field before testing the
@@ -599,7 +614,7 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		obj, err := g.S3.PutContext(r.Context(), name, key, ct, data, r.Header.Get("If-Match"), r.Header.Get("If-None-Match"))
+		obj, err := g.S3.PutClassContext(r.Context(), name, key, ct, data, r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), r.Header.Get("X-Amz-Storage-Class"))
 		if err != nil {
 			fromError(w, r, err)
 			return
@@ -631,6 +646,10 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 		w.Header().Set("ETag", obj.ETag)
 		w.Header().Set("Last-Modified", obj.Modified.Format(http.TimeFormat))
 		w.Header().Set("Accept-Ranges", "bytes")
+		// Like S3, STANDARD objects omit the header; other saved classes name it.
+		if obj.StorageClass != "" && obj.StorageClass != s3StandardClass {
+			w.Header().Set("x-amz-storage-class", obj.StorageClass)
+		}
 		if match := r.Header.Values("If-Match"); len(match) != 0 {
 			if !s3ReadIfMatch(match, obj.ETag) {
 				fail(w, r, "PreconditionFailed", "ETag does not match.")
@@ -731,6 +750,12 @@ func permission(r *http.Request) (string, string) {
 		}
 		return "s3:PutBucketPublicAccessBlock", resource
 	}
+	if r.URL.Query().Has("default-storage-class") {
+		if r.Method == "GET" {
+			return "s3:GetBucketDefaultStorageClass", resource
+		}
+		return "s3:PutBucketDefaultStorageClass", resource
+	}
 	if r.URL.Query().Has("location") {
 		return "s3:GetBucketLocation", resource
 	}
@@ -761,6 +786,17 @@ func checksums(r *http.Request, data []byte) error {
 		return fmt.Errorf("CRC64NVME checksums are not supported.")
 	}
 	return nil
+}
+
+// s3HasChecksum reports whether the request names one of the body checksums
+// that checksums verifies, for operations whose AWS model requires one.
+func s3HasChecksum(r *http.Request) bool {
+	for _, name := range []string{"Content-MD5", "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c"} {
+		if r.Header.Get(name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func validRange(value string, size int) bool {

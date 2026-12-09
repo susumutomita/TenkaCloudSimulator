@@ -130,8 +130,11 @@ console, CloudFormation adapter or Challenge integration.
 
 - **Storage and data:** [S3](docs/s3.md) ([multipart](docs/s3-multipart.md)),
   [DynamoDB](docs/dynamodb.md), [Parameter Store](docs/ssm-parameters.md).
-  S3 treats one explicit `x-amz-storage-class: STANDARD` as omission only for
-  `PutObject` and `CreateMultipartUpload`; archive classes and restore remain unsupported.
+  S3 saves a bucket default storage class (`STANDARD` or `INTELLIGENT_TIERING`)
+  that later `PutObject` and `CreateMultipartUpload` writes without
+  `x-amz-storage-class` inherit; an explicit class of either kind wins. The class
+  is a saved label: lifecycle, access tiers and pricing are not simulated, and
+  archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
 - Manage customer pricing plans, group real local Organizations accounts, and read synthetic monthly costs through [AWS Billing Conductor](docs/billing-conductor-pricing.md).

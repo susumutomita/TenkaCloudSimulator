@@ -142,7 +142,7 @@ func (g *Gateway) listVersions(w http.ResponseWriter, r *http.Request, bucket st
 		} else {
 			value.ETag = v.ETag
 			value.Size = &v.Size
-			value.StorageClass = "STANDARD"
+			value.StorageClass = v.StorageClass
 		}
 		result.Items = append(result.Items, value)
 	}

@@ -151,9 +151,11 @@ multipart checksum extensions（`x-amz-checksum-*`、
 copy-source、ACL、object tagging、任意metadata、下記以外のstorage class、暗号化/KMS/SSE-C、
 expected-bucket-owner、request-payerは未対応。streaming署名/aws-chunked、
 presigned URL、AWS session token、virtual-hosted-styleや実AWS規模のobjectも未対応。
-開始時の`x-amz-storage-class: STANDARD`の1指定は省略と同じ扱い。
-これは[CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html)だけに適用し、
-UploadPart・Complete・Abortや他のstorage classを有効にしない。保存形式・一覧や応答は変えない。
+開始時の`x-amz-storage-class`は`STANDARD`か`INTELLIGENT_TIERING`の1指定だけを受け付け、
+省略時はその時点のバケットのデフォルト（[ストレージクラス](s3.md#ストレージクラスとバケットのデフォルト)）を使う。
+決めたクラスはuploadに保存し、ListMultipartUploads・ListPartsの`StorageClass`で返し、結合後のobjectへ引き継ぐ。
+途中でデフォルトを変えても変わらない。これは[CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html)だけに適用し、
+UploadPart・Complete・Abortでの当該headerや他のstorage classは有効にしない。
 作成時はContent-Type以外のobject metadataとしてCache-Control、
 Content-Disposition、Content-Encoding、Content-Language、Expiresを指定すると
 501 `NotImplemented`を返す。

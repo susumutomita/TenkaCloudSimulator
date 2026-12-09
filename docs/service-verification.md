@@ -101,7 +101,8 @@ processes, databases and token authorities; principal selection is not tenancy.
 **Wire/subset:** path-style REST/XML (no date-version query). ListBuckets,
 CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket, ListObjectsV2,
 PutObject, GetObject, HeadObject, DeleteObject; Get/PutBucketVersioning,
-ListObjectVersions; Get/Put/DeletePublicAccessBlock; Get/Put/DeleteBucketTagging.
+ListObjectVersions; Get/Put/DeletePublicAccessBlock; Get/Put/DeleteBucketTagging;
+Get/PutBucketDefaultStorageClass (STANDARD or INTELLIGENT_TIERING, saved as a label).
 Four local regions. Object keys are at most1024 UTF8 bytes. Version ID and
 key/version-marker selectors, prefix/delimiter/max-keys/url encoding are bounded;
 versioning Status is Enabled/Suspended; public access has four Boolean fields;
