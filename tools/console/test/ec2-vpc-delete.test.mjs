@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,VpcDeletionStopped}
+  from '../src/ec2-vpc-delete.mjs';
+
+const region='us-east-1';
+const vpc={id:'vpc-'+'1'.repeat(17),cidr:'10.0.0.0/16',managedBy:'ec2',name:'target'};
+const other='vpc-'+'2'.repeat(17);
+const id=(prefix,n)=>prefix+'-'+String(n).repeat(17);
+const full={subnets:true,publicIPv4:true,groups:true,groupRules:true,acls:true,routeTables:true,associations:true,routeLimit:50,gateways:true,loadBalancers:true};
+const access=vpcDeleteAccess(full);
+const request=async()=>{throw Error('the fake dependencies never use the transport');};
+
+// A small stateful model of one region, mutated only through the same
+// per-resource helpers the console uses. Every call is logged in order.
+function world({extra={}}={}) {
+  const state={
+    tables:[
+      {id:id('rtb',3),vpc:vpc.id,mainAssociation:{id:id('rtbassoc',3)},routes:[{cidr:'0.0.0.0/0',gateway:id('igw',4)}],associations:[{id:id('rtbassoc',5),subnet:id('subnet',6)}]},
+      {id:id('rtb',7),vpc:vpc.id,name:'custom',routes:[{cidr:'10.1.0.0/16',gateway:id('igw',4)},{cidr:'0.0.0.0/0',gateway:id('igw',4)}],associations:[{id:id('rtbassoc',8),subnet:id('subnet',9)}]},
+    ],
+    gateways:[{id:id('igw',4),vpc:vpc.id,managedBy:'ec2',name:'edge'},{id:id('igw','a'),vpc:other,managedBy:'ec2',name:'other'}],
+    groups:[{id:id('sg','b'),vpc:vpc.id,name:'web',mode:'detached-config-only'}],
+    acls:[{id:id('acl','c'),vpc:vpc.id,name:'',mode:'detached-config-only'}],
+    subnets:[{id:id('subnet',6),vpc:vpc.id,cidr:'10.0.1.0/24',az:'us-east-1a',owner:'ec2'},{id:id('subnet',9),vpc:vpc.id,cidr:'10.0.2.0/24',az:'us-east-1b',owner:'ec2'}],
+    lbs:[{name:'elsewhere',vpc:other,subnets:[{id:id('subnet','d')}],groups:[id('sg','e')]}],
+    vpcDeleted:false,
+    ...extra,
+  };
+  const calls=[];
+  const copy=value=>structuredClone(value);
+  const fail={};
+  const guard=name=>{if(fail[name]) throw fail[name];};
+  const deps={
+    loadVpcSubnets:async(_r,_g,target,options)=>{calls.push(['read','subnets',options.publicIPv4]);guard('loadVpcSubnets');return copy(state.subnets.filter(s=>s.vpc===target.id));},
+    deleteVpcNativeSubnet:async(_r,_g,_v,row)=>{calls.push(['DeleteSubnet',row.id]);guard('DeleteSubnet');state.subnets=state.subnets.filter(s=>s.id!==row.id);},
+    loadVpcNativeRouteTables:async(_r,_g,target,options)=>{
+      calls.push(['read','route-tables',options.associations,options.routeLimit]);guard('loadVpcNativeRouteTables');
+      return copy(state.tables.filter(table=>table.vpc===target.id));
+    },
+    changeVpcNativeIPv4Route:async(_r,_g,_v,table,route,cidr,create)=>{
+      assert.equal(create,false);assert.equal(route.cidr,cidr);assert.deepEqual(table.routes[0],route);
+      calls.push(['DeleteRoute',table.id,cidr]);guard('DeleteRoute');
+      const saved=state.tables.find(row=>row.id===table.id);
+      saved.routes=saved.routes.filter(row=>row.cidr!==cidr);
+      return copy(saved);
+    },
+    disassociateVpcRouteSubnet:async(_r,_g,_v,table,association)=>{
+      assert.ok(table.associations.some(row=>row.id===association.id));
+      calls.push(['DisassociateRouteTable',association.id]);guard('DisassociateRouteTable');
+      for (const row of state.tables) row.associations=row.associations.filter(a=>a.id!==association.id);
+      return {rows:copy(state.tables.filter(row=>row.vpc===vpc.id))};
+    },
+    deleteVpcNativeRouteTable:async(_r,_g,_v,table)=>{
+      assert.ok(!table.mainAssociation&&!table.routes.length&&!table.associations.length);
+      calls.push(['DeleteRouteTable',table.id]);guard('DeleteRouteTable');
+      state.tables=state.tables.filter(row=>row.id!==table.id);
+    },
+    loadVpcNetworkACLs:async(_r,_g,target)=>{calls.push(['read','network-acls']);guard('loadVpcNetworkACLs');return copy(state.acls.filter(a=>a.vpc===target.id));},
+    deleteVpcNetworkACL:async(_r,_g,_v,row)=>{calls.push(['DeleteNetworkAcl',row.id]);guard('DeleteNetworkAcl');state.acls=state.acls.filter(a=>a.id!==row.id);},
+    loadVpcNativeSecurityGroups:async(_r,_g,target,options)=>{calls.push(['read','security-groups',options.rulesEnabled]);guard('loadVpcNativeSecurityGroups');return copy(state.groups.filter(g=>g.vpc===target.id));},
+    deleteVpcNativeSecurityGroup:async(_r,_g,_v,row)=>{calls.push(['DeleteSecurityGroup',row.id]);guard('DeleteSecurityGroup');state.groups=state.groups.filter(g=>g.id!==row.id);},
+    describeInternetGateways:async()=>{calls.push(['read','internet-gateways']);guard('describeInternetGateways');return copy(state.gateways);},
+    changeInternetGatewayAttachment:async(_r,_g,row,target,attach)=>{
+      assert.equal(attach,false);assert.equal(row.vpc,target);
+      calls.push(['DetachInternetGateway',row.id,target]);guard('DetachInternetGateway');
+      state.gateways.find(g=>g.id===row.id).vpc='';
+      return {rows:copy(state.gateways)};
+    },
+    deleteInternetGateway:async(_r,_g,row)=>{
+      assert.equal(row.vpc,'');calls.push(['DeleteInternetGateway',row.id]);guard('DeleteInternetGateway');
+      state.gateways=state.gateways.filter(g=>g.id!==row.id);
+    },
+    listLoadBalancers:async(_r,_g,marker)=>{
+      calls.push(['read','load-balancers',marker]);guard('listLoadBalancers');
+      return marker?{rows:state.lbs.slice(1),next:''}:{rows:state.lbs.slice(0,1),next:state.lbs.length>1?'page-2':''};
+    },
+  };
+  const deleteVpc=async()=>{calls.push(['DeleteVpc',vpc.id]);guard('DeleteVpc');state.vpcDeleted=true;};
+  return {state,calls,deps,fail,deleteVpc,writes:()=>calls.filter(call=>call[0]!=='read')};
+}
+
+test('the cascade is offered only when every component kind can be listed and removed',()=>{
+  assert.equal(access.cascade,true);
+  assert.deepEqual(access.missing,[]);
+  for (const [key,kind] of [['subnets','subnets'],['routeTables','route-tables'],['gateways','internet-gateways'],
+    ['groups','security-groups'],['acls','network-acls'],['loadBalancers','load-balancers']]) {
+    const partial=vpcDeleteAccess({...full,[key]:false});
+    assert.equal(partial.cascade,false,key);
+    assert.deepEqual(partial.missing,[kind]);
+  }
+  assert.equal(vpcDeleteAccess({}).cascade,false);
+});
+
+test('the review lists only this VPC\'s EC2-managed components, in deletion order',async()=>{
+  const w=world();
+  const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.equal(vpcDeleteReady(plan),true);
+  assert.deepEqual(plan.items.map(item=>[item.kind,item.id]),[
+    ['route',id('rtb',3)+'|0.0.0.0/0'],['route',id('rtb',7)+'|10.1.0.0/16'],['route',id('rtb',7)+'|0.0.0.0/0'],
+    ['association',id('rtbassoc',5)],['association',id('rtbassoc',8)],['route-table',id('rtb',7)],
+    ['internet-gateway',id('igw',4)],['security-group',id('sg','b')],['network-acl',id('acl','c')],
+    ['subnet',id('subnet',6)],['subnet',id('subnet',9)],
+  ]);
+  assert.ok(!plan.items.some(item=>item.id===id('rtb',3)&&item.kind==='route-table'),'the main route table goes only with DeleteVpc');
+  assert.ok(!plan.items.some(item=>item.id===id('igw','a')),'a gateway of another VPC was listed');
+  assert.deepEqual(plan.blockers,[]);
+  assert.deepEqual(w.writes(),[],'a review wrote');
+  await assert.rejects(planVpcDeletion(request,region,{...vpc,managedBy:'cloudformation'},access,{deps:w.deps}));
+  await assert.rejects(planVpcDeletion(request,region,vpc,vpcDeleteAccess({...full,acls:false}),{deps:w.deps}));
+});
+
+test('load balancers, CloudFormation gateways and unreadable lists block the deletion before any write',async()=>{
+  for (const lb of [{name:'by-vpc',vpc:vpc.id,subnets:[],groups:[]},{name:'by-subnet',vpc:'',subnets:[{id:id('subnet',6)}],groups:[]},
+    {name:'by-group',vpc:'',subnets:[],groups:[id('sg','b')]}]) {
+    const w=world({extra:{lbs:[{name:'first',vpc:other,subnets:[],groups:[]},lb]}});
+    const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+    assert.deepEqual(plan.blockers.map(item=>[item.kind,item.id,item.reason]),[['load-balancer',lb.name,'placement']],lb.name);
+    assert.equal(vpcDeleteReady(plan),false);
+    assert.ok(w.calls.some(call=>call[1]==='load-balancers'&&call[2]==='page-2'),'the second load balancer page was not read');
+  }
+  const w=world();
+  w.state.gateways[0].managedBy='cloudformation';
+  let plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.deepEqual(plan.blockers.map(item=>[item.kind,item.id,item.reason]),[['internet-gateway',id('igw',4),'cloudformation']]);
+  assert.ok(!plan.items.some(item=>item.kind==='internet-gateway'));
+  for (const [name,kind] of [['loadVpcSubnets','subnets'],['loadVpcNativeRouteTables','route-tables'],['describeInternetGateways','internet-gateways'],
+    ['loadVpcNativeSecurityGroups','security-groups'],['loadVpcNetworkACLs','network-acls'],['listLoadBalancers','load-balancers']]) {
+    const broken=world();
+    broken.fail[name]=Error('403: denied');
+    plan=await planVpcDeletion(request,region,vpc,access,{deps:broken.deps});
+    assert.deepEqual(plan.unreadable,[kind],name);
+    assert.equal(vpcDeleteReady(plan),false);
+    await assert.rejects(executeVpcDeletion(request,region,plan,access,{deps:broken.deps,deleteVpc:broken.deleteVpc}),/Review the VPC/);
+    assert.deepEqual(broken.writes(),[]);
+  }
+});
+
+test('a confirmed review removes the components in dependency order and then deletes the VPC',async()=>{
+  const w=world();
+  const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  const steps=[];
+  const result=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc,onStep:step=>steps.push(step)});
+  assert.deepEqual(w.writes(),[
+    ['DeleteRoute',id('rtb',3),'0.0.0.0/0'],['DeleteRoute',id('rtb',7),'10.1.0.0/16'],['DeleteRoute',id('rtb',7),'0.0.0.0/0'],
+    ['DisassociateRouteTable',id('rtbassoc',5)],['DisassociateRouteTable',id('rtbassoc',8)],['DeleteRouteTable',id('rtb',7)],
+    ['DetachInternetGateway',id('igw',4),vpc.id],['DeleteInternetGateway',id('igw',4)],
+    ['DeleteSecurityGroup',id('sg','b')],['DeleteNetworkAcl',id('acl','c')],
+    ['DeleteSubnet',id('subnet',6)],['DeleteSubnet',id('subnet',9)],['DeleteVpc',vpc.id],
+  ]);
+  assert.equal(result.deleted.length,plan.items.length);
+  assert.equal(w.state.vpcDeleted,true);
+  assert.deepEqual(w.state.gateways.map(g=>g.id),[id('igw','a')],'the other VPC\'s gateway was touched');
+  assert.equal(steps.length,plan.items.length+1);
+  assert.deepEqual(steps.at(-1),{item:{kind:'vpc',id:vpc.id,name:'target'},done:plan.items.length,total:plan.items.length+1});
+  assert.ok(w.calls.some(call=>call[1]==='route-tables'&&call[2]===true&&call[3]===50),'route options were not passed');
+  assert.ok(w.calls.some(call=>call[1]==='security-groups'&&call[2]===true),'rule-aware group reads were not used');
+});
+
+test('an empty VPC is deleted with DeleteVpc alone',async()=>{
+  const w=world({extra:{tables:[{id:id('rtb',3),vpc:vpc.id,mainAssociation:{id:id('rtbassoc',3)},routes:[],associations:[]}],
+    gateways:[],groups:[],acls:[],subnets:[],lbs:[]}});
+  const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.deepEqual(plan.items,[]);
+  const result=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc});
+  assert.deepEqual(result.deleted,[]);
+  assert.deepEqual(w.writes(),[['DeleteVpc',vpc.id]]);
+});
+
+test('a change after the review stops before the first write, and a component added mid-run is never removed',async()=>{
+  let w=world();
+  let plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.state.subnets.push({id:id('subnet','f'),vpc:vpc.id,cidr:'10.0.3.0/24',az:'us-east-1c',owner:'ec2'});
+  let stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.ok(stopped instanceof VpcDeletionStopped);
+  assert.equal(vpcDeletionFailure(stopped),'changed');
+  assert.deepEqual(w.writes(),[]);
+  assert.deepEqual(stopped.deleted,[]);
+  assert.ok(stopped.plan.items.some(item=>item.id===id('subnet','f')),'the updated review was not returned');
+
+  w=world();
+  plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  const original=w.deps.deleteVpcNetworkACL;
+  w.deps.deleteVpcNetworkACL=async(...args)=>{
+    await original(...args);
+    w.state.subnets.push({id:id('subnet','f'),vpc:vpc.id,cidr:'10.0.3.0/24',az:'us-east-1c',owner:'ec2'});
+  };
+  stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(stopped),'changed');
+  assert.ok(!w.writes().some(call=>call[0]==='DeleteSubnet'||call[0]==='DeleteVpc'),'a subnet or the VPC was deleted after a change');
+  assert.deepEqual(stopped.remaining.map(item=>item.id),[id('subnet',6),id('subnet',9)]);
+  assert.equal(w.state.subnets.length,3);
+
+  // A reviewed component removed elsewhere is also a change: the run does not
+  // report it as deleted and writes nothing of a later kind.
+  w=world();
+  plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  const route=w.deps.changeVpcNativeIPv4Route;
+  w.deps.changeVpcNativeIPv4Route=async(...args)=>{
+    const next=await route(...args);
+    const custom=w.state.tables.find(row=>row.id===id('rtb',7));
+    custom.routes=custom.routes.filter(row=>row.cidr!=='0.0.0.0/0');
+    return next;
+  };
+  stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(stopped),'changed');
+  assert.deepEqual(w.writes().map(call=>call[0]),['DeleteRoute','DeleteRoute']);
+  assert.ok(stopped.remaining.some(item=>item.id===id('rtb',7)+'|0.0.0.0/0'));
+});
+
+test('the first refused step stops the run and reports what was removed and what remains',async()=>{
+  const w=world();
+  const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.fail.DeleteSecurityGroup=Error('DependencyViolation: A load balancer still uses this security group.');
+  const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.ok(stopped instanceof VpcDeletionStopped);
+  assert.equal(vpcDeletionFailure(stopped),'dependency');
+  assert.deepEqual([stopped.failed.kind,stopped.failed.id],['security-group',id('sg','b')]);
+  assert.deepEqual(stopped.deleted.map(item=>item.kind),['route','route','route','association','association','route-table','internet-gateway']);
+  assert.deepEqual(stopped.remaining.map(item=>[item.kind,item.id]),[['security-group',id('sg','b')],['network-acl',id('acl','c')],
+    ['subnet',id('subnet',6)],['subnet',id('subnet',9)]]);
+  assert.equal(w.state.vpcDeleted,false);
+  assert.ok(!w.writes().some(call=>['DeleteNetworkAcl','DeleteSubnet','DeleteVpc'].includes(call[0])));
+
+  const final=world();
+  const reviewed=await planVpcDeletion(request,region,vpc,access,{deps:final.deps});
+  final.fail.DeleteVpc=Error('UnauthorizedOperation: denied');
+  const refused=await executeVpcDeletion(request,region,reviewed,access,{deps:final.deps,deleteVpc:final.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(refused),'denied');
+  assert.equal(refused.failed.kind,'vpc');
+  assert.equal(refused.deleted.length,reviewed.items.length);
+  assert.deepEqual(refused.remaining,[]);
+});
+
+test('failure categories never turn an unknown error into success',()=>{
+  assert.equal(vpcDeletionFailure(Error('403: Forbidden')),'denied');
+  assert.equal(vpcDeletionFailure(Error('Sign in to continue.')),'denied');
+  assert.equal(vpcDeletionFailure(Error('AccessDeniedException: no')),'denied');
+  assert.equal(vpcDeletionFailure(Error('DependencyViolation: in use')),'dependency');
+  assert.equal(vpcDeletionFailure(Error('VpcChanged: changed')),'changed');
+  assert.equal(vpcDeletionFailure(Error('Invalid or incomplete detached route table response.')),'unconfirmed');
+  assert.equal(vpcDeletionFailure(undefined),'unconfirmed');
+});

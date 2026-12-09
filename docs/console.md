@@ -248,6 +248,8 @@ gateways are not offered. Only the Name tag is editable in this form.
 The server remains authoritative, and a refusal stays on the form as an error.
 A created VPC is selected in the refreshed list. **Delete VPC** is enabled
 only for a VPC whose **Managed by** column says EC2, and requires typing `delete`.
+It first lists the VPC's components that it deletes and the resources you must
+delete yourself; see [Delete a VPC with its components](ec2-vpc-console.md#delete-a-vpc-with-its-components).
 CloudFormation-managed VPCs show why deletion is disabled: delete their stack.
 Use the [standalone **VPC → Subnets** view](ec2-native-subnet.md) to search
 or filter by VPC and create a native IPv4 subnet in a selected EC2-managed

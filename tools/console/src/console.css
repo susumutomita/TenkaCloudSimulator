@@ -160,3 +160,4 @@
 .cloud-service-panel .aws-service-favorite { width: 40px; min-height: 44px; flex: 0 0 40px; padding: 8px 4px; font-size: 23px; text-align: center; color: #e7e9ec; }
 .cloud-service-panel .aws-service-favorite[aria-checked="true"] { color: #80c9ff; }
 .cloud-favorites-notice { background: #f1faff; color: #17212e; padding: 8px 16px; }
+.vpc-delete-list { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }

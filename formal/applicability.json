@@ -4,23 +4,30 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "da9b9dee43df37c115e0933f27155b375a16479e90e10233b7410c22bea6f00a",
+      "sha256": "912a3f7ae6da6c0c347e84045195b9aca042d7c7b0ca1c3bd43239fccadb2b4d",
       "disposition": "formal-infrastructure",
-      "reason": "Runs the new default storage class console test and the internet gateway page and tag console tests in the existing native S3 and EC2 console steps; no gate is removed or weakened.",
+      "reason": "Runs the new default storage class console test and the internet gateway page and tag console tests in the existing native S3 and EC2 console steps; no gate is removed or weakened. Also runs the VPC deletion review console test in the same EC2 console step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "da2b662dd2f80d31a6b5b08f454c90a5f4384e2bd41abed1bb8c29eb86e386d1",
+      "sha256": "2734c97d7d2f140d85f7ad525ecac0c89a9cd44fee018d1ebc5dc860d868976e",
       "disposition": "documentation",
-      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, that lifecycle, tiers and pricing are not simulated, and links internet gateway tags.",
+      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, that lifecycle, tiers and pricing are not simulated, and links internet gateway tags. Links VPC deletion with a review of its components in the Console.",
+      "models": []
+    },
+    {
+      "path": "docs/console.md",
+      "sha256": "f3231e566bff46c88405bc0b68e0b3c6e51e09af11fca596b999a3994daa8f7f",
+      "disposition": "documentation",
+      "reason": "Links the Delete VPC paragraph to the VPC console section that describes the component review and deletion order.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "238074cce29bd6498a697e58f5345749d6c19bdf11c81c3f14915c757856a0f7",
+      "sha256": "676d66478d6d98715256c196cbf37aac5b53cbd9abc7afb3771bd31760ec5e60",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading.",
       "models": []
     },
     {
@@ -32,16 +39,16 @@
     },
     {
       "path": "docs/ec2-read-discovery.md",
-      "sha256": "18074758767cf6a379cbfd7800f7088ccad0276895134550aaf5c7605b86905c",
+      "sha256": "bd17c1755d0ccb9889805bc5ea16a349a1d5370a9f75913c97cfda0afd61d2c3",
       "disposition": "documentation",
-      "reason": "Lists the internet gateway as an additional native tag target.",
+      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first.",
       "models": []
     },
     {
       "path": "docs/ec2-vpc-console.md",
-      "sha256": "70011c8cfbc4d010f40cbd4bac76ccd2a5e63620954d921a87f6ff3d8ef4faab",
+      "sha256": "80c444fcb93831795a8a8157bd4aa42558d49df2747a74493d68551432a1a58a",
       "disposition": "documentation",
-      "reason": "Notes tags and the Actions menu for the Internet gateways page.",
+      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command.",
       "models": []
     },
     {
@@ -63,6 +70,62 @@
       "sha256": "c2cc4068403904d9739dabfb035c3e37d7b2b2e3fe77abb1be0f01306fa25eb0",
       "disposition": "documentation",
       "reason": "Adds the two operations to the declared S3 subset.",
+      "models": []
+    },
+    {
+      "path": "formal/EC2NativeVPCDeleteReview.cfg",
+      "sha256": "8c1415f636c9eac3f0b495ba2669d82b13c30fe23fcaa7c51352c1c7e4e73c04",
+      "disposition": "modeled",
+      "reason": "Configuration for the new VPC deletion review model with every checked invariant.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "formal/EC2NativeVPCDeleteReview.tla",
+      "sha256": "2636fe5b29f2e6cbfaa658f6abb6d22b0cbda67515cd6ec24dc84eb61d48737b",
+      "disposition": "modeled",
+      "reason": "New bounded model of the console VPC deletion review, confirmation recheck, per-kind checks before writes, stop report and non-cascading DeleteVpc.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "formal/README.md",
+      "sha256": "8f6a9dfa6dbd879cb56635244f36b9e896dc2b4a73719a40a292ae0143ed7b5c",
+      "disposition": "documentation",
+      "reason": "Describes the EC2NativeVPCDeleteReview bounds, checked properties, mutations and what it does not prove.",
+      "models": []
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "25e4b9701730bba98f698152f79b3db88592aef71d7fc82f2b1d68e7e7968733",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers EC2NativeVPCDeleteReview with its bounds, properties, source scope and seven required mutations; no existing model, property or mutation is removed.",
       "models": []
     },
     {
@@ -282,10 +345,17 @@
       "models": []
     },
     {
+      "path": "internal/server/web/app.css",
+      "sha256": "900cc98f987bccc6b7b4d2a7765e26d1d7c8d91b54cfbf27fc3217d5ddf8b513",
+      "disposition": "presentation",
+      "reason": "Regenerated console stylesheet with the VPC deletion review list style.",
+      "models": []
+    },
+    {
       "path": "internal/server/web/app.js",
-      "sha256": "12019200d80d7ca296edc2d2a06a7255c98f766ef956b124e46342a5c6c064f1",
+      "sha256": "4442cfde217078d9ad6c013abf49d41f988ef824c241afd978c1f14b545a3368",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -314,8 +384,35 @@
             "NoConfirmationRollback"
           ],
           "limits": "Shared generated bundle: the tag editor reuses the VPC editor's exact request and confirmed outcome for a gateway; the gateway variant and its attachment fence are not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        },
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Shared generated bundle. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
         }
       ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "bc42d60c66109d4829cb7122f4dda9e2575b01310c7a435057bd563115546b5c",
+      "disposition": "formal-infrastructure",
+      "reason": "Pins the EC2NativeVPCDeleteReview base model, invariants, required mutations and source scope in the gate.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "05c3cee0429bc80e6278cf23b475b808bc89e00b1d87ed0c7429c5cb962431c9",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds EC2NativeVPCDeleteReview to the expected registry model set.",
+      "models": []
     },
     {
       "path": "test/console/ec2_internet_gateway_actions_browser.cjs",
@@ -330,6 +427,27 @@
       "disposition": "test-support",
       "reason": "Adds a pinned boto3 tag round trip on an attached native gateway and the stack-owned refusal.",
       "models": []
+    },
+    {
+      "path": "test/console/ec2_vpc_delete_browser.cjs",
+      "sha256": "84297b8e6f7e67a418086fa8a0a20d7f0e3055f0874b955827a5c237256d96a4",
+      "disposition": "modeled",
+      "reason": "Chromium acceptance for the VPC deletion review: raw DeleteVpc is refused and changes nothing, a load balancer blocks the dialog, the review lists exactly the VPC components, and the exact snapshot diff and ordered writes after confirmation, in English and Japanese at 1440 and 390 pixels.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Executable acceptance for the modeled flow against the actual binary, not part of the proof. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
     },
     {
       "path": "test/e2e/requirements-s3-default-storage-class.txt",
@@ -347,9 +465,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4b2c0d7fa2742ad3d08eab1260af5c17bf20f7e8b2c5e46df53c2e39beba0f18",
+      "sha256": "92f3c840ea0d845a29ec80f51d33467d2f1a918ad2376af79d5d7de77d862222",
       "disposition": "modeled",
-      "reason": "Regenerated bundle digest for the updated console sources.",
+      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -361,14 +479,27 @@
             "FailureVisible"
           ],
           "limits": "Regenerated digest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py. The internet gateway Actions menu and tag editor are not catalog views. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        },
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Regenerated digest manifest for the shared bundle. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b61845dd62d1d7ef6b5d6234e24ce649f71857add595002acac2c2ad128bc2de",
+      "sha256": "ec8c335ec7ac9702ed8651da268b2e12c6a9d0de7c35ecbbd600e24132855554",
       "disposition": "modeled",
-      "reason": "Regenerated bundle inputs for the updated console sources.",
+      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -380,8 +511,28 @@
             "FailureVisible"
           ],
           "limits": "Regenerated input manifest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py. The internet gateway Actions menu and tag editor are not catalog views. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        },
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Regenerated input manifest for the shared bundle. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
         }
       ]
+    },
+    {
+      "path": "tools/console/src/console.css",
+      "sha256": "3d2f18f63d8f23a25951fec9f1a731038fc7f0ed33094bbeb9e08c3a2d48330d",
+      "disposition": "presentation",
+      "reason": "Adds the wrapping list style for the VPC deletion review.",
+      "models": []
     },
     {
       "path": "tools/console/src/ec2-internet-gateway-console.mjs",
@@ -436,6 +587,69 @@
       ]
     },
     {
+      "path": "tools/console/src/ec2-readonly.jsx",
+      "sha256": "9e8f2e3bbc15b252a5cf4585cd8ab52fae1c35084189bde04eae78670d02dab3",
+      "disposition": "modeled",
+      "reason": "Opens the review with the Delete VPC dialog, keeps Delete and the confirmation disabled until the review is ready, runs the cascade on confirmation and reviews again after a stop; without every component editor and the load balancer list it deletes only the VPC as before. The create form and write lease paths are unchanged.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-delete-review.jsx",
+      "sha256": "c75a099ad68d1934bc9845c68fac38b52c854ae2fb02366502e17b63d6415ba0",
+      "disposition": "modeled",
+      "reason": "New review panel in the Delete VPC dialog listing the components to delete in order, blockers, unreadable lists, progress and the stop report.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Presentation of the plan, progress and stop states. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-delete.mjs",
+      "sha256": "56c53af83b2d39236bbd2303dff859575d42b748336529db866271990fb924a3",
+      "disposition": "modeled",
+      "reason": "New planner and executor for the console VPC deletion: reads the VPC components and blockers, re-reads at confirmation, deletes reviewed components in dependency order with a per-kind check before each phase, then calls DeleteVpc, and reports a stop with exact deleted and remaining lists.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+        }
+      ]
+    },
+    {
       "path": "tools/console/src/ec2-vpc-tags-panel.jsx",
       "sha256": "072188033900753d5aa05f4ed6d420262f2a95d53756f9a7921214c72f980795",
       "disposition": "modeled",
@@ -485,6 +699,13 @@
       "sha256": "3d19abf00fe76c1ea6fc4f8531412291a8ebd9d4bb7d8d13332a30633a01e3bc",
       "disposition": "presentation",
       "reason": "Checks the gateway tag capability predicate, exact wire requests, fail-closed readback and failure categories.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-vpc-delete.test.mjs",
+      "sha256": "3f06a6bd812986dadbafb3e542ef86f8ed0fd0928acfb2c9119dbaa2175072c3",
+      "disposition": "presentation",
+      "reason": "Unit tests for the VPC deletion planner and executor with a stateful fake: access gating, order, blockers, unreadable lists, change before start and mid-run, refusal reports and failure categories.",
       "models": []
     },
     {

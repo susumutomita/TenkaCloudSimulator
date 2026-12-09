@@ -8,7 +8,7 @@ still needs the server's IAM permission for each actual resource and operation.
 
 | Page | Saved configuration in this simulator |
 | --- | --- |
-| VPCs | [Native IPv4 VPCs and the limited CloudFormation option](ec2-read-discovery.md#console-vpc-and-one-subnet). Select a VPC to view [DNS settings](ec2-vpc-dns-attributes.md) or open its [read-only Resource map](#read-only-resource-map). |
+| VPCs | [Native IPv4 VPCs and the limited CloudFormation option](ec2-read-discovery.md#console-vpc-and-one-subnet). Select a VPC to view [DNS settings](ec2-vpc-dns-attributes.md), open its [read-only Resource map](#read-only-resource-map), or [delete it with its components](#delete-a-vpc-with-its-components). |
 | Subnets | [Regional inventory, native IPv4 creation, and verified implicit or explicit route-table association](ec2-native-subnet.md). |
 | Route tables | Tags, saved IPv4 routes, and subnet associations. Native operations are available where backed by the [route table](ec2-read-discovery.md#route-table-readback) and [route](ec2-native-default-route.md) APIs. |
 | Internet gateways | [Regional inventory, detached creation/deletion, VPC attachment/detachment, and tags](ec2-internet-gateways.md#console-and-reference). Select a row and use **Actions**, as in the AWS console. CloudFormation-owned gateways remain read-only here. |
@@ -29,6 +29,47 @@ settings** writes one attribute per request and reads it back. A previous
 change can remain if a later request fails; the console shows the confirmed
 state rather than retrying a write. A CloudFormation-owned VPC is read-only in
 this pane. These settings do not run a DNS server or assign DNS names.
+
+## Delete a VPC with its components
+
+As in the [AWS VPC console](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html#delete-vpc-console),
+**Delete VPC** first lists what will be deleted with the selected EC2-managed
+VPC and what you must delete yourself. It reads the VPC's subnets, route
+tables, internet gateways, security groups and network ACLs, and the region's
+load balancers. Nothing is deleted while that review is loading or has failed.
+
+| Listed for deletion, in this order | Delete yourself first |
+| --- | --- |
+| Saved IPv4 routes, including those in the main route table | A load balancer that uses a subnet or security group of this VPC |
+| Explicit subnet associations | An internet gateway attached to this VPC and managed by CloudFormation |
+| Route tables other than the main route table | |
+| The attached EC2-managed internet gateway (detached, then deleted) | |
+| Security groups, network ACLs and subnets | |
+
+The main route table goes with `DeleteVpc`. While anything is in the second
+column, or a list could not be read, **Delete** stays disabled and **Check again**
+reads the VPC again. After you type `delete`, the console reads the VPC again.
+If anything changed since the review, it deletes nothing and shows the new list.
+Otherwise it calls the ordinary per-resource API for each listed item, reads it
+back, and finally calls `DeleteVpc`. Each step uses your own IAM permission.
+
+The deletion is not one transaction. Each phase reads its resources again and
+stops if it finds one that was not reviewed, so a component created in another
+session meanwhile is not deleted. On the first refusal or unconfirmed result the
+console stops. It shows what it deleted, the step that stopped and a fresh review
+of what remains; it never reports the VPC as deleted. `DeleteVpc` through an SDK
+or the CLI still deletes only an empty VPC and refuses with `DependencyViolation`
+otherwise.
+
+The review needs every list above. Without one of them, for example in a session
+that cannot list load balancers, the dialog says so and deletes only the VPC,
+as before. An end-to-end check with a fresh simulator and Chromium is
+[`test/console/ec2_vpc_delete_browser.cjs`](../test/console/ec2_vpc_delete_browser.cjs):
+
+```sh
+SIMULATOR_BINARY=dist/tenkacloud-simulator PLAYWRIGHT_MODULE=playwright \
+  node test/console/ec2_vpc_delete_browser.cjs
+```
 
 ## Read-only Resource map
 
