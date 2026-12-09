@@ -109,6 +109,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 			SubnetTagMutationProfile          string              `json:"subnetTagMutationProfile"`
 			InternetGatewayTagMutationProfile string              `json:"internetGatewayTagMutationProfile"`
 			RouteTableTagMutationProfile      string              `json:"routeTableTagMutationProfile"`
+			SecurityGroupTagMutationProfile   string              `json:"securityGroupTagMutationProfile"`
 			Console                           bool                `json:"console"`
 			ReadOnly                          bool                `json:"readOnly"`
 			SessionCredentials                bool                `json:"sessionCredentials"`
@@ -134,7 +135,8 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	}
 	ec2, exists := caps.Services["ec2"]
 	if !exists || !ec2.Console || ec2.ReadOnly || ec2.SessionCredentials || ec2.VpcTagMutationProfile != "single-native-vpc" || ec2.SubnetTagMutationProfile != "single-native-subnet" ||
-		ec2.InternetGatewayTagMutationProfile != "single-native-internet-gateway" || ec2.RouteTableTagMutationProfile != "single-native-custom-route-table" {
+		ec2.InternetGatewayTagMutationProfile != "single-native-internet-gateway" || ec2.RouteTableTagMutationProfile != "single-native-custom-route-table" ||
+		ec2.SecurityGroupTagMutationProfile != "single-native-security-group" {
 		t.Fatalf("unexpected EC2 access capabilities: %+v", ec2)
 	}
 	// The expected public subset is independent of the provider's registration.

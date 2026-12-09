@@ -69,7 +69,7 @@ at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
 XML text, reserved case-insensitive `aws:` keys, additional tags or resource
 IDs and `DryRun=true` are refused. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags) and an [existing EC2-managed custom route table](#native-route-table-tag-editing). There is no general `DescribeTags` or bulk tag editing.
+The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing) and an [existing EC2-managed security group](#native-security-group-tag-editing). There is no general `DescribeTags` or bulk tag editing.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot
@@ -225,6 +225,37 @@ layout/Chromium or network enforcement.
 [CreateSecurityGroup](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateSecurityGroup.html),
 [DescribeSecurityGroups](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroups.html),
 [DeleteSecurityGroup](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteSecurityGroup.html).
+
+### Native security group tag editing
+
+`CreateTags` and `DeleteTags` also change one tag on one existing EC2-managed
+security group (`sg-…`) in the caller's region. They follow the
+[native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
+explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
+tags per group, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
+valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
+resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`ec2:DeleteTags` on the exact local security group ARN.
+
+- A missing group, or a group in another region, returns
+  `InvalidGroup.NotFound`; an invalid `sg-` ID returns
+  `InvalidGroupId.Malformed`.
+- A CloudFormation-owned group returns `UnsupportedOperation`: change its tags
+  through its stack.
+
+The tags are stored in the group's own row. The group name, description and
+saved rules are separate rows; a tag change keeps them, also after a restart.
+Read the result with `DescribeSecurityGroups`; if an acknowledged write cannot
+be confirmed, read again instead of repeating the write. Deleting the group
+removes its tags.
+
+On the signed-in **VPC → Security groups** page, select an EC2-managed group
+and use **Tags** to add, edit or delete one tag at a time. The page reads the
+group's VPC before and after one native request, deletes only the value
+currently shown, and reports a change only after the readback also shows the
+same name, description and rules. While a tag change is in progress, the
+group's other controls are unavailable. CloudFormation-owned groups, and the
+**Resource details → Security groups** pane, show tags without an editor.
 
 ### Detached network ACL discovery and metadata
 

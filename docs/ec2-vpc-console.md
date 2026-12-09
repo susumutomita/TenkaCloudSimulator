@@ -13,7 +13,7 @@ still needs the server's IAM permission for each actual resource and operation.
 | Route tables | Tags, saved IPv4 routes, and subnet associations. Native operations are available where backed by the [route table](ec2-read-discovery.md#route-table-readback) and [route](ec2-native-default-route.md) APIs. [Tags on custom EC2-managed tables](ec2-read-discovery.md#native-route-table-tag-editing) can be edited; the main table keeps no tags. |
 | Internet gateways | [Regional inventory, detached creation/deletion, VPC attachment/detachment, and tags](ec2-internet-gateways.md#console-and-reference). Select a row and use **Actions**, as in the AWS console. CloudFormation-owned gateways remain read-only here. |
 | Network ACLs | [Detached custom ACLs only](ec2-detached-network-acls.md). No default ACL, rule editing, subnet association, or traffic filtering. |
-| Security groups | Select a VPC to see stored groups. [Native detached groups and supported TCP/IPv4 rules](ec2-read-discovery.md#security-group-readback) can be managed where advertised; CloudFormation groups are read-only here. |
+| Security groups | Select a VPC to see stored groups. [Native detached groups and supported TCP/IPv4 rules](ec2-read-discovery.md#security-group-readback) can be managed where advertised, including [their tags](ec2-read-discovery.md#native-security-group-tag-editing); CloudFormation groups are read-only here. |
 
 The links use the selected region. A resolved subnet can link to its actual
 route table and VPC. Route-table references only appear as links to destinations

@@ -145,7 +145,7 @@ jobs:
           tools/console/test/ec2-readonly.test.mjs tools/console/test/ec2-response.test.mjs
           tools/console/test/ec2-template-preview.test.mjs tools/console/test/ec2-native-subnets.test.mjs
           tools/console/test/ec2-internet-gateway-page.test.mjs tools/console/test/ec2-internet-gateway-tags.test.mjs tools/console/test/ec2-vpc-delete.test.mjs
-          tools/console/test/ec2-route-table-tags.test.mjs
+          tools/console/test/ec2-route-table-tags.test.mjs tools/console/test/ec2-security-group-tags.test.mjs
       - name: Check Go format, vet, modules, embedded assets and script gates
         run: |
           make format-check vet verify-assets test-scripts

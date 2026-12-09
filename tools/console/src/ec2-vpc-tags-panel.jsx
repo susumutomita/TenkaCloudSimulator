@@ -15,27 +15,31 @@ import {changeVpcTag,loadVpcTagSnapshot,validVpcTagKey,validVpcTagValue,vpcTagFa
 import {changeSubnetTag,loadSubnetTagSnapshot,subnetTagFailure} from './ec2-native-subnets.mjs';
 import {changeInternetGatewayTag,internetGatewayTagFailure,loadInternetGatewayTagSnapshot} from './ec2-internet-gateways.mjs';
 import {changeRouteTableTag,loadRouteTableTagSnapshot,routeTableTagFailure} from './ec2-route-table-tags.mjs';
+import {changeSecurityGroupTag,loadSecurityGroupTagSnapshot,securityGroupTagFailure} from './ec2-security-group-tags.mjs';
 
 const adapters={
   vpc:{load:loadVpcTagSnapshot,changeTag:changeVpcTag,failure:vpcTagFailure},
   subnet:{load:loadSubnetTagSnapshot,changeTag:changeSubnetTag,failure:subnetTagFailure},
   internetGateway:{load:loadInternetGatewayTagSnapshot,changeTag:changeInternetGatewayTag,failure:internetGatewayTagFailure},
   routeTable:{load:loadRouteTableTagSnapshot,changeTag:changeRouteTableTag,failure:routeTableTagFailure},
+  securityGroup:{load:loadSecurityGroupTagSnapshot,changeTag:changeSecurityGroupTag,failure:securityGroupTagFailure},
 };
 
-export default function VpcTagsPanel({vpc,subnet,internetGateway,routeTable,region,request,acquireWrite,writeBlocked,onConfirmed}) {
+export default function VpcTagsPanel({vpc,subnet,internetGateway,routeTable,securityGroup,region,request,acquireWrite,writeBlocked,onConfirmed}) {
   const {t}=useLocale();
-  const kind=subnet?'subnet':internetGateway?'internetGateway':routeTable?'routeTable':'vpc';
+  const kind=subnet?'subnet':internetGateway?'internetGateway':routeTable?'routeTable':securityGroup?'securityGroup':'vpc';
   const isSubnet=kind==='subnet';
-  const resource=subnet??internetGateway??routeTable??vpc;
+  const resource=subnet??internetGateway??routeTable??securityGroup??vpc;
   const id=resource.id;
   const managedBy=isSubnet?subnet.owner:resource.managedBy;
   // A gateway's attachment is part of the scope: attaching or detaching it
   // elsewhere reloads the editor instead of reusing an older snapshot.
-  const parent=subnet?.vpc??internetGateway?.vpc??routeTable?.vpc,cidr=subnet?.cidr,az=subnet?.az;
+  const parent=subnet?.vpc??internetGateway?.vpc??routeTable?.vpc??securityGroup?.vpc,cidr=subnet?.cidr??securityGroup?.cidr,az=subnet?.az;
+  const rulesEnabled=securityGroup?.rulesEnabled;
   const scope=useMemo(()=>({region,request,target:isSubnet?{id,owner:managedBy,vpc:parent,cidr,az}:
+      kind==='securityGroup'?{id,managedBy,vpc:parent,cidr,rulesEnabled}:
       kind==='internetGateway'||kind==='routeTable'?{id,managedBy,vpc:parent}:{id,managedBy}}),
-    [region,request,kind,isSubnet,id,managedBy,parent,cidr,az]);
+    [region,request,kind,isSubnet,id,managedBy,parent,cidr,az,rulesEnabled]);
   const {load,changeTag,failure}=adapters[kind];
   const text={
     vpc:{
@@ -61,6 +65,12 @@ export default function VpcTagsPanel({vpc,subnet,internetGateway,routeTable,regi
       limit:t('This route table already has 50 tags. Edit or remove one of them first.','このルートテーブルにはタグが 50 件あります。先に既存のタグを編集または削除してください。'),
       empty:t('No tags are saved for this route table.','このルートテーブルに保存済みのタグはありません。'),
       selected:t('Selected route table: ','選択済みルートテーブル: '),
+    },
+    securityGroup:{
+      foreign:t('This security group is not EC2-managed. Change its tags through its owner.','このセキュリティグループは EC2 管理ではありません。タグは管理元で変更してください。'),
+      limit:t('This security group already has 50 tags. Edit or remove one of them first.','このセキュリティグループにはタグが 50 件あります。先に既存のタグを編集または削除してください。'),
+      empty:t('No tags are saved for this security group.','このセキュリティグループに保存済みのタグはありません。'),
+      selected:t('Selected security group: ','選択済みセキュリティグループ: '),
     },
   }[kind];
   const active=useRef(null);

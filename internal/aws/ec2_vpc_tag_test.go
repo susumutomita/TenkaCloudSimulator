@@ -155,7 +155,7 @@ func TestEC2VPCTagValidationLimitsAndRollback(t *testing.T) {
 	for _, tc := range []struct {
 		key, value, reason string
 	}{
-		{"ResourceId.1", "sg-00000000", "InvalidVpcID.Malformed"}, {"ResourceId.2", id, "UnsupportedOperation"},
+		{"ResourceId.1", "eni-00000000", "InvalidVpcID.Malformed"}, {"ResourceId.2", id, "UnsupportedOperation"},
 		{"Tag.2.Key", "other", "UnsupportedOperation"}, {"Tag.1.Key", "", "InvalidParameterValue"},
 		{"Tag.1.Key", "AWS:system", "InvalidParameterValue"}, {"Tag.1.Key", strings.Repeat("日", 43), "InvalidParameterValue"},
 		{"Tag.1.Value", strings.Repeat("日", 86), "InvalidParameterValue"}, {"Tag.1.Value", "hi\x00", "InvalidParameterValue"},

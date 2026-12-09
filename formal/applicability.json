@@ -4,16 +4,16 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "4f65ef0eb37facae5a9d1e791b54ca418d35603ca43df6a9177df670c31b40db",
+      "sha256": "cefc5593a0f8817e496669de0c5d33cb80254b0bffb57336c5da6f4508a27890",
       "disposition": "formal-infrastructure",
-      "reason": "Runs the new default storage class console test and the internet gateway page and tag console tests in the existing native S3 and EC2 console steps; no gate is removed or weakened. Also runs the VPC deletion review console test in the same EC2 console step. Also runs the route table tag console unit test.",
+      "reason": "Runs the new default storage class console test and the internet gateway page and tag console tests in the existing native S3 and EC2 console steps; no gate is removed or weakened. Also runs the VPC deletion review console test in the same EC2 console step. Also runs the route table tag console unit test. Also runs the security group tag console unit test.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "640d90e968c507254d8e6bb05acde32b6c77bffedbf2f58d833dcc8197314608",
+      "sha256": "bf3e2cf30126974bf08810f842c6f869f010a9d1dbb2bf1e7ae18fbdcd4d97f5",
       "disposition": "documentation",
-      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, that lifecycle, tiers and pricing are not simulated, and links internet gateway tags. Links VPC deletion with a review of its components in the Console. Also links the custom route table tag documentation.",
+      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, that lifecycle, tiers and pricing are not simulated, and links internet gateway tags. Links VPC deletion with a review of its components in the Console. Also links the custom route table tag documentation. Also links the native security group tag documentation.",
       "models": []
     },
     {
@@ -25,9 +25,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d0d436934c1f01e0d32d7b4d35e09da8c5ee496ca639e44cef8f42263843b30b",
+      "sha256": "cd47b7e97d5949684ad41487cc3f9f8be8f08b2b7b6f4ce5f9c2c84c223db2a8",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing.",
       "models": []
     },
     {
@@ -39,16 +39,16 @@
     },
     {
       "path": "docs/ec2-read-discovery.md",
-      "sha256": "731e2151ba6852f06d7b95005b90107a20244c1ef3f6a9d3553b9d001445c0e2",
+      "sha256": "7d14f855173e2e97a07d96964e085ec1ac257b53a836ce6aa6b32e386056d81c",
       "disposition": "documentation",
-      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables.",
+      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables. Also documents tag editing on EC2-managed security groups.",
       "models": []
     },
     {
       "path": "docs/ec2-vpc-console.md",
-      "sha256": "607e443fbc10108c4d31a2e1bd202aa7ebe2f473590cd96557e4ea153e1c9b5d",
+      "sha256": "0ddad5d2c87bff3f2e7a59bc1537ffcc92d3c032bf44c352ac0663f73328fba5",
       "disposition": "documentation",
-      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab.",
+      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab. Also notes the security group tag editor.",
       "models": []
     },
     {
@@ -166,10 +166,17 @@
       "models": []
     },
     {
+      "path": "internal/aws/ec2_security_group_tag_test.go",
+      "sha256": "445350643126aad939a30469ed667e65555ef3bb75878ffae42f4f2eb435dea1",
+      "disposition": "test-support",
+      "reason": "Covers native security group tag admission, IAM, region and CloudFormation refusal, name and rule preservation, refusal atomicity, drift and restart.",
+      "models": []
+    },
+    {
       "path": "internal/aws/ec2_vpc_tag.go",
-      "sha256": "8b2050e6b8ef7b1a70fb4272cab0105c97037b89b305ff2da26615a71683f9b3",
+      "sha256": "5b4bc6a65e7b6e7eb074e1f460c2ac20f894f311dcf2646f6eb2a80564218f33",
       "disposition": "modeled",
-      "reason": "Dispatches the shared single-resource, single-tag native mutation to an internet gateway target and counts one changed row for it as for subnets. Also dispatches it to an EC2-managed custom route table; the main table and CloudFormation-owned tables are refused. The custom route table target relies on the native route table reader for saved tag validation.",
+      "reason": "Dispatches the shared single-resource, single-tag native mutation to an internet gateway target and counts one changed row for it as for subnets. Also dispatches it to an EC2-managed custom route table; the main table and CloudFormation-owned tables are refused. The custom route table target relies on the native route table reader for saved tag validation. Also dispatches it to an EC2-managed security group through the native group reader; CloudFormation-owned groups are refused.",
       "models": [
         {
           "id": "EC2NativeVPCTags",
@@ -179,9 +186,16 @@
             "AtomicTagCommit",
             "NonTagFrame"
           ],
-          "limits": "The model covers one VPC and one tag; the internet gateway target reuses the same admission, effect and one-row commit without a separate model. Gateway parsing, IAM on the exact gateway ARN and the unchanged attachment row are checked by internal/aws/ec2_internet_gateway_tag_test.go. The custom route table target also reuses that admission, effect and one-row commit without a separate model; the main-table refusal, IAM on the exact route table ARN and unchanged routes and associations are checked by internal/aws/ec2_route_table_tag_test.go."
+          "limits": "The model covers one VPC and one tag; the internet gateway target reuses the same admission, effect and one-row commit without a separate model. Gateway parsing, IAM on the exact gateway ARN and the unchanged attachment row are checked by internal/aws/ec2_internet_gateway_tag_test.go. The custom route table target also reuses that admission, effect and one-row commit without a separate model; the main-table refusal, IAM on the exact route table ARN and unchanged routes and associations are checked by internal/aws/ec2_route_table_tag_test.go. The security group target also reuses that admission, effect and one-row commit without a separate model; IAM on the exact security group ARN and unchanged name rows and rules are checked by internal/aws/ec2_security_group_tag_test.go."
         }
       ]
+    },
+    {
+      "path": "internal/aws/ec2_vpc_tag_test.go",
+      "sha256": "70d888cfb0be2d2db55d778e9f5189bc1e2a11d0e5c72c49e08cf668b1fca4e2",
+      "disposition": "test-support",
+      "reason": "Uses a network interface ID for the malformed-ID case now that security group IDs are tag targets.",
+      "models": []
     },
     {
       "path": "internal/aws/s3.go",
@@ -322,23 +336,23 @@
     },
     {
       "path": "internal/server/ec2_read_access_test.go",
-      "sha256": "f8ecebeb320f40afd09d1de969f2881ab06934e05e0f7d25141f0b691b54ec33",
+      "sha256": "72053207e04e102603f103ff4ac97e0913a1d181212d2b83653e73dfa68c211d",
       "disposition": "test-support",
-      "reason": "Expects the internet gateway tag profile in the EC2 capabilities. Also expects the route table tag profile.",
+      "reason": "Expects the internet gateway tag profile in the EC2 capabilities. Also expects the route table tag profile. Also expects the security group tag profile.",
       "models": []
     },
     {
       "path": "internal/server/ec2_security_groups_console_test.go",
-      "sha256": "f44d01ae361af2adc87452a344581aa65d976a286c0246c88ad76fb1aa1b6be6",
+      "sha256": "e834884c8db0dafff11411aa352fac5c8c5eb5ca98fbc5cd29bf433d791b8dbb",
       "disposition": "test-support",
-      "reason": "Pins the exact EC2 network capability set including the internet gateway tag profile. Also expects the route table tag profile.",
+      "reason": "Pins the exact EC2 network capability set including the internet gateway tag profile. Also expects the route table tag profile. Also expects the security group tag profile.",
       "models": []
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "158ddf1038d2dbbae6d78621af08f8a681208393b32e67a9bd997db906508b5a",
+      "sha256": "2f7b5443f6f4a7ae4aa02e52e8e96b53b2bd429ea70ab7b44e7f20ced4204384",
       "disposition": "modeled",
-      "reason": "Advertises GetBucketDefaultStorageClass and PutBucketDefaultStorageClass in the S3 capabilities and the single-native-internet-gateway EC2 tag profile. Also advertises the single-native-custom-route-table EC2 tag profile.",
+      "reason": "Advertises GetBucketDefaultStorageClass and PutBucketDefaultStorageClass in the S3 capabilities and the single-native-internet-gateway EC2 tag profile. Also advertises the single-native-custom-route-table EC2 tag profile. Also advertises the single-native-security-group EC2 tag profile and names route tables and security groups as tag targets.",
       "models": [
         {
           "id": "S3MultipartState",
@@ -354,7 +368,7 @@
             "VerifiedConsoleOutcome",
             "NoConfirmationRollback"
           ],
-          "limits": "Only advertises the internetGatewayTagMutationProfile capability and updates the unsupported list text; no request handling or state change. The console reads it through internetGatewayPageOperations, checked by tools/console/test/ec2-internet-gateway-tags.test.mjs. The routeTableTagMutationProfile capability is advertised the same way and read by routeTableTagsAvailable, checked by tools/console/test/ec2-route-table-tags.test.mjs."
+          "limits": "Only advertises the internetGatewayTagMutationProfile capability and updates the unsupported list text; no request handling or state change. The console reads it through internetGatewayPageOperations, checked by tools/console/test/ec2-internet-gateway-tags.test.mjs. The routeTableTagMutationProfile capability is advertised the same way and read by routeTableTagsAvailable, checked by tools/console/test/ec2-route-table-tags.test.mjs. The securityGroupTagMutationProfile capability is advertised the same way and read by securityGroupTagsAvailable, checked by tools/console/test/ec2-security-group-tags.test.mjs."
         }
       ]
     },
@@ -374,9 +388,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "2ba6b49749db251aee609ce8f684e1b61090524f4bf5078e868237db8eaa8ac2",
+      "sha256": "42103a55b28aba8577750912fa8ec093cf99db8b0c25326a969a73a7d99945ac",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -395,7 +409,7 @@
             "NoLocalDepartureDuringWrite",
             "CurrentWriteOwnsLease"
           ],
-          "limits": "Shared generated bundle: the model covers advertised routes, the view-wide write lease and verified display, not the gateway tag editor or menu reasons. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table Tags tab holds the same view-wide write lease; its tag editor is not modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs."
+          "limits": "Shared generated bundle: the model covers advertised routes, the view-wide write lease and verified display, not the gateway tag editor or menu reasons. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table Tags tab holds the same view-wide write lease; its tag editor is not modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs. The security group tag editor holds the same view-wide write lease; the editor itself is not modeled. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
         },
         {
           "id": "EC2NativeVPCTags",
@@ -404,7 +418,7 @@
             "VerifiedConsoleOutcome",
             "NoConfirmationRollback"
           ],
-          "limits": "Shared generated bundle: the tag editor reuses the VPC editor's exact request and confirmed outcome for a gateway; the gateway variant and its attachment fence are not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table variant reuses the same request and confirmed outcome for a custom table and is not separately modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs."
+          "limits": "Shared generated bundle: the tag editor reuses the VPC editor's exact request and confirmed outcome for a gateway; the gateway variant and its attachment fence are not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table variant reuses the same request and confirmed outcome for a custom table and is not separately modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs. The security group variant reuses the same request and confirmed outcome and is not separately modeled. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
         },
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -457,6 +471,13 @@
       "models": []
     },
     {
+      "path": "test/console/ec2_security_group_tags_browser.cjs",
+      "sha256": "cd081d432c8568f9a2657261a7afdb6c3fb02078fc449eea8831b4d6d9bc2b98",
+      "disposition": "test-support",
+      "reason": "Optional Chromium acceptance of the security group tag editor at two widths and locales with unchanged name, description, rules and peer group.",
+      "models": []
+    },
+    {
       "path": "test/console/ec2_vpc_delete_browser.cjs",
       "sha256": "84297b8e6f7e67a418086fa8a0a20d7f0e3055f0874b955827a5c237256d96a4",
       "disposition": "modeled",
@@ -493,9 +514,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "2af66a3a0dfa09eef2ba29498118e34431ef46095eaaabf08b76f9ec2072abe2",
+      "sha256": "4cfbbd8ad206f82fc0d5c52511b8d11372a7d9718d207149f351510a93d40877",
       "disposition": "modeled",
-      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources.",
+      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -525,9 +546,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b0b7d237137549a4a3230f2a071a797d6676467d165045ba81dbb86e12857d51",
+      "sha256": "66502b3f5369536d6a97e752dfb750efe3d1bedf5ee474356489bbb1d2bfa769",
       "disposition": "modeled",
-      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources.",
+      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -661,6 +682,28 @@
       "models": []
     },
     {
+      "path": "tools/console/src/ec2-security-group-tags.mjs",
+      "sha256": "f314d21ae13e4fccfd62aa823c6427c521ddeae4d773ab56f89ba0d40dc08d75",
+      "disposition": "presentation",
+      "reason": "Security group tag capability predicate, exact-group target, fresh pre-read, one CreateTags or DeleteTags request and exact-ID readback that also checks the group name, description and rules.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/ec2-security-groups-console.jsx",
+      "sha256": "df18eb643bd08f7298b890104f82c67ba7a0a16a6e91b5b8d94b57aff2915165",
+      "disposition": "modeled",
+      "reason": "Enables the security group tag editor only when the server advertises the security group tag profile and the selected profile is not stack read-only.",
+      "models": [
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly"
+          ],
+          "limits": "Only the capability gate is in scope here; the editor and its requests are not modeled. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
+        }
+      ]
+    },
+    {
       "path": "tools/console/src/ec2-vpc-delete-review.jsx",
       "sha256": "c75a099ad68d1934bc9845c68fac38b52c854ae2fb02366502e17b63d6415ba0",
       "disposition": "modeled",
@@ -703,10 +746,36 @@
       ]
     },
     {
-      "path": "tools/console/src/ec2-vpc-tags-panel.jsx",
-      "sha256": "56e49d0cd2562512a353a93b8b33a43676e197dbc70487e2a9082fcdae05311d",
+      "path": "tools/console/src/ec2-vpc-security-groups.jsx",
+      "sha256": "81d05a195cad5c1231bb2f817aa522be1e0600c4052ced4d08c7573f4bc257d2",
       "disposition": "modeled",
-      "reason": "Lets the shared tag editor target an internet gateway, keeping VPC and subnet text unchanged. Also targets a custom route table with its own text.",
+      "reason": "Shows the shared tag editor for a selected EC2-managed security group when tag editing is advertised, and holds the page write lease while a tag change is in flight.",
+      "models": [
+        {
+          "id": "EC2DetachedNetworkConsole",
+          "properties": [
+            "VerifiedWriteOnly",
+            "LeaseUntilReadback",
+            "SiblingLeasePreserved"
+          ],
+          "limits": "The tag editor takes the same page write lease as rule edits and releases it only after its exact-ID readback; the tag request and readback are not modeled here. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
+        },
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "The editor is mounted only when the security group tag profile is advertised; refresh is disabled while a tag change holds the lease. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-tags-panel.jsx",
+      "sha256": "0499041dd56aabdebe3c52a97078dbcdaa656eaf93241ecc7efb51df749ac37a",
+      "disposition": "modeled",
+      "reason": "Lets the shared tag editor target an internet gateway, keeping VPC and subnet text unchanged. Also targets a custom route table with its own text. Also targets a security group with its own text.",
       "models": [
         {
           "id": "EC2NativeVPCTags",
@@ -715,7 +784,7 @@
             "VerifiedConsoleOutcome",
             "NoConfirmationRollback"
           ],
-          "limits": "The gateway variant reuses the same one-tag request, confirmation and no-rollback behavior through its own adapter; it is not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table variant reuses the same behavior through its own adapter and is not separately modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs."
+          "limits": "The gateway variant reuses the same one-tag request, confirmation and no-rollback behavior through its own adapter; it is not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs. The route table variant reuses the same behavior through its own adapter and is not separately modeled. Checked by internal/aws/ec2_route_table_tag_test.go, tools/console/test/ec2-route-table-tags.test.mjs and the Chromium run test/console/ec2_route_table_tags_browser.cjs. The security group variant reuses the same behavior through its own adapter and is not separately modeled. Checked by internal/aws/ec2_security_group_tag_test.go, tools/console/test/ec2-security-group-tags.test.mjs and the Chromium run test/console/ec2_security_group_tags_browser.cjs."
         }
       ]
     },
@@ -759,6 +828,13 @@
       "sha256": "06821217f1e0626f3699ead65417ef809b2259b3d62629838789b2ef325cdb08",
       "disposition": "presentation",
       "reason": "Checks the route table tag capability predicate, main-table exclusion, exact wire requests, fail-closed readback and failure categories.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-security-group-tags.test.mjs",
+      "sha256": "947b38a81db2b2756187967e9fed1778179ba3391777af36656ea6eb617a9aeb",
+      "disposition": "presentation",
+      "reason": "Checks the security group tag capability predicate, exact wire requests, fail-closed readback including unchanged rules and failure categories.",
       "models": []
     },
     {
