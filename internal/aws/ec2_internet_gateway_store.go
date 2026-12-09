@@ -77,6 +77,32 @@ func ensureNativeInternetGatewayUnclaimed(ctx context.Context, tx *sql.Tx, regio
 	return nil
 }
 
+// readNativeInternetGatewayTagTarget admits a tag change only for a saved,
+// unclaimed EC2-owned gateway whose exact stored document still decodes. The
+// tag update rewrites that one row; attachment link rows and routes are
+// separate rows and keep their own state.
+func readNativeInternetGatewayTagTarget(ctx context.Context, tx *sql.Tx, region, id string) (EC2NetworkResource, string, error) {
+	row, err := networkRead(ctx, tx, region, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Kind != ec2RTGateway {
+		return row, "", missingInternetGatewayID()
+	}
+	if err != nil {
+		return row, "", err
+	}
+	if row.StackID != ec2NativeOwner {
+		return row, "", ec2Invalid("UnsupportedOperation", "Native tag operations cannot change a CloudFormation-owned internet gateway.")
+	}
+	if !validInternetGatewayRow(row) || !validNativeEC2Tags(row.Tags) {
+		return row, "", errNativeEC2TagState
+	}
+	if err := ensureNativeInternetGatewayUnclaimed(ctx, tx, region, id, nil); errors.Is(err, errEC2InternetGatewayState) {
+		return row, "", errNativeEC2TagState
+	} else if err != nil {
+		return row, "", err
+	}
+	return exactNativeTagDocument(ctx, tx, row)
+}
+
 func internetGatewayHasDependents(ctx context.Context, tx *sql.Tx, region, id, except string) (bool, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM aws_ec2_network_resources WHERE region=?
 		AND (kind IN (?,?) OR id GLOB ? OR id GLOB ?) ORDER BY id LIMIT 1001`, region, ec2RTAttachment, ec2Route,

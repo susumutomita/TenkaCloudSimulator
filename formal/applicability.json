@@ -4,23 +4,44 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5ec4ef48e2f86725c7c912a5fca4ce2e6532eb04d80350549f5df1f7df1d28b3",
+      "sha256": "da9b9dee43df37c115e0933f27155b375a16479e90e10233b7410c22bea6f00a",
       "disposition": "formal-infrastructure",
-      "reason": "Runs the new console unit test for the default storage class parser in the existing native S3 console step; no gate is removed or weakened.",
+      "reason": "Runs the new default storage class console test and the internet gateway page and tag console tests in the existing native S3 and EC2 console steps; no gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "032dbc43bc4f93140b79809a2516047130685b6d5d9a5a6f0dcb280a8da94be5",
+      "sha256": "da2b662dd2f80d31a6b5b08f454c90a5f4384e2bd41abed1bb8c29eb86e386d1",
       "disposition": "documentation",
-      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, and that lifecycle, tiers and pricing are not simulated.",
+      "reason": "Describes the saved bucket default storage class and explicit STANDARD/INTELLIGENT_TIERING writes, that lifecycle, tiers and pricing are not simulated, and links internet gateway tags.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "cfde929561fe752ee4c6866216630095626b643fb3d1d621ad313a66b1c13aeb",
+      "sha256": "238074cce29bd6498a697e58f5345749d6c19bdf11c81c3f14915c757856a0f7",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list.",
+      "models": []
+    },
+    {
+      "path": "docs/ec2-internet-gateways.md",
+      "sha256": "331aa61c258427e9e4748ab9698a4e6e19d1c7d6adca0b8634e6b1de36ad75de",
+      "disposition": "documentation",
+      "reason": "Documents CreateTags and DeleteTags on EC2-owned internet gateways, the Actions menu and tag editor, and the optional Chromium acceptance.",
+      "models": []
+    },
+    {
+      "path": "docs/ec2-read-discovery.md",
+      "sha256": "18074758767cf6a379cbfd7800f7088ccad0276895134550aaf5c7605b86905c",
+      "disposition": "documentation",
+      "reason": "Lists the internet gateway as an additional native tag target.",
+      "models": []
+    },
+    {
+      "path": "docs/ec2-vpc-console.md",
+      "sha256": "70011c8cfbc4d010f40cbd4bac76ccd2a5e63620954d921a87f6ff3d8ef4faab",
+      "disposition": "documentation",
+      "reason": "Notes tags and the Actions menu for the Internet gateways page.",
       "models": []
     },
     {
@@ -43,6 +64,47 @@
       "disposition": "documentation",
       "reason": "Adds the two operations to the declared S3 subset.",
       "models": []
+    },
+    {
+      "path": "internal/aws/ec2_internet_gateway_store.go",
+      "sha256": "13fd338bc6bffffd3543d0c5adf35fadf150558c68c58225ee5f8ca91f8ee64d",
+      "disposition": "modeled",
+      "reason": "Adds the tag target read for one saved, unclaimed EC2-owned internet gateway.",
+      "models": [
+        {
+          "id": "EC2InternetGatewayLifecycle",
+          "properties": [
+            "NativeOwnership",
+            "DependentRowsPreserved"
+          ],
+          "limits": "The lifecycle model covers native ownership and preserved dependent rows for allocation and cleanup; the tag change itself is not a modeled transition. Stack ownership refusal, attachment preservation, exact IAM ARN, refusal atomicity, stored drift and restart persistence are checked by internal/aws/ec2_internet_gateway_tag_test.go."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_internet_gateway_tag_test.go",
+      "sha256": "72e6029ce0c1cce53289a28e006c641c9cd3eec5fa5458122cb12210e172ed15",
+      "disposition": "test-support",
+      "reason": "Covers native internet gateway tag admission, IAM, ownership, attachment preservation, refusal atomicity, drift and restart.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_vpc_tag.go",
+      "sha256": "8b2b11a6766e520cc91054a2bdad8f64cea0fcbb93b31b039a967397a9aee1bc",
+      "disposition": "modeled",
+      "reason": "Dispatches the shared single-resource, single-tag native mutation to an internet gateway target and counts one changed row for it as for subnets.",
+      "models": [
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "ExactNativeAdmission",
+            "ExactTagEffect",
+            "AtomicTagCommit",
+            "NonTagFrame"
+          ],
+          "limits": "The model covers one VPC and one tag; the internet gateway target reuses the same admission, effect and one-row commit without a separate model. Gateway parsing, IAM on the exact gateway ARN and the unchanged attachment row are checked by internal/aws/ec2_internet_gateway_tag_test.go."
+        }
+      ]
     },
     {
       "path": "internal/aws/s3.go",
@@ -175,10 +237,24 @@
       "models": []
     },
     {
+      "path": "internal/server/ec2_read_access_test.go",
+      "sha256": "2d2424621bc674fd4ca3fef50e9e2b18d2cef4ba9b64e0eb523a23f719807790",
+      "disposition": "test-support",
+      "reason": "Expects the internet gateway tag profile in the EC2 capabilities.",
+      "models": []
+    },
+    {
+      "path": "internal/server/ec2_security_groups_console_test.go",
+      "sha256": "bbc6fb695102492f54bbf4ae04af6529b29ee55905748a16a3d06727ae79d96d",
+      "disposition": "test-support",
+      "reason": "Pins the exact EC2 network capability set including the internet gateway tag profile.",
+      "models": []
+    },
+    {
       "path": "internal/server/server.go",
-      "sha256": "b40eeac8e87e9616cb3e06f6bb914b3334b8536284eba75e6b255f456a534dd6",
+      "sha256": "36330f8b42a4dc54bd655699f80f43499af9f0a1f5ed5ddcb99f94f79b525e8b",
       "disposition": "modeled",
-      "reason": "Advertises GetBucketDefaultStorageClass and PutBucketDefaultStorageClass in the S3 capabilities.",
+      "reason": "Advertises GetBucketDefaultStorageClass and PutBucketDefaultStorageClass in the S3 capabilities and the single-native-internet-gateway EC2 tag profile.",
       "models": [
         {
           "id": "S3MultipartState",
@@ -186,6 +262,15 @@
             "RefusalAtomic"
           ],
           "limits": "Only lists the two new operation names in the S3 capability document; no request handling or state change."
+        },
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "ExactConsoleRequest",
+            "VerifiedConsoleOutcome",
+            "NoConfirmationRollback"
+          ],
+          "limits": "Only advertises the internetGatewayTagMutationProfile capability and updates the unsupported list text; no request handling or state change. The console reads it through internetGatewayPageOperations, checked by tools/console/test/ec2-internet-gateway-tags.test.mjs."
         }
       ]
     },
@@ -198,9 +283,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8c907919d5d62ce4afdd191cab06701cfaac25e77885f5572bfe602babb252d5",
+      "sha256": "12019200d80d7ca296edc2d2a06a7255c98f766ef956b124e46342a5c6c064f1",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -210,8 +295,41 @@
             "NoMutationReplay"
           ],
           "limits": "This shared generated bundle preserves the parent S3 multipart console model scope; that model does not describe unrelated sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py."
+        },
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly",
+            "VerifiedDisplay",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "Shared generated bundle: the model covers advertised routes, the view-wide write lease and verified display, not the gateway tag editor or menu reasons. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        },
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "ExactConsoleRequest",
+            "VerifiedConsoleOutcome",
+            "NoConfirmationRollback"
+          ],
+          "limits": "Shared generated bundle: the tag editor reuses the VPC editor's exact request and confirmed outcome for a gateway; the gateway variant and its attachment fence are not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
         }
       ]
+    },
+    {
+      "path": "test/console/ec2_internet_gateway_actions_browser.cjs",
+      "sha256": "29b48587b9d40b585239ca4b5eda4559712ff0b3a085ecfa38e219778d7a067c",
+      "disposition": "test-support",
+      "reason": "Optional Chromium acceptance of the gateway Actions menu and tag editor at two widths and locales.",
+      "models": []
+    },
+    {
+      "path": "test/console/ec2_internet_gateway_sdk.py",
+      "sha256": "973470562d6f27daa22ccbc52e401e98a0b0d1c1bc31067310442e652cf7869f",
+      "disposition": "test-support",
+      "reason": "Adds a pinned boto3 tag round trip on an attached native gateway and the stack-owned refusal.",
+      "models": []
     },
     {
       "path": "test/e2e/requirements-s3-default-storage-class.txt",
@@ -229,7 +347,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "eaa18500e5afd8ee6ebd9037ee187eac07addce62a7fd8a78b70fc9396471b1d",
+      "sha256": "4b2c0d7fa2742ad3d08eab1260af5c17bf20f7e8b2c5e46df53c2e39beba0f18",
       "disposition": "modeled",
       "reason": "Regenerated bundle digest for the updated console sources.",
       "models": [
@@ -242,15 +360,15 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "Regenerated digest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py."
+          "limits": "Regenerated digest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py. The internet gateway Actions menu and tag editor are not catalog views. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "397ddc3548eda49cfdb108a7d1cd7b93069e80cb53a674552c50396248f761a1",
+      "sha256": "b61845dd62d1d7ef6b5d6234e24ce649f71857add595002acac2c2ad128bc2de",
       "disposition": "modeled",
-      "reason": "Regenerated bundle input manifest including the new console sources.",
+      "reason": "Regenerated bundle inputs for the updated console sources.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -261,7 +379,76 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "Regenerated input manifest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py."
+          "limits": "Regenerated input manifest for the shared bundle; it preserves the parent model scope only. View acceptance and write sequencing of catalog views, not S3 sections. The Default storage class section itself is not modeled: its single PUT, the re-read before the saved notice, refusal display and both locales are checked by tools/console/test/s3-default-storage-class.test.mjs and the Playwright phase of test/e2e/s3_default_storage_class.py. The internet gateway Actions menu and tag editor are not catalog views. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-internet-gateway-console.mjs",
+      "sha256": "04ad49b104814f4c8ce9ca7e3d7c91e91e23c4ceac1ab00061845afe9fccb776",
+      "disposition": "modeled",
+      "reason": "Derives whether the gateway tag editor is advertised from the capability profile and both tag operations.",
+      "models": [
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly",
+            "VerifiedDisplay",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "Covers that an unadvertised capability shows no action; the tag profile predicate itself is checked by tools/console/test/ec2-internet-gateway-tags.test.mjs and tools/console/test/ec2-vpc-navigation.test.mjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-internet-gateway-page.jsx",
+      "sha256": "ccc62fdf6ea77823687083c090a8957ec518f092f2aba4d86d2698fd0f992d5b",
+      "disposition": "modeled",
+      "reason": "Adds single selection and an Actions menu to the gateway list, a detach-before-delete hint, and the tag editor under the details, sharing the view write lease.",
+      "models": [
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly",
+            "VerifiedDisplay",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "Covers advertised actions, one view-wide write lease that blocks departure during a write, and verified display; the selected-row binding and disabled reasons are not modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-internet-gateways.mjs",
+      "sha256": "2654e371bae47e6565a6063dc46454a59d90d5da393e2342c872c0eb520184d1",
+      "disposition": "modeled",
+      "reason": "Adds the exact-gateway tag snapshot and one-tag change with fresh pre-read, attachment fence and durable readback.",
+      "models": [
+        {
+          "id": "EC2InternetGatewayAttachment",
+          "properties": [
+            "ReadbackFence",
+            "ConfirmedNotice"
+          ],
+          "limits": "The attachment model fences notices on readback for attach and detach; the tag change reuses that discipline for one gateway and checks its attachment is unchanged, but is not a modeled transition. Checked by tools/console/test/ec2-internet-gateway-tags.test.mjs."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-tags-panel.jsx",
+      "sha256": "072188033900753d5aa05f4ed6d420262f2a95d53756f9a7921214c72f980795",
+      "disposition": "modeled",
+      "reason": "Lets the shared tag editor target an internet gateway, keeping VPC and subnet text unchanged.",
+      "models": [
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "ExactConsoleRequest",
+            "VerifiedConsoleOutcome",
+            "NoConfirmationRollback"
+          ],
+          "limits": "The gateway variant reuses the same one-tag request, confirmation and no-rollback behavior through its own adapter; it is not separately modeled. The Internet gateways list selection, Actions menu reasons and tag editor are checked by tools/console/test/ec2-internet-gateway-page.test.mjs, tools/console/test/ec2-internet-gateway-tags.test.mjs and the Chromium run test/console/ec2_internet_gateway_actions_browser.cjs."
         }
       ]
     },
@@ -285,6 +472,38 @@
       "disposition": "presentation",
       "reason": "Mounts the new section on the bucket Properties tab and disables other settings while it saves.",
       "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-internet-gateway-page.test.mjs",
+      "sha256": "33a449262354744099e48f5e7fbcc1bbf28793c1b83e9a6e91e6b69e65a43e3f",
+      "disposition": "presentation",
+      "reason": "Checks that the gateway inventory offers single selection only when the page asks for it.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-internet-gateway-tags.test.mjs",
+      "sha256": "3d19abf00fe76c1ea6fc4f8531412291a8ebd9d4bb7d8d13332a30633a01e3bc",
+      "disposition": "presentation",
+      "reason": "Checks the gateway tag capability predicate, exact wire requests, fail-closed readback and failure categories.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-vpc-navigation.test.mjs",
+      "sha256": "1c81f8c3b00e461d6908939f37f76bf824c7e46ad3d111ee640f06000d52aa3c",
+      "disposition": "modeled",
+      "reason": "Expects the new tags field of internetGatewayPageOperations.",
+      "models": [
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "AdvertisedOnly",
+            "VerifiedDisplay",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "Only updates expected capability-derived operation flags; it does not test model transitions."
+        }
+      ]
     },
     {
       "path": "tools/console/test/s3-default-storage-class.test.mjs",

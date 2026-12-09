@@ -104,3 +104,16 @@ test('real Cloudscape view has a labeled search, state and VPC columns, and sepa
   for (const value of ['Gateway details','Attached VPC','Customer network',a.id,a.vpc]) assert.ok(detail.includes(value),value);
   assert.doesNotMatch(detail,/East Transit/);
 });
+
+test('the inventory offers single selection for the Actions menu only when the page asks for it',()=>{
+  const props={rows:list,vpcs:networking,filter:'',page:1,busy:false,open:()=>{},setFilter:()=>{},setPage:()=>{}};
+  const plain=renderToStaticMarkup(createElement(Inventory,props));
+  assert.doesNotMatch(plain,/type="radio"/);
+  const selectable=renderToStaticMarkup(createElement(Inventory,{...props,selected:b,onSelect:()=>{}}));
+  assert.equal(selectable.match(/type="radio"/g)?.length,list.length);
+  for (const row of list) assert.ok(selectable.includes('Select gateway '+row.id),row.id);
+  assert.ok(selectable.includes('Select an internet gateway'));
+  const checked=[...selectable.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map(([tag])=>tag).filter(tag=>/\schecked=/.test(tag));
+  assert.equal(checked.length,1);
+  assert.ok(checked[0].includes('Select gateway '+b.id));
+});

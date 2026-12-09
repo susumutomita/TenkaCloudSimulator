@@ -94,6 +94,7 @@ def sdk_check(binary):
                 assert all(action in spec['operations'] for action in OPERATIONS)
                 assert spec['internetGatewayLifecycle'] == OPERATIONS
                 assert spec['internetGatewayPageLimit'] == 100
+                assert spec['internetGatewayTagMutationProfile'] == 'single-native-internet-gateway'
                 assert spec['describeSelectors']['DescribeInternetGateways'] == ['InternetGatewayId.N', 'MaxResults', 'NextToken']
                 assert 'ReplaceRoute' not in spec['operations'] and 'RunInstances' not in spec['operations']
                 a = sdk(ax, ap, at)
@@ -179,6 +180,16 @@ def sdk_check(binary):
                 reject(linked_actor.detach_internet_gateway, 'DryRunOperation', DryRun=True, **pair)
                 reject(a.delete_vpc, 'DependencyViolation', VpcId=vpc)
                 reject(a.delete_internet_gateway, 'DependencyViolation', InternetGatewayId=native)
+                # One standalone tag on an attached native gateway keeps the
+                # attachment; a stack-owned gateway keeps its tags.
+                team = [{'Key': 'Team', 'Value': '東 & west'}]
+                assert a.create_tags(Resources=[native], Tags=team)['ResponseMetadata']['HTTPStatusCode'] == 200
+                tagged = a.describe_internet_gateways(InternetGatewayIds=[native])['InternetGateways']
+                assert tagged == [{**attached, 'Tags': attached['Tags'] + team}]
+                reject(a.create_tags, 'UnsupportedOperation', Resources=[g], Tags=team)
+                reject(a.create_tags, NOT_FOUND, Resources=['igw-' + '0' * 17], Tags=team)
+                reject(editor.delete_tags, 'UnauthorizedOperation', Resources=[native], Tags=team)
+                assert a.delete_tags(Resources=[native], Tags=team)['ResponseMetadata']['HTTPStatusCode'] == 200
                 assert a.describe_internet_gateways(InternetGatewayIds=[native])['InternetGateways'] == [attached]
                 assert inventory(a) == persisted and inventory(other) == other_before
                 assert a.describe_route_tables()['RouteTables'] == expected_routes
@@ -213,7 +224,7 @@ def sdk_check(binary):
             other.delete_internet_gateway(InternetGatewayId=other_id)
             other.delete_vpc(VpcId=other_vpc)
             assert not inventory(other) and not other.describe_vpcs()['Vpcs']
-    print('PASS pinned boto3 EC2/CFN: create, pair IAM and DryRun, one-to-one attach/detach and readback, dependent parent refusal, page fence, restart, two stores and cleanup.')
+    print('PASS pinned boto3 EC2/CFN: create, pair IAM and DryRun, one-to-one attach/detach and readback, standalone tags, dependent parent refusal, page fence, restart, two stores and cleanup.')
 
 
 def check_reference(local, cookie, expected):

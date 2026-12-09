@@ -62,7 +62,7 @@ test('ordinary authenticated read disclosure excludes handoff and requires exact
 });
 
 test('gateway operations require both the declared lifecycle operation and the selected read support',()=>{
-  assert.deepEqual(internetGatewayPageOperations(cap(),true),{read:true,vpcs:true,create:true,delete:true,attach:true,detach:true});
+  assert.deepEqual(internetGatewayPageOperations(cap(),true),{read:true,vpcs:true,create:true,delete:true,attach:true,detach:true,tags:false});
   for(const [field,action] of Object.entries({create:'CreateInternetGateway',delete:'DeleteInternetGateway',
     attach:'AttachInternetGateway',detach:'DetachInternetGateway'})){
     for(const changed of ['operations','internetGatewayLifecycle']){
@@ -72,7 +72,7 @@ test('gateway operations require both the declared lifecycle operation and the s
     }
   }
   const noVpc=internetGatewayPageOperations(cap({operations:operations.filter(op=>op!=='DescribeVpcs')}),true);
-  assert.deepEqual(noVpc,{read:true,vpcs:false,create:true,delete:true,attach:false,detach:false});
+  assert.deepEqual(noVpc,{read:true,vpcs:false,create:true,delete:true,attach:false,detach:false,tags:false});
   assert.deepEqual(internetGatewayPageOperations(cap({internetGatewayPageLimit:1000}),true),
-    {read:false,vpcs:false,create:false,delete:false,attach:false,detach:false});
+    {read:false,vpcs:false,create:false,delete:false,attach:false,detach:false,tags:false});
 });

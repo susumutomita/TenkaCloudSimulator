@@ -69,7 +69,7 @@ at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
 XML text, reserved case-insensitive `aws:` keys, additional tags or resource
 IDs and `DryRun=true` are refused. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag target is an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing). There is no general `DescribeTags` or bulk tag editing.
+The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing) and an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags). There is no general `DescribeTags` or bulk tag editing.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot

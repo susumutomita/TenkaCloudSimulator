@@ -105,33 +105,35 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 	w = request("GET", "/_simulator/v1/capabilities", "", operator, nil)
 	var caps struct {
 		Services map[string]struct {
-			VpcTagMutationProfile            string              `json:"vpcTagMutationProfile"`
-			SubnetTagMutationProfile         string              `json:"subnetTagMutationProfile"`
-			Console                          bool                `json:"console"`
-			ReadOnly                         bool                `json:"readOnly"`
-			SessionCredentials               bool                `json:"sessionCredentials"`
-			Operations                       []string            `json:"operations"`
-			Pagination                       bool                `json:"pagination"`
-			Filters                          bool                `json:"filters"`
-			ResourceLimit                    int                 `json:"resourceLimit"`
-			DescribeSelectors                map[string][]string `json:"describeSelectors"`
-			DetachedConfigurationOnly        []string            `json:"detachedConfigurationOnly"`
-			DetachedSecurityGroupRuleProfile string              `json:"detachedSecurityGroupRuleProfile"`
-			DetachedSecurityGroupRules       int                 `json:"detachedSecurityGroupRulesPerDirection"`
-			InternetGatewayLifecycle         []string            `json:"internetGatewayLifecycle"`
-			InternetGatewayPageLimit         int                 `json:"internetGatewayPageLimit"`
-			RouteTableLifecycle              []string            `json:"routeTableLifecycle"`
-			RouteTableAssociationLifecycle   []string            `json:"routeTableAssociationLifecycle"`
-			RouteTableAssociationReplacement string              `json:"routeTableAssociationReplacement"`
-			DefaultRouteLifecycle            []string            `json:"defaultRouteLifecycle"`
-			IPv4RoutesPerTable               int                 `json:"ipv4RoutesPerTable"`
+			VpcTagMutationProfile             string              `json:"vpcTagMutationProfile"`
+			SubnetTagMutationProfile          string              `json:"subnetTagMutationProfile"`
+			InternetGatewayTagMutationProfile string              `json:"internetGatewayTagMutationProfile"`
+			Console                           bool                `json:"console"`
+			ReadOnly                          bool                `json:"readOnly"`
+			SessionCredentials                bool                `json:"sessionCredentials"`
+			Operations                        []string            `json:"operations"`
+			Pagination                        bool                `json:"pagination"`
+			Filters                           bool                `json:"filters"`
+			ResourceLimit                     int                 `json:"resourceLimit"`
+			DescribeSelectors                 map[string][]string `json:"describeSelectors"`
+			DetachedConfigurationOnly         []string            `json:"detachedConfigurationOnly"`
+			DetachedSecurityGroupRuleProfile  string              `json:"detachedSecurityGroupRuleProfile"`
+			DetachedSecurityGroupRules        int                 `json:"detachedSecurityGroupRulesPerDirection"`
+			InternetGatewayLifecycle          []string            `json:"internetGatewayLifecycle"`
+			InternetGatewayPageLimit          int                 `json:"internetGatewayPageLimit"`
+			RouteTableLifecycle               []string            `json:"routeTableLifecycle"`
+			RouteTableAssociationLifecycle    []string            `json:"routeTableAssociationLifecycle"`
+			RouteTableAssociationReplacement  string              `json:"routeTableAssociationReplacement"`
+			DefaultRouteLifecycle             []string            `json:"defaultRouteLifecycle"`
+			IPv4RoutesPerTable                int                 `json:"ipv4RoutesPerTable"`
 		} `json:"services"`
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &caps) != nil {
 		t.Fatal("capabilities unavailable", w.Code)
 	}
 	ec2, exists := caps.Services["ec2"]
-	if !exists || !ec2.Console || ec2.ReadOnly || ec2.SessionCredentials || ec2.VpcTagMutationProfile != "single-native-vpc" || ec2.SubnetTagMutationProfile != "single-native-subnet" {
+	if !exists || !ec2.Console || ec2.ReadOnly || ec2.SessionCredentials || ec2.VpcTagMutationProfile != "single-native-vpc" || ec2.SubnetTagMutationProfile != "single-native-subnet" ||
+		ec2.InternetGatewayTagMutationProfile != "single-native-internet-gateway" {
 		t.Fatalf("unexpected EC2 access capabilities: %+v", ec2)
 	}
 	// The expected public subset is independent of the provider's registration.

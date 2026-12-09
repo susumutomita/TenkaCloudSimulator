@@ -162,7 +162,7 @@ console, CloudFormation adapter or Challenge integration.
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
   [VPC DNS settings through the EC2 Query API and console](docs/ec2-vpc-dns-attributes.md),
   [read-only Resource map for a selected VPC](docs/ec2-vpc-console.md#read-only-resource-map),
-  [local internet gateway allocation and VPC attachment in SDK and Console](docs/ec2-internet-gateways.md),
+  [local internet gateway allocation, VPC attachment and tags in SDK and Console](docs/ec2-internet-gateways.md),
   [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),
   [native IPv4 route configuration](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),

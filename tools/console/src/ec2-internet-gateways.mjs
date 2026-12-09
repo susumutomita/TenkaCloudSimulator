@@ -54,7 +54,11 @@ function list(node,bound) {
   return found;
 }
 
-function gateway(node) {
+function validTagKey(key) {
+  return typeof key==='string'&&key!==''&&bytes.encode(key).length<=128&&!key.toLowerCase().startsWith('aws:')&&!forbiddenXml.test(key);
+}
+
+function gateway(node,retainTags=false) {
   const f=members(node,['internetGatewayId','ownerId','attachmentSet','tagSet','simulatorManagedBy']);
   const id=text(f.get('internetGatewayId')),managedBy=text(f.get('simulatorManagedBy'));
   if (!exact(id,gatewayPattern)||text(f.get('ownerId'))!=='000000000000'||!['ec2','cloudformation'].includes(managedBy)) invalid();
@@ -68,14 +72,17 @@ function gateway(node) {
   const tags=new Map();
   for (const item of list(f.get('tagSet'),50)) {
     const tag=members(item,['key','value']),key=text(tag.get('key')),value=text(tag.get('value'));
-    if (!key||bytes.encode(key).length>128||key.toLowerCase().startsWith('aws:')||
-        forbiddenXml.test(key)||tags.has(key)||!validInternetGatewayName(value)) invalid();
+    if (!validTagKey(key)||tags.has(key)||!validInternetGatewayName(value)) invalid();
     tags.set(key,value);
   }
-  return Object.freeze({id,managedBy,vpc,name:tags.get('Name')??'',tagCount:tags.size});
+  const row={id,managedBy,vpc,name:tags.get('Name')??'',tagCount:tags.size};
+  // The inventory projects only display fields; the tag editor alone keeps
+  // the exact ordered pairs of the one gateway it reads back.
+  if (retainTags) row.tags=Object.freeze([...tags].map(([key,value])=>Object.freeze({key,value})));
+  return Object.freeze(row);
 }
 
-async function send(request,region,action,params,signal) {
+async function send(request,region,action,params,signal,parse=xml) {
   if (!exact(region,/^[a-z]{2}(?:-[a-z0-9]+)+-[0-9]+$/)||region.length>32) invalid();
   signal?.throwIfAborted();
   const response=await request('/',{
@@ -100,7 +107,7 @@ async function send(request,region,action,params,signal) {
       raw+=decoder.decode(chunk.value,{stream:true});
     }
     signal?.throwIfAborted();
-    const document=xml(raw+decoder.decode()),root=document.documentElement;
+    const document=parse(raw+decoder.decode()),root=document?.documentElement;
     if (document.doctype||root?.namespaceURI!==ns||root.localName!==action+'Response') invalid();
     const member=action==='CreateInternetGateway'?'internetGateway':action==='DescribeInternetGateways'?'internetGatewaySet':'return';
     const describing=action==='DescribeInternetGateways';
@@ -190,6 +197,60 @@ export async function changeInternetGatewayAttachment(request,region,row,vpc,att
   const rows=await describeInternetGateways(request,region,signal);
   if (!matches(rows.find(found=>found.id===row.id))) invalid();
   return {id:row.id,vpc,rows};
+}
+
+const tagScopes=new WeakMap();
+const tagLimit='Internet gateway tag limit reached.';
+const tagError=()=>{throw Error('Could not verify the saved tags for this internet gateway.');};
+
+function tagScope(request,region,target) {
+  if (typeof request!=='function'||!exact(region,/^[a-z]{2}(?:-[a-z0-9]+)+-[0-9]+$/)||region.length>32||
+      !exact(target?.id,gatewayPattern)||target.managedBy!=='ec2'||!(target.vpc===''||validInternetGatewayVPC(target.vpc))) tagError();
+  return Object.freeze({request,region,id:target.id,vpc:target.vpc});
+}
+
+async function readTags(scope,{signal,parse=xml}={}) {
+  const {node,token}=await send(scope.request,scope.region,'DescribeInternetGateways',{'InternetGatewayId.1':scope.id},signal,parse);
+  const items=list(node,1);
+  if (items.length!==1||token!==null) tagError();
+  const row=gateway(items[0],true);
+  // The attachment is a separate saved row: a tag edit must leave it exactly
+  // as the editor last observed it.
+  if (row.id!==scope.id||row.managedBy!=='ec2'||row.vpc!==scope.vpc) tagError();
+  const snapshot=Object.freeze({id:row.id,managedBy:'ec2',vpc:row.vpc,tags:row.tags});
+  tagScopes.set(snapshot,scope);
+  return snapshot;
+}
+
+export const loadInternetGatewayTagSnapshot=async (request,region,target,options)=>readTags(tagScope(request,region,target),options);
+
+export async function changeInternetGatewayTag(request,region,target,snapshot,change,options={}) {
+  const scope=tagScope(request,region,target), prior=tagScopes.get(snapshot);
+  const {kind,key,value}=change??{};
+  if (!prior||Object.keys(scope).some(field=>scope[field]!==prior[field])||!validTagKey(key)||
+      !(kind==='remove'&&value===undefined||kind==='upsert'&&validInternetGatewayName(value))) tagError();
+  const find=found=>found.tags.find(tag=>tag.key===key)?.value;
+  const others=found=>JSON.stringify(found.tags.filter(tag=>tag.key!==key));
+  const previous=find(snapshot);
+  if (kind==='remove'&&previous===undefined) tagError();
+  const fresh=await readTags(scope,options);
+  if (find(fresh)!==previous) tagError();
+  if (kind==='upsert'&&previous===value) return fresh;
+  if (kind==='upsert'&&previous===undefined&&fresh.tags.length>=50) throw Error(tagLimit);
+  const action=kind==='upsert'?'CreateTags':'DeleteTags';
+  // A delete always names the last observed exact value, including an empty
+  // one, so it never becomes a key-only removal of a newer value.
+  const reply=await send(request,region,action,{'ResourceId.1':scope.id,'Tag.1.Key':key,'Tag.1.Value':kind==='remove'?previous:value},
+    options.signal,options.parse??xml);
+  if (text(reply)!=='true') tagError();
+  const saved=await readTags(scope,options);
+  if (find(saved)!==(kind==='remove'?undefined:value)||others(saved)!==others(fresh)) tagError();
+  return saved;
+}
+
+export function internetGatewayTagFailure(error) {
+  if (error?.message===tagLimit) return 'tag-limit';
+  return internetGatewayError(error)==='denied'?'denied':'unconfirmed';
 }
 
 // The shared authenticated console request throws Query errors prefixed

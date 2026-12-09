@@ -12,8 +12,10 @@ export function internetGatewayPageOperations(capabilities, authenticationRequir
   const read=authenticationRequired===true&&!capabilities?.consoleScope&&ec2?.console===true&&
     ec2.internetGatewayPageLimit===100&&supports('DescribeInternetGateways');
   const vpcs=read&&operations.includes('DescribeVpcs');
+  const tags=read&&ec2.internetGatewayTagMutationProfile==='single-native-internet-gateway'&&
+    ['CreateTags','DeleteTags'].every(id=>operations.includes(id));
   return Object.freeze({read,vpcs,create:read&&supports('CreateInternetGateway'),delete:read&&supports('DeleteInternetGateway'),
-    attach:vpcs&&supports('AttachInternetGateway'),detach:vpcs&&supports('DetachInternetGateway')});
+    attach:vpcs&&supports('AttachInternetGateway'),detach:vpcs&&supports('DetachInternetGateway'),tags});
 }
 
 export async function loadInternetGatewayVPCs(request,region,{signal,parse=parseXML}={}) {
