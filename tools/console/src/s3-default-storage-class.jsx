@@ -53,7 +53,9 @@ export default function S3DefaultStorageClass({bucket,request,disabled=false,onS
   const title=t('Default storage class','デフォルトのストレージクラス');
   const actions=editing
     ? <SpaceBetween direction="horizontal" size="xs"><Button disabled={saving} onClick={()=>{setEditing(false);setError('')}}>{t('Cancel','キャンセル')}</Button><Button variant="primary" disabled={disabled||!defaultStorageClassBody(draft)} loading={saving} onClick={save}>{t('Save changes','変更を保存')}</Button></SpaceBetween>
-    : <Button disabled={loading||disabled||!saved} onClick={()=>{setDraft(saved);setEditing(true);setMessage('');setError('')}}>{t('Edit','編集')}</Button>;
+    // Other Properties sections also have an Edit button; this one names its section.
+    : <Button ariaLabel={t('Edit default storage class','デフォルトのストレージクラスを編集')} disabled={loading||disabled||!saved}
+      onClick={()=>{setDraft(saved);setEditing(true);setMessage('');setError('')}}>{t('Edit','編集')}</Button>;
   return <section aria-label={title}>
     <Container header={<Header variant="h2" actions={actions} description={t('Objects written later without a storage class use this class. A storage class on the request takes precedence.','以降にストレージクラスを指定せずに書き込むオブジェクトにこのクラスが使われます。リクエストで指定したストレージクラスが優先されます。')}>{title}</Header>}>
       <SpaceBetween size="m">

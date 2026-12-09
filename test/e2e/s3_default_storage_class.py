@@ -141,9 +141,12 @@ def console(team, sdk, bucket):
             page.get_by_role('link', name=bucket, exact=True).click()
             page.get_by_role('tab', name='Properties', exact=True).click()
             section = page.get_by_role('region', name='Default storage class', exact=True)
+            expect(section.get_by_role('button', name='Edit default storage class', exact=True)).to_be_enabled()
+            # Existing console checks open versioning with the tab's only plain Edit button.
+            expect(page.get_by_role('button', name='Edit', exact=True)).to_have_count(1)
             expect(section.get_by_text('Intelligent-Tiering (INTELLIGENT_TIERING)', exact=True)).to_be_visible()
             page.screenshot(path=str(reports / 's3-default-storage-class-1440.png'), full_page=True)
-            section.get_by_role('button', name='Edit', exact=True).click()
+            section.get_by_role('button', name='Edit default storage class', exact=True).click()
             section.get_by_role('radio', name='Standard', exact=True).check()
             with page.expect_response(lambda r: r.request.method == 'GET' and urlsplit(r.url).query == 'default-storage-class') as readback:
                 section.get_by_role('button', name='Save changes', exact=True).click()
