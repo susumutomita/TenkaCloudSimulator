@@ -40,6 +40,9 @@ func TestEC2NativeInternetGatewayTagsKeepAttachmentOwnershipAndRestart(t *testin
 	gw := createTagFixtureGateway(t, f)
 	peer := createTagFixtureGateway(t, f)
 	f.expect(f.call("", vpcTagRegion, nil, url.Values{"Action": {"AttachInternetGateway"}, "InternetGatewayId": {gw}, "VpcId": {vpc}}), 200, "")
+	// A default route points at the gateway for the whole test.
+	table := nativeDefaultRouteTestTable(t, f, vpc)
+	expectNativeDefaultRoute(t, f, "", vpcTagRegion, "CreateRoute", table, ec2NativeDefaultCIDR, gw)
 
 	exact := networkARN(vpcTagRegion, ec2InternetGatewayARNKind, gw)
 	for actor, statement := range map[string]string{
@@ -134,6 +137,11 @@ func TestEC2NativeInternetGatewayTagsKeepAttachmentOwnershipAndRestart(t *testin
 	if got := describeTagFixtureGateways(t, f)[gw].Tags; len(got) != 0 {
 		t.Fatalf("tags after removal = %+v", got)
 	}
+	// The route still names the gateway after the tag writes and the restart,
+	// and it holds the gateway as before.
+	expectExactNativeDefaultRoute(t, f, url.Values{"RouteTableId.1": {table}}, table, vpc, gw)
+	f.expect(f.call("", vpcTagRegion, nil, url.Values{"Action": {"DetachInternetGateway"}, "InternetGatewayId": {gw}, "VpcId": {vpc}}), 400, "DependencyViolation")
+	expectNativeDefaultRoute(t, f, "", vpcTagRegion, "DeleteRoute", table, ec2NativeDefaultCIDR, "")
 	// Tags never hold a gateway: the ordinary detach and delete still apply.
 	f.expect(f.call("", vpcTagRegion, nil, url.Values{"Action": {ec2DeleteInternetGateway}, "InternetGatewayId": {gw}}), 400, "DependencyViolation")
 	f.expect(f.call("", vpcTagRegion, nil, url.Values{"Action": {"DetachInternetGateway"}, "InternetGatewayId": {gw}, "VpcId": {vpc}}), 200, "")

@@ -9,7 +9,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import {useLocale} from './i18n.jsx';
-import {defaultStorageClassBody,defaultStorageClassPath,savedDefaultStorageClass} from './s3-default-storage-class.mjs';
+import {defaultStorageClassBody,defaultStorageClassPath,saveDefaultStorageClass,savedDefaultStorageClass} from './s3-default-storage-class.mjs';
 
 async function readSaved(request,path,signal){
   const reply=await request(path,{method:'GET',redirect:'error',signal});
@@ -36,18 +36,15 @@ export default function S3DefaultStorageClass({bucket,request,disabled=false,onS
     return ()=>controller.abort();
   },[path,request]);
   async function save(){
-    const body=defaultStorageClassBody(draft);
-    if(disabled||saving||!body)return;
+    if(disabled||saving||!defaultStorageClassBody(draft))return;
     setSaving(true);onSaving?.(true);setError('');setMessage('');
     try{
-      // The operation requires a body checksum, as SDKs send for it.
-      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
-      const checksum=btoa(String.fromCharCode(...new Uint8Array(digest)));
-      await request(path,{method:'PUT',body,headers:{'Content-Type':'application/xml','x-amz-checksum-sha256':checksum}});
       // Show the value the simulator saved, not the value the form sent.
-      const value=await readSaved(request,path);
+      const {saved:value,matches}=await saveDefaultStorageClass(request,path,draft,readSaved);
       setSaved(value);setEditing(false);
-      setMessage(value===draft?t('Default storage class saved.','デフォルトのストレージクラスを保存しました。'):t('The saved value differs from your selection.','保存された値が選択と異なります。'));
+      if(matches)setMessage(t('Default storage class saved.','デフォルトのストレージクラスを保存しました。'));
+      else setError(t('The saved value differs from your selection. The value shown is the one the simulator saved.',
+        '保存された値が選択と異なります。表示しているのは、シミュレーターが保存した値です。'));
     }catch(e){setError(e.message)}finally{setSaving(false);onSaving?.(false)}
   }
   const title=t('Default storage class','デフォルトのストレージクラス');

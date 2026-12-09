@@ -29,3 +29,18 @@ export function defaultStorageClassBody(value) {
     ? '<DefaultStorageClassConfiguration xmlns="'+namespace+'"><DefaultStorageClass>'+value+'</DefaultStorageClass></DefaultStorageClassConfiguration>'
     : null;
 }
+
+// Saves the selected class, then reads the bucket again. matches is false
+// when the simulator reports a different class than the one sent, so the
+// page never shows that as a successful save. read throws when the saved
+// value cannot be read.
+export async function saveDefaultStorageClass(request,path,value,read) {
+  const body=defaultStorageClassBody(value);
+  if (!path || !body) throw Error('Choose a default storage class.');
+  // The operation requires a body checksum, as SDKs send for it.
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  const checksum=btoa(String.fromCharCode(...new Uint8Array(digest)));
+  await request(path,{method:'PUT',body,headers:{'Content-Type':'application/xml','x-amz-checksum-sha256':checksum}});
+  const saved=await read(request,path);
+  return {saved,matches:saved===value};
+}

@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {availableInternetGatewayVPCs,filterInternetGateways,internetGatewayActions,loadInternetGatewayVPCs}
+import {availableInternetGatewayVPCs,filterInternetGateways,internetGatewayActions,internetGatewayMenu,loadInternetGatewayVPCs}
   from '../src/ec2-internet-gateway-console.mjs';
 
 const ns='http://ec2.amazonaws.com/doc/2016-11-15/';
@@ -78,6 +78,31 @@ test('attachment choices and mutating affordances require an exact current nativ
   assert.deepEqual(internetGatewayActions(c,list,networking),{attachTargets:[],detach:false,delete:false});
   assert.deepEqual(internetGatewayActions({...b},list,networking),{attachTargets:[],detach:false,delete:false});
   assert.deepEqual(internetGatewayActions(a,list,[]),{attachTargets:[],detach:false,delete:false});
+});
+
+test('the Actions menu offers each gateway only what its state and owner allow, and says why not',()=>{
+  const operations={attach:true,detach:true,tags:true,delete:true};
+  const menu=(target,changes={})=>internetGatewayMenu(target,{operations,writable:true,
+    actions:internetGatewayActions(target,list,networking),vpcReadError:false,...changes})
+    .map(item=>[item.id,item.disabled,item.disabled?item.reason:undefined]);
+  assert.deepEqual(menu(a),[['attach',true,'attached'],['detach',false,undefined],['tags',false,undefined],['delete',true,'detach-first']]);
+  assert.deepEqual(menu(b),[['attach',false,undefined],['detach',true,'not-attached'],['tags',false,undefined],['delete',false,undefined]]);
+  // A gateway that CloudFormation manages offers nothing, attached or not.
+  for (const owned of [c,{...c,vpc:''}]) {
+    assert.deepEqual(menu(owned,{actions:internetGatewayActions(owned,[owned],networking)}),
+      [['attach',true,'stack'],['detach',true,'stack'],['tags',true,'stack'],['delete',true,'stack']]);
+  }
+  // Attach needs a verified VPC list with a free EC2-managed VPC in it.
+  assert.deepEqual(menu(b,{actions:internetGatewayActions(b,list,[]),vpcReadError:true})[0],['attach',true,'vpc-list']);
+  assert.deepEqual(menu(b,{actions:internetGatewayActions(b,list,networking.slice(0,1))})[0],['attach',true,'no-vpc']);
+  // Detach needs the attached VPC to be a verified EC2-managed VPC.
+  assert.deepEqual(menu(a,{actions:internetGatewayActions(a,list,[])})[1],['detach',true,'foreign-vpc']);
+  // While another write holds the page, only the tag editor link stays.
+  assert.deepEqual(menu(b,{writable:false}).map(item=>item.slice(0,2)),[['attach',true],['detach',true],['tags',false],['delete',true]]);
+  // An operation the server does not advertise is not in the menu.
+  assert.deepEqual(internetGatewayMenu(b,{operations:{tags:true},writable:true,actions:internetGatewayActions(b,list,networking),
+    vpcReadError:false}).map(item=>item.id),['tags']);
+  assert.deepEqual(internetGatewayMenu(b,{operations:null,writable:true,actions:internetGatewayActions(b,list,networking),vpcReadError:false}),[]);
 });
 
 const require=createRequire(import.meta.url);

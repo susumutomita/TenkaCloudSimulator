@@ -112,10 +112,13 @@ const key=item=>item.kind+':'+item.id;
 const signature=plan=>JSON.stringify([plan.items.map(key),plan.blockers.map(key),plan.unreadable]);
 const sameIDs=(rows,expected)=>JSON.stringify(rows.map(row=>row.id).sort())===JSON.stringify([...expected].sort());
 
+// detached names an internet gateway that this run detached from the VPC but
+// did not confirm as deleted. The next review lists only attached gateways,
+// so the page has to name it from here.
 export class VpcDeletionStopped extends Error {
-  constructor(cause,{deleted,remaining,failed,plan}) {
+  constructor(cause,{deleted,remaining,failed,plan,detached=null}) {
     super(cause?.message??'VPC deletion stopped.');
-    Object.assign(this,{cause,deleted:Object.freeze(deleted),remaining:Object.freeze(remaining),failed,plan});
+    Object.assign(this,{cause,deleted:Object.freeze(deleted),remaining:Object.freeze(remaining),failed,plan,detached});
   }
 }
 
@@ -133,7 +136,7 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
   }
   const pending=new Map(plan.items.map(item=>[key(item),item])),deleted=[];
   const of=kind=>plan.items.filter(item=>item.kind===kind&&pending.has(key(item)));
-  let current=null;
+  let current=null,detachedGateway=null;
   const step=async(item,write)=>{
     if (!item) changed();
     current=item;
@@ -182,7 +185,9 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
         const {rows}=await deps.changeInternetGatewayAttachment(request,region,gateway,vpc.id,false,signal);
         const detached=rows.find(row=>row.id===gateway.id);
         if (!detached||detached.vpc) changed();
+        detachedGateway=item;
         await deps.deleteInternetGateway(request,region,detached,signal);
+        detachedGateway=null;
       });
     }
     const phases=[
@@ -206,7 +211,7 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
     await deleteVpc();
     return Object.freeze({deleted:Object.freeze(deleted),plan});
   } catch (error) {
-    throw new VpcDeletionStopped(error,{deleted,remaining:[...pending.values()],failed:current,plan});
+    throw new VpcDeletionStopped(error,{deleted,remaining:[...pending.values()],failed:current,plan,detached:detachedGateway});
   }
 }
 

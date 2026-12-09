@@ -30045,7 +30045,7 @@
       "format": "esm"
     },
     "src/ec2-internet-gateway-console.mjs": {
-      "bytes": 3781,
+      "bytes": 4750,
       "imports": [
         {
           "path": "src/ec2-internet-gateways.mjs",
@@ -30947,7 +30947,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete.mjs": {
-      "bytes": 12575,
+      "bytes": 12900,
       "imports": [
         {
           "path": "src/ec2-native-subnets.mjs",
@@ -30983,7 +30983,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete-review.jsx": {
-      "bytes": 7715,
+      "bytes": 8224,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31705,7 +31705,7 @@
       "format": "esm"
     },
     "src/ec2-internet-gateway-page.jsx": {
-      "bytes": 23527,
+      "bytes": 23280,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -35664,12 +35664,12 @@
       "format": "esm"
     },
     "src/s3-default-storage-class.mjs": {
-      "bytes": 1772,
+      "bytes": 2632,
       "imports": [],
       "format": "esm"
     },
     "src/s3-default-storage-class.jsx": {
-      "bytes": 5972,
+      "bytes": 5815,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43568,7 +43568,7 @@
           "bytesInOutput": 7856
         },
         "src/ec2-internet-gateway-console.mjs": {
-          "bytesInOutput": 2196
+          "bytesInOutput": 2728
         },
         "src/ec2-vpc-navigation.mjs": {
           "bytesInOutput": 2758
@@ -43619,13 +43619,13 @@
           "bytesInOutput": 10613
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 9007
+          "bytesInOutput": 9727
         },
         "src/elb.mjs": {
           "bytesInOutput": 4308
         },
         "src/ec2-vpc-delete.mjs": {
-          "bytesInOutput": 6886
+          "bytesInOutput": 6942
         },
         "src/ec2-vpc-resource-view.jsx": {
           "bytesInOutput": 1757
@@ -43646,7 +43646,7 @@
           "bytesInOutput": 4290
         },
         "src/ec2-internet-gateway-page.jsx": {
-          "bytesInOutput": 20273
+          "bytesInOutput": 20101
         },
         "node_modules/@cloudscape-design/components/button-dropdown/index.js": {
           "bytesInOutput": 1766
@@ -43919,10 +43919,10 @@
           "bytesInOutput": 588
         },
         "src/s3-default-storage-class.jsx": {
-          "bytesInOutput": 4728
+          "bytesInOutput": 4716
         },
         "src/s3-default-storage-class.mjs": {
-          "bytesInOutput": 1020
+          "bytesInOutput": 1390
         },
         "src/s3-multipart.jsx": {
           "bytesInOutput": 11905
@@ -44336,7 +44336,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3434908
+      "bytes": 3436402
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

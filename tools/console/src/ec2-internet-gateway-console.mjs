@@ -68,3 +68,19 @@ export function internetGatewayActions(row,inventory,vpcs) {
     delete:!row.vpc,
   };
 }
+
+// The Actions menu for the selected gateway, in the AWS console's order. An
+// item the page cannot offer carries the reason it shows. A gateway that a
+// stack manages offers nothing here.
+export function internetGatewayMenu(target,{operations,writable,actions,vpcReadError}) {
+  const native=target?.managedBy==='ec2';
+  return [
+    operations?.attach&&{id:'attach',disabled:!writable||!actions.attachTargets.length,
+      reason:!native?'stack':target.vpc?'attached':vpcReadError?'vpc-list':!actions.attachTargets.length?'no-vpc':undefined},
+    operations?.detach&&{id:'detach',disabled:!writable||!actions.detach,
+      reason:!native?'stack':!target.vpc?'not-attached':!actions.detach?'foreign-vpc':undefined},
+    operations?.tags&&{id:'tags',disabled:!native,reason:!native?'stack':undefined},
+    operations?.delete&&{id:'delete',disabled:!writable||!actions.delete,
+      reason:!native?'stack':target.vpc?'detach-first':undefined},
+  ].filter(Boolean);
+}

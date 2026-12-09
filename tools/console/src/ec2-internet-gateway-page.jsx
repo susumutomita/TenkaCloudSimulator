@@ -20,7 +20,7 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import {changeInternetGatewayAttachment,createInternetGateway,deleteInternetGateway,describeInternetGateways,
   internetGatewayError,validInternetGatewayName} from './ec2-internet-gateways.mjs';
-import {filterInternetGateways,internetGatewayActions,loadInternetGatewayVPCs} from './ec2-internet-gateway-console.mjs';
+import {filterInternetGateways,internetGatewayActions,internetGatewayMenu,loadInternetGatewayVPCs} from './ec2-internet-gateway-console.mjs';
 import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
 
 const pageSize=20, emptyRows=Object.freeze([]);
@@ -218,25 +218,23 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
     detach:t('Removed the VPC attachment: ','VPC との接続設定を削除しました: '),
     delete:t('Deleted internet gateway: ','インターネットゲートウェイを削除しました: '),
   };
-  const refreshButton=<Button iconName="refresh" loading={loading} disabled={writing} onClick={refresh}>{t('Refresh','更新')}</Button>;
+  // A refresh replaces the rows a tag write is checking, so it waits for that write.
+  const refreshButton=<Button iconName="refresh" loading={loading} disabled={writing||tagWrite} onClick={refresh}>{t('Refresh','更新')}</Button>;
   const updateValue=value=>setDraft(old=>old?.scope===scope?{...old,value}:old);
-  const native=target?.managedBy==='ec2';
   const stackOwned=t('CloudFormation manages this gateway. Change it through its stack.','このゲートウェイは CloudFormation が管理しています。スタックから変更してください。');
   const detachFirst=t('Detach this gateway from its VPC before deleting it.','削除する前に、このゲートウェイを VPC から切断してください。');
   // Mirrors the AWS console Actions menu. Each item states why it is
   // unavailable; the server still decides ownership, IAM and dependencies.
-  const menu=[
-    operations?.attach&&{id:'attach',text:names.attach,disabled:!writable||!actions.attachTargets.length,
-      disabledReason:!native?stackOwned:target.vpc?t('This gateway is already attached to a VPC.','このゲートウェイはすでに VPC に接続されています。'):
-        view?.vpcReadError?t('The VPC list could not be verified. Refresh first.','VPC 一覧を確認できませんでした。先に更新してください。'):
-          !actions.attachTargets.length?t('No detached EC2-managed VPC is available.','接続できる未接続の EC2 管理 VPC がありません。'):undefined},
-    operations?.detach&&{id:'detach',text:names.detach,disabled:!writable||!actions.detach,
-      disabledReason:!native?stackOwned:!target.vpc?t('This gateway is not attached to a VPC.','このゲートウェイは VPC に接続されていません。'):
-        !actions.detach?t('The attached VPC is not a verified EC2-managed VPC.','接続先は確認済みの EC2 管理 VPC ではありません。'):undefined},
-    operations?.tags&&{id:'tags',text:t('Manage tags','タグを管理'),disabled:!native,disabledReason:!native?stackOwned:undefined},
-    operations?.delete&&{id:'delete',text:names.delete,disabled:!writable||!actions.delete,
-      disabledReason:!native?stackOwned:target.vpc?detachFirst:undefined},
-  ].filter(Boolean);
+  const reasons={
+    stack:stackOwned,'detach-first':detachFirst,
+    attached:t('This gateway is already attached to a VPC.','このゲートウェイはすでに VPC に接続されています。'),
+    'vpc-list':t('The VPC list could not be verified. Refresh first.','VPC 一覧を確認できませんでした。先に更新してください。'),
+    'no-vpc':t('No detached EC2-managed VPC is available.','接続できる未接続の EC2 管理 VPC がありません。'),
+    'not-attached':t('This gateway is not attached to a VPC.','このゲートウェイは VPC に接続されていません。'),
+    'foreign-vpc':t('The attached VPC is not a verified EC2-managed VPC.','接続先は確認済みの EC2 管理 VPC ではありません。'),
+  };
+  const menu=internetGatewayMenu(target,{operations,writable,actions,vpcReadError:!!view?.vpcReadError}).map(({id,disabled,reason})=>(
+    {id,text:id==='tags'?t('Manage tags','タグを管理'):names[id],disabled,disabledReason:reasons[reason]}));
   function choose(id) {
     if (!target) return;
     if (id==='tags') navigate(target.id,'tags');
@@ -257,7 +255,7 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
       {view?.vpcReadError&&<Alert type="warning">{t('The VPC list could not be verified. Attach and detach are unavailable until it can be refreshed.',
         'VPC 一覧を確認できませんでした。一覧を更新できるまで接続と切断はできません。')}</Alert>}
       {!visibleId?<InternetGatewayInventory rows={rows} vpcs={vpcs} filter={filter} setFilter={value=>{setFilter(value);setPicked(null);}}
-        page={page} setPage={setPage} open={id=>navigate(id)} busy={loading||writing} unavailable={view?.status==='error'}
+        page={page} setPage={value=>{setPage(value);setPicked(null);}} open={id=>navigate(id)} busy={loading||writing} unavailable={view?.status==='error'}
         selected={target} onSelect={item=>setPicked(item?{scope,id:item.id}:null)} actions={<SpaceBetween direction="horizontal" size="xs">
           {refreshButton}
           {menu.length>0&&<ButtonDropdown items={menu} disabled={!target||loading||writing}

@@ -25,9 +25,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "46eec17dbc534d7c85aacf783c021c0556ce7a7ca11039d324d317ac671f44c1",
+      "sha256": "452539730e05c3ce14600719c7c2ae1ac0e1945aff60eab666feb602d090f58a",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing. States that the security group description is stored with the tags.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing. States that the security group description is stored with the tags. States that the stop notice names a gateway that was detached but not confirmed as deleted.",
       "models": []
     },
     {
@@ -46,9 +46,9 @@
     },
     {
       "path": "docs/ec2-vpc-console.md",
-      "sha256": "0ddad5d2c87bff3f2e7a59bc1537ffcc92d3c032bf44c352ac0663f73328fba5",
+      "sha256": "e291b3e46344f583877dc1c9590fb7fe0e69431d8b62ca57d84e9687dc83ead4",
       "disposition": "documentation",
-      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab. Also notes the security group tag editor.",
+      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab. Also notes the security group tag editor. States that the stop notice names a gateway that was detached but not confirmed as deleted.",
       "models": []
     },
     {
@@ -146,9 +146,9 @@
     },
     {
       "path": "internal/aws/ec2_internet_gateway_tag_test.go",
-      "sha256": "72e6029ce0c1cce53289a28e006c641c9cd3eec5fa5458122cb12210e172ed15",
+      "sha256": "19dcb6ca712d93a45039c1940ae5ff563939b25979e3e6a8fff31c5abf6045e7",
       "disposition": "test-support",
-      "reason": "Covers native internet gateway tag admission, IAM, ownership, attachment preservation, refusal atomicity, drift and restart.",
+      "reason": "Covers native internet gateway tag admission, IAM, ownership, attachment preservation, refusal atomicity, drift and restart. Also keeps a default route to the gateway through the tag writes and the restart.",
       "models": []
     },
     {
@@ -388,9 +388,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a528932aba56c2725cc0f7321a03552111a699bd02eb9d1d6a6996b701cc9107",
+      "sha256": "681bbf759ec59918f34cf6d60c3f3d0023ecc8ef00e15675cac6bf5d49b474f2",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor. Also contains the Security groups page load on a scope change during a tag write.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor. Also contains the Security groups page load on a scope change during a tag write. Also contains the detached gateway notice, the gateway page fixes and the storage class mismatch error.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -514,9 +514,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "72d9966e7d53cc9da5184a2df782a1e1f8038d0fbcecec732f4022bef05a1c37",
+      "sha256": "6526dc08221b1e912eb13660e1809ae5dc3a09515244a0d3a913626252786301",
       "disposition": "modeled",
-      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change.",
+      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -546,9 +546,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "acfd3174a329c52bd76679e9c12e05c1a1901f056808849c46d570aec8957677",
+      "sha256": "f65f56601a712b5a5397631b6beb69dbf9c42ab6087594c9853cf34a515dfa7c",
       "disposition": "modeled",
-      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change.",
+      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -585,9 +585,9 @@
     },
     {
       "path": "tools/console/src/ec2-internet-gateway-console.mjs",
-      "sha256": "04ad49b104814f4c8ce9ca7e3d7c91e91e23c4ceac1ab00061845afe9fccb776",
+      "sha256": "72cd2f1873ea02e9194bb76b878e0ce7cc322c69828b9bf3886b3edcbd9f2889",
       "disposition": "modeled",
-      "reason": "Derives whether the gateway tag editor is advertised from the capability profile and both tag operations.",
+      "reason": "Derives whether the gateway tag editor is advertised from the capability profile and both tag operations. Also holds the Actions menu rules.",
       "models": [
         {
           "id": "EC2VpcConsoleNavigation",
@@ -597,15 +597,15 @@
             "NoLocalDepartureDuringWrite",
             "CurrentWriteOwnsLease"
           ],
-          "limits": "Covers that an unadvertised capability shows no action; the tag profile predicate itself is checked by tools/console/test/ec2-internet-gateway-tags.test.mjs and tools/console/test/ec2-vpc-navigation.test.mjs."
+          "limits": "Covers that an unadvertised capability shows no action; the tag profile predicate itself is checked by tools/console/test/ec2-internet-gateway-tags.test.mjs and tools/console/test/ec2-vpc-navigation.test.mjs. The Actions menu rules are checked by tools/console/test/ec2-internet-gateway-page.test.mjs."
         }
       ]
     },
     {
       "path": "tools/console/src/ec2-internet-gateway-page.jsx",
-      "sha256": "ccc62fdf6ea77823687083c090a8957ec518f092f2aba4d86d2698fd0f992d5b",
+      "sha256": "7590e84a3af5e845d286ac0854bae40487623bfa8277ae88b7d6c33d6aa59d12",
       "disposition": "modeled",
-      "reason": "Adds single selection and an Actions menu to the gateway list, a detach-before-delete hint, and the tag editor under the details, sharing the view write lease.",
+      "reason": "Adds single selection and an Actions menu to the gateway list, a detach-before-delete hint, and the tag editor under the details, sharing the view write lease. Refresh waits for a tag write, a page change clears the selection, and the menu rules come from a helper.",
       "models": [
         {
           "id": "EC2VpcConsoleNavigation",
@@ -705,9 +705,9 @@
     },
     {
       "path": "tools/console/src/ec2-vpc-delete-review.jsx",
-      "sha256": "c75a099ad68d1934bc9845c68fac38b52c854ae2fb02366502e17b63d6415ba0",
+      "sha256": "ed9b8468dd7fd51f5e79bea8c50bd7d73c0c8c12bcd45877d64780c46c95d7c3",
       "disposition": "modeled",
-      "reason": "New review panel in the Delete VPC dialog listing the components to delete in order, blockers, unreadable lists, progress and the stop report.",
+      "reason": "New review panel in the Delete VPC dialog listing the components to delete in order, blockers, unreadable lists, progress and the stop report. The stop notice names a gateway that was detached but not confirmed as deleted.",
       "models": [
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -720,15 +720,15 @@
             "NonCascadingAPI",
             "VpcDependency"
           ],
-          "limits": "Presentation of the plan, progress and stop states. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+          "limits": "Presentation of the plan, progress and stop states. The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs. The notice for a detached gateway is outside the model and is checked by tools/console/test/ec2-vpc-delete.test.mjs."
         }
       ]
     },
     {
       "path": "tools/console/src/ec2-vpc-delete.mjs",
-      "sha256": "56c53af83b2d39236bbd2303dff859575d42b748336529db866271990fb924a3",
+      "sha256": "525869a5eb6bd3dd291edeb60ae41f5b6bfa6f73783570568a85a112ca2324fa",
       "disposition": "modeled",
-      "reason": "New planner and executor for the console VPC deletion: reads the VPC components and blockers, re-reads at confirmation, deletes reviewed components in dependency order with a per-kind check before each phase, then calls DeleteVpc, and reports a stop with exact deleted and remaining lists.",
+      "reason": "New planner and executor for the console VPC deletion: reads the VPC components and blockers, re-reads at confirmation, deletes reviewed components in dependency order with a per-kind check before each phase, then calls DeleteVpc, and reports a stop with exact deleted and remaining lists. The stop result also carries a gateway that was detached but not confirmed as deleted.",
       "models": [
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -741,7 +741,7 @@
             "NonCascadingAPI",
             "VpcDependency"
           ],
-          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs."
+          "limits": "The model bounds one VPC with one component per cascade kind, an added subnet, one load balancer placement and another VPC's component; security groups and network ACLs are abstracted into the subnet kind. It does not prove the JavaScript, SQL or HTTP refinement, pagination of the inventories, or the load balancer placement query; those are checked by tools/console/test/ec2-vpc-delete.test.mjs and the Chromium run test/console/ec2_vpc_delete_browser.cjs. The model treats a gateway as one step; the detached gateway carried in the stop result is checked by tools/console/test/ec2-vpc-delete.test.mjs."
         }
       ]
     },
@@ -790,16 +790,16 @@
     },
     {
       "path": "tools/console/src/s3-default-storage-class.jsx",
-      "sha256": "cd504fc2452aa39bd016b3b0b1a32bd06c8511b22387cdf259908cdb36793dcb",
+      "sha256": "97c2a9c5384b526c189a93beeccd480508596ddbe7178b38c2ef5af63c764d96",
       "disposition": "presentation",
-      "reason": "Properties section that reads, edits and re-reads the saved bucket default through the same HTTP API. Also names its Edit button so the Properties tab keeps one plain Edit button.",
+      "reason": "Properties section that reads, edits and re-reads the saved bucket default through the same HTTP API. Also names its Edit button so the Properties tab keeps one plain Edit button. A readback that differs from the selection is shown as an error.",
       "models": []
     },
     {
       "path": "tools/console/src/s3-default-storage-class.mjs",
-      "sha256": "f42428efa54d2ed7b511cf5acce2c9539f10b8b4dcbddef7cc1a50db742db611",
+      "sha256": "624bdafb1daec998cbb28a44311959fb34f19f4673f6c00c1285d74e53e22e78",
       "disposition": "presentation",
-      "reason": "Strict parser and request builder for the DefaultStorageClassConfiguration XML.",
+      "reason": "Strict parser and request builder for the DefaultStorageClassConfiguration XML. Also holds the save and readback sequence.",
       "models": []
     },
     {
@@ -811,9 +811,9 @@
     },
     {
       "path": "tools/console/test/ec2-internet-gateway-page.test.mjs",
-      "sha256": "33a449262354744099e48f5e7fbcc1bbf28793c1b83e9a6e91e6b69e65a43e3f",
+      "sha256": "b4f5cb7bdeae244c095c19c2e6f83121d2144ca6f127134ad3ce882aa72e79fc",
       "disposition": "presentation",
-      "reason": "Checks that the gateway inventory offers single selection only when the page asks for it.",
+      "reason": "Checks that the gateway inventory offers single selection only when the page asks for it. Also covers the Actions menu rules, including a CloudFormation gateway.",
       "models": []
     },
     {
@@ -839,9 +839,9 @@
     },
     {
       "path": "tools/console/test/ec2-vpc-delete.test.mjs",
-      "sha256": "3f06a6bd812986dadbafb3e542ef86f8ed0fd0928acfb2c9119dbaa2175072c3",
+      "sha256": "24297e842712f15c337af8b37de53fdb3f6a5f0024e0d425b42c3773bddea4b1",
       "disposition": "presentation",
-      "reason": "Unit tests for the VPC deletion planner and executor with a stateful fake: access gating, order, blockers, unreadable lists, change before start and mid-run, refusal reports and failure categories.",
+      "reason": "Unit tests for the VPC deletion planner and executor with a stateful fake: access gating, order, blockers, unreadable lists, change before start and mid-run, refusal reports and failure categories. Also covers a route, association, route table or gateway that changed during the run, an unconfirmed detach, and the notice for a detached gateway.",
       "models": []
     },
     {
@@ -864,9 +864,9 @@
     },
     {
       "path": "tools/console/test/s3-default-storage-class.test.mjs",
-      "sha256": "75638ef836c8079e2346305d4e88a1ef7491ebd36460d30c2410108d36fdd1d4",
+      "sha256": "9f9c6655b6156d9dbde85a80116fe35fa6c8946f32e0c898dc5d35d2f9bbf664",
       "disposition": "presentation",
-      "reason": "Unit tests for the console parser, path and body builder.",
+      "reason": "Unit tests for the console parser, path and body builder. Also covers the save and readback sequence.",
       "models": []
     }
   ]

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
 import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,VpcDeletionStopped}
   from '../src/ec2-vpc-delete.mjs';
 
@@ -208,6 +211,116 @@ test('a change after the review stops before the first write, and a component ad
   assert.ok(stopped.remaining.some(item=>item.id===id('rtb',7)+'|0.0.0.0/0'));
 });
 
+// Wraps one fake so that `change` runs once, right after its first call.
+function after(w,name,change) {
+  const original=w.deps[name];
+  let done=false;
+  w.deps[name]=async(...args)=>{
+    const result=await original(...args);
+    if (!done) {done=true;change(w.state);}
+    return result;
+  };
+}
+const kindsOf=w=>w.writes().map(call=>call[0]);
+const routePhase=['DeleteRoute','DeleteRoute','DeleteRoute','DisassociateRouteTable','DisassociateRouteTable','DeleteRouteTable'];
+
+test('a route, association or route table that changed during the run stops it before the next kind',async()=>{
+  const late={id:id('rtb','f'),vpc:vpc.id,name:'late',routes:[],associations:[]};
+  const custom=state=>state.tables.find(row=>row.id===id('rtb',7));
+  const cases=[
+    // A route created after the run started is never removed.
+    ['changeVpcNativeIPv4Route',state=>custom(state).routes.push({cidr:'10.9.0.0/16',gateway:id('igw',4)}),
+      ['DeleteRoute','DeleteRoute','DeleteRoute'],state=>assert.deepEqual(custom(state).routes.map(row=>row.cidr),['10.9.0.0/16'])],
+    // A reviewed association removed elsewhere is not reported as deleted.
+    ['changeVpcNativeIPv4Route',state=>{custom(state).associations=[];},
+      ['DeleteRoute','DeleteRoute','DeleteRoute','DisassociateRouteTable'],(_state,stopped)=>
+        assert.ok(stopped.remaining.some(item=>item.kind==='association'&&item.id===id('rtbassoc',8)))],
+    // A route table created during the run stops the phase before its first delete.
+    ['disassociateVpcRouteSubnet',state=>state.tables.push(structuredClone(late)),routePhase.slice(0,5),
+      state=>assert.equal(state.tables.length,3)],
+    // A route added to a table that was already emptied stops before that table is deleted.
+    ['disassociateVpcRouteSubnet',state=>custom(state).routes.push({cidr:'10.9.0.0/16',gateway:id('igw',4)}),routePhase.slice(0,5),
+      state=>assert.equal(custom(state).routes.length,1)],
+  ];
+  for (const [hook,change,writes,check] of cases) {
+    const w=world();
+    const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+    after(w,hook,change);
+    const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+    assert.ok(stopped instanceof VpcDeletionStopped);
+    assert.equal(vpcDeletionFailure(stopped),'changed');
+    assert.deepEqual(kindsOf(w),writes);
+    assert.equal(w.state.vpcDeleted,false);
+    assert.equal(w.state.gateways.find(row=>row.id===id('igw',4)).vpc,vpc.id);
+    check(w.state,stopped);
+  }
+});
+
+test('an internet gateway that changed during the run is neither detached nor deleted',async()=>{
+  const reviewed=state=>state.gateways.find(row=>row.id===id('igw',4));
+  const changes={
+    'another gateway took its place':state=>{reviewed(state).vpc='';state.gateways.push({id:id('igw','f'),vpc:vpc.id,managedBy:'ec2',name:'late'});},
+    'the gateway is gone':state=>{state.gateways=state.gateways.filter(row=>row.id!==id('igw',4));},
+    'a stack now manages the gateway':state=>{reviewed(state).managedBy='cloudformation';},
+  };
+  for (const [name,change] of Object.entries(changes)) {
+    const w=world();
+    const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+    // The route tables are gone by now: this is after the review and after
+    // the read that starts the run.
+    after(w,'deleteVpcNativeRouteTable',change);
+    const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+    assert.equal(vpcDeletionFailure(stopped),'changed',name);
+    assert.deepEqual(kindsOf(w),routePhase,name);
+    assert.ok(stopped.remaining.some(item=>item.kind==='internet-gateway'&&item.id===id('igw',4)),name);
+    assert.equal(stopped.detached,null,name);
+    assert.equal(w.state.vpcDeleted,false,name);
+    const late=w.state.gateways.find(row=>row.id===id('igw','f'));
+    if (late) assert.equal(late.vpc,vpc.id,'a gateway that was never reviewed was detached');
+  }
+});
+
+test('a detach that is not confirmed stops before the gateway is deleted, and a detached gateway is named when its delete fails',async()=>{
+  for (const reply of [state=>({rows:structuredClone(state.gateways)}),state=>({rows:structuredClone(state.gateways.filter(row=>row.id!==id('igw',4)))})]) {
+    const w=world();
+    const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+    w.deps.changeInternetGatewayAttachment=async(_r,_g,row)=>{w.calls.push(['DetachInternetGateway',row.id,vpc.id]);return reply(w.state);};
+    const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+    assert.equal(vpcDeletionFailure(stopped),'changed');
+    assert.deepEqual(kindsOf(w),[...routePhase,'DetachInternetGateway']);
+    assert.equal(stopped.detached,null);
+    assert.deepEqual([stopped.failed.kind,stopped.failed.id],['internet-gateway',id('igw',4)]);
+  }
+
+  // Detached, then the delete failed: the gateway is no longer attached to
+  // this VPC, so the next review cannot list it. The stop result names it.
+  let w=world();
+  let plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.fail.DeleteInternetGateway=Error('The reply was cut off.');
+  let stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(stopped),'unconfirmed');
+  assert.deepEqual([stopped.detached.kind,stopped.detached.id],['internet-gateway',id('igw',4)]);
+  assert.ok(!stopped.deleted.some(item=>item.kind==='internet-gateway'));
+  assert.equal(w.state.gateways.find(row=>row.id===id('igw',4)).vpc,'');
+  const next=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.ok(!next.items.some(item=>item.kind==='internet-gateway'),'the fixture no longer shows the gap this field covers');
+
+  // A refused detach leaves the gateway attached, so nothing is named.
+  w=world();
+  plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.fail.DetachInternetGateway=Error('DependencyViolation: A route still points at this gateway.');
+  stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(stopped),'dependency');
+  assert.equal(stopped.detached,null);
+
+  // A later failure does not name a gateway that was deleted.
+  w=world();
+  plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.fail.DeleteSecurityGroup=Error('403: Forbidden');
+  stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  assert.equal(stopped.detached,null);
+});
+
 test('the first refused step stops the run and reports what was removed and what remains',async()=>{
   const w=world();
   const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
@@ -240,4 +353,34 @@ test('failure categories never turn an unknown error into success',()=>{
   assert.equal(vpcDeletionFailure(Error('VpcChanged: changed')),'changed');
   assert.equal(vpcDeletionFailure(Error('Invalid or incomplete detached route table response.')),'unconfirmed');
   assert.equal(vpcDeletionFailure(undefined),'unconfirmed');
+});
+
+test('the stop notice names a gateway that was detached but not confirmed as deleted',async()=>{
+  const require=createRequire(import.meta.url);
+  const {outputFiles}=await build({
+    absWorkingDir:fileURLToPath(new URL('..',import.meta.url)),
+    entryPoints:['src/ec2-vpc-delete-review.jsx'],bundle:true,platform:'node',format:'cjs',write:false,loader:{'.css':'empty'},
+    external:['react','react-dom','react/jsx-runtime'],define:{'process.env.NODE_ENV':'"production"'},
+  });
+  const module={exports:{}};
+  Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);
+  const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+  const render=stopped=>renderToStaticMarkup(createElement(module.exports.default,{access,review:null,progress:null,stopped,busy:false,onRetry(){}}));
+
+  const w=world();
+  const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  w.fail.DeleteInternetGateway=Error('The reply was cut off.');
+  const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
+  const notice=render(stopped);
+  assert.match(notice,/VPC deletion stopped/);
+  assert.match(notice,/was detached from this VPC, but its deletion was not confirmed/);
+  assert.ok(notice.includes(id('igw',4)));
+
+  const other=world();
+  const reviewed=await planVpcDeletion(request,region,vpc,access,{deps:other.deps});
+  other.fail.DeleteSecurityGroup=Error('403: Forbidden');
+  const later=await executeVpcDeletion(request,region,reviewed,access,{deps:other.deps,deleteVpc:other.deleteVpc}).catch(error=>error);
+  const plain=render(later);
+  assert.match(plain,/VPC deletion stopped/);
+  assert.doesNotMatch(plain,/was detached from this VPC/);
 });
