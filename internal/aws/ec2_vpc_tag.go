@@ -137,15 +137,13 @@ func readNativeRouteTableTagTarget(ctx context.Context, tx *sql.Tx, region, id s
 	if nativeMainTableID(region, row.VPCID) == row.ID {
 		return row, "", ec2Invalid("UnsupportedOperation", "Tags on a VPC's main route table are not supported in this simulator.")
 	}
+	// The native reader also refuses saved tags outside the CreateTags rules.
 	row, err = readNativeRouteTable(ctx, tx, region, id)
 	if errors.Is(err, errEC2NativeRouteTableState) {
 		return row, "", errNativeEC2TagState
 	}
 	if err != nil {
 		return row, "", err
-	}
-	if !validNativeEC2Tags(row.Tags) {
-		return row, "", errNativeEC2TagState
 	}
 	return exactNativeTagDocument(ctx, tx, row)
 }

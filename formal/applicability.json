@@ -152,6 +152,13 @@
       "models": []
     },
     {
+      "path": "internal/aws/ec2_network_tag_drift_test.go",
+      "sha256": "925932077b33582f9066b9c3fd5fbfe4b4c088a765da640361baf2a3d9a3a607",
+      "disposition": "test-support",
+      "reason": "Covers internal-error refusal and unchanged state for internet gateway and custom route table tag writes over drifted saved documents, a stray stack claim and reserved saved tags.",
+      "models": []
+    },
+    {
       "path": "internal/aws/ec2_route_table_tag_test.go",
       "sha256": "cb8e99649f50bf21d235e18927e99f180a942d6eba140dec1fc3f18f34c45019",
       "disposition": "test-support",
@@ -160,9 +167,9 @@
     },
     {
       "path": "internal/aws/ec2_vpc_tag.go",
-      "sha256": "9db904b9ef087ca3951244d407fe54a5164385cac1acb5beb9ffc70af633d077",
+      "sha256": "8b2050e6b8ef7b1a70fb4272cab0105c97037b89b305ff2da26615a71683f9b3",
       "disposition": "modeled",
-      "reason": "Dispatches the shared single-resource, single-tag native mutation to an internet gateway target and counts one changed row for it as for subnets. Also dispatches it to an EC2-managed custom route table; the main table and CloudFormation-owned tables are refused.",
+      "reason": "Dispatches the shared single-resource, single-tag native mutation to an internet gateway target and counts one changed row for it as for subnets. Also dispatches it to an EC2-managed custom route table; the main table and CloudFormation-owned tables are refused. The custom route table target relies on the native route table reader for saved tag validation.",
       "models": [
         {
           "id": "EC2NativeVPCTags",
@@ -273,6 +280,13 @@
           "limits": "Passes the requested class to initiation and adds StorageClass to ListParts; no new state transition."
         }
       ]
+    },
+    {
+      "path": "internal/aws/s3_storage_class_faults_test.go",
+      "sha256": "01d7e545665b2e1ff3b084d7820ff608af6a9b844fae7fcf7539b01e2bbd02d9",
+      "disposition": "test-support",
+      "reason": "Covers fail-closed reads and omitted-class writes under drifted saved storage classes, store-level class refusal, unreadable current-object views, the listing without a version store and the STANDARD default of a bucket without a configuration row.",
+      "models": []
     },
     {
       "path": "internal/aws/s3_versions.go",
