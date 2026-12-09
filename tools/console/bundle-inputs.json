@@ -30947,7 +30947,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete.mjs": {
-      "bytes": 12900,
+      "bytes": 13675,
       "imports": [
         {
           "path": "src/ec2-native-subnets.mjs",
@@ -30983,7 +30983,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete-review.jsx": {
-      "bytes": 8224,
+      "bytes": 8300,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43619,13 +43619,13 @@
           "bytesInOutput": 10613
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 9727
+          "bytesInOutput": 9738
         },
         "src/elb.mjs": {
           "bytesInOutput": 4308
         },
         "src/ec2-vpc-delete.mjs": {
-          "bytesInOutput": 6942
+          "bytesInOutput": 7178
         },
         "src/ec2-vpc-resource-view.jsx": {
           "bytesInOutput": 1757
@@ -44336,7 +44336,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3436402
+      "bytes": 3436649
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

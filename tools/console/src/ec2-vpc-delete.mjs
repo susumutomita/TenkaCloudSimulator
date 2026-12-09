@@ -112,9 +112,9 @@ const key=item=>item.kind+':'+item.id;
 const signature=plan=>JSON.stringify([plan.items.map(key),plan.blockers.map(key),plan.unreadable]);
 const sameIDs=(rows,expected)=>JSON.stringify(rows.map(row=>row.id).sort())===JSON.stringify([...expected].sort());
 
-// detached names an internet gateway that this run detached from the VPC but
-// did not confirm as deleted. The next review lists only attached gateways,
-// so the page has to name it from here.
+// detached names an internet gateway that this run confirmed as detached
+// from the VPC but did not confirm as deleted. The next review lists only
+// attached gateways, so the page names it with vpcDeletionOrphanedGateway.
 export class VpcDeletionStopped extends Error {
   constructor(cause,{deleted,remaining,failed,plan,detached=null}) {
     super(cause?.message??'VPC deletion stopped.');
@@ -213,6 +213,18 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
   } catch (error) {
     throw new VpcDeletionStopped(error,{deleted,remaining:[...pending.values()],failed:current,plan,detached:detachedGateway});
   }
+}
+
+// The gateway a stopped run may have left outside this VPC, detached and not
+// confirmed as deleted. The run knows it when the detach was confirmed. When
+// the detach itself was not confirmed, the review read after the stop tells:
+// a gateway the run stopped at that this VPC no longer lists is no longer
+// attached. A gateway list that could not be read tells nothing.
+export function vpcDeletionOrphanedGateway(stopped,plan) {
+  if (stopped?.detached) return stopped.detached;
+  const failed=stopped?.failed;
+  if (failed?.kind!=='internet-gateway'||!plan||plan.unreadable.includes('internet-gateways')) return null;
+  return [...plan.items,...plan.blockers].some(item=>item.kind==='internet-gateway'&&item.id===failed.id)?null:failed;
 }
 
 export function vpcDeletionFailure(error) {

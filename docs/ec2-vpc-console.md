@@ -61,10 +61,12 @@ of what remains; it never reports the VPC as deleted. `DeleteVpc` through an SDK
 or the CLI still deletes only an empty VPC and refuses with `DependencyViolation`
 otherwise.
 
-An internet gateway is detached and then deleted. If the detach succeeds and the
-delete is not confirmed, the gateway is no longer attached to this VPC, so the
-fresh review does not list it. The stop notice names that gateway. Check it on
-the Internet gateways page.
+An internet gateway is detached and then deleted. If the console stops at a
+gateway after the detach took effect, the gateway is no longer attached to this
+VPC, so the fresh review does not list it. The stop notice names that gateway,
+whether or not the console could confirm the detach. Check it on the Internet
+gateways page. The notice does not appear while the gateway is still attached or
+when the gateway list could not be read.
 
 The review needs every list above. Without one of them, for example in a session
 that cannot list load balancers, the dialog says so and deletes only the VPC,

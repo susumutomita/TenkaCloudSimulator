@@ -5,7 +5,7 @@ import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import {useLocale} from './i18n.jsx';
-import {vpcDeleteOrder,vpcDeletionFailure} from './ec2-vpc-delete.mjs';
+import {vpcDeleteOrder,vpcDeletionFailure,vpcDeletionOrphanedGateway} from './ec2-vpc-delete.mjs';
 
 const kinds={
   route:['Routes','ルート'],association:['Subnet associations','サブネットの関連付け'],'route-table':['Route tables','ルートテーブル'],
@@ -68,14 +68,15 @@ export default function VpcDeleteReview({access,review,progress,stopped,busy,onR
       'このコンソールでは VPC の構成要素をすべて一覧できないため、VPC だけを削除します。サブネット、ルートテーブル、ゲートウェイ、セキュリティグループ、ネットワーク ACL が残っている場合、VPC は削除されません。')}</Alert>;
   }
   const plan=review?.status==='ready'?review.plan:null;
+  const orphan=vpcDeletionOrphanedGateway(stopped,plan);
   return <SpaceBetween size="m">
     {stopped&&<Alert type="error" header={t('VPC deletion stopped','VPC の削除を中断しました')}>
       <SpaceBetween size="xs">
         <Box>{t(...stopReasons[vpcDeletionFailure(stopped)])}</Box>
         {stopped.failed&&<Box>{t('Stopped at: ','中断した手順: ')}{label(stopped.failed,t)}</Box>}
-        {stopped.detached&&<Box>{t('Internet gateway ','インターネットゲートウェイ ')}{code(stopped.detached.id)}
-          {t(' was detached from this VPC, but its deletion was not confirmed. It is no longer listed below. Check it on the Internet gateways page.',
-            ' はこの VPC から切断しましたが、削除は確認できていません。下の一覧には表示されません。インターネットゲートウェイのページで確認してください。')}</Box>}
+        {orphan&&<Box>{t('Internet gateway ','インターネットゲートウェイ ')}{code(orphan.id)}
+          {t(' is no longer attached to this VPC, and its deletion was not confirmed. It is not in the list below. Check it on the Internet gateways page.',
+            ' はこの VPC に接続されていませんが、削除は確認できていません。下の一覧には表示されません。インターネットゲートウェイのページで確認してください。')}</Box>}
         <Box>{t('Deleted before stopping: ','中断前に削除したもの: ')+stopped.deleted.length}</Box>
         {stopped.deleted.length>0&&<ul className="vpc-delete-list">{stopped.deleted.map(item=><li key={item.kind+':'+item.id}>{label(item,t)}</li>)}</ul>}
       </SpaceBetween>

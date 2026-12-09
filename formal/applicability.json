@@ -25,9 +25,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "452539730e05c3ce14600719c7c2ae1ac0e1945aff60eab666feb602d090f58a",
+      "sha256": "5144e80f3c57b4256347ccbfda2758a5bee576e0be37aef44770870b857d30f3",
       "disposition": "documentation",
-      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing. States that the security group description is stored with the tags. States that the stop notice names a gateway that was detached but not confirmed as deleted.",
+      "reason": "Records where the AWS layer stores the default and per-version/per-upload classes and that the class is resolved inside the existing write transaction; records native internet gateway tag changes and the Actions menu of the gateway list. Adds that the console Delete VPC dialog reviews and deletes the VPC components in dependency order through per-resource EC2 actions while DeleteVpc itself stays non-cascading. Also records custom route table tag editing and the main-table refusal. Also records native security group tag editing. States that the security group description is stored with the tags. States that the stop notice names a gateway that was detached but not confirmed as deleted. The notice also covers a detach that was not confirmed.",
       "models": []
     },
     {
@@ -46,9 +46,9 @@
     },
     {
       "path": "docs/ec2-vpc-console.md",
-      "sha256": "e291b3e46344f583877dc1c9590fb7fe0e69431d8b62ca57d84e9687dc83ead4",
+      "sha256": "d319ed7540befcc909b28e9b980006c0a5040c1c22304120a04de8dd282cf8f9",
       "disposition": "documentation",
-      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab. Also notes the security group tag editor. States that the stop notice names a gateway that was detached but not confirmed as deleted.",
+      "reason": "Notes tags and the Actions menu for the Internet gateways page. Adds the Delete a VPC with its components section: review contents, blockers, deletion order, stop behavior and the browser check command. Also notes the route table Tags tab. Also notes the security group tag editor. States that the stop notice names a gateway that was detached but not confirmed as deleted. The notice also covers a detach that was not confirmed.",
       "models": []
     },
     {
@@ -388,9 +388,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "681bbf759ec59918f34cf6d60c3f3d0023ecc8ef00e15675cac6bf5d49b474f2",
+      "sha256": "5e3aa535888625d44bbf7fd6c6b43e607a518233d502e909b69d8746c3ca6f3c",
       "disposition": "modeled",
-      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor. Also contains the Security groups page load on a scope change during a tag write. Also contains the detached gateway notice, the gateway page fixes and the storage class mismatch error.",
+      "reason": "Regenerated console bundle containing the Default storage class section and the internet gateway Actions menu and tag editor. Also contains the Delete VPC component review and ordered deletion. Also contains the route table Tags tab and the named default storage class Edit button. Also contains the security group tag editor. Also contains the Security groups page load on a scope change during a tag write. Also contains the detached gateway notice, the gateway page fixes and the storage class mismatch error. Also contains the notice for a gateway whose detach was not confirmed.",
       "models": [
         {
           "id": "S3MultipartPartReceipt",
@@ -514,9 +514,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "6526dc08221b1e912eb13660e1809ae5dc3a09515244a0d3a913626252786301",
+      "sha256": "3ff27613ec0f896524f08235ba5aaf35d30ca8e39c44d0b9d223fcaee1815550",
       "disposition": "modeled",
-      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes.",
+      "reason": "Regenerated bundle digest for the updated console sources. Also covers the VPC deletion review bundle. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes. Also covers the notice for an unconfirmed detach.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -546,9 +546,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f65f56601a712b5a5397631b6beb69dbf9c42ab6087594c9853cf34a515dfa7c",
+      "sha256": "ff45656c358767c3f56ca349678d51afcebb343b98fcfa2b5ac5b380d388e870",
       "disposition": "modeled",
-      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes.",
+      "reason": "Regenerated bundle inputs for the updated console sources. Also covers the VPC deletion review sources. Also covers the route table tag sources. Also covers the security group tag sources. Also covers the Security groups page load change. Also covers the pre-merge review fixes. Also covers the notice for an unconfirmed detach.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -705,9 +705,9 @@
     },
     {
       "path": "tools/console/src/ec2-vpc-delete-review.jsx",
-      "sha256": "ed9b8468dd7fd51f5e79bea8c50bd7d73c0c8c12bcd45877d64780c46c95d7c3",
+      "sha256": "f57c3ca9500e3b3f4dcfc2b6cba1b32d35759603882f453476d53b7a104723b2",
       "disposition": "modeled",
-      "reason": "New review panel in the Delete VPC dialog listing the components to delete in order, blockers, unreadable lists, progress and the stop report. The stop notice names a gateway that was detached but not confirmed as deleted.",
+      "reason": "New review panel in the Delete VPC dialog listing the components to delete in order, blockers, unreadable lists, progress and the stop report. The stop notice names a gateway that was detached but not confirmed as deleted. The notice also names a gateway whose detach was not confirmed, using the review read after the stop.",
       "models": [
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -726,9 +726,9 @@
     },
     {
       "path": "tools/console/src/ec2-vpc-delete.mjs",
-      "sha256": "525869a5eb6bd3dd291edeb60ae41f5b6bfa6f73783570568a85a112ca2324fa",
+      "sha256": "9793994e0183a58a6fbc43ea157e249e8364ccd6bbb5196e0da86f2649b255ca",
       "disposition": "modeled",
-      "reason": "New planner and executor for the console VPC deletion: reads the VPC components and blockers, re-reads at confirmation, deletes reviewed components in dependency order with a per-kind check before each phase, then calls DeleteVpc, and reports a stop with exact deleted and remaining lists. The stop result also carries a gateway that was detached but not confirmed as deleted.",
+      "reason": "New planner and executor for the console VPC deletion: reads the VPC components and blockers, re-reads at confirmation, deletes reviewed components in dependency order with a per-kind check before each phase, then calls DeleteVpc, and reports a stop with exact deleted and remaining lists. The stop result also carries a gateway that was detached but not confirmed as deleted. A helper names a gateway that left the VPC from the stop result and the review read after the stop.",
       "models": [
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -839,9 +839,9 @@
     },
     {
       "path": "tools/console/test/ec2-vpc-delete.test.mjs",
-      "sha256": "24297e842712f15c337af8b37de53fdb3f6a5f0024e0d425b42c3773bddea4b1",
+      "sha256": "d43175be95e78e7b4ee4bb4ef557a9123a84b710086b27fd721371453a8025d1",
       "disposition": "presentation",
-      "reason": "Unit tests for the VPC deletion planner and executor with a stateful fake: access gating, order, blockers, unreadable lists, change before start and mid-run, refusal reports and failure categories. Also covers a route, association, route table or gateway that changed during the run, an unconfirmed detach, and the notice for a detached gateway.",
+      "reason": "Unit tests for the VPC deletion planner and executor with a stateful fake: access gating, order, blockers, unreadable lists, change before start and mid-run, refusal reports and failure categories. Also covers a route, association, route table or gateway that changed during the run, an unconfirmed detach, and the notice for a detached gateway. Also covers a lost detach reply, an unreadable gateway list, a stack-managed gateway and a route table missing from a disassociation reply.",
       "models": []
     },
     {

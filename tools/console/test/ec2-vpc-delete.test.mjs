@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,VpcDeletionStopped}
+import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,vpcDeletionOrphanedGateway,VpcDeletionStopped}
   from '../src/ec2-vpc-delete.mjs';
 
 const region='us-east-1';
@@ -242,6 +242,16 @@ test('a route, association or route table that changed during the run stops it b
     ['disassociateVpcRouteSubnet',state=>custom(state).routes.push({cidr:'10.9.0.0/16',gateway:id('igw',4)}),routePhase.slice(0,5),
       state=>assert.equal(custom(state).routes.length,1)],
   ];
+  // A route table that is gone from the reply to a disassociation is a change too.
+  const gone=world();
+  const reviewedGone=await planVpcDeletion(request,region,vpc,access,{deps:gone.deps});
+  const disassociate=gone.deps.disassociateVpcRouteSubnet;
+  gone.deps.disassociateVpcRouteSubnet=async(...args)=>({rows:(await disassociate(...args)).rows.filter(row=>row.id!==args[3].id)});
+  const vanished=await executeVpcDeletion(request,region,reviewedGone,access,{deps:gone.deps,deleteVpc:gone.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(vanished),'changed');
+  assert.deepEqual(kindsOf(gone),routePhase.slice(0,4));
+  assert.deepEqual([vanished.failed.kind,vanished.failed.id],['association',id('rtbassoc',5)]);
+
   for (const [hook,change,writes,check] of cases) {
     const w=world();
     const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
@@ -290,7 +300,31 @@ test('a detach that is not confirmed stops before the gateway is deleted, and a 
     assert.deepEqual(kindsOf(w),[...routePhase,'DetachInternetGateway']);
     assert.equal(stopped.detached,null);
     assert.deepEqual([stopped.failed.kind,stopped.failed.id],['internet-gateway',id('igw',4)]);
+    // The gateway is still attached, so the review read after the stop lists it.
+    assert.equal(vpcDeletionOrphanedGateway(stopped,await planVpcDeletion(request,region,vpc,access,{deps:w.deps})),null);
   }
+
+  // The detach took effect but its reply was lost: the run cannot say so, and
+  // the review read after the stop no longer lists the gateway.
+  const lost=world();
+  const reviewedLost=await planVpcDeletion(request,region,vpc,access,{deps:lost.deps});
+  lost.deps.changeInternetGatewayAttachment=async(_r,_g,row)=>{
+    lost.calls.push(['DetachInternetGateway',row.id,vpc.id]);
+    lost.state.gateways.find(g=>g.id===row.id).vpc='';
+    throw Error('Could not confirm the saved internet gateway configuration.');
+  };
+  const unconfirmed=await executeVpcDeletion(request,region,reviewedLost,access,{deps:lost.deps,deleteVpc:lost.deleteVpc}).catch(error=>error);
+  assert.equal(vpcDeletionFailure(unconfirmed),'unconfirmed');
+  assert.equal(unconfirmed.detached,null);
+  const afterLost=await planVpcDeletion(request,region,vpc,access,{deps:lost.deps});
+  assert.deepEqual(vpcDeletionOrphanedGateway(unconfirmed,afterLost),unconfirmed.failed);
+  assert.equal(unconfirmed.failed.id,id('igw',4));
+  // Without a review, or with a gateway list that could not be read, nothing is claimed.
+  assert.equal(vpcDeletionOrphanedGateway(unconfirmed,null),null);
+  lost.fail.describeInternetGateways=Error('503: unavailable');
+  const unreadable=await planVpcDeletion(request,region,vpc,access,{deps:lost.deps});
+  assert.deepEqual(unreadable.unreadable,['internet-gateways']);
+  assert.equal(vpcDeletionOrphanedGateway(unconfirmed,unreadable),null);
 
   // Detached, then the delete failed: the gateway is no longer attached to
   // this VPC, so the next review cannot list it. The stop result names it.
@@ -304,6 +338,8 @@ test('a detach that is not confirmed stops before the gateway is deleted, and a 
   assert.equal(w.state.gateways.find(row=>row.id===id('igw',4)).vpc,'');
   const next=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
   assert.ok(!next.items.some(item=>item.kind==='internet-gateway'),'the fixture no longer shows the gap this field covers');
+  assert.equal(vpcDeletionOrphanedGateway(stopped,next),stopped.detached);
+  assert.equal(vpcDeletionOrphanedGateway(stopped,null),stopped.detached);
 
   // A refused detach leaves the gateway attached, so nothing is named.
   w=world();
@@ -312,6 +348,12 @@ test('a detach that is not confirmed stops before the gateway is deleted, and a 
   stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
   assert.equal(vpcDeletionFailure(stopped),'dependency');
   assert.equal(stopped.detached,null);
+  assert.equal(vpcDeletionOrphanedGateway(stopped,await planVpcDeletion(request,region,vpc,access,{deps:w.deps})),null);
+  // Still attached, but now listed as a gateway that a stack manages.
+  w.state.gateways.find(row=>row.id===id('igw',4)).managedBy='cloudformation';
+  const blocked=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.deepEqual(blocked.blockers.map(item=>item.id),[id('igw',4)]);
+  assert.equal(vpcDeletionOrphanedGateway(stopped,blocked),null);
 
   // A later failure does not name a gateway that was deleted.
   w=world();
@@ -319,6 +361,7 @@ test('a detach that is not confirmed stops before the gateway is deleted, and a 
   w.fail.DeleteSecurityGroup=Error('403: Forbidden');
   stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
   assert.equal(stopped.detached,null);
+  assert.equal(vpcDeletionOrphanedGateway(stopped,await planVpcDeletion(request,region,vpc,access,{deps:w.deps})),null);
 });
 
 test('the first refused step stops the run and reports what was removed and what remains',async()=>{
@@ -365,7 +408,8 @@ test('the stop notice names a gateway that was detached but not confirmed as del
   const module={exports:{}};
   Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);
   const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');
-  const render=stopped=>renderToStaticMarkup(createElement(module.exports.default,{access,review:null,progress:null,stopped,busy:false,onRetry(){}}));
+  const render=(stopped,review=null)=>renderToStaticMarkup(createElement(module.exports.default,{access,review,progress:null,stopped,busy:false,onRetry(){}}));
+  const orphaned=/is no longer attached to this VPC, and its deletion was not confirmed/;
 
   const w=world();
   const plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
@@ -373,7 +417,7 @@ test('the stop notice names a gateway that was detached but not confirmed as del
   const stopped=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}).catch(error=>error);
   const notice=render(stopped);
   assert.match(notice,/VPC deletion stopped/);
-  assert.match(notice,/was detached from this VPC, but its deletion was not confirmed/);
+  assert.match(notice,orphaned);
   assert.ok(notice.includes(id('igw',4)));
 
   const other=world();
@@ -382,5 +426,23 @@ test('the stop notice names a gateway that was detached but not confirmed as del
   const later=await executeVpcDeletion(request,region,reviewed,access,{deps:other.deps,deleteVpc:other.deleteVpc}).catch(error=>error);
   const plain=render(later);
   assert.match(plain,/VPC deletion stopped/);
-  assert.doesNotMatch(plain,/was detached from this VPC/);
+  assert.doesNotMatch(plain,orphaned);
+
+  // A detach whose reply was lost is named once the review read after the stop is shown.
+  const lost=world();
+  const before=await planVpcDeletion(request,region,vpc,access,{deps:lost.deps});
+  lost.deps.changeInternetGatewayAttachment=async(_r,_g,row)=>{
+    lost.state.gateways.find(g=>g.id===row.id).vpc='';
+    throw Error('Could not confirm the saved internet gateway configuration.');
+  };
+  const unconfirmed=await executeVpcDeletion(request,region,before,access,{deps:lost.deps,deleteVpc:lost.deleteVpc}).catch(error=>error);
+  assert.doesNotMatch(render(unconfirmed,{status:'loading'}),orphaned);
+  const shown=render(unconfirmed,{status:'ready',plan:await planVpcDeletion(request,region,vpc,access,{deps:lost.deps})});
+  assert.match(shown,orphaned);
+  // A refused detach leaves the gateway in the list, so it is not named as outside the VPC.
+  const refusedWorld=world();
+  const first=await planVpcDeletion(request,region,vpc,access,{deps:refusedWorld.deps});
+  refusedWorld.fail.DetachInternetGateway=Error('DependencyViolation: A route still points at this gateway.');
+  const refused=await executeVpcDeletion(request,region,first,access,{deps:refusedWorld.deps,deleteVpc:refusedWorld.deleteVpc}).catch(error=>error);
+  assert.doesNotMatch(render(refused,{status:'ready',plan:await planVpcDeletion(request,region,vpc,access,{deps:refusedWorld.deps})}),orphaned);
 });
