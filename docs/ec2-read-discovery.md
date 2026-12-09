@@ -208,8 +208,10 @@ When the bounded rule profile is advertised, the Console also lists both
 directions, supports separate **Add inbound rule** and **Add outbound rule**
 controls, and removes a selected tuple in its own confirmation dialog.
 The Console reports changes only after a scoped read verifies the result.
-After an unclear response, refresh the list before retrying. This pane does
-not offer default groups, tag edits, attachment, or traffic effects.
+After an unclear response, refresh the list before retrying. Tags of an
+EC2-managed group are edited as described in
+[Native security group tag editing](#native-security-group-tag-editing).
+This pane does not offer default groups, attachment, or traffic effects.
 An instance-scoped Console handoff does not receive these controls. API
 permissions still apply to the selected identity. A refusal or incomplete
 reply is not an empty list.
@@ -513,7 +515,12 @@ children through their own APIs, including [native gateways](ec2-internet-gatewa
 `DeleteVpc` never cascades. The console's **Delete VPC** dialog reviews these children and
 [deletes them one by one before the VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components).
 [Local DNS settings](ec2-vpc-dns-attributes.md) are available through
-`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints and tag edits are not implemented.
+`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints are not implemented.
+Tags can be edited on [native VPCs](#native-vpc-tag-editing),
+[subnets](ec2-native-subnet.md#native-subnet-tag-editing),
+[internet gateways](ec2-internet-gateways.md#gateway-tags),
+[custom route tables](#native-route-table-tag-editing) and
+[security groups](#native-security-group-tag-editing).
 
 As in the [AWS main and local route model](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html),
 new native VPCs have one main route table and a `local` route in each table.

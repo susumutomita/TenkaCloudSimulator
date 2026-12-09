@@ -39,9 +39,9 @@
     },
     {
       "path": "docs/ec2-read-discovery.md",
-      "sha256": "7d14f855173e2e97a07d96964e085ec1ac257b53a836ce6aa6b32e386056d81c",
+      "sha256": "56b2872725e78e5acc0a7bb77ec9299e69bc4227cd52ebfdfe84cdbc01f01e5f",
       "disposition": "documentation",
-      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables. Also documents tag editing on EC2-managed security groups.",
+      "reason": "Lists the internet gateway as an additional native tag target. States that DeleteVpc never cascades and that the console Delete VPC dialog reviews the children first. Also documents tag editing on EC2-managed custom route tables. Also documents tag editing on EC2-managed security groups. Also corrects two stale statements that tag edits are unavailable.",
       "models": []
     },
     {
