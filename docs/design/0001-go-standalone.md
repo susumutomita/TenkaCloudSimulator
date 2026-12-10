@@ -6,6 +6,7 @@
 
 [Timestream for LiveAnalytics](../timestream-records.md) は、同じ署名名とターゲット接頭辞を使う ingest/query の操作を公式モデル単位で解決する。ローカルテーブルの作成世代に測定値とページを束縛し、現在の権限・保持期間・Versionを検証して SQLite に確定する。表を削除すると同一トランザクションでその測定値と問い合わせ結果も削除する。
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
+
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)

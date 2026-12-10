@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -954,4 +955,158 @@ func TestSWFEventLimitDuringTimeoutSettlementDoesNotBreakTheDomain(t *testing.T)
 		t.Fatal("the execution at the limit was not terminated")
 	}
 	h.swfStart("b")
+}
+
+func swfRealPolicy(t *testing.T, h *harness, statements ...map[string]any) {
+	t.Helper()
+	b, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+	p, err := core.ParsePolicy(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		return core.Evaluate(p, action, resource), nil
+	}
+}
+
+func TestSWFGrantsOnlyWhenBothDomainARNFormsAreAllowed(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.swfIn("ap-northeast-1", "RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "1"})
+	allow := func(resource ...string) map[string]any {
+		return map[string]any{"Effect": "Allow", "Action": "swf:*", "Resource": resource}
+	}
+	regionless, us, ap := "arn:aws:swf::000000000000:/domain/d", "arn:aws:swf:us-east-1:000000000000:/domain/d", "arn:aws:swf:ap-northeast-1:000000000000:/domain/d"
+	swfRealPolicy(t, h, allow(regionless))
+	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	swfRealPolicy(t, h, allow(regionless, us))
+	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 200, "")
+	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	swfRealPolicy(t, h, allow(regionless, us, ap))
+	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 200, "")
+	swfRealPolicy(t, h, allow("*"))
+	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 200, "")
+	// An explicit deny on either form wins over a wildcard allow.
+	deny := func(resource string) map[string]any {
+		return map[string]any{"Effect": "Deny", "Action": "swf:*", "Resource": resource}
+	}
+	for _, resource := range []string{regionless, us} {
+		swfRealPolicy(t, h, allow("*"), deny(resource))
+		expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	}
+	// ListDomains is granted by the model's own form as well.
+	swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:domain/*"))
+	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
+	swfRealPolicy(t, h, allow(regionless))
+	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 400, "OperationNotPermittedFault")
+	swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:/domain/*", "arn:aws:swf:us-east-1:000000000000:/domain/*"))
+	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
+}
+
+func TestSWFReadsOnePolicySnapshotPerRequest(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.swfStart("w")
+	tok := str(h.swfDecision("dl").body["taskToken"])
+	snapshots := 0
+	h.engine.cfg.AuthorizeSnapshot = func(context.Context, string) (func(string, string) string, error) {
+		snapshots++
+		return func(string, string) string { return "allowed" }, nil
+	}
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{
+		m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "a"}},
+		m{"decisionType": "CompleteWorkflowExecution"}}})
+	if snapshots != 1 {
+		t.Fatalf("a request that checks the action and two decisions took %d policy snapshots", snapshots)
+	}
+}
+
+func TestSWFTypeLimitIsTenThousandPerKind(t *testing.T) {
+	h := swfHarness(t)
+	h.swfOK("RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "1"})
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < swfMaxTypes-1; i++ {
+		if _, err := tx.Exec(`INSERT INTO swf_types(region,domain,kind,name,version,status,description,config,created_ms) VALUES('us-east-1','d','workflow',?,'1','REGISTERED','','{}',1)`, fmt.Sprint("t", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "last", "version": "1"})
+	expect(t, h.swf("RegisterWorkflowType", m{"domain": "d", "name": "over", "version": "1"}), 400, "LimitExceededFault")
+	h.swfOK("RegisterActivityType", m{"domain": "d", "name": "other-kind", "version": "1"})
+}
+
+func swfAtLimit(t *testing.T, h *harness, run string, next int) {
+	t.Helper()
+	inject(t, h.db, fmt.Sprintf(`UPDATE swf_executions SET next_event=%d WHERE run_id='%s'`, next, run))
+}
+
+func swfCount(t *testing.T, h *harness, query string) int {
+	t.Helper()
+	var n int
+	if err := h.db.QueryRow(query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestSWFEventLimitRecordsOneTerminationAndNoLaterTask(t *testing.T) {
+	marker := func(n string) m {
+		return m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": n}}
+	}
+	t.Run("markers across the limit", func(t *testing.T) {
+		h := swfHarness(t)
+		swfSetup(h, "5")
+		run := h.swfStart("w")
+		tok := str(h.swfDecision("dl").body["taskToken"])
+		swfAtLimit(t, h, run, swfMaxEvents-2)
+		h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{marker("a"), marker("b"), marker("c")}})
+		if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_events WHERE type='WorkflowExecutionTerminated'`); n != 1 {
+			t.Fatalf("%d terminations", n)
+		}
+		if n := swfCount(t, h, `SELECT MAX(event_id) FROM swf_events`); n != swfMaxEvents {
+			t.Fatalf("history ends at %d", n)
+		}
+	})
+	t.Run("decision poll", func(t *testing.T) {
+		h := swfHarness(t)
+		swfSetup(h, "5")
+		run := h.swfStart("w")
+		swfAtLimit(t, h, run, swfMaxEvents)
+		if h.swfDecision("dl").body["taskToken"] != "" {
+			t.Fatal("a token for a closed execution was returned")
+		}
+		if h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["executionInfo"].(m)["closeStatus"] != "TERMINATED" {
+			t.Fatal("not terminated")
+		}
+		if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_tasks`); n != 0 {
+			t.Fatalf("%d tasks remain", n)
+		}
+	})
+	t.Run("activity schedule and poll", func(t *testing.T) {
+		h := swfHarness(t)
+		swfSetup(h, "5")
+		run := h.swfStart("w")
+		tok := str(h.swfDecision("dl").body["taskToken"])
+		swfAtLimit(t, h, run, swfMaxEvents-1)
+		h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{
+			m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a"}}}})
+		if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_tasks`); n != 0 {
+			t.Fatalf("an activity task was queued for a terminated execution: %d", n)
+		}
+		run = h.swfStart("w2")
+		tok = str(h.swfDecision("dl").body["taskToken"])
+		h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{
+			m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a"}}}})
+		swfAtLimit(t, h, run, swfMaxEvents)
+		if h.swfOK("PollForActivityTask", m{"domain": "d", "taskList": m{"name": "al"}}).body["taskToken"] != "" {
+			t.Fatal("an activity token for a closed execution was returned")
+		}
+	})
 }

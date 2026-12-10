@@ -159,7 +159,11 @@ func (q *request) swfRespond() (map[string]any, error) {
 	if err == nil {
 		resource = q.swfDomainARN(issued)
 	}
-	if err := q.swfAuthorize(resource); err != nil {
+	view, err := q.swfPolicyView()
+	if err != nil {
+		return nil, err
+	}
+	if err := q.swfAuthorizeWith(view, resource); err != nil {
 		return nil, err
 	}
 	// Each decision is authorized as its own swf action before the transaction
@@ -171,7 +175,7 @@ func (q *request) swfRespond() (map[string]any, error) {
 			return nil, err
 		}
 		for _, decision := range decisions {
-			verdict, err := q.swfEvaluate("swf:"+decision["type"].(string), resource)
+			verdict, err := q.swfEvaluate(view, "swf:"+decision["type"].(string), resource)
 			if err != nil {
 				return nil, err
 			}

@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS swf_task_queue ON swf_tasks(region, domain, kind, tas
 // documentation names the limit.
 const (
 	swfMaxDomains              = 100
-	swfMaxTypes                = 1000
+	swfMaxTypes                = 10000
 	swfMaxExecutions           = 5000
 	swfMaxEvents               = 25000
 	swfMaxOpenActivities       = 1000
@@ -102,8 +102,8 @@ var simpleWorkflow = &Service{
 		"Timeouts are enforced when next observed: the execution timeout (at most one year), the decision task StartToClose timeout, and the activity ScheduleToStart, ScheduleToClose, StartToClose and heartbeat timeouts, each recorded as the documented history event at its deadline. The decision ScheduleToStart timeout is not enforced. A heartbeat timeout is applied only when one is set on the type or the decision.",
 		"A closed execution is kept for the domain's workflowExecutionRetentionPeriodInDays (0 or NONE deletes it as soon as it closes) and is then removed on the next access. Events that arrive while a decision task is open are held and a new decision task is scheduled when it completes; a close decision made while such events are pending records the documented UNHANDLED_DECISION failure event instead of closing the execution.",
 		"Deprecating a domain makes every type in it report DEPRECATED, and undeprecating it restores each type's own status (the official page does not say how types are restored; this is the simulator's choice). Registering a type in a deprecated domain answers ValidationException because the operation models no domain-deprecated fault. Starting an execution in a deprecated domain answers TypeDeprecatedFault.",
-		"The domain is authorized on both published ARN forms, arn:aws:swf::ACCOUNT:/domain/NAME (the service authorization reference, no Region) and arn:aws:swf:REGION:ACCOUNT:/domain/NAME (the Developer Guide); an explicit deny on either wins and an allow on either allows, while the domains themselves are isolated per Region. Each operation is authorized as swf:<Operation> on the domain, RegisterDomain on the domain being registered and ListDomains on arn:aws:swf::ACCOUNT:/domain/*. Task tokens are authorized on the domain that issued them. IAM condition keys (swf:name, swf:taskList.name, tag filters and similar) are not evaluated. An IAM denial answers OperationNotPermittedFault, which every operation models for a caller without sufficient permissions, with the HTTP status of that model shape. The same swf:<Decision> actions are evaluated for each decision of RespondDecisionTaskCompleted; a refused decision records the matching failed event with cause OPERATION_NOT_PERMITTED instead of running.",
-		"The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks per execution (the ScheduleActivityTask failure cause OPEN_ACTIVITIES_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). Only the 5000 executions per domain are a simulator choice rather than a documented quota. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default).",
+		"The domain is authorized on both published ARN forms, arn:aws:swf::ACCOUNT:/domain/NAME (the service authorization reference, no Region) and arn:aws:swf:REGION:ACCOUNT:/domain/NAME (the Developer Guide); the domain is granted only when both are allowed and an explicit deny on either wins, while the domains themselves are isolated per Region. Each operation is authorized as swf:<Operation> on the domain, RegisterDomain on the domain being registered and ListDomains on arn:aws:swf::ACCOUNT:/domain/* or on the model's form arn:aws:swf::ACCOUNT:domain/*. Task tokens are authorized on the domain that issued them. IAM condition keys (swf:name, swf:taskList.name, tag filters and similar) are not evaluated. An IAM denial answers OperationNotPermittedFault, which every operation models for a caller without sufficient permissions, with HTTP 400 (the model shape declares no status). The same swf:<Decision> actions are evaluated for each decision of RespondDecisionTaskCompleted; a refused decision records the matching failed event with cause OPERATION_NOT_PERMITTED instead of running.",
+		"The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks per execution (the ScheduleActivityTask failure cause OPEN_ACTIVITIES_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). AWS documents 100,000 open executions per domain; the simulator keeps at most 5000 executions per domain, retained closed ones included. How AWS answers the call that reaches the event limit is unverified: here that call returns success. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default).",
 		"The workflow execution lambdaRole and childPolicy are stored and returned but have no effect: no child workflow or Lambda task can be started. Visibility reads are exact rather than eventually consistent, counts are never truncated, and ListOpen/ListClosed accept at most one of the executionFilter, typeFilter, tagFilter and closeStatusFilter.",
 	},
 }
@@ -303,8 +303,6 @@ func (q *request) swfToken(scope, key string) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// swfRun authorizes the action on the resource, then runs the body in one
-// transaction. A refused call rolls back, including settled deadlines.
 // swfARNForms returns the domain ARN in both published forms: without a Region
 // (the service authorization reference) and with one (the Developer Guide).
 func (q *request) swfARNForms(resource string) []string {
@@ -315,44 +313,65 @@ func (q *request) swfARNForms(resource string) []string {
 	return []string{"arn:aws:swf:" + rest, "arn:aws:swf:" + q.region + rest}
 }
 
-// swfEvaluate combines both ARN forms from one policy view: an explicit deny
-// on either wins, otherwise an allow on either allows.
-func (q *request) swfEvaluate(action, resource string) (string, error) {
-	var decide func(string, string) string
+// swfPolicy is one view of the caller's policy, taken once per request.
+type swfPolicy func(action, resource string) (string, error)
+
+func (q *request) swfPolicyView() (swfPolicy, error) {
 	if q.e.cfg.AuthorizeSnapshot != nil {
 		snapshot, err := q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		decide = snapshot
+		if snapshot == nil {
+			return nil, errors.New("SWF authorization received an empty policy snapshot")
+		}
+		return func(action, resource string) (string, error) { return snapshot(action, resource), nil }, nil
 	}
-	allowed := false
-	for _, arn := range q.swfARNForms(resource) {
-		decision := ""
-		if decide != nil {
-			decision = decide(action, arn)
-		} else {
-			var err error
-			if decision, err = q.e.cfg.Authorize(q.ctx, q.principal, action, arn); err != nil {
-				return "", err
-			}
+	return func(action, resource string) (string, error) {
+		return q.e.cfg.Authorize(q.ctx, q.principal, action, resource)
+	}, nil
+}
+
+// swfEvaluate grants only when the domain is allowed under both published ARN
+// forms (the Region-less form of the service authorization reference and the
+// Region form of the Developer Guide), so a policy that names one Region does
+// not grant the others. An explicit deny on either form wins. ListDomains is
+// also granted by an allow on the model's own form, arn:aws:swf::ACCOUNT:domain/*.
+func (q *request) swfEvaluate(view swfPolicy, action, resource string) (string, error) {
+	forms := q.swfARNForms(resource)
+	if q.op.Name == "ListDomains" && action == "swf:ListDomains" {
+		forms = append(forms, "arn:aws:swf::"+q.e.cfg.Account+":domain/*")
+	}
+	allowed := make([]bool, len(forms))
+	for i, arn := range forms {
+		decision, err := view(action, arn)
+		if err != nil {
+			return "", err
 		}
 		switch decision {
 		case "allowed":
-			allowed = true
+			allowed[i] = true
 		case "implicitDeny":
 		default:
 			return decision, nil
 		}
 	}
-	if allowed {
+	if allowed[0] && allowed[1] || len(forms) == 3 && allowed[2] {
 		return "allowed", nil
 	}
 	return "implicitDeny", nil
 }
 
 func (q *request) swfAuthorize(resource string) error {
-	decision, err := q.swfEvaluate("swf:"+q.op.action(), resource)
+	view, err := q.swfPolicyView()
+	if err != nil {
+		return err
+	}
+	return q.swfAuthorizeWith(view, resource)
+}
+
+func (q *request) swfAuthorizeWith(view swfPolicy, resource string) error {
+	decision, err := q.swfEvaluate(view, "swf:"+q.op.action(), resource)
 	if err != nil {
 		return err
 	}
