@@ -834,7 +834,7 @@
     },
     {
       "path": "internal/aws/catalog/ram_test.go",
-      "sha256": "c28eddef50ca5d26493dce3d5a9687f83bf296ac33febba5a69503d69c6e4f12",
+      "sha256": "e5b2f73ae2fba0957fff9f1f6cc539d493488c2117c8cba2e24ac90ab9eeb879",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
