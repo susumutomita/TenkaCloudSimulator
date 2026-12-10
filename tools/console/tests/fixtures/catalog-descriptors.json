@@ -1113,6 +1113,1068 @@
    }
   },
   {
+   "model": "appfabric",
+   "title": "AWS AppFabric",
+   "serviceId": "AppFabric",
+   "apiVersion": "2023-05-19",
+   "protocol": "rest-json",
+   "jsonVersion": "1.1",
+   "signingName": "appfabric",
+   "iamPrefix": "appfabric",
+   "account": "000000000000",
+   "issues": [
+    88
+   ],
+   "operations": [
+    "CreateAppAuthorization",
+    "CreateAppBundle",
+    "CreateIngestion",
+    "CreateIngestionDestination",
+    "DeleteAppAuthorization",
+    "DeleteAppBundle",
+    "DeleteIngestion",
+    "DeleteIngestionDestination",
+    "GetAppAuthorization",
+    "GetAppBundle",
+    "GetIngestion",
+    "GetIngestionDestination",
+    "ListAppAuthorizations",
+    "ListAppBundles",
+    "ListIngestionDestinations",
+    "ListIngestions",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateAppAuthorization",
+    "UpdateIngestionDestination"
+   ],
+   "officialOperations": 26,
+   "resources": [
+    {
+     "kind": "appBundle",
+     "arnMember": "arn",
+     "arnWire": "arn",
+     "limit": 1,
+     "operations": {
+      "create": {
+       "name": "CreateAppBundle",
+       "method": "POST",
+       "uri": "/appbundles",
+       "members": [
+        {
+         "name": "clientToken",
+         "type": "string",
+         "pattern": "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "customerManagedKeyIdentifier",
+         "type": "string",
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "tags",
+         "type": "list",
+         "element": "structure",
+         "min": 0,
+         "max": 50,
+         "shape": "TagList"
+        }
+       ],
+       "wrapper": "appBundle"
+      },
+      "delete": {
+       "name": "DeleteAppBundle",
+       "method": "DELETE",
+       "uri": "/appbundles/{appBundleIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "lookup": "appBundleIdentifier",
+       "lookupKey": "name"
+      },
+      "list": {
+       "name": "ListAppBundles",
+       "method": "GET",
+       "uri": "/appbundles",
+       "members": [
+        {
+         "name": "maxResults",
+         "location": "querystring",
+         "locationName": "maxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 100
+        },
+        {
+         "name": "nextToken",
+         "location": "querystring",
+         "locationName": "nextToken",
+         "type": "string",
+         "min": 1,
+         "max": 2048
+        }
+       ],
+       "items": "appBundleSummaryList",
+       "itemArn": "arn",
+       "inputToken": "nextToken",
+       "outputToken": "nextToken"
+      },
+      "read": {
+       "name": "GetAppBundle",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "wrapper": "appBundle",
+       "lookup": "appBundleIdentifier",
+       "lookupKey": "name"
+      }
+     }
+    },
+    {
+     "kind": "appAuthorization",
+     "arnMember": "appAuthorizationArn",
+     "arnWire": "appAuthorizationArn",
+     "parent": "appBundle",
+     "limit": 50,
+     "operations": {
+      "create": {
+       "name": "CreateAppAuthorization",
+       "method": "POST",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations",
+       "members": [
+        {
+         "name": "app",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255
+        },
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "authType",
+         "type": "string",
+         "required": true,
+         "enum": [
+          "oauth2",
+          "apiKey"
+         ]
+        },
+        {
+         "name": "clientToken",
+         "type": "string",
+         "pattern": "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "credential",
+         "type": "structure",
+         "required": true,
+         "shape": "Credential"
+        },
+        {
+         "name": "tags",
+         "type": "list",
+         "element": "structure",
+         "min": 0,
+         "max": 50,
+         "shape": "TagList"
+        },
+        {
+         "name": "tenant",
+         "type": "structure",
+         "required": true,
+         "shape": "Tenant"
+        }
+       ],
+       "wrapper": "appAuthorization",
+       "parent": "appBundleIdentifier"
+      },
+      "delete": {
+       "name": "DeleteAppAuthorization",
+       "method": "DELETE",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}",
+       "members": [
+        {
+         "name": "appAuthorizationIdentifier",
+         "location": "uri",
+         "locationName": "appAuthorizationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "lookup": "appAuthorizationIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier"
+      },
+      "list": {
+       "name": "ListAppAuthorizations",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "maxResults",
+         "location": "querystring",
+         "locationName": "maxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 100
+        },
+        {
+         "name": "nextToken",
+         "location": "querystring",
+         "locationName": "nextToken",
+         "type": "string",
+         "min": 1,
+         "max": 2048
+        }
+       ],
+       "items": "appAuthorizationSummaryList",
+       "itemArn": "appAuthorizationArn",
+       "inputToken": "nextToken",
+       "outputToken": "nextToken",
+       "parent": "appBundleIdentifier"
+      },
+      "read": {
+       "name": "GetAppAuthorization",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}",
+       "members": [
+        {
+         "name": "appAuthorizationIdentifier",
+         "location": "uri",
+         "locationName": "appAuthorizationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "wrapper": "appAuthorization",
+       "lookup": "appAuthorizationIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier"
+      },
+      "update": {
+       "name": "UpdateAppAuthorization",
+       "method": "PATCH",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}",
+       "members": [
+        {
+         "name": "appAuthorizationIdentifier",
+         "location": "uri",
+         "locationName": "appAuthorizationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "credential",
+         "type": "structure",
+         "shape": "Credential"
+        },
+        {
+         "name": "tenant",
+         "type": "structure",
+         "shape": "Tenant"
+        }
+       ],
+       "wrapper": "appAuthorization",
+       "lookup": "appAuthorizationIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier",
+       "editable": [
+        "tenant"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "ingestion",
+     "arnMember": "arn",
+     "arnWire": "arn",
+     "parent": "appBundle",
+     "limit": 50,
+     "operations": {
+      "create": {
+       "name": "CreateIngestion",
+       "method": "POST",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions",
+       "members": [
+        {
+         "name": "app",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255
+        },
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "clientToken",
+         "type": "string",
+         "pattern": "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionType",
+         "type": "string",
+         "required": true,
+         "enum": [
+          "auditLog"
+         ]
+        },
+        {
+         "name": "tags",
+         "type": "list",
+         "element": "structure",
+         "min": 0,
+         "max": 50,
+         "shape": "TagList"
+        },
+        {
+         "name": "tenantId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1024
+        }
+       ],
+       "wrapper": "ingestion",
+       "parent": "appBundleIdentifier"
+      },
+      "delete": {
+       "name": "DeleteIngestion",
+       "method": "DELETE",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "lookup": "ingestionIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier"
+      },
+      "list": {
+       "name": "ListIngestions",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "maxResults",
+         "location": "querystring",
+         "locationName": "maxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 100
+        },
+        {
+         "name": "nextToken",
+         "location": "querystring",
+         "locationName": "nextToken",
+         "type": "string"
+        }
+       ],
+       "items": "ingestions",
+       "itemArn": "arn",
+       "inputToken": "nextToken",
+       "outputToken": "nextToken",
+       "parent": "appBundleIdentifier"
+      },
+      "read": {
+       "name": "GetIngestion",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "wrapper": "ingestion",
+       "lookup": "ingestionIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier"
+      }
+     }
+    },
+    {
+     "kind": "ingestionDestination",
+     "arnMember": "arn",
+     "arnWire": "arn",
+     "parent": "ingestion",
+     "limit": 5,
+     "operations": {
+      "create": {
+       "name": "CreateIngestionDestination",
+       "method": "POST",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/ingestiondestinations",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "clientToken",
+         "type": "string",
+         "pattern": "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "destinationConfiguration",
+         "type": "structure",
+         "required": true,
+         "shape": "DestinationConfiguration"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "processingConfiguration",
+         "type": "structure",
+         "required": true,
+         "shape": "ProcessingConfiguration"
+        },
+        {
+         "name": "tags",
+         "type": "list",
+         "element": "structure",
+         "min": 0,
+         "max": 50,
+         "shape": "TagList"
+        }
+       ],
+       "wrapper": "ingestionDestination",
+       "parent": "ingestionIdentifier"
+      },
+      "delete": {
+       "name": "DeleteIngestionDestination",
+       "method": "DELETE",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/ingestiondestinations/{ingestionDestinationIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionDestinationIdentifier",
+         "location": "uri",
+         "locationName": "ingestionDestinationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "lookup": "ingestionDestinationIdentifier",
+       "lookupKey": "name",
+       "parent": "ingestionIdentifier"
+      },
+      "list": {
+       "name": "ListIngestionDestinations",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/ingestiondestinations",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "maxResults",
+         "location": "querystring",
+         "locationName": "maxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 100
+        },
+        {
+         "name": "nextToken",
+         "location": "querystring",
+         "locationName": "nextToken",
+         "type": "string"
+        }
+       ],
+       "items": "ingestionDestinations",
+       "itemArn": "arn",
+       "inputToken": "nextToken",
+       "outputToken": "nextToken",
+       "parent": "ingestionIdentifier"
+      },
+      "read": {
+       "name": "GetIngestionDestination",
+       "method": "GET",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/ingestiondestinations/{ingestionDestinationIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionDestinationIdentifier",
+         "location": "uri",
+         "locationName": "ingestionDestinationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "wrapper": "ingestionDestination",
+       "lookup": "ingestionDestinationIdentifier",
+       "lookupKey": "name",
+       "parent": "ingestionIdentifier"
+      },
+      "update": {
+       "name": "UpdateIngestionDestination",
+       "method": "PATCH",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/ingestiondestinations/{ingestionDestinationIdentifier}",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "destinationConfiguration",
+         "type": "structure",
+         "required": true,
+         "shape": "DestinationConfiguration"
+        },
+        {
+         "name": "ingestionDestinationIdentifier",
+         "location": "uri",
+         "locationName": "ingestionDestinationIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
+       "wrapper": "ingestionDestination",
+       "lookup": "ingestionDestinationIdentifier",
+       "lookupKey": "name",
+       "parent": "ingestionIdentifier",
+       "editable": [
+        "destinationConfiguration"
+       ]
+      }
+     }
+    }
+   ],
+   "tagging": {
+    "list-tags": {
+     "name": "ListTagsForResource",
+     "method": "GET",
+     "uri": "/tags/{resourceArn}",
+     "members": [
+      {
+       "name": "resourceArn",
+       "location": "uri",
+       "locationName": "resourceArn",
+       "type": "string",
+       "required": true,
+       "min": 1,
+       "max": 1011,
+       "pattern": "arn:.+"
+      }
+     ],
+     "lookup": "resourceArn",
+     "lookupKey": "arn"
+    },
+    "tag": {
+     "name": "TagResource",
+     "method": "POST",
+     "uri": "/tags/{resourceArn}",
+     "members": [
+      {
+       "name": "resourceArn",
+       "location": "uri",
+       "locationName": "resourceArn",
+       "type": "string",
+       "required": true,
+       "min": 1,
+       "max": 1011,
+       "pattern": "arn:.+"
+      },
+      {
+       "name": "tags",
+       "type": "list",
+       "element": "structure",
+       "required": true,
+       "min": 0,
+       "max": 50,
+       "shape": "TagList"
+      }
+     ],
+     "lookup": "resourceArn",
+     "lookupKey": "arn"
+    },
+    "untag": {
+     "name": "UntagResource",
+     "method": "DELETE",
+     "uri": "/tags/{resourceArn}",
+     "members": [
+      {
+       "name": "resourceArn",
+       "location": "uri",
+       "locationName": "resourceArn",
+       "type": "string",
+       "required": true,
+       "min": 1,
+       "max": 1011,
+       "pattern": "arn:.+"
+      },
+      {
+       "name": "tagKeys",
+       "location": "querystring",
+       "locationName": "tagKeys",
+       "type": "list",
+       "element": "string",
+       "required": true,
+       "min": 0,
+       "max": 200
+      }
+     ],
+     "lookup": "resourceArn",
+     "lookupKey": "arn"
+    }
+   },
+   "bounds": [
+    "App bundles, app authorizations, ingestions and ingestion destinations are configuration metadata. No SaaS application, Amazon S3 bucket or Amazon Data Firehose stream is contacted, no audit log is collected or delivered, and destination bucket and stream names are not resolved.",
+    "An app authorization stays in PendingConnect: ConnectAppAuthorization, which would exchange OAuth2 codes or validate keys against the application, is not implemented. Credentials are checked against authType and then discarded; they are not stored in the resource and never returned, but the idempotency record keeps an unsalted SHA-256 of the whole create request, credentials included. UpdateAppAuthorization sets the status back to PendingConnect as documented. The OAuth2 authUrl and the persona are not reported.",
+    "Ingestions stay disabled and an ingestion destination reports no status: StartIngestion, StopIngestion, StartUserAccessTasks and BatchGetUserAccessTasks are not implemented and return UnknownOperationException with HTTP 501. An ingestion needs no matching app authorization to be created.",
+    "The app name must be one of the values the official documentation lists. The simulator limits one account to the published quotas of one app bundle, 50 app authorizations and 50 ingestions per Region (counted across bundles) and 5 ingestion destinations per ingestion, and does not restrict Regions. Deleting an app bundle needs every authorization and ingestion deleted first, deleting an authorization, or moving it to another tenant identifier, needs every ingestion of the same app and tenant deleted first, and deleting an ingestion needs its destinations deleted first; the refusals of DeleteAppAuthorization, of UpdateAppAuthorization (a tenant change) and of DeleteIngestion are ValidationException because those official operations model no ConflictException, while DeleteAppBundle returns ConflictException. Creating a child and listing children are authorized against the parent ARNs, and reads, updates and deletes against the ancestors and the resource, so a deny on any of them wins.",
+    "Customer managed keys must be given as key ARNs; no encryption is performed."
+   ],
+   "source": {
+    "package": "botocore",
+    "version": "1.41.6",
+    "file": "botocore/data/appfabric/2023-05-19/service-2.json",
+    "sha256": "60a5c9f210eb05d10a50eedb098107d2aecef80449efd2a0c4f6dad7dc6a753f",
+    "license": "Apache-2.0"
+   },
+   "inputShapes": {
+    "ApiKeyCredential": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "apiKey",
+       "shape": "SensitiveString2048",
+       "required": true
+      }
+     ]
+    },
+    "AuditLogDestinationConfiguration": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "destination",
+       "shape": "Destination",
+       "required": true
+      }
+     ]
+    },
+    "AuditLogProcessingConfiguration": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "format",
+       "shape": "Format",
+       "required": true
+      },
+      {
+       "name": "schema",
+       "shape": "Schema",
+       "required": true
+      }
+     ]
+    },
+    "Credential": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "apiKeyCredential",
+       "shape": "ApiKeyCredential"
+      },
+      {
+       "name": "oauth2Credential",
+       "shape": "Oauth2Credential"
+      }
+     ],
+     "union": true
+    },
+    "Destination": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "firehoseStream",
+       "shape": "FirehoseStream"
+      },
+      {
+       "name": "s3Bucket",
+       "shape": "S3Bucket"
+      }
+     ],
+     "union": true
+    },
+    "DestinationConfiguration": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "auditLog",
+       "shape": "AuditLogDestinationConfiguration"
+      }
+     ],
+     "union": true
+    },
+    "FirehoseStream": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "streamName",
+       "shape": "String64",
+       "required": true
+      }
+     ]
+    },
+    "Format": {
+     "type": "string",
+     "enum": [
+      "json",
+      "parquet"
+     ]
+    },
+    "Oauth2Credential": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "clientId",
+       "shape": "String2048",
+       "required": true
+      },
+      {
+       "name": "clientSecret",
+       "shape": "SensitiveString2048",
+       "required": true
+      }
+     ]
+    },
+    "ProcessingConfiguration": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "auditLog",
+       "shape": "AuditLogProcessingConfiguration"
+      }
+     ],
+     "union": true
+    },
+    "S3Bucket": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "bucketName",
+       "shape": "String63",
+       "required": true
+      },
+      {
+       "name": "prefix",
+       "shape": "String120"
+      }
+     ]
+    },
+    "Schema": {
+     "type": "string",
+     "enum": [
+      "ocsf",
+      "raw"
+     ]
+    },
+    "SensitiveString2048": {
+     "type": "string",
+     "min": 1,
+     "max": 2048
+    },
+    "String120": {
+     "type": "string",
+     "min": 1,
+     "max": 120
+    },
+    "String2048": {
+     "type": "string",
+     "min": 1,
+     "max": 2048
+    },
+    "String63": {
+     "type": "string",
+     "min": 3,
+     "max": 63
+    },
+    "String64": {
+     "type": "string",
+     "min": 3,
+     "max": 64
+    },
+    "Tag": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "key",
+       "shape": "TagKey",
+       "required": true
+      },
+      {
+       "name": "value",
+       "shape": "TagValue",
+       "required": true
+      }
+     ]
+    },
+    "TagKey": {
+     "type": "string",
+     "min": 1,
+     "max": 128
+    },
+    "TagList": {
+     "type": "list",
+     "member": {
+      "shape": "Tag"
+     },
+     "min": 0,
+     "max": 50
+    },
+    "TagValue": {
+     "type": "string",
+     "min": 0,
+     "max": 256
+    },
+    "Tenant": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "tenantDisplayName",
+       "shape": "String2048",
+       "required": true
+      },
+      {
+       "name": "tenantIdentifier",
+       "shape": "TenantIdentifier",
+       "required": true
+      }
+     ]
+    },
+    "TenantIdentifier": {
+     "type": "string",
+     "min": 1,
+     "max": 1024
+    }
+   }
+  },
+  {
    "model": "ecr",
    "title": "Amazon Elastic Container Registry",
    "serviceId": "ECR",

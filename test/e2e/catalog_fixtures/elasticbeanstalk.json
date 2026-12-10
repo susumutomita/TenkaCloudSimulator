@@ -21,19 +21,39 @@
   {"op": "create_application_version", "args": {"ApplicationName": "fixture-missing", "VersionLabel": "v1"}, "error": "InvalidParameterValue", "status": 400},
   {"op": "describe_application_versions", "args": {}, "error": "InvalidParameterValue", "status": 400},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:elasticbeanstalk:us-east-1:000000000000:application/fixture-missing"}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "create_environment", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-env"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_environment", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-env", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "VersionLabel": "v1", "Description": "production", "Tags": [{"Key": "team", "Value": "web"}]}, "expect": {"EnvironmentName": "fixture-env", "ApplicationName": "fixture-shop", "VersionLabel": "v1", "Status": "Launching", "Health": "Grey", "EnvironmentArn": "arn:aws:elasticbeanstalk:us-east-1:000000000000:environment/fixture-shop/fixture-env", "Tier.Name": "WebServer"}},
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"]}, "expect": {"Environments#count": 1, "Environments[0].Status": "Launching"}},
+  {"op": "describe_events", "args": {"EnvironmentName": "fixture-env"}, "expect": {"Events#count": 1, "Events[0].Severity": "INFO"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:elasticbeanstalk:us-east-1:000000000000:environment/fixture-shop/fixture-env"}, "expect": {"ResourceTags#count": 1, "ResourceTags[0].Key": "team"}},
+  {"op": "update_environment", "args": {"EnvironmentName": "fixture-env", "Description": "blue"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "terminate_environment", "args": {"EnvironmentName": "fixture-env"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "create_environment", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-env"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "create_environment", "args": {"ApplicationName": "fixture-shop", "EnvironmentName": "fixture-other", "SolutionStackName": "64bit Amazon Linux 2023 v6.1.0 running Python 3.12", "TemplateName": "t"}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "delete_application_version", "args": {"ApplicationName": "fixture-shop", "VersionLabel": "v1"}, "error": "OperationInProgressFailure", "status": 400},
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"]}, "until": {"Environments[0].Status": "Ready"}, "expect": {"Environments[0].Health": "Red", "Environments[0].VersionLabel": "v1"}},
+  {"op": "describe_events", "args": {"EnvironmentName": "fixture-env", "Severity": "ERROR"}, "expect": {"Events#count": 1}},
+  {"op": "update_environment", "args": {"EnvironmentName": "fixture-env", "Description": "blue"}, "expect": {"Description": "blue", "Status": "Ready"}},
+  {"op": "update_environment", "args": {"EnvironmentName": "fixture-env", "VersionLabel": "v2"}, "expect": {"Status": "Updating", "Health": "Grey", "VersionLabel": "v1"}},
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"]}, "until": {"Environments[0].Status": "Ready"}, "expect": {"Environments[0].VersionLabel": "v1"}},
+  {"op": "describe_events", "args": {"EnvironmentName": "fixture-env", "VersionLabel": "v2", "Severity": "ERROR"}, "expect": {"Events#count": 1}},
+  {"op": "terminate_environment", "args": {"EnvironmentName": "fixture-env"}, "expect": {"Status": "Terminating", "Health": "Grey"}},
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"], "IncludeDeleted": true}, "until": {"Environments[0].Status": "Terminated"}},
+  {"op": "describe_environments", "args": {}, "expect": {"Environments#count": 0}},
+  {"op": "create_configuration_template", "args": {"ApplicationName": "fixture-shop", "TemplateName": "fixture-template"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "describe_applications", "args": {}, "expect": {"Applications#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_application_versions", "args": {"ApplicationName": "fixture-shop", "VersionLabels": ["v2"]}, "expect": {"ApplicationVersions[0].Description": "second"}},
-  {"op": "describe_applications", "args": {"ApplicationNames": ["fixture-blog"]}, "expect": {"Applications[0].ResourceLifecycleConfig.VersionLifecycleConfig.MaxAgeRule.MaxAgeInDays": 30}}
+  {"op": "describe_applications", "args": {"ApplicationNames": ["fixture-blog"]}, "expect": {"Applications[0].ResourceLifecycleConfig.VersionLifecycleConfig.MaxAgeRule.MaxAgeInDays": 30}},
+  {"op": "describe_environments", "args": {"EnvironmentNames": ["fixture-env"], "IncludeDeleted": true}, "expect": {"Environments#count": 1, "Environments[0].Status": "Terminated", "Environments[0].VersionLabel": "v1"}}
  ],
  "cleanup": [
   {"op": "delete_application_version", "args": {"ApplicationName": "fixture-shop", "VersionLabel": "v2", "DeleteSourceBundle": false}},
   {"op": "delete_application", "args": {"ApplicationName": "fixture-shop", "TerminateEnvByForce": true}},
   {"op": "delete_application", "args": {"ApplicationName": "fixture-blog"}},
-  {"op": "describe_applications", "args": {}, "expect": {"Applications#count": 0}}
+  {"op": "describe_applications", "args": {}, "expect": {"Applications#count": 0}},
+  {"op": "describe_environments", "args": {}, "expect": {"Environments#count": 0}}
  ]
 }
