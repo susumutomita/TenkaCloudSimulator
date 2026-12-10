@@ -11663,6 +11663,11 @@
       ],
       "format": "esm"
     },
+    "src/request-failure.mjs": {
+      "bytes": 885,
+      "imports": [],
+      "format": "esm"
+    },
     "src/amplify-apps.mjs": {
       "bytes": 11834,
       "imports": [],
@@ -40564,12 +40569,17 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 79758,
+      "bytes": 79559,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
           "kind": "import-statement",
           "original": "./kinesis-data-streams.jsx"
+        },
+        {
+          "path": "src/request-failure.mjs",
+          "kind": "import-statement",
+          "original": "./request-failure.mjs"
         },
         {
           "path": "src/kinesis-data-streams.mjs",
@@ -42761,6 +42771,9 @@
         "src/kinesis-data-streams.mjs": {
           "bytesInOutput": 6798
         },
+        "src/request-failure.mjs": {
+          "bytesInOutput": 311
+        },
         "src/amplify-apps.jsx": {
           "bytesInOutput": 5061
         },
@@ -42858,7 +42871,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60501
+          "bytesInOutput": 60309
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -44736,7 +44749,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3480210
+      "bytes": 3480329
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
