@@ -37619,12 +37619,12 @@
       "format": "esm"
     },
     "src/backup-recovery.mjs": {
-      "bytes": 7134,
+      "bytes": 8694,
       "imports": [],
       "format": "esm"
     },
     "src/backup-recovery.jsx": {
-      "bytes": 13709,
+      "bytes": 15395,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45247,7 +45247,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60342
+          "bytesInOutput": 60343
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46900,10 +46900,10 @@
           "bytesInOutput": 1673
         },
         "src/backup-recovery.jsx": {
-          "bytesInOutput": 11680
+          "bytesInOutput": 13027
         },
         "src/backup-recovery.mjs": {
-          "bytesInOutput": 4249
+          "bytesInOutput": 4786
         },
         "src/managedblockchain-fabric.jsx": {
           "bytesInOutput": 7942
@@ -47281,10 +47281,10 @@
           "bytesInOutput": 0
         },
         "src/ssm-documents.jsx": {
-          "bytesInOutput": 7482
+          "bytesInOutput": 7483
         },
         "src/ssm-document-client.mjs": {
-          "bytesInOutput": 3411
+          "bytesInOutput": 3415
         },
         "src/ssm-documents.css": {
           "bytesInOutput": 0
@@ -47311,7 +47311,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3713448
+      "bytes": 3715338
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

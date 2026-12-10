@@ -1076,30 +1076,153 @@ func TestBackupBudgetsAndTimestreamLimitsRefuseWithoutChange(t *testing.T) {
 	}
 }
 
-func TestBackupRestoreMetadataReportsMagneticWrites(t *testing.T) {
+func TestBackupRestoreMetadataRoundTripsTheTableConfiguration(t *testing.T) {
 	h := newBackupHarness(t)
 	expect(t, h.json1("timestream-write", "CreateDatabase", map[string]any{"DatabaseName": "db"}), 200, "")
+	writes := map[string]any{"EnableMagneticStoreWrites": true, "MagneticStoreRejectedDataLocation": map[string]any{"S3Configuration": map[string]any{"BucketName": "rejected", "EncryptionOption": "SSE_S3"}}}
+	schema := map[string]any{"CompositePartitionKey": []any{map[string]any{"Type": "DIMENSION", "Name": "host", "EnforcementInRecord": "OPTIONAL"}}}
 	expect(t, h.json1("timestream-write", "CreateTable", map[string]any{"DatabaseName": "db", "TableName": "mag",
 		"RetentionProperties":          map[string]any{"MemoryStoreRetentionPeriodInHours": 24, "MagneticStoreRetentionPeriodInDays": 30},
-		"MagneticStoreWriteProperties": map[string]any{"EnableMagneticStoreWrites": true}}), 200, "")
+		"MagneticStoreWriteProperties": writes, "Schema": schema}), 200, "")
 	h.bkVault("vault-a")
 	point := str(h.bkBackup("vault-a", "arn:aws:timestream:us-east-1:000000000000:database/db/table/mag", nil).body["RecoveryPointArn"])
 	metadata := h.bk("GET", "/backup-vaults/vault-a/recovery-points/"+bkPath(point)+"/restore-metadata", nil)
 	got := metadata.body["RestoreMetadata"].(map[string]any)
-	if got["EnableMagneticStoreWrites"] != "true" || got["MemoryStoreRetentionPeriodInHours"] != "24" || got["MagneticStoreRetentionPeriodInDays"] != "30" || metadata.body["ResourceType"] != "Timestream" {
+	wantWrites, _ := json.Marshal(writes)
+	if got["EnableMagneticStoreWrites"] != "true" || got["MagneticStoreWriteProperties"] != string(wantWrites) || got["MemoryStoreRetentionPeriodInHours"] != "24" ||
+		got["MagneticStoreRetentionPeriodInDays"] != "30" || metadata.body["ResourceType"] != "Timestream" {
 		t.Fatalf("metadata: %s", metadata.raw)
 	}
-	// The returned metadata, with a new table name, restores the table as it was.
+	table := func(name string) map[string]any {
+		t.Helper()
+		r := h.json1("timestream-write", "DescribeTable", map[string]any{"DatabaseName": "db", "TableName": name})
+		expect(t, r, 200, "")
+		return r.body["Table"].(map[string]any)
+	}
+	same := func(name, key string, want any) {
+		t.Helper()
+		a, _ := json.Marshal(table(name)[key])
+		b, _ := json.Marshal(want)
+		if string(a) != string(b) {
+			t.Fatalf("%s %s: %s, want %s", name, key, a, b)
+		}
+	}
+	restore := func(metadata map[string]any) {
+		t.Helper()
+		r := h.bk("PUT", "/restore-jobs", map[string]any{"RecoveryPointArn": point, "Metadata": metadata, "ResourceType": "Timestream"})
+		expect(t, r, 200, "")
+		if job := h.bk("GET", "/restore-jobs/"+str(r.body["RestoreJobId"]), nil); job.body["Status"] != "COMPLETED" {
+			t.Fatalf("restore: %s", job.raw)
+		}
+	}
+	// The returned metadata with a new TableName restores the table configuration.
 	input := map[string]any{"TableName": "mag2"}
 	for k, v := range got {
 		if k != "TableName" {
 			input[k] = v
 		}
 	}
-	r := h.bk("PUT", "/restore-jobs", map[string]any{"RecoveryPointArn": point, "Metadata": input, "ResourceType": "Timestream"})
-	expect(t, r, 200, "")
-	desc := h.json1("timestream-write", "DescribeTable", map[string]any{"DatabaseName": "db", "TableName": "mag2"})
-	if !strings.Contains(desc.raw, `"MagneticStoreWriteProperties":{"EnableMagneticStoreWrites":true}`) || !strings.Contains(desc.raw, `"MemoryStoreRetentionPeriodInHours":24`) {
-		t.Fatalf("restored: %s", desc.raw)
+	restore(input)
+	same("mag2", "MagneticStoreWriteProperties", writes)
+	same("mag2", "Schema", schema)
+	same("mag2", "RetentionProperties", map[string]any{"MagneticStoreRetentionPeriodInDays": 30, "MemoryStoreRetentionPeriodInHours": 24})
+	// Without either key the backed-up properties are kept; the flag alone keeps the location.
+	restore(map[string]any{"DatabaseName": "db", "TableName": "mag3"})
+	same("mag3", "MagneticStoreWriteProperties", writes)
+	restore(map[string]any{"DatabaseName": "db", "TableName": "mag4", "EnableMagneticStoreWrites": "false"})
+	same("mag4", "MagneticStoreWriteProperties", map[string]any{"EnableMagneticStoreWrites": false, "MagneticStoreRejectedDataLocation": writes["MagneticStoreRejectedDataLocation"]})
+	same("mag4", "Schema", schema)
+}
+
+func TestBackupCreatesWithTagsNeedTagResource(t *testing.T) {
+	h := newBackupHarness(t)
+	creates := []struct {
+		name, method, path string
+		tagged, plain      map[string]any
+		arn                string
+	}{
+		{"vault", "PUT", "/backup-vaults/", map[string]any{"BackupVaultTags": map[string]any{"k": "v"}}, map[string]any{}, "arn:aws:backup:us-east-1:000000000000:backup-vault:"},
+		{"framework", "POST", "/audit/frameworks", map[string]any{"FrameworkControls": []any{map[string]any{"ControlName": "BACKUP_RECOVERY_POINT_ENCRYPTED"}}, "FrameworkTags": map[string]any{"k": "v"}},
+			map[string]any{"FrameworkControls": []any{map[string]any{"ControlName": "BACKUP_RECOVERY_POINT_ENCRYPTED"}}}, "arn:aws:backup:us-east-1:000000000000:framework:"},
+		{"report", "POST", "/audit/report-plans", map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b"}, "ReportSetting": map[string]any{"ReportTemplate": "BACKUP_JOB_REPORT"}, "ReportPlanTags": map[string]any{"k": "v"}},
+			map[string]any{"ReportDeliveryChannel": map[string]any{"S3BucketName": "b"}, "ReportSetting": map[string]any{"ReportTemplate": "BACKUP_JOB_REPORT"}}, "arn:aws:backup:us-east-1:000000000000:report-plan:"},
+	}
+	send := func(i int, name string, input map[string]any) reply {
+		c := creates[i]
+		body := map[string]any{}
+		for k, v := range input {
+			body[k] = v
+		}
+		path := c.path
+		switch c.name {
+		case "vault":
+			path += name
+		case "framework":
+			body["FrameworkName"] = name
+		case "report":
+			body["ReportPlanName"] = name
+		}
+		return h.bk(c.method, path, body)
+	}
+	for i, c := range creates {
+		rows := h.bkCatalogRows()
+		h.policy.deny["backup:TagResource"] = true
+		expect(t, send(i, "denied_"+c.name, c.tagged), 403, "AccessDeniedException")
+		delete(h.policy.deny, "backup:TagResource")
+		h.bkImplicit("backup:TagResource")
+		expect(t, send(i, "implicit_"+c.name, c.tagged), 403, "AccessDeniedException")
+		// Without tags no TagResource decision is needed.
+		expect(t, send(i, "plain_"+c.name, c.plain), 200, "")
+		h.engine.cfg.Authorize = h.policy.authorize
+		if h.bkCatalogRows() != rows+1 {
+			t.Fatalf("%s: a denied create was stored", c.name)
+		}
+		h.policy.calls = nil
+		expect(t, send(i, "tagged_"+c.name, c.tagged), 200, "")
+		if len(h.policy.calls) != 2 || !strings.Contains(h.policy.calls[1], "backup:TagResource "+c.arn+"tagged_"+c.name) {
+			t.Fatalf("%s checked %v", c.name, h.policy.calls)
+		}
+	}
+}
+
+func TestBackupCopiesOnlyRecordsTheTableStillHolds(t *testing.T) {
+	h := newBackupHarness(t)
+	source := h.bkTable("db", "tbl", 1)
+	var seq int64
+	if err := h.db.QueryRow("SELECT seq FROM aws_catalog_resources WHERE arn=?", source).Scan(&seq); err != nil {
+		t.Fatal(err)
+	}
+	now := h.now.UnixNano()
+	window := int64(6 * time.Hour)
+	// One record past its expiry with a recent time, and one older than the
+	// memory window whose expiry has not been rewritten yet.
+	for _, r := range []struct {
+		stamp, expires int64
+		host           string
+	}{{now - int64(time.Minute), now, "expired"}, {now - window, now + int64(time.Hour), "outside"}} {
+		if _, err := h.db.Exec("INSERT INTO aws_timestream_records VALUES(?,?,?,?,?,?,?,?)", seq, r.stamp, `{"host":"`+r.host+`"}`, "cpu", "BIGINT", "1", 1, r.expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.bkVault("vault-a")
+	point := str(h.bkBackup("vault-a", source, nil).body["RecoveryPointArn"])
+	rows, err := h.db.Query("SELECT dims FROM aws_backup_rp_records WHERE rp_arn=?", point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var kept []string
+	for rows.Next() {
+		var dims string
+		if err := rows.Scan(&dims); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, dims)
+	}
+	if len(kept) != 1 || strings.Contains(kept[0], "expired") || strings.Contains(kept[0], "outside") {
+		t.Fatalf("backed up %v", kept)
+	}
+	if size := h.bk("GET", "/backup-vaults/vault-a/recovery-points/"+bkPath(point), nil).body["BackupSizeInBytes"]; size != json.Number(fmt.Sprint(len(kept[0])+len("cpu")+len("0")+16)) {
+		t.Fatalf("size %v", size)
 	}
 }

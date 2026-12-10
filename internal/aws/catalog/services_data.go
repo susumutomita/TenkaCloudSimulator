@@ -343,15 +343,15 @@ var awsBackup = &Service{
 	Resources: []*Resource{
 		{Kind: "backupVault", Shape: "DescribeBackupVaultOutput", Summary: "BackupVaultListMember", ID: "name",
 			ARN:       "arn:{partition}:backup:{region}:{account}:backup-vault:{name}",
-			ARNMember: "BackupVaultArn", NameMember: "BackupVaultName", Unique: true, Limit: 300,
+			ARNMember: "BackupVaultArn", NameMember: "BackupVaultName", Unique: true, Limit: 300, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreationDate": "$now", "VaultType": "BACKUP_VAULT", "VaultState": "AVAILABLE", "NumberOfRecoveryPoints": 0, "Locked": false}},
 		{Kind: "framework", Shape: "DescribeFrameworkOutput", Summary: "Framework", ID: "uuid",
 			ARN:       "arn:{partition}:backup:{region}:{account}:framework:{name}-{id}",
-			ARNMember: "FrameworkArn", NameMember: "FrameworkName", Unique: true, Limit: 50,
+			ARNMember: "FrameworkArn", NameMember: "FrameworkName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreationTime": "$now", "FrameworkStatus": "INACTIVE"}},
 		{Kind: "reportPlan", Shape: "ReportPlan", ID: "uuid",
 			ARN:       "arn:{partition}:backup:{region}:{account}:report-plan:{name}-{id}",
-			ARNMember: "ReportPlanArn", NameMember: "ReportPlanName", Unique: true, Limit: 50,
+			ARNMember: "ReportPlanArn", NameMember: "ReportPlanName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreationTime": "$now"}},
 	},
 	Ops: []Op{

@@ -151,8 +151,10 @@ func (q *request) startBackupJob() (map[string]any, error) {
 		retention, _ := table.Document["RetentionProperties"].(map[string]any)
 		source := map[string]any{"DatabaseName": target.database, "TableName": target.table, "Tags": table.Tags,
 			"MemoryStoreRetentionPeriodInHours": retention["MemoryStoreRetentionPeriodInHours"], "MagneticStoreRetentionPeriodInDays": retention["MagneticStoreRetentionPeriodInDays"]}
-		if writes, ok := table.Document["MagneticStoreWriteProperties"].(map[string]any); ok {
-			source["MagneticStoreWriteProperties"] = writes
+		for _, key := range []string{"MagneticStoreWriteProperties", "Schema"} {
+			if value, ok := table.Document[key].(map[string]any); ok {
+				source[key] = value
+			}
 		}
 		stamp := now.Format(time.RFC3339Nano)
 		doc := map[string]any{"ResourceArn": resource, "ResourceType": bkTimestreamType, "ResourceName": target.table, "IamRoleArn": role,
@@ -324,7 +326,7 @@ func (q *request) listRestoreJobs() (map[string]any, error) {
 type bkRestorePlan struct {
 	database, table       string
 	memoryHours, magnetic int64
-	writes                map[string]any
+	writes, schema        map[string]any
 }
 
 func bkPositive(metadata map[string]string, key string, fallback any, max int64) (int64, error) {
@@ -393,12 +395,21 @@ func bkRestoreMetadata(raw any, source map[string]any) (bkRestorePlan, error) {
 			return p, bkInvalidValue("Metadata EnableMagneticStoreWrites is true or false.")
 		}
 		enabled := text == "true"
-		if p.writes == nil {
-			p.writes = map[string]any{"EnableMagneticStoreWrites": enabled}
-		} else if p.writes["EnableMagneticStoreWrites"] != enabled {
+		if p.writes != nil && p.writes["EnableMagneticStoreWrites"] != enabled {
 			return p, bkInvalidValue("EnableMagneticStoreWrites and MagneticStoreWriteProperties disagree.")
 		}
+		if p.writes == nil {
+			// The flag alone keeps the backed-up rejected-data location.
+			p.writes = map[string]any{"EnableMagneticStoreWrites": enabled}
+			if saved, ok := source["MagneticStoreWriteProperties"].(map[string]any); ok && saved["MagneticStoreRejectedDataLocation"] != nil {
+				p.writes["MagneticStoreRejectedDataLocation"] = saved["MagneticStoreRejectedDataLocation"]
+			}
+		}
+	} else if _, ok := metadata["MagneticStoreWriteProperties"]; !ok {
+		// Neither key: the table keeps the properties it had when backed up.
+		p.writes, _ = source["MagneticStoreWriteProperties"].(map[string]any)
 	}
+	p.schema, _ = source["Schema"].(map[string]any)
 	return p, nil
 }
 
@@ -595,6 +606,9 @@ func (q *request) bkWriteTable(tx *sql.Tx, point row, plan bkRestorePlan) (strin
 	if plan.writes != nil {
 		doc["MagneticStoreWriteProperties"] = plan.writes
 	}
+	if plan.schema != nil {
+		doc["Schema"] = plan.schema
+	}
 	tags := map[string]string{}
 	if copyTags, _ := q.input["CopySourceTagsToRestoredResource"].(bool); copyTags {
 		source, _ := point.Document["Source"].(map[string]any)
@@ -628,8 +642,8 @@ func (q *request) bkWriteTable(tx *sql.Tx, point row, plan bkRestorePlan) (strin
 	if err != nil {
 		return "", err
 	}
-	if global+int(n) > 1024 {
-		return "", &bkRestoreFailure{"The restored records would exceed the simulator's limit of 1024 Timestream records per team."}
+	if global+int(n) > timeTeamRecordLimit {
+		return "", &bkRestoreFailure{fmt.Sprintf("The restored records would exceed the simulator's limit of %d Timestream records per team.", timeTeamRecordLimit)}
 	}
 	return arn, nil
 }
@@ -644,6 +658,8 @@ func (q *request) bkRestoreValues(point row) map[string]any {
 		if enabled, ok := writes["EnableMagneticStoreWrites"].(bool); ok {
 			out["EnableMagneticStoreWrites"] = strconv.FormatBool(enabled)
 		}
+		raw, _ := json.Marshal(writes)
+		out["MagneticStoreWriteProperties"] = string(raw)
 	}
 	return out
 }

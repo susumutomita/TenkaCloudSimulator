@@ -83,6 +83,43 @@ export async function loadJobs(call, operation, tokens, index, maxResults) {
   return {rows, tokens: storeNextToken(tokens, index, page.NextToken)};
 }
 
+// One list of the panel: its value, or the error that stopped it. A failed
+// list never hides the others.
+export async function section(load) {
+  try {
+    return {value: await load(), error: ''};
+  } catch (error) {
+    return {value: null, error: error.message};
+  }
+}
+
+// Load the vaults, the chosen vault's recovery points and one page of jobs,
+// each independently. When the vault list fails, the vault already chosen is
+// still read.
+export async function loadPanel(call, vault, operation, maxResults) {
+  const vaults = await section(() => listVaults(call));
+  const names = vaults.value ? vaults.value.map(v => v.name) : [];
+  const chosen = vaults.value ? (names.includes(vault) ? vault : (names[0] || '')) : vault;
+  const points = chosen ? await section(() => loadPoints(call, chosen, [], 0, maxResults)) : {value: {rows: [], tokens: []}, error: ''};
+  const jobs = await section(() => loadJobs(call, operation, [], 0, maxResults));
+  return {vaults, chosen, points, jobs};
+}
+
+// Run one write, then reload. The write's outcome is the feedback; a reload
+// failure only marks the list it stopped.
+export async function writeThenReload(write, reload) {
+  const feedback = await write();
+  const lists = await reload();
+  return {feedback, lists};
+}
+
+// The IdempotencyToken of one user action: the same request retried keeps its
+// token, a changed request gets a new one.
+export function actionToken(pending, input, random = () => crypto.randomUUID()) {
+  const key = JSON.stringify(input);
+  return pending && pending.key === key ? pending : {key, token: random()};
+}
+
 // Timestamps arrive as epoch seconds.
 export function formatTime(seconds) {
   return typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : '';
@@ -90,7 +127,7 @@ export function formatTime(seconds) {
 
 export function pointRows(response) {
   return (response?.RecoveryPoints || []).map(p => ({
-    arn: p.RecoveryPointArn, resource: p.ResourceArn, type: p.ResourceType, status: p.Status, storage: p.StorageClass,
+    arn: p.RecoveryPointArn, resource: p.ResourceArn, type: p.ResourceType, status: p.Status,
     created: formatTime(p.CreationDate), deleteAt: formatTime(p.CalculatedLifecycle?.DeleteAt), size: p.BackupSizeInBytes ?? 0
   }));
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {backupInput, backupJobRows, backupRequest, formatTime, hasNext, listVaults, loadJobs, loadPoints, pageRequest, parseBody, pointRows, restoreInput, restoreJobRows, statusType, storeNextToken} from '../src/backup-recovery.mjs';
+import {actionToken, loadPanel, section, writeThenReload, backupInput, backupJobRows, backupRequest, formatTime, hasNext, listVaults, loadJobs, loadPoints, pageRequest, parseBody, pointRows, restoreInput, restoreJobRows, statusType, storeNextToken} from '../src/backup-recovery.mjs';
 
 const table = 'arn:aws:timestream:us-east-1:000000000000:database/db/table/cpu';
 const role = 'arn:aws:iam::000000000000:role/backup';
@@ -37,12 +37,12 @@ test('recovery points of a vault are read with ListRecoveryPointsByBackupVault, 
   const call = async (op, input) => {
     calls.push([op, input]);
     return input.NextToken ? {RecoveryPoints: [{RecoveryPointArn: 'p2', CreationDate: 1793966400.123}]}
-      : {RecoveryPoints: [{RecoveryPointArn: 'p1', ResourceArn: table, ResourceType: 'Timestream', Status: 'AVAILABLE', StorageClass: 'COLD',
+      : {RecoveryPoints: [{RecoveryPointArn: 'p1', ResourceArn: table, ResourceType: 'Timestream', Status: 'AVAILABLE',
         CreationDate: Date.UTC(2026, 10, 6, 12) / 1000, BackupSizeInBytes: 42, CalculatedLifecycle: {DeleteAt: Date.UTC(2027, 1, 5, 12) / 1000}}], NextToken: 'n1'};
   };
   const first = await loadPoints(call, 'vault-a', [], 0, 10);
   assert.equal(first.rows.length, 1);
-  assert.deepEqual(first.rows[0], {arn: 'p1', resource: table, type: 'Timestream', status: 'AVAILABLE', storage: 'COLD',
+  assert.deepEqual(first.rows[0], {arn: 'p1', resource: table, type: 'Timestream', status: 'AVAILABLE',
     created: '2026-11-06T12:00:00.000Z', deleteAt: '2027-02-05T12:00:00.000Z', size: 42});
   assert.equal(hasNext(first.tokens, 0), true);
   const second = await loadPoints(call, 'vault-a', first.tokens, 1, 10);
@@ -113,4 +113,68 @@ test('each operation uses its official REST route, with paging members in the qu
   assert.deepEqual(backupRequest('DescribeRestoreJob', {RestoreJobId: 'R1'}, 'ap-northeast-1'), {path: '/restore-jobs/R1', options: {method: 'GET', headers}});
   assert.equal(backupRequest('ListBackupJobs', {MaxResults: 10}, 'ap-northeast-1').path, '/backup-jobs/?maxResults=10');
   assert.equal(backupRequest('ListRestoreJobs', {MaxResults: 10, NextToken: 'n'}, 'ap-northeast-1').path, '/restore-jobs/?maxResults=10&nextToken=n');
+});
+
+// A fake API: every operation answers from pages unless it is denied.
+function api(denied = []) {
+  const calls = [];
+  const call = async (op, input) => {
+    calls.push(op);
+    if (denied.includes(op)) throw Error('User is not authorized to perform backup:' + op);
+    return {
+      ListBackupVaults: {BackupVaultList: [{BackupVaultName: 'vault-a', NumberOfRecoveryPoints: 1}]},
+      ListRecoveryPointsByBackupVault: {RecoveryPoints: [{RecoveryPointArn: point, Status: 'AVAILABLE'}]},
+      ListBackupJobs: {BackupJobs: [{BackupJobId: 'J1', State: 'COMPLETED'}]},
+      ListRestoreJobs: {RestoreJobs: []},
+      StartBackupJob: {RecoveryPointArn: point},
+    }[op];
+  };
+  return {call, calls};
+}
+
+test('a denied job list leaves the vaults and recovery points listed', async () => {
+  const {call} = api(['ListBackupJobs']);
+  const lists = await loadPanel(call, '', 'ListBackupJobs', 10);
+  assert.deepEqual(lists.vaults, {value: [{name: 'vault-a', points: 1}], error: ''});
+  assert.equal(lists.chosen, 'vault-a');
+  assert.equal(lists.points.value.rows[0].arn, point);
+  assert.equal(lists.points.error, '');
+  assert.equal(lists.jobs.value, null);
+  assert.match(lists.jobs.error, /backup:ListBackupJobs/);
+});
+
+test('a denied vault list still reads the chosen vault and the jobs', async () => {
+  const {call, calls} = api(['ListBackupVaults']);
+  const lists = await loadPanel(call, 'vault-a', 'ListBackupJobs', 10);
+  assert.match(lists.vaults.error, /ListBackupVaults/);
+  assert.equal(lists.chosen, 'vault-a');
+  assert.equal(lists.points.value.rows.length, 1);
+  assert.equal(lists.jobs.value.rows[0].id, 'J1');
+  assert.deepEqual(calls, ['ListBackupVaults', 'ListRecoveryPointsByBackupVault', 'ListBackupJobs']);
+  // Without a chosen vault nothing is read for recovery points.
+  const none = await loadPanel(call, '', 'ListRestoreJobs', 10);
+  assert.deepEqual(none.points, {value: {rows: [], tokens: []}, error: ''});
+});
+
+test('a write keeps its success message when every list of the reload is denied', async () => {
+  const {call} = api(['ListBackupVaults', 'ListRecoveryPointsByBackupVault', 'ListBackupJobs']);
+  const result = await writeThenReload(async () => {
+    const done = await call('StartBackupJob', {});
+    return {type: 'success', message: 'Backup completed: ' + done.RecoveryPointArn};
+  }, () => loadPanel(call, 'vault-a', 'ListBackupJobs', 10));
+  assert.deepEqual(result.feedback, {type: 'success', message: 'Backup completed: ' + point});
+  assert.ok(result.lists.vaults.error && result.lists.points.error && result.lists.jobs.error);
+  assert.deepEqual(await section(async () => { throw Error('boom'); }), {value: null, error: 'boom'});
+});
+
+test('a retried backup keeps its IdempotencyToken and a changed request gets a new one', () => {
+  let n = 0;
+  const random = () => 'token-' + (++n);
+  const input = {BackupVaultName: 'v', ResourceArn: table, IamRoleArn: role};
+  const first = actionToken(null, input, random);
+  assert.equal(first.token, 'token-1');
+  assert.equal(actionToken(first, {...input}, random), first);
+  const changed = actionToken(first, {...input, BackupVaultName: 'w'}, random);
+  assert.equal(changed.token, 'token-2');
+  assert.match(actionToken(null, input).token, /^[0-9a-f-]{36}$/);
 });
