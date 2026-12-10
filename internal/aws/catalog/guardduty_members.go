@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 )
 
@@ -37,17 +38,9 @@ func guardDutyEmail(email string) bool {
 	return first != '.' && first != '-' && last != '.' && last != '-'
 }
 
-func guardDutyAccountID(id string) bool {
-	if len(id) != 12 {
-		return false
-	}
-	for _, c := range id {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
-}
+var guardDutyAccountPattern = regexp.MustCompile(`^[0-9]{12}$`)
+
+func guardDutyAccountID(id string) bool { return guardDutyAccountPattern.MatchString(id) }
 
 func guardDutyUnprocessed(id, result string) map[string]any {
 	return map[string]any{"AccountId": id, "Result": result}
@@ -88,13 +81,11 @@ func guardDutyCreateMembers(q *request) (map[string]any, error) {
 				unprocessed = append(unprocessed, guardDutyUnprocessed(m.id, "An AWS account cannot be a GuardDuty administrator account and member account at the same time."))
 				continue
 			}
-			result, err := tx.Exec("INSERT INTO aws_guardduty_members(detector_arn,account_id,email,updated_ms) VALUES(?,?,?,?) ON CONFLICT(detector_arn,account_id) DO NOTHING", detector.ARN, m.id, m.email, now)
+			n, err := guardDutyAffected(tx.Exec("INSERT INTO aws_guardduty_members(detector_arn,account_id,email,updated_ms) VALUES(?,?,?,?) ON CONFLICT(detector_arn,account_id) DO NOTHING", detector.ARN, m.id, m.email, now))
 			if err != nil {
 				return err
 			}
-			if n, err := result.RowsAffected(); err != nil {
-				return err
-			} else if n == 0 {
+			if n == 0 {
 				unprocessed = append(unprocessed, guardDutyUnprocessed(m.id, "The account is already a member of this GuardDuty administrator account."))
 				continue
 			}
@@ -207,13 +198,11 @@ func guardDutyDeleteMembers(q *request) (map[string]any, error) {
 			return err
 		}
 		for _, id := range ids {
-			result, err := tx.Exec("DELETE FROM aws_guardduty_members WHERE detector_arn=? AND account_id=?", detector.ARN, id)
+			n, err := guardDutyAffected(tx.Exec("DELETE FROM aws_guardduty_members WHERE detector_arn=? AND account_id=?", detector.ARN, id))
 			if err != nil {
 				return err
 			}
-			if n, err := result.RowsAffected(); err != nil {
-				return err
-			} else if n == 0 {
+			if n == 0 {
 				unprocessed = append(unprocessed, guardDutyUnprocessed(id, guardDutyNotMember))
 			}
 		}

@@ -577,3 +577,115 @@ func TestGuardDutySampleGenerationStorageFailuresAreAtomic(t *testing.T) {
 		}
 	})
 }
+
+// gdFaultEngine prepares a detector with two findings and two members on db
+// and returns a runner for one operation of it.
+func gdFaultEngine(t *testing.T, db *sql.DB) (func(context.Context, string, map[string]any) (map[string]any, error), string, []any) {
+	t.Helper()
+	cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC) },
+		Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+	e, err := New(db, cfg, []*Service{guardDuty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := e.bindings[0]
+	run := func(ctx context.Context, op string, input map[string]any) (map[string]any, error) {
+		q := &request{e: e, b: b, op: b.ops[op], official: b.model.Operations[op], principal: "simulator-admin", ctx: ctx, w: httptest.NewRecorder(), region: "us-east-1", input: input}
+		return q.execute()
+	}
+	created, err := run(context.Background(), "CreateDetector", map[string]any{"Enable": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	detector := created["DetectorId"].(string)
+	if _, err := run(context.Background(), "CreateSampleFindings", map[string]any{"DetectorId": detector, "FindingTypes": []any{gdLow, gdHigh}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(context.Background(), "CreateMembers", map[string]any{"DetectorId": detector, "AccountDetails": []any{
+		map[string]any{"AccountId": "111111111111", "Email": "one@example.com"}, map[string]any{"AccountId": "222222222222", "Email": "two@example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := run(context.Background(), "ListFindings", map[string]any{"DetectorId": detector})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Native outputs are already projected onto the wire member names.
+	return run, detector, listed["findingIds"].([]any)
+}
+
+// Every GuardDuty write leaves storage unchanged when any storage operation
+// fails, and every read reports the failure instead of a partial answer.
+func TestGuardDutyStorageFailuresAreAtomicOrReported(t *testing.T) {
+	writes := []struct {
+		op    string
+		input func(detector string, ids []any) map[string]any
+	}{
+		{"ArchiveFindings", func(d string, ids []any) map[string]any { return map[string]any{"DetectorId": d, "FindingIds": ids} }},
+		{"UpdateFindingsFeedback", func(d string, ids []any) map[string]any {
+			return map[string]any{"DetectorId": d, "FindingIds": ids, "Feedback": "USEFUL"}
+		}},
+		{"CreateMembers", func(d string, _ []any) map[string]any {
+			return map[string]any{"DetectorId": d, "AccountDetails": []any{map[string]any{"AccountId": "333333333333", "Email": "three@example.com"}, map[string]any{"AccountId": "444444444444", "Email": "four@example.com"}}}
+		}},
+		{"DeleteMembers", func(d string, _ []any) map[string]any {
+			return map[string]any{"DetectorId": d, "AccountIds": []any{"111111111111", "222222222222"}}
+		}},
+	}
+	for _, c := range writes {
+		t.Run(c.op, func(t *testing.T) {
+			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				run, detector, ids := gdFaultEngine(t, db)
+				return func(ctx context.Context) error {
+					_, err := run(ctx, c.op, c.input(detector, ids))
+					return err
+				}
+			})
+		})
+	}
+	reads := []struct {
+		op    string
+		input func(detector string, ids []any) map[string]any
+	}{
+		{"ListFindings", func(d string, _ []any) map[string]any { return map[string]any{"DetectorId": d, "MaxResults": int64(1)} }},
+		{"GetFindings", func(d string, ids []any) map[string]any { return map[string]any{"DetectorId": d, "FindingIds": ids} }},
+		{"GetMembers", func(d string, _ []any) map[string]any {
+			return map[string]any{"DetectorId": d, "AccountIds": []any{"111111111111", "999999999999"}}
+		}},
+		{"ListMembers", func(d string, _ []any) map[string]any {
+			return map[string]any{"DetectorId": d, "OnlyAssociated": "false"}
+		}},
+	}
+	for _, c := range reads {
+		t.Run(c.op, func(t *testing.T) {
+			sweepFaultsMode(t, faultReported, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				run, detector, ids := gdFaultEngine(t, db)
+				return func(ctx context.Context) error {
+					_, err := run(ctx, c.op, c.input(detector, ids))
+					return err
+				}
+			})
+		})
+	}
+}
+
+func TestGuardDutySortAndInclusiveBounds(t *testing.T) {
+	h := guardDutyHarness(t)
+	detector := h.gdDetector("us-east-1")
+	h.gdSample(detector, gdLow, gdMedium, gdHigh)
+	all := h.gdList(detector, map[string]any{})
+	// SortCriteria without an attribute keeps creation order.
+	if got := h.gdList(detector, map[string]any{"sortCriteria": map[string]any{"orderBy": "DESC"}}); !slices.Equal(got, all) {
+		t.Fatalf("unsorted order %v != %v", got, all)
+	}
+	expect(t, h.gd("POST", "/detector/"+detector+"/findings/get", map[string]any{"findingIds": all, "sortCriteria": map[string]any{"attributeName": "title"}}), 400, "BadRequestException")
+	inclusive := h.gdList(detector, criterion("severity", map[string]any{"lte": 5, "greaterThanOrEqual": 5}))
+	if found := h.gdFindings(detector, inclusive); len(found) != 1 || found[gdMedium] == nil {
+		t.Fatalf("inclusive bounds %v", found)
+	}
+	if got := h.gdList(detector, criterion("severity", map[string]any{"lessThanOrEqual": 4})); len(got) != 1 {
+		t.Fatalf("lessThanOrEqual %v", got)
+	}
+	if got := h.gdList(detector, criterion("severity", map[string]any{"greaterThan": 5})); len(got) != 1 {
+		t.Fatalf("greaterThan %v", got)
+	}
+}

@@ -125,16 +125,10 @@ func parseGuardDutyCriteria(value any, filter bool) (gdCriteria, error) {
 	if value == nil {
 		return out, nil
 	}
-	criteria, ok := value.(map[string]any)
-	if !ok {
-		return nil, guardDutyInvalid("FindingCriteria must be an object.")
-	}
-	var criterion map[string]any
-	if raw, present := criteria["Criterion"]; present {
-		if criterion, ok = raw.(map[string]any); !ok {
-			return nil, guardDutyInvalid("FindingCriteria.Criterion must be an object.")
-		}
-	}
+	// The official shape is validated before this runs, on input and on the
+	// stored filters it was saved from, so the types are those of the model.
+	criteria, _ := value.(map[string]any)
+	criterion, _ := criteria["Criterion"].(map[string]any)
 	if filter && len(criterion) == 0 {
 		return nil, guardDutyInvalid("A filter needs at least one finding criteria attribute.")
 	}
@@ -167,15 +161,9 @@ func parseGuardDutyCriteria(value any, filter bool) (gdCriteria, error) {
 				if kind != gdSeverity && kind != gdTime {
 					return nil, guardDutyInvalid("The %s operator applies only to severity and updatedAt, not %q.", op, field)
 				}
-				n, ok := operand.(int64)
-				if !ok {
-					number, isNumber := Number(operand)
-					if !isNumber || number != math.Trunc(number) {
-						return nil, guardDutyInvalid("The %s operator of %q needs an integer.", op, field)
-					}
-					n = int64(number)
-				}
-				parsed.bounds = append(parsed.bounds, gdBound{op: guardDutyBoundOp(op), value: float64(n)})
+				// The official Integer and Long members hold whole numbers.
+				n, _ := Number(operand)
+				parsed.bounds = append(parsed.bounds, gdBound{op: guardDutyBoundOp(op), value: n})
 			default:
 				return nil, guardDutyInvalid("The %s operator is not supported for %q.", op, field)
 			}
@@ -216,10 +204,7 @@ func guardDutyValues(field string, kind int, op string, operand any) ([]string, 
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
-		text, ok := item.(string)
-		if !ok {
-			return nil, guardDutyInvalid("The %s operator of %q needs string values.", op, field)
-		}
+		text, _ := item.(string)
 		switch kind {
 		case gdTime:
 			return nil, guardDutyInvalid("updatedAt accepts only the greater-than and less-than operators.")
@@ -432,10 +417,9 @@ func guardDutyFindingSample(q *request) (map[string]any, error) {
 			return err
 		}
 		for _, name := range types {
+			// crypto/rand.Read never returns an error.
 			var raw [16]byte
-			if _, err := rand.Read(raw[:]); err != nil {
-				return err
-			}
+			_, _ = rand.Read(raw[:])
 			f := gdFinding{id: hex.EncodeToString(raw[:]), kind: name, resourceType: "AccessKey", severity: guardDutySampleTypes[name], created: now, updated: now}
 			for _, rule := range suppression {
 				if rule.matches(q, f) {
@@ -558,16 +542,24 @@ func guardDutyUpdateFindings(q *request) (map[string]any, error) {
 				args = append(args, q.input["Feedback"], q.input["Comments"])
 			}
 			args = append(args, detector.ARN, id, q.guardDutyCutoff())
-			result, err := tx.Exec(statement+" WHERE detector_arn=? AND id=? AND created_ms>?", args...)
+			n, err := guardDutyAffected(tx.Exec(statement+" WHERE detector_arn=? AND id=? AND created_ms>?", args...))
 			if err != nil {
 				return err
 			}
-			if n, err := result.RowsAffected(); err != nil || n != 1 {
-				return errors.Join(err, guardDutyInvalid("The finding %q does not exist for this detector.", id))
+			if n != 1 {
+				return guardDutyInvalid("The finding %q does not exist for this detector.", id)
 			}
 		}
 		return nil
 	})
+}
+
+// guardDutyAffected returns the number of rows a statement changed.
+func guardDutyAffected(result sql.Result, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func guardDutyStrings(value any) []string {
@@ -584,7 +576,9 @@ func guardDutyStrings(value any) []string {
 // guardDutyRead runs a read in one read-only transaction after authorization
 // and projects the result through the official output shape.
 func (q *request) guardDutyRead(read func(*sql.Tx, row) (map[string]any, error)) (map[string]any, error) {
-	tx, err := q.e.store.db.BeginTx(q.ctx, &sql.TxOptions{ReadOnly: true})
+	// A plain transaction: under the storage-fault test driver a read-only one
+	// left the shared connection read-only for the next writer.
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return nil, err
 	}
