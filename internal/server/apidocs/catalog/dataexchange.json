@@ -1,6 +1,204 @@
 {
  "components": {
   "schemas": {
+   "ApiGatewayApiAsset": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiDescription": {
+      "type": "string"
+     },
+     "ApiEndpoint": {
+      "type": "string"
+     },
+     "ApiId": {
+      "type": "string"
+     },
+     "ApiKey": {
+      "type": "string"
+     },
+     "ApiName": {
+      "type": "string"
+     },
+     "ApiSpecificationDownloadUrl": {
+      "type": "string"
+     },
+     "ApiSpecificationDownloadUrlExpiresAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ProtocolType": {
+      "enum": [
+       "REST"
+      ],
+      "type": "string"
+     },
+     "Stage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssetDestinationEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetId": {
+      "type": "string"
+     },
+     "Bucket": {
+      "type": "string"
+     },
+     "Key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetId",
+     "Bucket"
+    ],
+    "type": "object"
+   },
+   "AssetDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiGatewayApiAsset": {
+      "$ref": "#/components/schemas/ApiGatewayApiAsset"
+     },
+     "LakeFormationDataPermissionAsset": {
+      "$ref": "#/components/schemas/LakeFormationDataPermissionAsset"
+     },
+     "RedshiftDataShareAsset": {
+      "$ref": "#/components/schemas/RedshiftDataShareAsset"
+     },
+     "S3DataAccessAsset": {
+      "$ref": "#/components/schemas/S3DataAccessAsset"
+     },
+     "S3SnapshotAsset": {
+      "$ref": "#/components/schemas/S3SnapshotAsset"
+     }
+    },
+    "type": "object"
+   },
+   "AssetEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "AssetDetails": {
+      "$ref": "#/components/schemas/AssetDetails"
+     },
+     "AssetType": {
+      "enum": [
+       "S3_SNAPSHOT",
+       "REDSHIFT_DATA_SHARE",
+       "API_GATEWAY_API",
+       "S3_DATA_ACCESS",
+       "LAKE_FORMATION_DATA_PERMISSION"
+      ],
+      "type": "string"
+     },
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "SourceId": {
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "Arn",
+     "AssetDetails",
+     "AssetType",
+     "CreatedAt",
+     "DataSetId",
+     "Id",
+     "Name",
+     "RevisionId",
+     "UpdatedAt"
+    ],
+    "type": "object"
+   },
+   "AssetSourceEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Bucket": {
+      "type": "string"
+     },
+     "Key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Bucket",
+     "Key"
+    ],
+    "type": "object"
+   },
+   "CreateS3DataAccessFromS3BucketRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSource": {
+      "$ref": "#/components/schemas/S3DataAccessAssetSourceEntry"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSource",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "CreateS3DataAccessFromS3BucketResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSource": {
+      "$ref": "#/components/schemas/S3DataAccessAssetSourceEntry"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSource",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
    "DataSetEntry": {
     "additionalProperties": false,
     "properties": {
@@ -66,6 +264,798 @@
     ],
     "type": "object"
    },
+   "DatabaseLFTagPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "items": {
+       "$ref": "#/components/schemas/LFTag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Expression"
+    ],
+    "type": "object"
+   },
+   "DatabaseLFTagPolicyAndPermissions": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "items": {
+       "$ref": "#/components/schemas/LFTag"
+      },
+      "type": "array"
+     },
+     "Permissions": {
+      "items": {
+       "enum": [
+        "DESCRIBE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Expression",
+     "Permissions"
+    ],
+    "type": "object"
+   },
+   "Details": {
+    "additionalProperties": false,
+    "properties": {
+     "ImportAssetFromSignedUrlJobErrorDetails": {
+      "$ref": "#/components/schemas/ImportAssetFromSignedUrlJobErrorDetails"
+     },
+     "ImportAssetsFromS3JobErrorDetails": {
+      "items": {
+       "$ref": "#/components/schemas/AssetSourceEntry"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ExportAssetToSignedUrlRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetId": {
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetId",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ExportAssetToSignedUrlResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetId": {
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "SignedUrl": {
+      "type": "string"
+     },
+     "SignedUrlExpiresAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "AssetId",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ExportAssetsToS3RequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/AssetDestinationEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Encryption": {
+      "$ref": "#/components/schemas/ExportServerSideEncryption"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetDestinations",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ExportAssetsToS3ResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/AssetDestinationEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Encryption": {
+      "$ref": "#/components/schemas/ExportServerSideEncryption"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetDestinations",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ExportRevisionsToS3RequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSetId": {
+      "type": "string"
+     },
+     "Encryption": {
+      "$ref": "#/components/schemas/ExportServerSideEncryption"
+     },
+     "RevisionDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/RevisionDestinationEntry"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "DataSetId",
+     "RevisionDestinations"
+    ],
+    "type": "object"
+   },
+   "ExportRevisionsToS3ResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSetId": {
+      "type": "string"
+     },
+     "Encryption": {
+      "$ref": "#/components/schemas/ExportServerSideEncryption"
+     },
+     "EventActionArn": {
+      "type": "string"
+     },
+     "RevisionDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/RevisionDestinationEntry"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "DataSetId",
+     "RevisionDestinations"
+    ],
+    "type": "object"
+   },
+   "ExportServerSideEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "KmsKeyArn": {
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "aws:kms",
+       "AES256"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "ImportAssetFromApiGatewayApiRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiDescription": {
+      "type": "string"
+     },
+     "ApiId": {
+      "type": "string"
+     },
+     "ApiKey": {
+      "type": "string"
+     },
+     "ApiName": {
+      "type": "string"
+     },
+     "ApiSpecificationMd5Hash": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "ProtocolType": {
+      "enum": [
+       "REST"
+      ],
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "Stage": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ApiId",
+     "ApiName",
+     "ApiSpecificationMd5Hash",
+     "DataSetId",
+     "ProtocolType",
+     "RevisionId",
+     "Stage"
+    ],
+    "type": "object"
+   },
+   "ImportAssetFromApiGatewayApiResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ApiDescription": {
+      "type": "string"
+     },
+     "ApiId": {
+      "type": "string"
+     },
+     "ApiKey": {
+      "type": "string"
+     },
+     "ApiName": {
+      "type": "string"
+     },
+     "ApiSpecificationMd5Hash": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     },
+     "ApiSpecificationUploadUrl": {
+      "type": "string"
+     },
+     "ApiSpecificationUploadUrlExpiresAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "ProtocolType": {
+      "enum": [
+       "REST"
+      ],
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "Stage": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ApiId",
+     "ApiName",
+     "ApiSpecificationMd5Hash",
+     "ApiSpecificationUploadUrl",
+     "ApiSpecificationUploadUrlExpiresAt",
+     "DataSetId",
+     "ProtocolType",
+     "RevisionId",
+     "Stage"
+    ],
+    "type": "object"
+   },
+   "ImportAssetFromSignedUrlJobErrorDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetName"
+    ],
+    "type": "object"
+   },
+   "ImportAssetFromSignedUrlRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetName": {
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Md5Hash": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetName",
+     "DataSetId",
+     "Md5Hash",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetFromSignedUrlResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetName": {
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Md5Hash": {
+      "maxLength": 24,
+      "minLength": 24,
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "SignedUrl": {
+      "type": "string"
+     },
+     "SignedUrlExpiresAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "AssetName",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromLakeFormationTagPolicyRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CatalogId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Database": {
+      "$ref": "#/components/schemas/DatabaseLFTagPolicyAndPermissions"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "RoleArn": {
+      "type": "string"
+     },
+     "Table": {
+      "$ref": "#/components/schemas/TableLFTagPolicyAndPermissions"
+     }
+    },
+    "required": [
+     "CatalogId",
+     "RoleArn",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromLakeFormationTagPolicyResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CatalogId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "Database": {
+      "$ref": "#/components/schemas/DatabaseLFTagPolicyAndPermissions"
+     },
+     "RevisionId": {
+      "type": "string"
+     },
+     "RoleArn": {
+      "type": "string"
+     },
+     "Table": {
+      "$ref": "#/components/schemas/TableLFTagPolicyAndPermissions"
+     }
+    },
+    "required": [
+     "CatalogId",
+     "RoleArn",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromRedshiftDataSharesRequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSources": {
+      "items": {
+       "$ref": "#/components/schemas/RedshiftDataShareAssetSourceEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSources",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromRedshiftDataSharesResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSources": {
+      "items": {
+       "$ref": "#/components/schemas/RedshiftDataShareAssetSourceEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSources",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromS3RequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSources": {
+      "items": {
+       "$ref": "#/components/schemas/AssetSourceEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSources",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "ImportAssetsFromS3ResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "AssetSources": {
+      "items": {
+       "$ref": "#/components/schemas/AssetSourceEntry"
+      },
+      "type": "array"
+     },
+     "DataSetId": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AssetSources",
+     "DataSetId",
+     "RevisionId"
+    ],
+    "type": "object"
+   },
+   "JobEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Details": {
+      "$ref": "#/components/schemas/ResponseDetails"
+     },
+     "Errors": {
+      "items": {
+       "$ref": "#/components/schemas/JobError"
+      },
+      "type": "array"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "WAITING",
+       "IN_PROGRESS",
+       "ERROR",
+       "COMPLETED",
+       "CANCELLED",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "IMPORT_ASSETS_FROM_S3",
+       "IMPORT_ASSET_FROM_SIGNED_URL",
+       "EXPORT_ASSETS_TO_S3",
+       "EXPORT_ASSET_TO_SIGNED_URL",
+       "EXPORT_REVISIONS_TO_S3",
+       "IMPORT_ASSETS_FROM_REDSHIFT_DATA_SHARES",
+       "IMPORT_ASSET_FROM_API_GATEWAY_API",
+       "CREATE_S3_DATA_ACCESS_FROM_S3_BUCKET",
+       "IMPORT_ASSETS_FROM_LAKE_FORMATION_TAG_POLICY"
+      ],
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "Arn",
+     "CreatedAt",
+     "Details",
+     "Id",
+     "State",
+     "Type",
+     "UpdatedAt"
+    ],
+    "type": "object"
+   },
+   "JobError": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "enum": [
+       "ACCESS_DENIED_EXCEPTION",
+       "INTERNAL_SERVER_EXCEPTION",
+       "MALWARE_DETECTED",
+       "RESOURCE_NOT_FOUND_EXCEPTION",
+       "SERVICE_QUOTA_EXCEEDED_EXCEPTION",
+       "VALIDATION_EXCEPTION",
+       "MALWARE_SCAN_ENCRYPTED_FILE"
+      ],
+      "type": "string"
+     },
+     "Details": {
+      "$ref": "#/components/schemas/Details"
+     },
+     "LimitName": {
+      "enum": [
+       "Assets per revision",
+       "Asset size in GB",
+       "Amazon Redshift datashare assets per revision",
+       "AWS Lake Formation data permission assets per revision",
+       "Amazon S3 data access assets per revision"
+      ],
+      "type": "string"
+     },
+     "LimitValue": {
+      "type": "number"
+     },
+     "Message": {
+      "type": "string"
+     },
+     "ResourceId": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "enum": [
+       "REVISION",
+       "ASSET",
+       "DATA_SET"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Code",
+     "Message"
+    ],
+    "type": "object"
+   },
+   "KmsKeyToGrant": {
+    "additionalProperties": false,
+    "properties": {
+     "KmsKeyArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "KmsKeyArn"
+    ],
+    "type": "object"
+   },
+   "LFResourceDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Database": {
+      "$ref": "#/components/schemas/DatabaseLFTagPolicy"
+     },
+     "Table": {
+      "$ref": "#/components/schemas/TableLFTagPolicy"
+     }
+    },
+    "type": "object"
+   },
+   "LFTag": {
+    "additionalProperties": false,
+    "properties": {
+     "TagKey": {
+      "type": "string"
+     },
+     "TagValues": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "TagKey",
+     "TagValues"
+    ],
+    "type": "object"
+   },
+   "LFTagPolicyDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CatalogId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "ResourceDetails": {
+      "$ref": "#/components/schemas/LFResourceDetails"
+     },
+     "ResourceType": {
+      "enum": [
+       "TABLE",
+       "DATABASE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "CatalogId",
+     "ResourceType",
+     "ResourceDetails"
+    ],
+    "type": "object"
+   },
+   "LakeFormationDataPermissionAsset": {
+    "additionalProperties": false,
+    "properties": {
+     "LakeFormationDataPermissionDetails": {
+      "$ref": "#/components/schemas/LakeFormationDataPermissionDetails"
+     },
+     "LakeFormationDataPermissionType": {
+      "enum": [
+       "LFTagPolicy"
+      ],
+      "type": "string"
+     },
+     "Permissions": {
+      "items": {
+       "enum": [
+        "DESCRIBE",
+        "SELECT"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "RoleArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "LakeFormationDataPermissionDetails",
+     "LakeFormationDataPermissionType",
+     "Permissions"
+    ],
+    "type": "object"
+   },
+   "LakeFormationDataPermissionDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "LFTagPolicy": {
+      "$ref": "#/components/schemas/LFTagPolicyDetails"
+     }
+    },
+    "type": "object"
+   },
    "OriginDetails": {
     "additionalProperties": false,
     "properties": {
@@ -76,6 +1066,115 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "RedshiftDataShareAsset": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn"
+    ],
+    "type": "object"
+   },
+   "RedshiftDataShareAssetSourceEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "DataShareArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DataShareArn"
+    ],
+    "type": "object"
+   },
+   "RequestDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateS3DataAccessFromS3Bucket": {
+      "$ref": "#/components/schemas/CreateS3DataAccessFromS3BucketRequestDetails"
+     },
+     "ExportAssetToSignedUrl": {
+      "$ref": "#/components/schemas/ExportAssetToSignedUrlRequestDetails"
+     },
+     "ExportAssetsToS3": {
+      "$ref": "#/components/schemas/ExportAssetsToS3RequestDetails"
+     },
+     "ExportRevisionsToS3": {
+      "$ref": "#/components/schemas/ExportRevisionsToS3RequestDetails"
+     },
+     "ImportAssetFromApiGatewayApi": {
+      "$ref": "#/components/schemas/ImportAssetFromApiGatewayApiRequestDetails"
+     },
+     "ImportAssetFromSignedUrl": {
+      "$ref": "#/components/schemas/ImportAssetFromSignedUrlRequestDetails"
+     },
+     "ImportAssetsFromLakeFormationTagPolicy": {
+      "$ref": "#/components/schemas/ImportAssetsFromLakeFormationTagPolicyRequestDetails"
+     },
+     "ImportAssetsFromRedshiftDataShares": {
+      "$ref": "#/components/schemas/ImportAssetsFromRedshiftDataSharesRequestDetails"
+     },
+     "ImportAssetsFromS3": {
+      "$ref": "#/components/schemas/ImportAssetsFromS3RequestDetails"
+     }
+    },
+    "type": "object"
+   },
+   "ResponseDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CreateS3DataAccessFromS3Bucket": {
+      "$ref": "#/components/schemas/CreateS3DataAccessFromS3BucketResponseDetails"
+     },
+     "ExportAssetToSignedUrl": {
+      "$ref": "#/components/schemas/ExportAssetToSignedUrlResponseDetails"
+     },
+     "ExportAssetsToS3": {
+      "$ref": "#/components/schemas/ExportAssetsToS3ResponseDetails"
+     },
+     "ExportRevisionsToS3": {
+      "$ref": "#/components/schemas/ExportRevisionsToS3ResponseDetails"
+     },
+     "ImportAssetFromApiGatewayApi": {
+      "$ref": "#/components/schemas/ImportAssetFromApiGatewayApiResponseDetails"
+     },
+     "ImportAssetFromSignedUrl": {
+      "$ref": "#/components/schemas/ImportAssetFromSignedUrlResponseDetails"
+     },
+     "ImportAssetsFromLakeFormationTagPolicy": {
+      "$ref": "#/components/schemas/ImportAssetsFromLakeFormationTagPolicyResponseDetails"
+     },
+     "ImportAssetsFromRedshiftDataShares": {
+      "$ref": "#/components/schemas/ImportAssetsFromRedshiftDataSharesResponseDetails"
+     },
+     "ImportAssetsFromS3": {
+      "$ref": "#/components/schemas/ImportAssetsFromS3ResponseDetails"
+     }
+    },
+    "type": "object"
+   },
+   "RevisionDestinationEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Bucket": {
+      "type": "string"
+     },
+     "KeyPattern": {
+      "type": "string"
+     },
+     "RevisionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Bucket",
+     "RevisionId"
+    ],
     "type": "object"
    },
    "RevisionEntry": {
@@ -139,11 +1238,134 @@
      "UpdatedAt"
     ],
     "type": "object"
+   },
+   "S3DataAccessAsset": {
+    "additionalProperties": false,
+    "properties": {
+     "Bucket": {
+      "type": "string"
+     },
+     "KeyPrefixes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Keys": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "KmsKeysToGrant": {
+      "items": {
+       "$ref": "#/components/schemas/KmsKeyToGrant"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "S3AccessPointAlias": {
+      "type": "string"
+     },
+     "S3AccessPointArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Bucket"
+    ],
+    "type": "object"
+   },
+   "S3DataAccessAssetSourceEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Bucket": {
+      "type": "string"
+     },
+     "KeyPrefixes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Keys": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "KmsKeysToGrant": {
+      "items": {
+       "$ref": "#/components/schemas/KmsKeyToGrant"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Bucket"
+    ],
+    "type": "object"
+   },
+   "S3SnapshotAsset": {
+    "additionalProperties": false,
+    "properties": {
+     "Size": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "Size"
+    ],
+    "type": "object"
+   },
+   "TableLFTagPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "items": {
+       "$ref": "#/components/schemas/LFTag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Expression"
+    ],
+    "type": "object"
+   },
+   "TableLFTagPolicyAndPermissions": {
+    "additionalProperties": false,
+    "properties": {
+     "Expression": {
+      "items": {
+       "$ref": "#/components/schemas/LFTag"
+      },
+      "type": "array"
+     },
+     "Permissions": {
+      "items": {
+       "enum": [
+        "DESCRIBE",
+        "SELECT"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Expression",
+     "Permissions"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Data Exchange API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Owned data sets and their revisions are stored metadata: no asset, import or export job, event action, data grant, product, subscription or API asset call exists, and CreateJob, StartJob, SendApiAsset and other asset APIs return UnknownOperationException with HTTP 501. Revisions stay empty and are never revoked; a data set with revisions cannot be deleted until its revisions are deleted. Tags are stored from CreateDataSet and CreateRevision and returned by the resource reads; TagResource, UntagResource and ListTagsForResource are not implemented.",
+  "description": "Bounded simulator subset of the official AWS Data Exchange API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Owned S3_SNAPSHOT data sets hold assets. IMPORT_ASSETS_FROM_S3 and EXPORT_ASSETS_TO_S3 jobs copy bytes between assets and objects of the local S3 store in the caller's Region: CreateJob stores a WAITING job, StartJob runs the whole transfer in one transaction and the job is COMPLETED or ERROR when StartJob returns (IN_PROGRESS is never observed), and CancelJob cancels only a WAITING job (ConflictException otherwise). Every other job type, Encryption options, signed URLs, revisions export, products, subscriptions, data grants, event actions, API assets, revocation, notifications and tag operations return UnknownOperationException with HTTP 501 or ValidationException. Simulator limits, not AWS quotas (AWS allows 100 assets per job, 10,000 per revision and 100 GB per asset): 1-4 assets per job, 1 MiB per asset, 32 assets and 64 unexpired jobs per revision. A job older than the documented 90 days is invisible to every read and is removed when the next job is created. ListJobs and ListRevisionAssets return at most MaxResults items (default 100, the simulator's choice) with NextToken; ListRevisionAssets sorts by name descending. The caller's identity policy is evaluated for dataexchange:CreateAsset (import) or dataexchange:GetAsset (export) when the job starts, answered as AccessDeniedException with the job left WAITING, and for s3:GetObject or s3:PutObject on each object, recorded as an ACCESS_DENIED_EXCEPTION job error. Missing buckets, objects in another Region and oversize objects end the job in ERROR without storing or writing any byte. S3 bucket policies are not evaluated. A finalized revision is read-only: it accepts no import, UpdateAsset or DeleteAsset (ConflictException) and cannot be reopened. Deleting a revision or data set removes its assets and jobs. The data set must have been created with AssetType S3_SNAPSHOT. Tags are stored from CreateDataSet and CreateRevision and returned by the resource reads; TagResource, UntagResource and ListTagsForResource are not implemented.",
   "title": "AWS Data Exchange (simulator catalog)",
   "version": "2017-07-25"
  },
@@ -1137,6 +2359,814 @@
      "AWS Data Exchange"
     ]
    }
+  },
+  "/v1/data-sets/{DataSetId}/revisions/{RevisionId}/assets": {
+   "get": {
+    "operationId": "dataexchangeListRevisionAssets",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "DataSetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RevisionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Assets": {
+           "items": {
+            "$ref": "#/components/schemas/AssetEntry"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRevisionAssets",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   }
+  },
+  "/v1/data-sets/{DataSetId}/revisions/{RevisionId}/assets/{AssetId}": {
+   "delete": {
+    "operationId": "dataexchangeDeleteAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AssetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "DataSetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RevisionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAsset",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   },
+   "get": {
+    "operationId": "dataexchangeGetAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AssetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "DataSetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RevisionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "AssetDetails": {
+           "$ref": "#/components/schemas/AssetDetails"
+          },
+          "AssetType": {
+           "enum": [
+            "S3_SNAPSHOT",
+            "REDSHIFT_DATA_SHARE",
+            "API_GATEWAY_API",
+            "S3_DATA_ACCESS",
+            "LAKE_FORMATION_DATA_PERMISSION"
+           ],
+           "type": "string"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DataSetId": {
+           "type": "string"
+          },
+          "Id": {
+           "type": "string"
+          },
+          "Name": {
+           "type": "string"
+          },
+          "RevisionId": {
+           "type": "string"
+          },
+          "SourceId": {
+           "type": "string"
+          },
+          "UpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAsset",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   },
+   "patch": {
+    "operationId": "dataexchangeUpdateAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AssetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "DataSetId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RevisionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "AssetDetails": {
+           "$ref": "#/components/schemas/AssetDetails"
+          },
+          "AssetType": {
+           "enum": [
+            "S3_SNAPSHOT",
+            "REDSHIFT_DATA_SHARE",
+            "API_GATEWAY_API",
+            "S3_DATA_ACCESS",
+            "LAKE_FORMATION_DATA_PERMISSION"
+           ],
+           "type": "string"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DataSetId": {
+           "type": "string"
+          },
+          "Id": {
+           "type": "string"
+          },
+          "Name": {
+           "type": "string"
+          },
+          "RevisionId": {
+           "type": "string"
+          },
+          "SourceId": {
+           "type": "string"
+          },
+          "UpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAsset",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   }
+  },
+  "/v1/jobs": {
+   "get": {
+    "operationId": "dataexchangeListJobs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "dataSetId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revisionId",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Jobs": {
+           "items": {
+            "$ref": "#/components/schemas/JobEntry"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListJobs",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   },
+   "post": {
+    "operationId": "dataexchangeCreateJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Details": {
+          "$ref": "#/components/schemas/RequestDetails"
+         },
+         "Type": {
+          "enum": [
+           "IMPORT_ASSETS_FROM_S3",
+           "IMPORT_ASSET_FROM_SIGNED_URL",
+           "EXPORT_ASSETS_TO_S3",
+           "EXPORT_ASSET_TO_SIGNED_URL",
+           "EXPORT_REVISIONS_TO_S3",
+           "IMPORT_ASSETS_FROM_REDSHIFT_DATA_SHARES",
+           "IMPORT_ASSET_FROM_API_GATEWAY_API",
+           "CREATE_S3_DATA_ACCESS_FROM_S3_BUCKET",
+           "IMPORT_ASSETS_FROM_LAKE_FORMATION_TAG_POLICY"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "Details",
+         "Type"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Details": {
+           "$ref": "#/components/schemas/ResponseDetails"
+          },
+          "Errors": {
+           "items": {
+            "$ref": "#/components/schemas/JobError"
+           },
+           "type": "array"
+          },
+          "Id": {
+           "type": "string"
+          },
+          "State": {
+           "enum": [
+            "WAITING",
+            "IN_PROGRESS",
+            "ERROR",
+            "COMPLETED",
+            "CANCELLED",
+            "TIMED_OUT"
+           ],
+           "type": "string"
+          },
+          "Type": {
+           "enum": [
+            "IMPORT_ASSETS_FROM_S3",
+            "IMPORT_ASSET_FROM_SIGNED_URL",
+            "EXPORT_ASSETS_TO_S3",
+            "EXPORT_ASSET_TO_SIGNED_URL",
+            "EXPORT_REVISIONS_TO_S3",
+            "IMPORT_ASSETS_FROM_REDSHIFT_DATA_SHARES",
+            "IMPORT_ASSET_FROM_API_GATEWAY_API",
+            "CREATE_S3_DATA_ACCESS_FROM_S3_BUCKET",
+            "IMPORT_ASSETS_FROM_LAKE_FORMATION_TAG_POLICY"
+           ],
+           "type": "string"
+          },
+          "UpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateJob",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   }
+  },
+  "/v1/jobs/{JobId}": {
+   "delete": {
+    "operationId": "dataexchangeCancelJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "JobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CancelJob",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   },
+   "get": {
+    "operationId": "dataexchangeGetJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "JobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Details": {
+           "$ref": "#/components/schemas/ResponseDetails"
+          },
+          "Errors": {
+           "items": {
+            "$ref": "#/components/schemas/JobError"
+           },
+           "type": "array"
+          },
+          "Id": {
+           "type": "string"
+          },
+          "State": {
+           "enum": [
+            "WAITING",
+            "IN_PROGRESS",
+            "ERROR",
+            "COMPLETED",
+            "CANCELLED",
+            "TIMED_OUT"
+           ],
+           "type": "string"
+          },
+          "Type": {
+           "enum": [
+            "IMPORT_ASSETS_FROM_S3",
+            "IMPORT_ASSET_FROM_SIGNED_URL",
+            "EXPORT_ASSETS_TO_S3",
+            "EXPORT_ASSET_TO_SIGNED_URL",
+            "EXPORT_REVISIONS_TO_S3",
+            "IMPORT_ASSETS_FROM_REDSHIFT_DATA_SHARES",
+            "IMPORT_ASSET_FROM_API_GATEWAY_API",
+            "CREATE_S3_DATA_ACCESS_FROM_S3_BUCKET",
+            "IMPORT_ASSETS_FROM_LAKE_FORMATION_TAG_POLICY"
+           ],
+           "type": "string"
+          },
+          "UpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetJob",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   },
+   "patch": {
+    "operationId": "dataexchangeStartJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dataexchange"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "JobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartJob",
+    "tags": [
+     "AWS Data Exchange"
+    ]
+   }
   }
  },
  "servers": [
@@ -1147,7 +3177,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Data Exchange API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Owned data sets and their revisions are stored metadata: no asset, import or export job, event action, data grant, product, subscription or API asset call exists, and CreateJob, StartJob, SendApiAsset and other asset APIs return UnknownOperationException with HTTP 501. Revisions stay empty and are never revoked; a data set with revisions cannot be deleted until its revisions are deleted. Tags are stored from CreateDataSet and CreateRevision and returned by the resource reads; TagResource, UntagResource and ListTagsForResource are not implemented.",
+   "description": "Bounded simulator subset of the official AWS Data Exchange API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Owned S3_SNAPSHOT data sets hold assets. IMPORT_ASSETS_FROM_S3 and EXPORT_ASSETS_TO_S3 jobs copy bytes between assets and objects of the local S3 store in the caller's Region: CreateJob stores a WAITING job, StartJob runs the whole transfer in one transaction and the job is COMPLETED or ERROR when StartJob returns (IN_PROGRESS is never observed), and CancelJob cancels only a WAITING job (ConflictException otherwise). Every other job type, Encryption options, signed URLs, revisions export, products, subscriptions, data grants, event actions, API assets, revocation, notifications and tag operations return UnknownOperationException with HTTP 501 or ValidationException. Simulator limits, not AWS quotas (AWS allows 100 assets per job, 10,000 per revision and 100 GB per asset): 1-4 assets per job, 1 MiB per asset, 32 assets and 64 unexpired jobs per revision. A job older than the documented 90 days is invisible to every read and is removed when the next job is created. ListJobs and ListRevisionAssets return at most MaxResults items (default 100, the simulator's choice) with NextToken; ListRevisionAssets sorts by name descending. The caller's identity policy is evaluated for dataexchange:CreateAsset (import) or dataexchange:GetAsset (export) when the job starts, answered as AccessDeniedException with the job left WAITING, and for s3:GetObject or s3:PutObject on each object, recorded as an ACCESS_DENIED_EXCEPTION job error. Missing buckets, objects in another Region and oversize objects end the job in ERROR without storing or writing any byte. S3 bucket policies are not evaluated. A finalized revision is read-only: it accepts no import, UpdateAsset or DeleteAsset (ConflictException) and cannot be reopened. Deleting a revision or data set removes its assets and jobs. The data set must have been created with AssetType S3_SNAPSHOT. Tags are stored from CreateDataSet and CreateRevision and returned by the resource reads; TagResource, UntagResource and ListTagsForResource are not implemented.",
    "name": "AWS Data Exchange"
   }
  ],

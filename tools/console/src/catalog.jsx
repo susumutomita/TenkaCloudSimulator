@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import DataExchangeAssets from './dataexchange-assets.jsx';
+import {dataExchangeAvailable} from './dataexchange-assets.mjs';
 import ArcRoutingControls from './arc-routing.jsx';
 import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
@@ -849,6 +851,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+   {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}

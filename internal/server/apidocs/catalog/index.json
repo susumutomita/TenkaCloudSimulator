@@ -352,7 +352,7 @@
  {
   "model": "dataexchange",
   "official": 37,
-  "operations": 10,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Data Exchange"
  },
