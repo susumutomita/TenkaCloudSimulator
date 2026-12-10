@@ -50893,6 +50893,133 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "ServerlessRepoVersions",
+      "model": "formal/ServerlessRepoVersions.tla",
+      "config": "formal/ServerlessRepoVersions.cfg",
+      "bounds": "One application in one Region, three semantic versions, a limit of two versions, create with or without a first version, add, delete, read of the latest version and reopen, each with an independent validation and authorization outcome.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "AtomicCreate",
+        "NoDuplicates",
+        "BoundedVersions",
+        "NoOrphans",
+        "LatestIsNewest"
+      ],
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/serverlessrepo_versions.go",
+        "internal/aws/catalog/serverlessrepo_versions_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/serverlessrepo.json",
+        "internal/server/apidocs/catalog/serverlessrepo.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/serverlessrepo.json",
+        "test/e2e/serverlessrepo_versions.py",
+        "tools/console/src/serverlessrepo-versions.jsx",
+        "tools/console/src/serverlessrepo-versions.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/serverlessrepo-versions.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CommitRefusedAdd",
+          "edits": [
+            {
+              "old": "vs'=IF ok THEN Append(vs, v) ELSE vs",
+              "new": "vs'=Append(vs, v)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptDuplicateVersion",
+          "edits": [
+            {
+              "old": "/\\ v \\notin Range(vs) /\\ Len(vs) < Limit",
+              "new": "/\\ Len(vs) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDuplicates"
+        },
+        {
+          "id": "ExceedVersionLimit",
+          "edits": [
+            {
+              "old": "/\\ v \\notin Range(vs) /\\ Len(vs) < Limit",
+              "new": "/\\ v \\notin Range(vs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundedVersions"
+        },
+        {
+          "id": "KeepVersionsAfterDelete",
+          "edits": [
+            {
+              "old": "vs'=IF ok THEN <<>> ELSE vs",
+              "new": "vs'=vs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CreateWithoutFirstVersion",
+          "edits": [
+            {
+              "old": "vs'=IF ok /\\ withVersion THEN <<v>> ELSE vs",
+              "new": "vs'=vs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicCreate"
+        },
+        {
+          "id": "CreateApplicationDespiteInvalidTemplate",
+          "edits": [
+            {
+              "old": "app'=IF ok THEN TRUE ELSE app",
+              "new": "app'=IF allowed THEN TRUE ELSE app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportOldestAsLatest",
+          "edits": [
+            {
+              "old": "shown'=IF Len(vs)=0 THEN \"none\" ELSE vs[Len(vs)]",
+              "new": "shown'=IF Len(vs)=0 THEN \"none\" ELSE vs[1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LatestIsNewest"
+        },
+        {
+          "id": "StoreWhenDenied",
+          "edits": [
+            {
+              "old": "LET ok == AddOk(v, valid, allowed)",
+              "new": "LET ok == AddOk(v, valid, TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
     }
   ]
 }

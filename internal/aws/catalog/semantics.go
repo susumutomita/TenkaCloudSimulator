@@ -19,6 +19,7 @@ import (
 )
 
 type request struct {
+	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
@@ -91,6 +92,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "dsql" {
 		return q.dsqlWorkflow()
+	}
+	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
+		return q.sarApplication()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -1091,6 +1095,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "wellarchitected" && q.op.Name == "CreateWorkload" {
 		if err := q.waCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == "serverlessrepo" && r.Kind == "application" {
+		if err := q.sarCreated(tx, r); err != nil {
 			return nil, err
 		}
 	}
