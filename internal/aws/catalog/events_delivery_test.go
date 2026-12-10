@@ -305,6 +305,38 @@ func TestPutTargetsRefusesWhatCannotBeDeliveredAndKeepsTheRule(t *testing.T) {
 	expect(t, refused, 400, "")
 }
 
+// Two target Ids of one rule may name the same ARN; the rule is still
+// listed once, and pages do not repeat it.
+func TestListRuleNamesByTargetListsEachRuleOnce(t *testing.T) {
+	h, _ := newEventsHarness(t)
+	h.bus("orders")
+	h.rule("orders", "paid", `{"source":["shop"]}`)
+	h.rule("orders", "other", `{"source":["shop"]}`)
+	expect(t, h.target("orders", "paid", map[string]any{"Id": "a", "Arn": evQueue}, map[string]any{"Id": "b", "Arn": evQueue}), 200, "")
+	expect(t, h.target("orders", "other", map[string]any{"Id": "c", "Arn": evQueue}), 200, "")
+	names := h.json1("events", "ListRuleNamesByTarget", map[string]any{"TargetArn": evQueue, "EventBusName": "orders"})
+	expect(t, names, 200, "")
+	if got := fmt.Sprint(names.body["RuleNames"]); got != "[paid other]" || names.body["NextToken"] != nil {
+		t.Fatalf("rule names %v", names.body)
+	}
+	listed := []string{}
+	input := map[string]any{"TargetArn": evQueue, "EventBusName": "orders", "Limit": 1}
+	for page := 0; page < 4; page++ {
+		r := h.json1("events", "ListRuleNamesByTarget", input)
+		expect(t, r, 200, "")
+		for _, name := range r.body["RuleNames"].([]any) {
+			listed = append(listed, fmt.Sprint(name))
+		}
+		if r.body["NextToken"] == nil {
+			break
+		}
+		input["NextToken"] = r.body["NextToken"]
+	}
+	if fmt.Sprint(listed) != "[paid other]" {
+		t.Fatalf("pages of one listed %v", listed)
+	}
+}
+
 func TestPutTargetsLimitsListingsAndRuleDeletion(t *testing.T) {
 	h, _ := newEventsHarness(t)
 	h.bus("orders")

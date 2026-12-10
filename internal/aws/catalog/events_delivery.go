@@ -406,8 +406,10 @@ func eventsListRuleNamesByTarget(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	arn, _ := q.input["TargetArn"].(string)
-	rows, err := q.readStore().Query(`SELECT r.name FROM aws_catalog_resources r JOIN aws_events_targets t ON t.rule=r.arn
- WHERE r.service='events' AND r.region=? AND r.kind='rule' AND r.parent=? AND json_extract(t.document,'$.Arn')=? ORDER BY r.seq`, q.region, bus.ID, arn)
+	// Several target Ids of one rule may share an ARN; EXISTS lists the rule once.
+	rows, err := q.readStore().Query(`SELECT r.name FROM aws_catalog_resources r
+ WHERE r.service='events' AND r.region=? AND r.kind='rule' AND r.parent=?
+ AND EXISTS (SELECT 1 FROM aws_events_targets t WHERE t.rule=r.arn AND json_extract(t.document,'$.Arn')=?) ORDER BY r.seq`, q.region, bus.ID, arn)
 	if err != nil {
 		return nil, err
 	}
