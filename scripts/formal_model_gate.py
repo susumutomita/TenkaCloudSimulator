@@ -8124,6 +8124,54 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/catalog.jsx',
 }
 
+BASE_MODELS.add('SecurityIRCases')
+BASE_INVARIANTS['SecurityIRCases'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'QuotaBound',
+    'CreateNeedsActiveMembership',
+    'ClosedIsFinal',
+    'DocumentedTransitions',
+    'CloseIsClosed',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['SecurityIRCases'] = {
+    'AcceptAwsResolver',
+    'IgnoreExplicitDenyOnCreate',
+    'CreateWithoutMembershipCheck',
+    'ExceedActiveQuota',
+    'ReuseClosedIdentifier',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'AcceptUndocumentedTransition',
+    'ReopenClosedCase',
+    'CloseWithoutClosing',
+    'AlterPeerOnClose',
+    'AcceptUndocumentedTransitionEverywhere',
+}
+REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/security-ir.json',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/securityir_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/value.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/security-ir.json',
+    'test/e2e/securityir_console.py',
+    'test/e2e/securityir_cases.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/security-ir-cases.jsx',
+    'tools/console/src/security-ir-cases.mjs',
+    'tools/console/test/security-ir-cases.test.mjs',
+}
+
 BASE_MODELS.add('XRayTraceStore')
 BASE_INVARIANTS['XRayTraceStore'] = {
     'TypeOK',
@@ -8370,6 +8418,40 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('ARCSafetyRules')
+BASE_INVARIANTS['ARCSafetyRules'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AtomicApply',
+    'AssertionGuard',
+    'GateGuard',
+    'WaitGuard',
+}
+REQUIRED_MUTANTS['ARCSafetyRules'] = {
+    'SkipAssertionRule',
+    'OverrideAssertionOpensGate',
+    'SkipGatingRule',
+    'IgnoreWaitPeriod',
+    'ForgetWaitOnRestart',
+    'ApplyRefusedUpdate',
+    'ChangeSiblingControl',
+}
+REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
+    'internal/aws/catalog/arc.go',
+    'internal/aws/catalog/arc_cluster.go',
+    'internal/aws/catalog/arc_rules.go',
+    'internal/aws/catalog/arc_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/route53-recovery-cluster.json',
+    'internal/aws/catalog/models/route53-recovery-control-config.json',
+    'test/e2e/arc_failover.py',
+    'test/e2e/catalog_fixtures/route53-recovery-cluster.json',
+    'test/e2e/catalog_fixtures/route53-recovery-control-config.json',
+}
 
 BASE_MODELS.add('VerifiedPermissionsDecision')
 BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
@@ -8380,6 +8462,8 @@ BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
     'DefaultDeny',
     'DeterminingPoliciesSatisfied',
     'ErrorsNeverDetermine',
+    'ErrorsReported',
+    'ForbidsDetermine',
 }
 REQUIRED_MUTANTS['VerifiedPermissionsDecision'] = {
     'PermitOverridesForbid',
@@ -8388,6 +8472,8 @@ REQUIRED_MUTANTS['VerifiedPermissionsDecision'] = {
     'StoreRefusedPolicy',
     'DefaultDenyNamesPolicies',
     'ForbidIgnoresSatisfaction',
+    'ErrorsNotReported',
+    'ForbidDenialUnnamed',
 }
 REQUIRED_SOURCE_SCOPES['VerifiedPermissionsDecision'] = {
     'internal/aws/catalog/verifiedpermissions.go',

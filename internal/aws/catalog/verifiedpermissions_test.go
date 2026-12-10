@@ -564,3 +564,26 @@ func TestVerifiedPermissionsQuotasAndDamagedRows(t *testing.T) {
 	expect(t, h.vp("us-east-1", "GetSchema", map[string]any{"policyStoreId": other}), 500, "")
 	expect(t, h.vp("us-east-1", "IsAuthorized", vpAuth(other, nil)), 500, "")
 }
+
+func TestVerifiedPermissionsSchemaCountsAgainstTheTeamStorageBudget(t *testing.T) {
+	h := newHarness(t, verifiedPermissions)
+	big, other := h.vpStore("OFF"), h.vpStore("OFF")
+	var bigARN string
+	if err := h.db.QueryRow("SELECT arn FROM aws_catalog_resources WHERE id=?", big).Scan(&bigARN); err != nil {
+		t.Fatal(err)
+	}
+	inject(t, h.db, fmt.Sprintf("INSERT INTO aws_vp_schemas VALUES('%s', '{}%s', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')", bigARN, strings.Repeat(" ", vpMaxStoredBytes-10)))
+	before := vpCount(t, h)
+	put := func(store, text string) reply {
+		return h.vp("us-east-1", "PutSchema", map[string]any{"policyStoreId": store, "definition": map[string]any{"cedarJson": text}})
+	}
+	expect(t, put(other, `{"A":{"entityTypes":{"User":{}}}}`), 400, "ServiceQuotaExceededException")
+	expect(t, h.vp("us-east-1", "CreatePolicy", map[string]any{"policyStoreId": other, "definition": vpStatic(`permit(principal == User::"alice", action, resource);`)}), 400, "ServiceQuotaExceededException")
+	if vpCount(t, h) != before {
+		t.Fatal("a refused call changed state")
+	}
+	expect(t, put(other, `{}`), 200, "")
+	// Replacing the large schema does not count it twice.
+	expect(t, put(big, `{"A":{"entityTypes":{"User":{}}}}`), 200, "")
+	expect(t, h.vp("us-east-1", "CreatePolicy", map[string]any{"policyStoreId": other, "definition": vpStatic(`permit(principal == User::"alice", action, resource);`)}), 200, "")
+}

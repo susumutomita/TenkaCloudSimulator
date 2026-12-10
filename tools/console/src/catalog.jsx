@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import ArcRoutingControls from './arc-routing.jsx';
+import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
@@ -21,6 +23,8 @@ import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} fro
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import VerifiedPermissionsCheck from './verified-permissions.jsx';
+import SecurityIRCaseActions from './security-ir-cases.jsx';
+import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
@@ -757,6 +761,11 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='security-ir'&&resource.kind==='case'&&detail?.caseArn&&caseOperations.every(op=>service.operations.includes(op))&&
+      <SecurityIRCaseActions key={region+'-'+detail.caseArn} current={detail} request={request} region={region} t={t} busy={busy}
+        onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&glacierVault(service,resource,detail,region)&&<GlacierJobs key={region+'|'+detail.VaultARN+'|'+detail.CreationDate}
       name={detail.VaultName} arn={detail.VaultARN} region={region} request={request} busy={busy} t={t}
       onVault={latest=>setDetail(current=>current?.VaultARN===latest.VaultARN?latest:current)}
@@ -831,6 +840,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
    </ExpandableSection>
    {alerts}
+   {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
+    <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}

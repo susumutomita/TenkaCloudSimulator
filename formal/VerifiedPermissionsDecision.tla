@@ -43,4 +43,7 @@ DefaultDeny == (phase="decided" /\ ~(\E p \in stored : status[p]="sat")) =>
   (decision="DENY" /\ determining={})
 DeterminingPoliciesSatisfied == phase="decided" => \A p \in determining : status[p]="sat"
 ErrorsNeverDetermine == phase="decided" => (determining \cap errs = {})
+ErrorsReported == phase="decided" => errs = {p \in stored : status[p]="err"}
+ForbidsDetermine == (phase="decided" /\ (\E p \in stored : effect[p]="Forbid" /\ status[p]="sat")) =>
+  determining = {p \in stored : effect[p]="Forbid" /\ status[p]="sat"}
 =============================================================================

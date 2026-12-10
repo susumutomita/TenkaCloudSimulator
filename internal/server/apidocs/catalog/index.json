@@ -1036,9 +1036,16 @@
   "title": "AWS Resource Groups"
  },
  {
+  "model": "route53-recovery-cluster",
+  "official": 4,
+  "operations": 4,
+  "protocol": "json",
+  "title": "Amazon Application Recovery Controller - Recovery Cluster"
+ },
+ {
   "model": "route53-recovery-control-config",
   "official": 25,
-  "operations": 8,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "Amazon Application Recovery Controller - Recovery Control Configuration"
  },
@@ -1059,7 +1066,7 @@
  {
   "model": "security-ir",
   "official": 24,
-  "operations": 8,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "AWS Security Incident Response"
  },

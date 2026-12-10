@@ -12,7 +12,7 @@ func cedarTestEnv() *cedarEnv {
 	photo := cedarUID{"Photo", "p1"}
 	return &cedarEnv{
 		principal: alice, action: cedarUID{"Action", "view"}, resource: photo,
-		context: cedarRecord{"mfa": true, "count": int64(3), "ip": "10.0.0.1", "tags": cedarSet{"a", "b"}, "nested": cedarRecord{"depth": int64(2)}},
+		context: cedarRecord{"m": int64(0), "m2": int64(math.MinInt64), "mfa": true, "count": int64(3), "ip": "10.0.0.1", "tags": cedarSet{"a", "b"}, "nested": cedarRecord{"depth": int64(2)}},
 		entities: cedarEntities{
 			alice:                      {attrs: cedarRecord{"age": int64(30), "name": "Alice", "friends": cedarSet{bob}}, parents: []cedarUID{staff}},
 			bob:                        {attrs: cedarRecord{"age": int64(17)}},
@@ -125,6 +125,10 @@ func TestCedarEvaluationErrorsAreReportedNotHidden(t *testing.T) {
 		`-(-9223372036854775807 - 1) == 0`: "overflow",
 		`principal.name < 3`:               "expected long",
 		`!1`:                               "expected bool",
+		`0 - -9223372036854775808 < 0`:     "overflow",
+		`context.m - context.m2 < 0`:       "overflow",
+		`principal in [principal, 1]`:      "set of entities",
+		`principal in [User::"nobody", 1]`: "set of entities",
 		`1`:                                "expected bool",
 	} {
 		policy, err := cedarParsePolicy("permit(principal, action, resource) when { " + expr + " };")
@@ -335,5 +339,34 @@ func TestCedarScopesMatchByTypeHierarchyAndActionSets(t *testing.T) {
 	}
 	if !cedarEqual(cedarRecord{"a": cedarSet{int64(1)}}, cedarRecord{"a": cedarSet{int64(1), int64(1)}}) || cedarEqual(cedarSet{int64(1)}, int64(1)) || cedarEqual(cedarRecord{"a": int64(1)}, cedarRecord{"b": int64(1)}) {
 		t.Error("structural equality")
+	}
+}
+
+func TestCedarAcceptsValidNamesAndLongStatementsAndRefusesKeywordKeys(t *testing.T) {
+	env := cedarTestEnv()
+	env.context["action"] = int64(1)
+	for expr, want := range map[string]bool{
+		`context.action == 1`:           true,
+		`context.principal has x`:       false,
+		`{principal: 1}.principal == 1`: true,
+		`{resource: 2}.resource == 2`:   true,
+	} {
+		env.context["principal"] = cedarRecord{}
+		got, err := cedarEvalWhen(t, env, expr)
+		if err != nil || got != want {
+			t.Errorf("%s: %v %v", expr, got, err)
+		}
+	}
+	for _, expr := range []string{`{if: 1} == {}`, `{in: 1} == {}`, `context has if`, `context.has`, `context.like`, `{true: 1} == {}`} {
+		if _, err := cedarParsePolicy("permit(principal, action, resource) when { " + expr + " };"); err == nil {
+			t.Errorf("%s was accepted", expr)
+		}
+	}
+	long := `permit(principal, action, resource) when { ` + strings.Repeat("true && ", 1200) + `true };`
+	if len(long) < 9000 || len(long) > 10000 {
+		t.Fatal(len(long))
+	}
+	if _, err := cedarParsePolicy(long); err != nil {
+		t.Fatalf("a statement within the 10000 byte limit was refused: %v", err)
 	}
 }

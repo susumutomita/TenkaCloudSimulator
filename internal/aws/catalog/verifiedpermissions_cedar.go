@@ -17,8 +17,8 @@ import (
 // Values: bool, int64, string, cedarUID, cedarSet and cedarRecord.
 
 const (
-	cedarMaxDepth  = 32 // nesting of expressions and of request values
-	cedarMaxTokens = 4000
+	cedarMaxDepth  = 32    // nesting of expressions and of request values
+	cedarMaxTokens = 10001 // a statement is at most 10000 bytes
 )
 
 type cedarUID struct{ typ, id string }
@@ -222,6 +222,9 @@ type cedarPolicy struct {
 	principal, action, resource cedarScope
 	conditions                  []cedarCondition
 }
+
+// cedarKeywords are the words Cedar reserves in attribute names and record keys.
+var cedarKeywords = map[string]bool{"true": true, "false": true, "if": true, "then": true, "else": true, "in": true, "is": true, "like": true, "has": true}
 
 var cedarReserved = map[string]bool{"true": true, "false": true, "if": true, "then": true, "else": true, "in": true, "is": true, "like": true, "has": true,
 	"principal": true, "action": true, "resource": true, "context": true, "permit": true, "forbid": true, "when": true, "unless": true}
@@ -531,7 +534,7 @@ func (p *cedarParser) relation() (*cedarExpr, error) {
 		return &cedarExpr{op: "bin", name: "in", args: []*cedarExpr{left, right}}, nil
 	case p.eatWord("has"):
 		t := p.next()
-		if t.kind != 'i' && t.kind != 's' || t.kind == 's' && t.star {
+		if t.kind != 'i' && t.kind != 's' || t.kind == 's' && t.star || t.kind == 'i' && cedarKeywords[t.text] {
 			return nil, cedarFail("has needs an attribute name, found %s", p.describeToken(t))
 		}
 		return &cedarExpr{op: "has", name: t.text, args: []*cedarExpr{left}}, nil
@@ -617,7 +620,7 @@ func (p *cedarParser) members(node *cedarExpr) (*cedarExpr, error) {
 		switch {
 		case p.eat("."):
 			t := p.next()
-			if t.kind != 'i' || cedarReserved[t.text] {
+			if t.kind != 'i' || cedarKeywords[t.text] {
 				return nil, cedarFail("expected an attribute or method name after ., found %s", p.describeToken(t))
 			}
 			if !p.eat("(") {
@@ -726,7 +729,7 @@ func (p *cedarParser) primary() (*cedarExpr, error) {
 			seen := map[string]bool{}
 			for !p.is("}") {
 				k := p.next()
-				if k.kind != 'i' && k.kind != 's' || k.star {
+				if k.kind != 'i' && k.kind != 's' || k.star || k.kind == 'i' && cedarKeywords[k.text] {
 					return nil, cedarFail("expected a record key, found %s", p.describeToken(k))
 				}
 				if seen[k.text] {
@@ -1127,11 +1130,16 @@ func (env *cedarEnv) binary(x *cedarExpr) (any, error) {
 		case cedarUID:
 			return env.in(uid, target), nil
 		case cedarSet:
+			// Cedar converts every element to an entity before it tests membership.
+			targets := make([]cedarUID, 0, len(target))
 			for _, item := range target {
 				t, ok := item.(cedarUID)
 				if !ok {
 					return nil, cedarFail("type error: expected a set of entities, got an element of type %s", cedarTypeName(item))
 				}
+				targets = append(targets, t)
+			}
+			for _, t := range targets {
 				if env.in(uid, t) {
 					return true, nil
 				}
@@ -1166,7 +1174,7 @@ func (env *cedarEnv) binary(x *cedarExpr) (any, error) {
 		return c, nil
 	case "-":
 		c := a - b
-		if (b < 0 && a > 0 && c < 0) || (b > 0 && a < 0 && c >= 0) {
+		if (b > 0 && c > a) || (b < 0 && c < a) {
 			return nil, cedarFail("integer overflow while subtracting %d from %d", b, a)
 		}
 		return c, nil

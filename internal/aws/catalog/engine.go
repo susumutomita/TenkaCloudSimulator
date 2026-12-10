@@ -142,6 +142,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
+			if _, err := db.Exec(arcSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "acm-pca" {
 			if _, err := db.Exec(pcaSchema); err != nil {
 				return nil, err
@@ -371,6 +376,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if op.HasMore != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.HasMore].Shape == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports more pages in a missing output member", spec.Model, op.Name)
+		}
+		if op.Total != "" && (op.Kind != List || model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Total].Shape == "") {
+			return nil, fmt.Errorf("catalog %s operation %s reports a total in a missing output member", spec.Model, op.Name)
 		}
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
@@ -720,10 +728,15 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
 		return
 	}
+	var resource *arcResourceError
+	if b.spec.Model == arcClusterModel && errors.As(err, &resource) {
+		writeARCError(w, b.model, code, status, f.message, resource.extra)
+		return
+	}
 	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
 		return
 	}
-	writeError(w, b.model, code, status, f.message)
+	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))
 }
 
 // errorFamilies lists, in priority order, exact names or documented name
@@ -836,6 +849,10 @@ func (b *binding) status(code, kind string) int {
 	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
+	}
+	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
+	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
+		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest

@@ -615,6 +615,19 @@ func newID(generator, name string) (string, error) {
 		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
 	case "name":
 		return name, nil
+	case "digits":
+		size, err := strconv.Atoi(rest)
+		if err != nil || size < 4 || size > 32 {
+			return "", errors.New("digits identifier generator needs a 4-32 character size")
+		}
+		b := make([]byte, size)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		for i := range b {
+			b[i] = '0' + b[i]%10
+		}
+		return string(b), nil
 	case "alnum", "hex":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
 		size, err := strconv.Atoi(sizeText)
@@ -951,6 +964,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if res.TagOnCreate != "" && len(r.Tags) > 0 {
+		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1003,6 +1021,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
+	}
+	if res.CheckCreate != nil {
+		if err := res.CheckCreate(tx, r); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
@@ -1068,6 +1091,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "wellarchitected" && q.op.Name == "CreateWorkload" {
 		if err := q.waCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == arcConfigModel && r.Kind == "cluster" {
+		if err := q.arcClusterCreated(tx, r); err != nil {
 			return nil, err
 		}
 	}
@@ -1320,7 +1348,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1341,7 +1369,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "wellarchitected", "verifiedpermissions", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql":
+	case "kafka", "wellarchitected", "verifiedpermissions", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1436,6 +1464,11 @@ func (q *request) remove() (map[string]any, error) {
 		}
 		if r.Service == "billingconductor" {
 			if err := q.checkConductorDelete(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == arcConfigModel && r.Kind == "cluster" {
+			if err := q.arcClusterDeleting(tx, r); err != nil {
 				return err
 			}
 		}
@@ -1651,6 +1684,9 @@ func (q *request) list() (map[string]any, error) {
 	out := q.listOutput(page, parent, outputToken, next)
 	if q.op.HasMore != "" {
 		out[q.op.HasMore] = next != ""
+	}
+	if q.op.Total != "" {
+		out[q.op.Total] = int64(len(filtered))
 	}
 	if q.op.Failures != "" {
 		enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}

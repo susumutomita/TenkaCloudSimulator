@@ -738,6 +738,9 @@ func (q *request) vpPutSchema() (map[string]any, error) {
 		if _, err := vpStoreIn(tx, store); err != nil {
 			return err
 		}
+		if err := q.vpBytes(tx, len(canonical), store.ARN, "", true); err != nil {
+			return err
+		}
 		now := q.now().Format(time.RFC3339Nano)
 		return tx.QueryRowContext(q.ctx, `INSERT INTO aws_vp_schemas(store,schema,created,updated) VALUES(?,?,?,?)
 			ON CONFLICT(store) DO UPDATE SET schema=excluded.schema, updated=excluded.updated RETURNING created,updated`,
@@ -809,22 +812,32 @@ func vpValidate(tx *sql.Tx, q *request, store row, policy *cedarPolicy) error {
 	return schema.validatePolicy(policy)
 }
 
-func (q *request) vpBudget(tx *sql.Tx, store row, adding int) error {
-	var count int
+// vpBytes enforces the per-team storage budget for policies and schemas. The
+// policy and the schema being replaced do not count against the new content.
+func (q *request) vpBytes(tx *sql.Tx, adding int, store, policy string, replacesSchema bool) error {
 	var used int64
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_vp_policies WHERE store=?", store.ARN).Scan(&count); err != nil {
-		return err
+	skip := ""
+	if replacesSchema {
+		skip = store
 	}
-	if count >= vpMaxPolicies {
-		return vpFault("limit", "", "A policy store holds at most %d policies in the simulator.", vpMaxPolicies)
-	}
-	if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT COALESCE(sum(length(CAST(statement AS BLOB))),0) FROM aws_vp_policies)+(SELECT COALESCE(sum(length(CAST(schema AS BLOB))),0) FROM aws_vp_schemas)`).Scan(&used); err != nil {
+	if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT COALESCE(sum(length(CAST(statement AS BLOB))),0) FROM aws_vp_policies WHERE NOT(store=? AND id=?))+(SELECT COALESCE(sum(length(CAST(schema AS BLOB))),0) FROM aws_vp_schemas WHERE store<>?)`, store, policy, skip).Scan(&used); err != nil {
 		return err
 	}
 	if used+int64(adding) > vpMaxStoredBytes {
 		return vpFault("limit", "", "The local policy and schema storage budget is %d MiB per team.", vpMaxStoredBytes>>20)
 	}
 	return nil
+}
+
+func (q *request) vpBudget(tx *sql.Tx, store row, adding int) error {
+	var count int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_vp_policies WHERE store=?", store.ARN).Scan(&count); err != nil {
+		return err
+	}
+	if count >= vpMaxPolicies {
+		return vpFault("limit", "", "A policy store holds at most %d policies in the simulator.", vpMaxPolicies)
+	}
+	return q.vpBytes(tx, adding, store.ARN, "", false)
 }
 
 func (q *request) vpCreatePolicy() (map[string]any, error) {
@@ -936,12 +949,8 @@ func (q *request) vpUpdatePolicy() (map[string]any, error) {
 		if err := vpValidate(tx, q, store, policy); err != nil {
 			return err
 		}
-		var used int64
-		if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT COALESCE(sum(length(CAST(statement AS BLOB))),0) FROM aws_vp_policies WHERE NOT(store=? AND id=?))+(SELECT COALESCE(sum(length(CAST(schema AS BLOB))),0) FROM aws_vp_schemas)`, store.ARN, id).Scan(&used); err != nil {
+		if err := q.vpBytes(tx, len(statement), store.ARN, id, false); err != nil {
 			return err
-		}
-		if used+int64(len(statement)) > vpMaxStoredBytes {
-			return vpFault("limit", "", "The local policy and schema storage budget is %d MiB per team.", vpMaxStoredBytes>>20)
 		}
 		stamp := q.now().Format(time.RFC3339Nano)
 		var desc any
