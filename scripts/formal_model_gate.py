@@ -8370,3 +8370,47 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('CodeArtifactPackages')
+BASE_INVARIANTS['CodeArtifactPackages'] = {
+    'TypeOK',
+    'ServedExactlyStored',
+    'PublishFrame',
+    'DisposedHasNoAssets',
+    'DisposedStays',
+    'UnfinishedOnlyPublishes',
+    'NeverBackToUnfinished',
+    'RevisionTracksChange',
+}
+REQUIRED_MUTANTS['CodeArtifactPackages'] = {
+    'PublishToPublishedVersion',
+    'OverwriteDifferentContent',
+    'PublishOnDisposedVersion',
+    'ReviveDisposedVersion',
+    'UnfinishedToArchived',
+    'DisposeKeepsAssets',
+    'ServeArchivedAsset',
+    'UpdateKeepsRevision',
+    'PublishedBackToUnfinished',
+    'DeleteKeepsAssets',
+    'IdempotentRepublishBumpsRevision',
+}
+REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
+    'internal/aws/catalog/codeartifact_packages.go',
+    'internal/aws/catalog/codeartifact_packages_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codeartifact.json',
+    'internal/server/apidocs/catalog/codeartifact.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/codeartifact.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/codeartifact_packages.py',
+    'tools/console/src/codeartifact-packages.jsx',
+    'tools/console/src/codeartifact-packages.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/codeartifact-packages.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

@@ -15,6 +15,8 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 
 [Aurora DSQL](../aws-aurora-dsql.md) は、クラスターをチームの SQLite に設定レコードとして保存し、SQL エンドポイントは提供しない。状態遷移はバックグラウンド処理を持たず、リクエスト到着時にエンジンの時計で確定する。2つのリージョンのクラスターが同じウィットネスリージョンで互いを指定するとピアリングが成立し、削除も両方がそろってから完了する。カスタマー管理キーはネイティブ KMS の同一トランザクションで存在と有効状態を確認する。リソースベースのポリシーはバージョン付きで保存するだけで、認可には使わない。各操作はクラスターを読む前に `dsql:` アクションを評価し、拒否した要求は状態を変えない。
 
+[AWS CodeArtifact](../aws-codeartifact.md) は、generic パッケージのバージョンとアセットのバイト列をリポジトリの行に外部キーで結び付けてチームの SQLite に保存する。PublishPackageVersion は x-amz-content-sha256 が本文の SHA-256 と一致する場合だけ保存し、GetPackageVersionAsset は保存したバイト列をそのまま返す。バージョンの状態は Published、Unfinished、Unlisted、Archived、Disposed の遷移規則に従い、Dispose はアセットを削除し、Delete と DeletePackage は行を削除する。バッチ操作は1つのトランザクションで実行し、個別の失敗は failedVersions に返す。サイズと件数の上限はシミュレーター独自の値で、AWS のクォータではない。リポジトリを削除すると配下のパッケージも同じトランザクションで消える。アップストリームと外部接続は拒否し、公開レジストリから取得しない。npm や PyPI などのエンドポイントは提供しないため、GetRepositoryEndpoint と GetAuthorizationToken は 501 のままにする。ドメインとリポジトリの権限ポリシーは保存も評価もしない。[操作と上限の仕様](../aws-codeartifact.md)
+
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
 [AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。作成時に指定された AMS Advanced のインシデント分類はケースと同じトランザクションで保存し、過去のケースには補完しない。AWS やメールへの外部送信は行わない。

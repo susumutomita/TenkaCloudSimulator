@@ -20,6 +20,8 @@ import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import CodeArtifactPackages from './codeartifact-packages.jsx';
+import {codeArtifactRepository} from './codeartifact-packages.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
@@ -756,6 +758,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
+      repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&glacierVault(service,resource,detail,region)&&<GlacierJobs key={region+'|'+detail.VaultARN+'|'+detail.CreationDate}
       name={detail.VaultName} arn={detail.VaultARN} region={region} request={request} busy={busy} t={t}
       onVault={latest=>setDetail(current=>current?.VaultARN===latest.VaultARN?latest:current)}

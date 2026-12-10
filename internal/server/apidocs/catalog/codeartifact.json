@@ -1,6 +1,31 @@
 {
  "components": {
   "schemas": {
+   "AssetSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "hashes": {
+      "additionalProperties": {
+       "maxLength": 512,
+       "minLength": 32,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "size": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
    "DomainDescription": {
     "additionalProperties": false,
     "properties": {
@@ -52,6 +77,22 @@
     },
     "type": "object"
    },
+   "DomainEntryPoint": {
+    "additionalProperties": false,
+    "properties": {
+     "externalConnectionName": {
+      "maxLength": 100,
+      "minLength": 2,
+      "type": "string"
+     },
+     "repositoryName": {
+      "maxLength": 100,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DomainSummary": {
     "additionalProperties": false,
     "properties": {
@@ -90,6 +131,266 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "LicenseInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PackageDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "enum": [
+       "npm",
+       "pypi",
+       "maven",
+       "nuget",
+       "generic",
+       "ruby",
+       "swift",
+       "cargo"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "namespace": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "originConfiguration": {
+      "$ref": "#/components/schemas/PackageOriginConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "PackageOriginConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "restrictions": {
+      "$ref": "#/components/schemas/PackageOriginRestrictions"
+     }
+    },
+    "type": "object"
+   },
+   "PackageOriginRestrictions": {
+    "additionalProperties": false,
+    "properties": {
+     "publish": {
+      "enum": [
+       "ALLOW",
+       "BLOCK"
+      ],
+      "type": "string"
+     },
+     "upstream": {
+      "enum": [
+       "ALLOW",
+       "BLOCK"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "publish",
+     "upstream"
+    ],
+    "type": "object"
+   },
+   "PackageSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "enum": [
+       "npm",
+       "pypi",
+       "maven",
+       "nuget",
+       "generic",
+       "ruby",
+       "swift",
+       "cargo"
+      ],
+      "type": "string"
+     },
+     "namespace": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "originConfiguration": {
+      "$ref": "#/components/schemas/PackageOriginConfiguration"
+     },
+     "package": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PackageVersionDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "displayName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "format": {
+      "enum": [
+       "npm",
+       "pypi",
+       "maven",
+       "nuget",
+       "generic",
+       "ruby",
+       "swift",
+       "cargo"
+      ],
+      "type": "string"
+     },
+     "homePage": {
+      "type": "string"
+     },
+     "licenses": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseInfo"
+      },
+      "type": "array"
+     },
+     "namespace": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/PackageVersionOrigin"
+     },
+     "packageName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "publishedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "revision": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "sourceCodeRepository": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "Published",
+       "Unfinished",
+       "Unlisted",
+       "Archived",
+       "Disposed",
+       "Deleted"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PackageVersionError": {
+    "additionalProperties": false,
+    "properties": {
+     "errorCode": {
+      "enum": [
+       "ALREADY_EXISTS",
+       "MISMATCHED_REVISION",
+       "MISMATCHED_STATUS",
+       "NOT_ALLOWED",
+       "NOT_FOUND",
+       "SKIPPED"
+      ],
+      "type": "string"
+     },
+     "errorMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PackageVersionOrigin": {
+    "additionalProperties": false,
+    "properties": {
+     "domainEntryPoint": {
+      "$ref": "#/components/schemas/DomainEntryPoint"
+     },
+     "originType": {
+      "enum": [
+       "INTERNAL",
+       "EXTERNAL",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PackageVersionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "origin": {
+      "$ref": "#/components/schemas/PackageVersionOrigin"
+     },
+     "revision": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "Published",
+       "Unfinished",
+       "Unlisted",
+       "Archived",
+       "Disposed",
+       "Deleted"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "status"
+    ],
     "type": "object"
    },
    "RepositoryDescription": {
@@ -218,6 +519,26 @@
     },
     "type": "object"
    },
+   "SuccessfulPackageVersionInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "revision": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "Published",
+       "Unfinished",
+       "Unlisted",
+       "Archived",
+       "Disposed",
+       "Deleted"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -266,7 +587,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official CodeArtifact API (2018-09-22). Every other official operation returns HTTP 501 UnknownOperationException. Domains and repositories are configuration metadata: no package, package version, asset, endpoint or authorization token exists, and encryption keys are stored without resolving them. Domains with repositories cannot be deleted; repositoryCount is not reported. Upstream repositories and external connections are refused. ListRepositories across domains, repositoryPrefix, permissions policies, package groups and package APIs return UnknownOperationException with HTTP 501 or are refused.",
+  "description": "Bounded simulator subset of the official CodeArtifact API (2018-09-22). Every other official operation returns HTTP 501 UnknownOperationException. Domains and repositories are configuration metadata; encryption keys are stored without resolving them. Domains with repositories cannot be deleted. Deleting a repository deletes its packages, versions and assets. DescribeDomain reports repositoryCount and assetSizeBytes from the stored repositories and assets. Only generic packages exist. PublishPackageVersion stores the uploaded bytes after checking assetSHA256 against their SHA-256, requires a namespace and refuses every other format. GetPackageVersionAsset returns exactly the stored bytes of a Published or Unlisted version; Archived and Unfinished versions answer ConflictException and Disposed versions have no assets. Assets are never fetched from or served to a package manager. Simulator limits, not AWS quotas (AWS allows 5 GB per asset and 350 assets per version): an asset is at most 4 MiB, a version has at most 20 assets, a package at most 50 versions, a repository at most 50 packages, and a Region holds at most 32 MiB of assets. Deleting or disposing versions releases their bytes. Versions move between Published, Unlisted and Archived with UpdatePackageVersionsStatus, and from Unfinished only to Published. DisposePackageVersions deletes the assets and keeps the version as Disposed; DeletePackageVersions and DeletePackage remove the rows, and a package with no version left no longer exists. Per-version failures are reported in failedVersions with the modeled error codes NOT_FOUND, MISMATCHED_REVISION, MISMATCHED_STATUS and NOT_ALLOWED; every call is one transaction. A revision is an opaque string that changes whenever the version changes. Lists page in a stable order (packages and assets by creation, versions newest first) with a default page of 100, which is a simulator choice. ListPackages refuses the publish and upstream filters, because no package has an origin configuration; originConfiguration, displayName, summary, homePage, licenses and defaultDisplayVersion are never reported; every version has the INTERNAL origin. Upstream repositories and external connections are refused, so no package is ever fetched from a public registry. GetRepositoryEndpoint and GetAuthorizationToken answer UnknownOperationException with HTTP 501 because no package manager protocol is served. Domain and repository permissions policies are not stored or evaluated, and ListRepositories across domains, CopyPackageVersions, package dependencies, readme, package origin configuration and package groups return UnknownOperationException with HTTP 501.",
   "title": "AWS CodeArtifact (simulator catalog)",
   "version": "2018-09-22"
  },
@@ -668,6 +989,1709 @@
      }
     },
     "summary": "ListDomains",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package": {
+   "delete": {
+    "operationId": "codeartifactDeletePackage",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deletedPackage": {
+           "$ref": "#/components/schemas/PackageSummary"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeletePackage",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   },
+   "get": {
+    "operationId": "codeartifactDescribePackage",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "package": {
+           "$ref": "#/components/schemas/PackageDescription"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribePackage",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/version": {
+   "get": {
+    "operationId": "codeartifactDescribePackageVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "packageVersion": {
+           "$ref": "#/components/schemas/PackageVersionDescription"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribePackageVersion",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/version/asset": {
+   "get": {
+    "operationId": "codeartifactGetPackageVersionAsset",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "asset",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetPackageVersionAsset",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/version/assets": {
+   "post": {
+    "operationId": "codeartifactListPackageVersionAssets",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max-results",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "next-token",
+      "schema": {
+       "maxLength": 2000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assets": {
+           "items": {
+            "$ref": "#/components/schemas/AssetSummary"
+           },
+           "type": "array"
+          },
+          "format": {
+           "enum": [
+            "npm",
+            "pypi",
+            "maven",
+            "nuget",
+            "generic",
+            "ruby",
+            "swift",
+            "cargo"
+           ],
+           "type": "string"
+          },
+          "namespace": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "nextToken": {
+           "maxLength": 2000,
+           "minLength": 1,
+           "type": "string"
+          },
+          "package": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "version": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "versionRevision": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPackageVersionAssets",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/version/publish": {
+   "post": {
+    "operationId": "codeartifactPublishPackageVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "asset",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-amz-content-sha256",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 64,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "unfinished",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "asset": {
+           "$ref": "#/components/schemas/AssetSummary"
+          },
+          "format": {
+           "enum": [
+            "npm",
+            "pypi",
+            "maven",
+            "nuget",
+            "generic",
+            "ruby",
+            "swift",
+            "cargo"
+           ],
+           "type": "string"
+          },
+          "namespace": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "package": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "Published",
+            "Unfinished",
+            "Unlisted",
+            "Archived",
+            "Disposed",
+            "Deleted"
+           ],
+           "type": "string"
+          },
+          "version": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "versionRevision": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PublishPackageVersion",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/versions": {
+   "post": {
+    "operationId": "codeartifactListPackageVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max-results",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "next-token",
+      "schema": {
+       "maxLength": 2000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "originType",
+      "schema": {
+       "enum": [
+        "INTERNAL",
+        "EXTERNAL",
+        "UNKNOWN"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sortBy",
+      "schema": {
+       "enum": [
+        "PUBLISHED_TIME"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "Published",
+        "Unfinished",
+        "Unlisted",
+        "Archived",
+        "Disposed",
+        "Deleted"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "defaultDisplayVersion": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "format": {
+           "enum": [
+            "npm",
+            "pypi",
+            "maven",
+            "nuget",
+            "generic",
+            "ruby",
+            "swift",
+            "cargo"
+           ],
+           "type": "string"
+          },
+          "namespace": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "nextToken": {
+           "maxLength": 2000,
+           "minLength": 1,
+           "type": "string"
+          },
+          "package": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "versions": {
+           "items": {
+            "$ref": "#/components/schemas/PackageVersionSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPackageVersions",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/versions/delete": {
+   "post": {
+    "operationId": "codeartifactDeletePackageVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "expectedStatus": {
+          "enum": [
+           "Published",
+           "Unfinished",
+           "Unlisted",
+           "Archived",
+           "Disposed",
+           "Deleted"
+          ],
+          "type": "string"
+         },
+         "versions": {
+          "items": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         }
+        },
+        "required": [
+         "versions"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "failedVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PackageVersionError"
+           },
+           "type": "object"
+          },
+          "successfulVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/SuccessfulPackageVersionInfo"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeletePackageVersions",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/versions/dispose": {
+   "post": {
+    "operationId": "codeartifactDisposePackageVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "expectedStatus": {
+          "enum": [
+           "Published",
+           "Unfinished",
+           "Unlisted",
+           "Archived",
+           "Disposed",
+           "Deleted"
+          ],
+          "type": "string"
+         },
+         "versionRevisions": {
+          "additionalProperties": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "versions": {
+          "items": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         }
+        },
+        "required": [
+         "versions"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "failedVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PackageVersionError"
+           },
+           "type": "object"
+          },
+          "successfulVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/SuccessfulPackageVersionInfo"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisposePackageVersions",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/package/versions/update_status": {
+   "post": {
+    "operationId": "codeartifactUpdatePackageVersionsStatus",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "expectedStatus": {
+          "enum": [
+           "Published",
+           "Unfinished",
+           "Unlisted",
+           "Archived",
+           "Disposed",
+           "Deleted"
+          ],
+          "type": "string"
+         },
+         "targetStatus": {
+          "enum": [
+           "Published",
+           "Unfinished",
+           "Unlisted",
+           "Archived",
+           "Disposed",
+           "Deleted"
+          ],
+          "type": "string"
+         },
+         "versionRevisions": {
+          "additionalProperties": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "versions": {
+          "items": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         }
+        },
+        "required": [
+         "targetStatus",
+         "versions"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "failedVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/PackageVersionError"
+           },
+           "type": "object"
+          },
+          "successfulVersions": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/SuccessfulPackageVersionInfo"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdatePackageVersionsStatus",
+    "tags": [
+     "AWS CodeArtifact"
+    ]
+   }
+  },
+  "/v1/packages": {
+   "post": {
+    "operationId": "codeartifactListPackages",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "codeartifact"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain-owner",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "schema": {
+       "enum": [
+        "npm",
+        "pypi",
+        "maven",
+        "nuget",
+        "generic",
+        "ruby",
+        "swift",
+        "cargo"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max-results",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "namespace",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "next-token",
+      "schema": {
+       "maxLength": 2000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "package-prefix",
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "publish",
+      "schema": {
+       "enum": [
+        "ALLOW",
+        "BLOCK"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "repository",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "upstream",
+      "schema": {
+       "enum": [
+        "ALLOW",
+        "BLOCK"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 2000,
+           "minLength": 1,
+           "type": "string"
+          },
+          "packages": {
+           "items": {
+            "$ref": "#/components/schemas/PackageSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPackages",
     "tags": [
      "AWS CodeArtifact"
     ]
@@ -1247,7 +3271,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official CodeArtifact API (2018-09-22). Every other official operation returns HTTP 501 UnknownOperationException. Domains and repositories are configuration metadata: no package, package version, asset, endpoint or authorization token exists, and encryption keys are stored without resolving them. Domains with repositories cannot be deleted; repositoryCount is not reported. Upstream repositories and external connections are refused. ListRepositories across domains, repositoryPrefix, permissions policies, package groups and package APIs return UnknownOperationException with HTTP 501 or are refused.",
+   "description": "Bounded simulator subset of the official CodeArtifact API (2018-09-22). Every other official operation returns HTTP 501 UnknownOperationException. Domains and repositories are configuration metadata; encryption keys are stored without resolving them. Domains with repositories cannot be deleted. Deleting a repository deletes its packages, versions and assets. DescribeDomain reports repositoryCount and assetSizeBytes from the stored repositories and assets. Only generic packages exist. PublishPackageVersion stores the uploaded bytes after checking assetSHA256 against their SHA-256, requires a namespace and refuses every other format. GetPackageVersionAsset returns exactly the stored bytes of a Published or Unlisted version; Archived and Unfinished versions answer ConflictException and Disposed versions have no assets. Assets are never fetched from or served to a package manager. Simulator limits, not AWS quotas (AWS allows 5 GB per asset and 350 assets per version): an asset is at most 4 MiB, a version has at most 20 assets, a package at most 50 versions, a repository at most 50 packages, and a Region holds at most 32 MiB of assets. Deleting or disposing versions releases their bytes. Versions move between Published, Unlisted and Archived with UpdatePackageVersionsStatus, and from Unfinished only to Published. DisposePackageVersions deletes the assets and keeps the version as Disposed; DeletePackageVersions and DeletePackage remove the rows, and a package with no version left no longer exists. Per-version failures are reported in failedVersions with the modeled error codes NOT_FOUND, MISMATCHED_REVISION, MISMATCHED_STATUS and NOT_ALLOWED; every call is one transaction. A revision is an opaque string that changes whenever the version changes. Lists page in a stable order (packages and assets by creation, versions newest first) with a default page of 100, which is a simulator choice. ListPackages refuses the publish and upstream filters, because no package has an origin configuration; originConfiguration, displayName, summary, homePage, licenses and defaultDisplayVersion are never reported; every version has the INTERNAL origin. Upstream repositories and external connections are refused, so no package is ever fetched from a public registry. GetRepositoryEndpoint and GetAuthorizationToken answer UnknownOperationException with HTTP 501 because no package manager protocol is served. Domain and repository permissions policies are not stored or evaluated, and ListRepositories across domains, CopyPackageVersions, package dependencies, readme, package origin configuration and package groups return UnknownOperationException with HTTP 501.",
    "name": "AWS CodeArtifact"
   }
  ],
