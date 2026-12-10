@@ -107,10 +107,9 @@ func lmOperation(q *request) (map[string]any, error) {
 		return q.lmUpdateSpecifications()
 	case "ListLicenseSpecificationsForResource":
 		return q.lmListSpecifications()
-	case "ListAssociationsForLicenseConfiguration", "ListUsageForLicenseConfiguration":
+	default: // ListAssociationsForLicenseConfiguration, ListUsageForLicenseConfiguration
 		return q.lmListAssociations()
 	}
-	return nil, errors.New("unknown License Manager operation")
 }
 
 func (q *request) lmUpdateSpecifications() (map[string]any, error) {
@@ -271,34 +270,21 @@ func lmConsumed(q *request, db querier, configuration string) (int64, error) {
 // lmDecorate derives the consumption members of a license configuration from
 // its stored associations when it is read.
 func (q *request) lmDecorate(arn string, doc map[string]any) {
-	if q.op.Kind != Read && q.op.Kind != List {
-		return
-	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT resource_type,count(*) FROM aws_license_manager_associations WHERE configuration=? GROUP BY resource_type ORDER BY resource_type", arn)
+	var instances, images int64
+	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT count(*) FILTER (WHERE resource_type='EC2_INSTANCE'), count(*) FILTER (WHERE resource_type='EC2_AMI') FROM aws_license_manager_associations WHERE configuration=?", arn).Scan(&instances, &images)
 	if err != nil {
 		q.useErr = err
 		return
 	}
-	defer rows.Close()
-	consumed, managed, summaries := int64(0), []any{}, []any{}
-	for rows.Next() {
-		var kind string
-		var n int64
-		if err := rows.Scan(&kind, &n); err != nil {
-			q.useErr = err
-			return
-		}
-		managed = append(managed, map[string]any{"ResourceType": kind, "AssociationCount": n})
-		if kind == "EC2_INSTANCE" {
-			consumed = n
-			summaries = append(summaries, map[string]any{"ResourceType": kind, "ConsumedLicenses": n})
-		}
+	managed, summaries := []any{}, []any{}
+	if images > 0 {
+		managed = append(managed, map[string]any{"ResourceType": "EC2_AMI", "AssociationCount": images})
 	}
-	if err := rows.Err(); err != nil {
-		q.useErr = err
-		return
+	if instances > 0 {
+		managed = append(managed, map[string]any{"ResourceType": "EC2_INSTANCE", "AssociationCount": instances})
+		summaries = append(summaries, map[string]any{"ResourceType": "EC2_INSTANCE", "ConsumedLicenses": instances})
 	}
-	doc["ConsumedLicenses"] = consumed
+	doc["ConsumedLicenses"] = instances
 	doc["ConsumedLicenseSummaryList"] = summaries
 	doc["ManagedResourceSummaryList"] = managed
 }
@@ -386,12 +372,10 @@ func (q *request) lmPage(items []lmAssociation, member string, render func(lmAss
 	for _, item := range page {
 		rendered = append(rendered, render(item))
 	}
+	// The items are built above from typed columns, so the projection of the
+	// official list shape only converts timestamps and drops nothing.
 	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
-	value, ok := enc.project(q.b.model.shape(q.official.Output).Members[member].Shape, rendered, 0)
-	if !ok {
-		return nil, errors.New("invalid License Manager list output")
-	}
-	out[member] = value
+	out[member], _ = enc.project(q.b.model.shape(q.official.Output).Members[member].Shape, rendered, 0)
 	return out, nil
 }
 

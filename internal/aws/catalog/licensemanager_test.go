@@ -609,3 +609,67 @@ func TestLicenseManagerAssociationUpdatesAreAtomicUnderStorageFaults(t *testing.
 	t.Run("all writes survive failure", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
 	t.Run("explicit retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
 }
+
+func TestLicenseManagerStoresAtMostTenThousandAssociationsPerRegion(t *testing.T) {
+	h := lmHarness(t)
+	config := lmCreate(t, h, map[string]any{"Name": "bounded", "LicenseCountingType": "Instance"})
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= lmRegionAssociations; n++ {
+		if _, err := tx.Exec("INSERT INTO aws_license_manager_associations(region,configuration,resource,resource_type,owner,scope,created_ms) VALUES('us-east-1',?,?,'EC2_AMI','','',0)", config, lmImageARN("us-east-1", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	before := lmState(t, h)
+	expect(t, h.lmAssociate(lmInstanceARN("us-east-1", 1), config), 400, "InvalidParameterValueException")
+	if lmState(t, h) != before {
+		t.Fatal("an association over the Region bound was stored")
+	}
+	// The bound is per Region and a removal makes room again.
+	tokyo := lmIn(t, h, "ap-northeast-1")
+	expect(t, h.lmIn("ap-northeast-1", "UpdateLicenseSpecificationsForResource", map[string]any{"ResourceArn": lmInstanceARN("ap-northeast-1", 1), "AddLicenseSpecifications": lmAdd(tokyo)}), 200, "")
+	expect(t, h.lmDisassociate(lmImageARN("us-east-1", 1), config), 200, "")
+	expect(t, h.lmAssociate(lmInstanceARN("us-east-1", 1), config), 200, "")
+}
+
+// Damaged association storage is reported as an internal error and never
+// changes the configuration or the remaining rows.
+func TestLicenseManagerDamagedAssociationStorageFailsWithoutChanges(t *testing.T) {
+	h := lmHarness(t)
+	config := lmCreate(t, h, map[string]any{"Name": "damaged", "LicenseCountingType": "Instance"})
+	vm := lmInstanceARN("us-east-1", 1)
+	expect(t, h.lmAssociate(vm, config), 200, "")
+	if _, err := h.db.Exec("UPDATE aws_license_manager_associations SET created_ms='not a time'"); err != nil {
+		t.Fatal(err)
+	}
+	before := lmState(t, h)
+	expect(t, h.lm("ListAssociationsForLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
+	expect(t, h.lm("ListLicenseSpecificationsForResource", map[string]any{"ResourceArn": vm}), 500, "")
+	if lmState(t, h) != before {
+		t.Fatal("a failed read changed state")
+	}
+	if _, err := h.db.Exec("PRAGMA foreign_keys=OFF; DROP TABLE aws_license_manager_associations; PRAGMA foreign_keys=ON"); err != nil {
+		t.Fatal(err)
+	}
+	configuration := func() string {
+		var doc string
+		if err := h.db.QueryRow("SELECT document||generation FROM aws_catalog_resources WHERE arn=?", config).Scan(&doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	stored := configuration()
+	expect(t, h.lm("GetLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
+	expect(t, h.lm("ListLicenseConfigurations", map[string]any{}), 500, "")
+	expect(t, h.lm("ListUsageForLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
+	expect(t, h.lm("UpdateLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config, "Description": "changed"}), 500, "")
+	expect(t, h.lm("DeleteLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
+	if configuration() != stored {
+		t.Fatal("a failed request changed the configuration")
+	}
+}
