@@ -48,9 +48,12 @@ func ibCreatePipeline(q *request) (map[string]any, error) {
 		if err != nil {
 			return r, err
 		}
-		doc := map[string]any{"arn": r.ARN, "imagePipelineArn": r.ARN, "name": name, "platform": source.recipe.Document["platform"],
+		doc := map[string]any{"arn": r.ARN, "imagePipelineArn": r.ARN, "name": name,
 			"imageRecipeArn": source.recipe.ARN, "infrastructureConfigurationArn": source.infrastructure.ARN,
 			"status": "ENABLED", "dateCreated": q.ibStamp()}
+		if platform, ok := source.recipe.Document["platform"]; ok {
+			doc["platform"] = platform
+		}
 		if source.distribution != nil {
 			doc["distributionConfigurationArn"] = source.distribution.ARN
 		}
@@ -111,11 +114,17 @@ func (q *request) ibBuildImage(target string, pipeline *row, recipe, infrastruct
 			return err
 		}
 		if pipeline != nil {
-			if _, err := findARN(tx, "imagebuilder", pipeline.ARN); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return ibNotFound("image pipeline " + pipeline.ARN)
-				}
+			// The pipeline that was authorized must still be the same row: a
+			// delete and re-create between the read and this transaction is a new pipeline.
+			current, err := findARN(tx, "imagebuilder", pipeline.ARN)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ibNotFound("image pipeline " + pipeline.ARN)
+			}
+			if err != nil {
 				return err
+			}
+			if current.Seq != pipeline.Seq || current.Generation != pipeline.Generation {
+				return &fault{kind: "conflict", code: "ResourceInUseException", message: "The image pipeline changed during the request; retry it."}
 			}
 		}
 		s, err := q.ibLoadSource(tx, recipe, infrastructure, distribution)
@@ -134,8 +143,11 @@ func (q *request) ibBuildImage(target string, pipeline *row, recipe, infrastruct
 			return &fault{kind: "conflict", code: "ResourceInUseException", message: "Another image took the build number of this request; retry it."}
 		}
 		doc := map[string]any{"arn": r.ARN, "imageBuildVersionArn": r.ARN, "type": "AMI", "name": s.recipe.Name, "version": version,
-			"platform": s.recipe.Document["platform"], "imageRecipe": q.ibView(s.recipe), "infrastructureConfiguration": q.ibView(s.infrastructure),
+			"imageRecipe": q.ibView(s.recipe), "infrastructureConfiguration": q.ibView(s.infrastructure),
 			"dateCreated": q.ibStamp(), "buildType": "USER_INITIATED", "imageSource": "CUSTOM", "localTestsEnabled": true}
+		if platform, ok := s.recipe.Document["platform"]; ok {
+			doc["platform"] = platform
+		}
 		if s.distribution != nil {
 			doc["distributionConfiguration"] = q.ibView(*s.distribution)
 		}
@@ -290,20 +302,23 @@ func (q *request) ibSummary(r row) map[string]any {
 }
 
 func ibListImageBuilds(q *request) (map[string]any, error) {
-	arn := q.input["imageVersionArn"].(string)
-	if err := q.authorize(arn + "/*"); err != nil {
+	arn, scoped := q.input["imageVersionArn"].(string)
+	target := arn + "/*"
+	if !scoped {
+		arn, target = "all", q.ibARN("image", "*/*/*")
+	}
+	if err := q.authorize(target); err != nil {
+		return nil, err
+	}
+	all, err := list(q.e.store.db, "imagebuilder", q.region, "image", "")
+	if err != nil {
 		return nil, err
 	}
 	rows := []row{}
-	if id, ok := q.ibParse("image", arn); ok {
-		all, err := list(q.e.store.db, "imagebuilder", q.region, "image", "")
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range all {
-			if strings.HasPrefix(r.ID, id+"/") {
-				rows = append(rows, r)
-			}
+	id, ok := q.ibParse("image", arn)
+	for _, r := range all {
+		if !scoped || ok && strings.HasPrefix(r.ID, id+"/") {
+			rows = append(rows, r)
 		}
 	}
 	return q.ibPage(rows, arn, "imageSummaryList", q.ibSummary)

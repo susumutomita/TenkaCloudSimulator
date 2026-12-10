@@ -341,7 +341,7 @@ func TestImageBuilderRefusalsChangeNothing(t *testing.T) {
 	expect(t, h.ib("DeleteInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra}), 200, "")
 }
 
-func TestImageBuilderRecipeNeedsOneBuildComponentOfOnePlatform(t *testing.T) {
+func TestImageBuilderRecipeComponentsAreUniqueOfOnePlatform(t *testing.T) {
 	h := newHarness(t, imageBuilder)
 	testOnly := strings.Replace(ibDoc, "name: build", "name: test", 1)
 	test := h.ib("CreateComponent", map[string]any{"name": "check", "semanticVersion": "1.0.0", "platform": "Linux", "data": testOnly, "clientToken": "a"})
@@ -358,7 +358,9 @@ func TestImageBuilderRecipeNeedsOneBuildComponentOfOnePlatform(t *testing.T) {
 		}
 		return h.ib("CreateImageRecipe", map[string]any{"name": name, "semanticVersion": "1.0.0", "parentImage": "p", "components": list, "clientToken": name})
 	}
-	expect(t, recipe("only-test", test.body["componentBuildVersionArn"]), 400, "InvalidRequestException")
+	expect(t, recipe("only-test", test.body["componentBuildVersionArn"]), 200, "")
+	expect(t, recipe("twice", lin.body["componentBuildVersionArn"], lin.body["componentBuildVersionArn"]), 400, "InvalidRequestException")
+	expect(t, recipe("by-both", lin.body["componentBuildVersionArn"], strings.TrimSuffix(str(lin.body["componentBuildVersionArn"]), "/1")), 400, "InvalidRequestException")
 	expect(t, recipe("mixed", win.body["componentBuildVersionArn"], lin.body["componentBuildVersionArn"]), 400, "InvalidRequestException")
 	expect(t, recipe("both", lin.body["componentBuildVersionArn"], test.body["componentBuildVersionArn"]), 200, "")
 	// Deleting a component that a recipe lists by version ARN is refused too.
@@ -716,5 +718,92 @@ func TestImageBuilderDisabledPipelineAndSchemaVersionForms(t *testing.T) {
 	for i, form := range []string{"2", "1.5", "[1]"} {
 		doc := strings.Replace(ibDoc, "schemaVersion: 1.0", "schemaVersion: "+form, 1)
 		expect(t, h.ib("CreateComponent", map[string]any{"name": fmt.Sprint("bad", i), "semanticVersion": "1.0.0", "platform": "Linux", "data": doc, "clientToken": fmt.Sprint("b", i)}), 400, "InvalidRequestException")
+	}
+}
+
+func TestImageBuilderListsWithoutAnArnCoverTheAccount(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "i"}), 200, "")
+	c := h.ib("ListComponentBuildVersions", map[string]any{})
+	expect(t, c, 200, "")
+	if l := c.body["componentSummaryList"].([]any); len(l) != 1 || l[0].(map[string]any)["arn"] != component {
+		t.Fatal(c.raw)
+	}
+	i := h.ib("ListImageBuildVersions", map[string]any{})
+	expect(t, i, 200, "")
+	if len(i.body["imageSummaryList"].([]any)) != 1 {
+		t.Fatal(i.raw)
+	}
+	if l := h.ibIn("ap-northeast-1", "ListImageBuildVersions", map[string]any{}); len(l.body["imageSummaryList"].([]any)) != 0 {
+		t.Fatal(l.raw)
+	}
+	// The omitted ARN is authorized on every build of the account, and a token from the scoped list does not continue it.
+	base := "arn:aws:imagebuilder:us-east-1:000000000000:"
+	h.policy.deny["imagebuilder:ListComponentBuildVersions "+base+"component/*/*/*"] = true
+	expect(t, h.ib("ListComponentBuildVersions", map[string]any{}), 403, "")
+	h.policy.deny["imagebuilder:ListImageBuildVersions "+base+"image/*/*/*"] = true
+	expect(t, h.ib("ListImageBuildVersions", map[string]any{}), 403, "")
+}
+
+func TestImageBuilderUnscopedListsAreAuthorizedOnWildcard(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	for _, op := range []string{"ListImageRecipes", "ListInfrastructureConfigurations", "ListImagePipelines", "ListComponents", "ListImages"} {
+		h.policy.calls = nil
+		expect(t, h.ib(op, map[string]any{}), 200, "")
+		if len(h.policy.calls) != 1 || !strings.HasSuffix(h.policy.calls[0], " imagebuilder:"+op+" *") {
+			t.Fatalf("%s authorized %v, want the * resource", op, h.policy.calls)
+		}
+	}
+}
+
+func TestImageBuilderTokenRetriesReturnTheFirstAnswer(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	cases := map[string]map[string]any{
+		"CreateComponent":     {"name": "again", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "same"},
+		"CreateImageRecipe":   {"name": "again", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "same"},
+		"CreateImagePipeline": {"name": "again", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "same"},
+	}
+	for op, in := range cases {
+		first := h.ib(op, in)
+		expect(t, first, 200, "")
+		if again := h.ib(op, in); again.raw != first.raw {
+			t.Fatalf("%s: a retry with the same token must return the first answer: %s vs %s", op, again.raw, first.raw)
+		}
+		changed := map[string]any{}
+		for k, v := range in {
+			changed[k] = v
+		}
+		changed["description"] = "other"
+		expect(t, h.ib(op, changed), 400, "IdempotentParameterMismatchException")
+	}
+	if l := h.ib("ListImageRecipes", map[string]any{}); len(l.body["imageRecipeSummaryList"].([]any)) != 2 {
+		t.Fatal(l.raw)
+	}
+}
+
+func TestImageBuilderStartRefusesAPipelineReplacedDuringTheRequest(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "swap", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p"})
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "imagebuilder:StartImagePipelineExecution" {
+			// Another request changes the pipeline after it was read and authorized.
+			if _, err := h.db.Exec("UPDATE aws_catalog_resources SET generation=generation+1 WHERE kind='imagePipeline'"); err != nil {
+				return "", err
+			}
+		}
+		return "allowed", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 400, "ResourceInUseException")
+	if l := h.ib("ListImages", map[string]any{}); len(l.body["imageVersionList"].([]any)) != 0 {
+		t.Fatal("the stale start created an image:", l.raw)
 	}
 }

@@ -18,28 +18,28 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "670254986f619ae83e5b81e678ab0bcf59d62a79f1fcc925ca63ed949ad1921b",
+      "sha256": "41267864b16b5ede97c3a8d294c3dde99217089dcb4c4461780e258a2787115b",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Image Builder operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-imagebuilder.md",
-      "sha256": "5c9ea6a4744c0b65112553150e3dd1a29bcabe2ec5c4e52742f6886de564c213",
+      "sha256": "ae775631fe9ecb875014c54770722451bfc21302763cd50909395de19e017ae1",
       "disposition": "documentation",
       "reason": "Documents the Image Builder operations, the clock-evaluated lifecycle, refusals, IAM targets and limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "585c437c02874c41b893e8f15ee0b2e7596fee540ab5421fef65026b2cc8922f",
+      "sha256": "ff3a0d05b937ee8a8facaf9956743e69d4eb8f4240d15b7b74cccc9ea8c2ddef",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for the Image Builder local lifecycle.",
       "models": []
     },
     {
       "path": "formal/ImageBuilderLifecycle.cfg",
-      "sha256": "4f16418b4322c9e73bbe7708b4b8596a0d164e3dc8009caef7ffbb2fb498cf15",
+      "sha256": "3ca657ad6d391a7de36ffaf1e2283df45cf3289cc0b065d85f99cff6ec9a523e",
       "disposition": "modeled",
       "reason": "Configuration of the lifecycle model.",
       "models": [
@@ -47,21 +47,20 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
     {
       "path": "formal/ImageBuilderLifecycle.tla",
-      "sha256": "a3d793c617f756d522c80db9efbdd41a622effca06ace94a8f2798d696ade2ce",
+      "sha256": "1a8007382046243fc2f11a0e44e81dd26eb6c8bf45debea08da69692896b4ad5",
       "disposition": "modeled",
       "reason": "The finite model of the local image lifecycle.",
       "models": [
@@ -69,28 +68,27 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "232f27f887d010297139976e2ab9d1f2a028b6bc506d37ac6b007d38620a563a",
+      "sha256": "03354ec4abbd69eb45efd063457b6a7d2de1cdd29d7ce84ab123accc16498d1d",
       "disposition": "formal-infrastructure",
       "reason": "Registers ImageBuilderLifecycle with its properties, limits, scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/imagebuilder_build.go",
-      "sha256": "4de67015516f06f12dba5096a376750e8b134c612930118f9a24c48f5c3801e0",
+      "sha256": "b37ec2d0c2e16bea04cbf9169e9944022a7ead99e391cee23519defbab8752d6",
       "disposition": "modeled",
       "reason": "Components, recipes and shared helpers: component document checks, version rules, idempotency, paging and authorization before disclosure.",
       "models": [
@@ -98,21 +96,20 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/imagebuilder_build_test.go",
-      "sha256": "74eab068c5ae4be1e87d446a15c245390b66220ce5f8e737bf5b89006f2c0292",
+      "sha256": "a57483f137b6b443c5480dee46a2587cbc233df5971635362676cea146aba728",
       "disposition": "modeled",
       "reason": "Tests of wire shapes, refusals, lifecycle, IAM, paging, restart, Region isolation, legacy rows and storage faults.",
       "models": [
@@ -120,21 +117,20 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/imagebuilder_image.go",
-      "sha256": "51be0e24b30a5a14b49ad5f917588a529d8e9f8a313dec94cb285b5e6b3b5291",
+      "sha256": "54148b37b047c38cf3b50235bd021c88de11141d568ee5d53773ec4b2871586c",
       "disposition": "modeled",
       "reason": "Pipelines and images: the clock-evaluated lifecycle, cancellation, deletion guard and absence of output resources.",
       "models": [
@@ -142,15 +138,14 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
@@ -183,15 +178,14 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
@@ -395,15 +389,14 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
           "id": "KinesisStreamRecords",
@@ -569,7 +562,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "202c2064fe16a82899d85104ea20a06294ff4f11ec8b2d5fa54e1a04511a7708",
+      "sha256": "81bc05137bf2730d628a7152114f5a160392f37b857df19f0673f262e21b6353",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
@@ -638,21 +631,20 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/imagebuilder.json",
-      "sha256": "247dc93d98d61fbb67c93d252c5e1aec1a5ce153b83b07137214d190c2e0327c",
+      "sha256": "6ec0b5a8285bd7250f8bd9c056ae09b8a255c14d1155ac95c1d9830358a58315",
       "disposition": "presentation",
       "reason": "Regenerated API reference of the Image Builder operations.",
       "models": []
@@ -1823,7 +1815,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2dc2b4fa9839cb518424ada1ae3594c81f5a6e669ab64117180c5977fad3c2da",
+      "sha256": "55f6f2de4af6d327ba74f51b315bafca0c8c4d0abb383e26ae6e31f8e28a13f4",
       "disposition": "formal-infrastructure",
       "reason": "Independently inventories the ImageBuilderLifecycle invariants, mutants and scope.",
       "models": []
@@ -1845,15 +1837,14 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },
@@ -1867,15 +1858,14 @@
           "id": "ImageBuilderLifecycle",
           "properties": [
             "TypeOK",
+            "PeerFrame",
             "StatusMonotone",
             "CancelledIsFinal",
             "AvailableIsFinal",
             "DeleteNeedsTerminal",
-            "NoOutputResources",
-            "TestsOffNeverTesting",
-            "PeerFrame"
+            "TestsOffNeverTesting"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
     },

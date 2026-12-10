@@ -420,7 +420,7 @@ func ibCreateComponent(q *request) (map[string]any, error) {
 		}
 		doc := map[string]any{"arn": r.ARN, "componentBuildVersionArn": r.ARN, "name": name, "version": version, "type": kind,
 			"platform": q.input["platform"], "state": map[string]any{"status": "ACTIVE"}, "owner": q.e.cfg.Account, "data": q.input["data"],
-			"encrypted": false, "dateCreated": q.ibStamp()}
+			"dateCreated": q.ibStamp()}
 		for _, member := range []string{"description", "changeDescription", "supportedOsVersions"} {
 			if v, ok := q.input[member]; ok {
 				doc[member] = stored(v)
@@ -591,20 +591,24 @@ func ibListComponents(q *request) (map[string]any, error) {
 }
 
 func ibListComponentBuilds(q *request) (map[string]any, error) {
-	arn := q.input["componentVersionArn"].(string)
-	if err := q.authorize(arn + "/*"); err != nil {
+	arn, scoped := q.input["componentVersionArn"].(string)
+	target := arn + "/*"
+	if !scoped {
+		// The API reference lists the builds of every component of the account.
+		arn, target = "all", q.ibARN("component", "*/*/*")
+	}
+	if err := q.authorize(target); err != nil {
+		return nil, err
+	}
+	all, err := list(q.e.store.db, "imagebuilder", q.region, "component", "")
+	if err != nil {
 		return nil, err
 	}
 	rows := []row{}
-	if id, ok := q.ibParse("component", arn); ok {
-		all, err := list(q.e.store.db, "imagebuilder", q.region, "component", "")
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range all {
-			if strings.HasPrefix(r.ID, id+"/") {
-				rows = append(rows, r)
-			}
+	id, ok := q.ibParse("component", arn)
+	for _, r := range all {
+		if !scoped || ok && strings.HasPrefix(r.ID, id+"/") {
+			rows = append(rows, r)
 		}
 	}
 	return q.ibPage(rows, arn, "componentSummaryList", q.ibView)
@@ -637,7 +641,7 @@ func ibCreateRecipe(q *request) (map[string]any, error) {
 	arn, err := q.ibCreate("imageRecipe", q.ibARN("imageRecipe", id), func(tx *sql.Tx) (row, error) {
 		r := row{Service: "imagebuilder", Region: q.region, Kind: "imageRecipe", ID: id, Name: name, ARN: q.ibARN("imageRecipe", id), Tags: ibTags(q)}
 		platform := ""
-		builds := 0
+		seen := map[string]bool{}
 		entries, _ := q.input["components"].([]any)
 		for _, e := range entries {
 			arn := e.(map[string]any)["componentArn"].(string)
@@ -650,15 +654,16 @@ func ibCreateRecipe(q *request) (map[string]any, error) {
 			} else {
 				platform = p
 			}
-			if component.Document["type"] == "BUILD" {
-				builds++
+			if seen[component.ARN] {
+				return r, ibRefuse("InvalidRequestException", "A component can appear only once in a recipe.")
 			}
+			seen[component.ARN] = true
 		}
-		if builds == 0 {
-			return r, ibRefuse("InvalidRequestException", "A recipe needs at least one build component.")
-		}
-		doc := map[string]any{"arn": r.ARN, "imageRecipeArn": r.ARN, "type": "AMI", "name": name, "version": version, "platform": platform,
+		doc := map[string]any{"arn": r.ARN, "imageRecipeArn": r.ARN, "type": "AMI", "name": name, "version": version,
 			"owner": q.e.cfg.Account, "dateCreated": q.ibStamp()}
+		if platform != "" {
+			doc["platform"] = platform
+		}
 		for _, member := range []string{"description", "components", "parentImage", "blockDeviceMappings", "workingDirectory", "additionalInstanceConfiguration"} {
 			if v, ok := q.input[member]; ok {
 				doc[member] = stored(v)

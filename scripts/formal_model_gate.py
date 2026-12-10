@@ -8565,7 +8565,6 @@ BASE_INVARIANTS['ImageBuilderLifecycle'] = {
     'CancelledIsFinal',
     'AvailableIsFinal',
     'DeleteNeedsTerminal',
-    'NoOutputResources',
     'TestsOffNeverTesting',
     'PeerFrame',
 }
@@ -8575,7 +8574,7 @@ REQUIRED_MUTANTS['ImageBuilderLifecycle'] = {
     'ForgetCancellation',
     'CancelFinishedImage',
     'DeleteRunningImage',
-    'ReportOutputWhenAvailable',
+    'PeerDeleteTouchesImage',
     'TestAlthoughDisabled',
     'CancelTouchesPeerRegion',
 }

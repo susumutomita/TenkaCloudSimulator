@@ -50898,18 +50898,17 @@
       "id": "ImageBuilderLifecycle",
       "model": "formal/ImageBuilderLifecycle.tla",
       "config": "formal/ImageBuilderLifecycle.cfg",
-      "bounds": "One image built from a recipe, an unrelated image in another Region, a clock of eight ticks, tests enabled or disabled, and read, cancel and delete at any point.",
+      "bounds": "One image built from a recipe, an image of another Region addressed by its own requests, a clock of eight ticks, tests enabled or disabled, and read, cancel and delete at any point.",
       "properties": [
         "TypeOK",
+        "PeerFrame",
         "StatusMonotone",
         "CancelledIsFinal",
         "AvailableIsFinal",
         "DeleteNeedsTerminal",
-        "NoOutputResources",
-        "TestsOffNeverTesting",
-        "PeerFrame"
+        "TestsOffNeverTesting"
       ],
-      "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that no output resource is ever reported, that disabled tests are skipped and that another Region is untouched. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise.",
+      "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise.",
       "source_scope": [
         "internal/aws/catalog/imagebuilder_build.go",
         "internal/aws/catalog/imagebuilder_image.go",
@@ -50979,17 +50978,6 @@
           "expect_invariant": "DeleteNeedsTerminal"
         },
         {
-          "id": "ReportOutputWhenAvailable",
-          "edits": [
-            {
-              "old": "/\\ output'=\"none\"",
-              "new": "/\\ output'=IF Rank=50 THEN \"ami\" ELSE \"none\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "NoOutputResources"
-        },
-        {
           "id": "TestAlthoughDisabled",
           "edits": [
             {
@@ -51004,8 +50992,19 @@
           "id": "CancelTouchesPeerRegion",
           "edits": [
             {
-              "old": "/\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,output,peerHit>>",
-              "new": "/\\ peerHit'=TRUE /\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,output>>",
+              "old": "/\\ ~deleted /\\ ~Terminal /\\ cancelled'=TRUE /\\ selfCancelAsked'=TRUE\n          /\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>",
+              "new": "/\\ ~deleted /\\ ~Terminal /\\ cancelled'=TRUE /\\ selfCancelAsked'=TRUE /\\ peerCancelled'=TRUE\n          /\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,selfDeleteAsked,peerDeleted,peerCancelAsked,peerDeleteAsked>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "PeerDeleteTouchesImage",
+          "edits": [
+            {
+              "old": "/\\ ~peerDeleted /\\ peerDeleted'=TRUE /\\ peerDeleteAsked'=TRUE\n              /\\ UNCHANGED <<clock,testsOn,cancelled,deleted,",
+              "new": "/\\ ~peerDeleted /\\ peerDeleted'=TRUE /\\ peerDeleteAsked'=TRUE /\\ deleted'=TRUE\n              /\\ UNCHANGED <<clock,testsOn,cancelled,",
               "count": 1
             }
           ],

@@ -1,11 +1,14 @@
 ---------------------- MODULE ImageBuilderLifecycle ----------------------
 EXTENDS Naturals, Sequences
 CONSTANT MaxClock
-VARIABLES clock, testsOn, cancelled, deleted, delRank, seen, sawTesting, output, peerHit
-vars == <<clock,testsOn,cancelled,deleted,delRank,seen,sawTesting,output,peerHit>>
+VARIABLES clock, testsOn, cancelled, deleted, delRank, seen, sawTesting,
+          selfCancelAsked, selfDeleteAsked, peerCancelled, peerDeleted, peerCancelAsked, peerDeleteAsked
+vars == <<clock,testsOn,cancelled,deleted,delRank,seen,sawTesting,
+          selfCancelAsked,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>
 
 \* The image was created at clock 0. Its status is computed on every read from
-\* the clock; nothing is written when time passes.
+\* the clock; nothing is written when time passes. The peer is an image of
+\* another Region: only requests addressed to it may change it.
 Stages == IF testsOn
           THEN <<"PENDING","CREATING","BUILDING","TESTING","DISTRIBUTING","INTEGRATING">>
           ELSE <<"PENDING","CREATING","BUILDING","DISTRIBUTING","INTEGRATING">>
@@ -16,26 +19,32 @@ Name == IF cancelled THEN "CANCELLED"
 Terminal == Rank >= 50
 
 Init == /\ clock=0 /\ testsOn \in BOOLEAN /\ cancelled=FALSE /\ deleted=FALSE
-        /\ delRank=0 /\ seen=0 /\ sawTesting=FALSE /\ output="none" /\ peerHit=FALSE
+        /\ delRank=0 /\ seen=0 /\ sawTesting=FALSE
+        /\ selfCancelAsked=FALSE /\ selfDeleteAsked=FALSE
+        /\ peerCancelled=FALSE /\ peerDeleted=FALSE /\ peerCancelAsked=FALSE /\ peerDeleteAsked=FALSE
 
 Tick == /\ ~deleted /\ clock < MaxClock /\ clock'=clock+1
-        /\ UNCHANGED <<testsOn,cancelled,deleted,delRank,seen,sawTesting,output,peerHit>>
+        /\ UNCHANGED <<testsOn,cancelled,deleted,delRank,seen,sawTesting,selfCancelAsked,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>
 Read == /\ ~deleted /\ seen'=Rank /\ sawTesting'=(sawTesting \/ Name="TESTING")
-        /\ output'="none"
-        /\ UNCHANGED <<clock,testsOn,cancelled,deleted,delRank,peerHit>>
-Cancel == /\ ~deleted /\ ~Terminal /\ cancelled'=TRUE
-          /\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,output,peerHit>>
-Delete == /\ ~deleted /\ Terminal /\ deleted'=TRUE /\ delRank'=Rank
-          /\ UNCHANGED <<clock,testsOn,cancelled,seen,sawTesting,output,peerHit>>
-Next == Tick \/ Read \/ Cancel \/ Delete \/ UNCHANGED vars
+        /\ UNCHANGED <<clock,testsOn,cancelled,deleted,delRank,selfCancelAsked,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>
+Cancel == /\ ~deleted /\ ~Terminal /\ cancelled'=TRUE /\ selfCancelAsked'=TRUE
+          /\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>
+Delete == /\ ~deleted /\ Terminal /\ deleted'=TRUE /\ delRank'=Rank /\ selfDeleteAsked'=TRUE
+          /\ UNCHANGED <<clock,testsOn,cancelled,seen,sawTesting,selfCancelAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>
+CancelPeer == /\ ~peerDeleted /\ ~peerCancelled /\ peerCancelled'=TRUE /\ peerCancelAsked'=TRUE
+              /\ UNCHANGED <<clock,testsOn,cancelled,deleted,delRank,seen,sawTesting,selfCancelAsked,selfDeleteAsked,peerDeleted,peerDeleteAsked>>
+DeletePeer == /\ ~peerDeleted /\ peerDeleted'=TRUE /\ peerDeleteAsked'=TRUE
+              /\ UNCHANGED <<clock,testsOn,cancelled,deleted,delRank,seen,sawTesting,selfCancelAsked,selfDeleteAsked,peerCancelled,peerCancelAsked>>
+Next == Tick \/ Read \/ Cancel \/ Delete \/ CancelPeer \/ DeletePeer \/ UNCHANGED vars
 
 TypeOK == /\ clock \in 0..MaxClock /\ testsOn \in BOOLEAN /\ cancelled \in BOOLEAN
-          /\ deleted \in BOOLEAN /\ seen \in 0..99 /\ output \in {"none","ami"}
+          /\ deleted \in BOOLEAN /\ seen \in 0..99
 StatusMonotone == ~deleted => seen <= Rank
 CancelledIsFinal == cancelled => (~deleted => Name="CANCELLED")
 AvailableIsFinal == seen = 50 => (~deleted => Rank = 50)
 DeleteNeedsTerminal == deleted => delRank >= 50
-NoOutputResources == output = "none"
 TestsOffNeverTesting == ~testsOn => ~sawTesting
-PeerFrame == ~peerHit
+\* A cancel or delete changes only the image it addressed, in either Region.
+PeerFrame == /\ cancelled = selfCancelAsked /\ deleted = selfDeleteAsked
+             /\ peerCancelled = peerCancelAsked /\ peerDeleted = peerDeleteAsked
 =============================================================================
