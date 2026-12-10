@@ -18,28 +18,28 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a54a94c7c5bf65ed23ad3eb2fd6f22c4810225c4278712b60af8e9c4f0165d9c",
+      "sha256": "8aa780572e78b9f0e68d842f3f6d05bd4596074b82f0b774281e9d8da8665b80",
       "disposition": "documentation",
       "reason": "Regenerated service table for the new Managed Blockchain bounds.",
       "models": []
     },
     {
       "path": "docs/aws-managed-blockchain.md",
-      "sha256": "22460724ed940b32842cfd62035421b43fbeb5f43967366dbfdfe48f7a397c55",
+      "sha256": "f0e543b47a50a77f4313433fb07535adcbddea2afc37f69260d3381a32ae1620",
       "disposition": "documentation",
       "reason": "Documents the Fabric control plane, its limits, unverified facts and the refused operations.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ce8d282609abbdb10a69c0cbf0caf0d15d384308757e60f3d011c2f38099955f",
+      "sha256": "49cddaf68d5ca3e0d4f760d45dd63e0cedfff277c25946a7c32ab63c506516f1",
       "disposition": "documentation",
       "reason": "Adds the Japanese paragraph on the Managed Blockchain scope.",
       "models": []
     },
     {
       "path": "formal/ManagedBlockchainFabric.cfg",
-      "sha256": "bdba7faa759e076b999c0b88670399923eda82a47715850e7534062d834566e7",
+      "sha256": "9e26d4c1cf1476d1081bbb6fae8580b98e34bf04bf1ba50d45748ab68e37db7b",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -51,16 +51,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "formal/ManagedBlockchainFabric.tla",
-      "sha256": "2aa95048b282ebea791b4e58f55d86d65acf8aca1f1fe6178f3953fbdbed9644",
+      "sha256": "bd180470dbcf8658eb149ddba43148175c295130a65adbddcaec7cc45d1d664e",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -72,23 +71,22 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "50133957fda1a8bc53ce3cc355a1e2c08e1691b7725bb010196f527a48ca9679",
+      "sha256": "307345ade3a65348cc90b7e0a26c8d06a49fa03ea459fbfa95544100ee733007",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ManagedBlockchainFabric model, its properties, mutants and source scope.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "bf2620a6293633a4ef0c4f1dd81b62205d55e28e1e8b923821076ccb269519ae",
+      "sha256": "a75be042c9ecc99652fa4371bbdead3e35115f2c093e6ee896be6c0f61cfc536",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -783,16 +781,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/managedblockchain.go",
-      "sha256": "423e071714f9be33b3e9aa252e066918df68dc815f65cd0f9c8d7a8687dae214",
+      "sha256": "c639b3f745d15fe7aa43f7016c4f633c1a5a50ad580829afc83a0cbe470cb64f",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -804,16 +801,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/managedblockchain_node.go",
-      "sha256": "8bdfd68eeff6ff661943387e628f0a222fd265cb23d4a931c20a1dd676514a82",
+      "sha256": "0d95128dcbe364bd1665d34a5b07e6835b282b594792cff75e2092dcfd6cd2b8",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -825,16 +821,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/managedblockchain_test.go",
-      "sha256": "f7d2ec5cd3df9eac1737bac7100413ba1c7cb79d1c0cce13ff5e4a6bf7387f5c",
+      "sha256": "5804e4a0ecee7e31d279062886a2458baf91ea5b644eb7dafef28f551d256adc",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -846,10 +841,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -886,10 +880,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -1375,10 +1368,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -1947,16 +1939,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "e0589ec4593602c714034f04472e7671a563e6639a1dfd9c4bdf5607481fa7ca",
+      "sha256": "8d272280461df5325e8716ef602d6b049c92d98729b4da4d8565a64cc82af389",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -2018,10 +2009,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -2274,14 +2264,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/managedblockchain.json",
-      "sha256": "32e55ab87f8f3798880698745f68f9fe21181949580b8ba97dc92ae5182d6aaa",
+      "sha256": "1b63d15ee2d04b037488c9450013c32c77b034777eb0eee945226fa05b213e9c",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the Managed Blockchain operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "39c38f95f704bb1e77514f6f3d1f5b0d1f2ced54a34ea169aa852c9202d189e8",
+      "sha256": "8d055829ee7850f519d832c233b7c4f5a9565bf7cf3a1e1c0f6a09f1c1844d3d",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -3416,16 +3406,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5ae0304e2a2329416ceaf89e81a0dc71b515ff01ea1be25c78e6640ea2ff823e",
+      "sha256": "5a556169ba7b8ba688ed6b0408a28fa3b9ca73d988053cdbe577d73d270c1c79",
       "disposition": "formal-infrastructure",
       "reason": "Registers ManagedBlockchainFabric base invariants, required mutants and source scope.",
       "models": []
@@ -3574,16 +3563,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "test/e2e/catalog_fixtures/managedblockchain.json",
-      "sha256": "d9d721ece9e7eb407f7fbc1cb1fd7a2c7404b5116f055d3b1c8210e804eea8a6",
+      "sha256": "7626b28481a5f7f8fa8a3d1266508aadb4970d7020fffbeba47c0c35a89fd3fe",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -3595,10 +3583,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -3616,16 +3603,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ff0374a634c2eb014fc3deb1a6ca187454559c1e6cbbb42569fe0b9c5a0805d7",
+      "sha256": "a20c51953962bc60e85f598d91c6df921f15215ff5922609349d08791ae875bd",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -4031,16 +4017,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "7f00f8bb34fd87fff7e0021a86c8bc9ec4852e98623c9aae54632a85362722b2",
+      "sha256": "70317d90bbcd54ee063548f207a5c191cc0f4ea9e369a348f7c1448f00bb4f3a",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -4446,10 +4431,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -4947,16 +4931,15 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
     {
       "path": "tools/console/src/managedblockchain-fabric.jsx",
-      "sha256": "6d7d02a51608f52e77c2bade31ecaa3cde57b6253fc2641959008ad13bb23c32",
+      "sha256": "754922ea4ce905f8fdf87eef6da60e9eaec635c428e6c66b7ebd80cd2f734632",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
@@ -4968,10 +4951,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -4989,10 +4971,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     },
@@ -5010,10 +4991,9 @@
             "NoOrphans",
             "FailedWriteFrame",
             "CascadeDelete",
-            "ReplayFrame",
             "PeerFrame"
           ],
-          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+          "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         }
       ]
     }
