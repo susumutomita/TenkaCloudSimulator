@@ -54606,6 +54606,203 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "KeyspacesTypeUse",
+      "model": "formal/KeyspacesTypeUse.tla",
+      "config": "formal/KeyspacesTypeUse.cfg",
+      "bounds": "One keyspace of one Region with three user-defined types and two tables; each request is allowed or denied and its transaction succeeds or fails. Scaled-down quotas: nesting depth 2, one child and one parent type per type, two types per table, one table per type.",
+      "properties": [
+        "TypeOK",
+        "NoDanglingReference",
+        "FreedOnDelete",
+        "NestingBound",
+        "ChildBound",
+        "ParentBound",
+        "TypesPerTableBound",
+        "TablesPerTypeBound",
+        "FailedWriteFrame"
+      ],
+      "limits": "The finite model checks that type references stay resolvable, that a deleted table or type frees its references, the scaled-down type quotas, and that a denied, invalid or failed write changes nothing. It does not model Regions, tags, table settings, IAM resources, pagination, rows stored by earlier versions, the HTTP wire, SQLite or the console, which the Go tests and the boto3 fixtures exercise. It is not a proof of the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/keyspaces.go",
+        "internal/aws/catalog/keyspaces_test.go",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/keyspaces.json",
+        "test/e2e/catalog_fixtures/keyspaces.json",
+        "test/e2e/keyspaces_schema.py"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteTypeUsedByTable",
+          "edits": [
+            {
+              "old": "/\\ Users(t,tuse) = {}",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingReference"
+        },
+        {
+          "id": "DeleteTypeUsedByType",
+          "edits": [
+            {
+              "old": "/\\ Parents(t) = {}",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingReference"
+        },
+        {
+          "id": "TableNamesUnknownType",
+          "edits": [
+            {
+              "old": "/\\ refs \\subseteq types",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingReference"
+        },
+        {
+          "id": "TypeNamesUnknownType",
+          "edits": [
+            {
+              "old": "/\\ kids \\subseteq types",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingReference"
+        },
+        {
+          "id": "KeepReferencesOfDeletedTable",
+          "edits": [
+            {
+              "old": "tables \\ {x}, [tuse EXCEPT ![x] = {}], puse)",
+              "new": "tables \\ {x}, tuse, puse)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FreedOnDelete"
+        },
+        {
+          "id": "NestTypesTooDeep",
+          "edits": [
+            {
+              "old": "/\\ 1 + ChildDepth(kids) <= MaxDepth",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NestingBound"
+        },
+        {
+          "id": "TooManyChildTypes",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(kids) <= MaxChildren",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildBound"
+        },
+        {
+          "id": "TooManyParentTypes",
+          "edits": [
+            {
+              "old": "/\\ \\A k \\in kids : Cardinality(Parents(k)) < MaxParents",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentBound"
+        },
+        {
+          "id": "TooManyTypesPerTable",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(refs) <= PerTable",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypesPerTableBound"
+        },
+        {
+          "id": "CountOnlyAddedColumns",
+          "edits": [
+            {
+              "old": "ok == x \\in tables /\\ TableUse(x,all)",
+              "new": "ok == x \\in tables /\\ TableUse(x,refs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypesPerTableBound"
+        },
+        {
+          "id": "TooManyTablesPerType",
+          "edits": [
+            {
+              "old": "/\\ \\A r \\in refs : Cardinality(Users(r,tuse) \\ {x}) < PerType",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TablesPerTypeBound"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "applied == allowed /\\ durable /\\ valid",
+              "new": "applied == durable /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "applied == allowed /\\ durable /\\ valid",
+              "new": "applied == allowed /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "StoreTableOfFailedCreate",
+          "edits": [
+            {
+              "old": "tables' = IF applied THEN nextTables ELSE tables",
+              "new": "tables' = nextTables",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ShrinkTableMapOnKeyspaceDelete",
+          "edits": [
+            {
+              "old": "Commit(allowed, durable, TRUE, {}, {}, [x \\in Tables |-> {}],",
+              "new": "Commit(allowed, durable, TRUE, {}, {}, [x \\in tables |-> {}],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

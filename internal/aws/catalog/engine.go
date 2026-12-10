@@ -1011,6 +1011,10 @@ func (b *binding) status(code, kind string) int {
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
+	// The Amazon Keyspaces API reference documents AccessDeniedException as HTTP 400.
+	if b.spec.Model == "keyspaces" && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
 		return http.StatusInternalServerError

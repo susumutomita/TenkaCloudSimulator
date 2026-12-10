@@ -273,46 +273,47 @@ func omicsStoreFilter(withStatus bool) func(map[string]any) error {
 var keyspaces = &Service{
 	Model: "keyspaces", Title: "Amazon Keyspaces (for Apache Cassandra)", IAMPrefix: "cassandra", Issues: []int{126},
 	Resources: []*Resource{
-		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: 50, Cascade: true,
+		{Kind: "keyspace", Shape: "GetKeyspaceResponse", Summary: "KeyspaceSummary", ID: "name", Unique: true, Limit: keyspacesRegionLimit, Cascade: true,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{name}/",
-			ARNMember: "resourceArn", NameMember: "keyspaceName", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
-		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+			ARNMember: "resourceArn", NameMember: "keyspaceName", TagOnCreate: "TagResource", Generate: map[string]any{"replicationStrategy": "SINGLE_REGION"}},
+		{Kind: "table", Shape: "GetTableResponse", Summary: "TableSummary", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:       "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/table/{name}",
-			ARNMember: "resourceArn", NameMember: "tableName",
+			ARNMember: "resourceArn", NameMember: "tableName", TagOnCreate: "TagResource", CheckCreate: keyspacesNewTable,
 			Generate: map[string]any{"keyspaceName": "$parentName", "status": "ACTIVE", "creationTimestamp": "$now",
 				"capacitySpecification":   map[string]any{"throughputMode": "PAY_PER_REQUEST"},
 				"encryptionSpecification": map[string]any{"type": "AWS_OWNED_KMS_KEY"},
 				"pointInTimeRecovery":     map[string]any{"status": "DISABLED"}}},
-		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: 50,
+		// A type has no ARN in AWS: this one is only the key of the stored row.
+		{Kind: "type", Shape: "GetTypeResponse", Parent: "keyspace", ParentMember: "keyspaceName", ID: "name", Unique: true, Limit: keyspacesRegionLimit,
 			ARN:        "arn:{partition}:cassandra:{region}:{account}:/keyspace/{parentName}/type/{name}",
-			NameMember: "typeName",
+			NameMember: "typeName", CheckCreate: keyspacesNewType,
 			Generate: map[string]any{"keyspaceName": "$parentName", "keyspaceArn": "$parentArn", "status": "ACTIVE", "lastModifiedTimestamp": "$now",
 				"directReferringTables": []any{}, "directParentTypes": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateKeyspace", Kind: Create, Resource: "keyspace", Action: "Create", From: "replicationSpecification", Check: keyspacesCreateKeyspace},
-		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName"},
-		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select"},
-		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName"},
+		{Name: "GetKeyspace", Kind: Read, Resource: "keyspace", Action: "Select", Lookup: "keyspaceName", By: "name", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "ListKeyspaces", Kind: List, Resource: "keyspace", Action: "Select", AuthorizeResource: keyspacesSystemTable("keyspaces")},
+		{Name: "DeleteKeyspace", Kind: Delete, Resource: "keyspace", Action: "Drop", Lookup: "keyspaceName", By: "name"},
 		{Name: "CreateTable", Kind: Create, Resource: "table", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateTable},
-		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName"},
-		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable,
-			Fields: []string{"capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"}},
-		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName"},
-		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", Check: keyspacesCreateType},
-		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName"},
-		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Action: "Select", Lookup: "resourceArn"},
+		{Name: "GetTable", Kind: Read, Resource: "table", Action: "Select", Parent: "keyspaceName", Lookup: "tableName", Handle: keyspacesGetTable},
+		{Name: "ListTables", Kind: List, Resource: "table", Action: "Select", Parent: "keyspaceName", AuthorizeResource: keyspacesSystemTable("tables")},
+		{Name: "UpdateTable", Kind: Update, Resource: "table", Action: "Alter", Parent: "keyspaceName", Lookup: "tableName", Check: keyspacesUpdateTable, Handle: keyspacesAlterTable},
+		{Name: "DeleteTable", Kind: Delete, Resource: "table", Action: "Drop", Parent: "keyspaceName", Lookup: "tableName", By: "name"},
+		{Name: "CreateType", Kind: Create, Resource: "type", Action: "Create", Parent: "keyspaceName", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesCreateType},
+		{Name: "GetType", Kind: Read, Resource: "type", Action: "Select", Parent: "keyspaceName", Lookup: "typeName", Check: keyspacesTypeName, Handle: keyspacesGetType},
+		{Name: "ListTypes", Kind: List, Resource: "type", Action: "Select", Parent: "keyspaceName", ListValue: "typeName", AuthorizeResource: keyspacesSystemTable("types")},
+		{Name: "DeleteType", Kind: Delete, Resource: "type", Action: "Drop", Parent: "keyspaceName", Lookup: "typeName", By: "name", AuthorizeResource: keyspacesOwningKeyspace, Check: keyspacesTypeName, CheckInUse: keyspacesTypeInUse},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: keyspacesTagInput, Handle: keyspacesTag},
+		{Name: "UntagResource", Kind: Native, Check: keyspacesTagTarget, Handle: keyspacesUntag},
+		{Name: "ListTagsForResource", Kind: Native, Action: "Select", Check: keyspacesTagTarget, Handle: keyspacesListTags},
 	},
 	Bounds: []string{
-		"Keyspaces, tables and user-defined types are stored configuration records: no Cassandra data plane, CQL endpoint, row, partition or capacity exists, tables are ACTIVE at once, and RestoreTable, GetTableAutoScalingSettings, UpdateKeyspace and UntagResource return UnknownOperationException with HTTP 501. The AWS-owned system keyspaces are not listed, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException.",
-		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which can only add a Region, is not implemented, replicaSpecifications are refused and no replication status is reported. CreateTable and UpdateTable refuse cdcSpecification and replicaSpecifications; autoScalingSpecification and addColumns are refused because their effects cannot be stored, so a table schema cannot change after creation. UntagResource is not implemented because it takes key and value pairs and the catalog removes tags by key.",
-		"Table schemas must name at least one partition key, define every column once (names compare case-insensitively), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use CQL types: the scalar types of the Keyspaces data type list, or list, set, map, tuple and frozen collections of them with user-defined types only inside frozen; user-defined type names are not resolved. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits, a customer managed key needs kmsKeyIdentifier (stored without contacting KMS), and encryption defaults to AWS_OWNED_KMS_KEY and point-in-time recovery to DISABLED; no earliest restorable time, streams or table size are reported.",
-		"User-defined type names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented (double-quoted names are refused); fields need distinct names and CQL types, references between types are not resolved, so directReferringTables and directParentTypes stay empty and maxNestingDepth is not reported. Keyspace and table names are stored as given, are unique per Region and keyspace, and a keyspace deletes its tables and types with it. Resource counts (50 keyspaces per Region, 50 tables and 50 types per keyspace) are local limits.",
-		"Operations are authorized as the Keyspaces IAM actions cassandra:Create, Select, Alter, Drop and TagResource on the keyspace, table or type ARN (arn:aws:cassandra:region:account:/keyspace/name/table/name), without the additional Select on the system keyspace that AWS requires for the read operations. ListTagsForResource refuses nextToken and maxResults and returns all tags.",
+		"Keyspaces, tables and user-defined types (UDTs) are stored configuration records served by the control-plane operations of the pinned model. No Cassandra data plane exists: the simulator has no CQL endpoint, no native-protocol listener on port 9142, and no row, partition, capacity or stream, so no CQL statement can be read or written and the bounded CQL read/write chain of the issue is not implemented. The pinned model has no operation that carries a CQL statement. The four AWS-owned system keyspaces are not listed or queryable, and creating a keyspace with one of their names (system, system_schema, system_schema_mcs, system_multiregion_info) fails with ConflictException. Creation, update and deletion complete at once: a table is ACTIVE when CreateTable returns and no CREATING, UPDATING or DELETING status is ever reported. RestoreTable (no backups exist), GetTableAutoScalingSettings and UpdateKeyspace return UnknownOperationException with HTTP 501.",
+		"Only single-Region keyspaces exist: replicationSpecification must be SINGLE_REGION (the default) without a regionList, so UpdateKeyspace, which only adds a Region, is not implemented and no replication status is reported. CreateTable and UpdateTable refuse replicaSpecifications, cdcSpecification and autoScalingSpecification with ValidationException. UpdateTable changes exactly one of capacitySpecification, encryptionSpecification, pointInTimeRecovery, ttl, defaultTimeToLive and clientSideTimestamps, or adds columns; a request with two of them fails with ValidationException, as the model documents one setting per operation, and a request with none is accepted and changes nothing. addColumns appends columns in request order; a name that the table already has (compared without case) fails with ValidationException. Columns cannot be removed, renamed or made static afterwards, as in the official API. Capacity defaults to PAY_PER_REQUEST and PROVISIONED needs readCapacityUnits and writeCapacityUnits; lastUpdateToPayPerRequestTimestamp is set when a PROVISIONED table changes to PAY_PER_REQUEST. A customer managed key needs kmsKeyIdentifier, stored without contacting KMS. The documented limits on how often capacity may decrease and encryption may change per day, the 40,000 unit throughput quotas, and the 350 KB table and 25 KB UDT schema size quotas are not enforced; no earliestRestorableTimestamp, stream ARN or table size is reported.",
+		"Table schemas must name at least one partition key, define every column once (names compare without case), list partition, clustering and static columns among the columns without reusing a column as both a key and a static column, and use the data types of the Keyspaces data type list: the scalar types, or list, set, map, tuple and frozen collections of them. A UDT is named by its unquoted name directly inside frozen<>, or as the whole type of a table column (the form of the developer guide's ALTER TABLE example); a UDT directly inside an unfrozen collection, and an unfrozen UDT in a UDT field, are refused with ValidationException although Cassandra's rules for them are not restated in the Keyspaces documentation. Every named UDT must already exist in the same keyspace (ValidationException otherwise; the exception AWS uses is not documented). More than 8 nested frozen keywords in one type fail with ServiceQuotaExceededException (the documented quota of 8 nested frozen collections; how AWS counts levels is not documented). Whether a data type is allowed in a key is not checked.",
+		"UDT names are 1 to 48 letters, digits and underscores starting with a letter and are stored in lowercase as documented; double-quoted names are refused. Fields need distinct names. GetType computes directReferringTables and directParentTypes from the tables and UDTs of the keyspace on every read; maxNestingDepth is not reported because the documentation does not define how it is counted. DeleteType is refused with ConflictException while a table or another UDT uses the type (the API reference says only that such a type cannot be deleted; the exception is the simulator's choice). A UDT cannot be altered, as in the official API. Documented quotas are enforced with ServiceQuotaExceededException, counted in the write transaction: 256 keyspaces, 256 tables and 256 UDTs per Region across all keyspaces, 50 UDTs per table, 100 tables per UDT, 10 direct child and 10 direct parent UDTs per UDT, and 8 levels of nested UDTs (counted as the number of UDTs on the longest chain, the simulator's reading). Keyspace and table names are stored as given and are unique per Region and keyspace by exact spelling; a keyspace deletes its tables and UDTs with it. Rows stored by earlier versions stay readable: a table or UDT that names a UDT which was never created is served as stored, and the missing UDT is reported with ValidationException when columns are next added to that table.",
+		"Authorization follows the service authorization reference and the API reference: Create on the keyspace ARN for CreateKeyspace and CreateType, Create on the table ARN for CreateTable, plus TagResource on the new resource when the request carries tags; Drop on the keyspace for DeleteKeyspace and DeleteType and on the table for DeleteTable; Alter on the table for UpdateTable; Alter and TagResource for TagResource, and Alter and UntagResource for UntagResource, on the tagged resource. A UDT has no ARN and is authorized on its keyspace. Reads need Select on the system keyspace, which AWS documents as the policy resource /keyspace/system*: the simulator evaluates Select on arn:aws:cassandra:region:account:/keyspace/system_schema_mcs/table/keyspaces for GetKeyspace and ListKeyspaces, .../table/tables for GetTable and ListTables, .../table/types for GetType and ListTypes and .../table/tags for ListTagsForResource (the exact resource AWS evaluates is not documented); GetTable and ListTagsForResource also need Select on the table or keyspace they name. The multi-Region actions are never evaluated. AccessDeniedException and every other modeled client error is HTTP 400, as the API reference documents. Only keyspace and table ARNs can be tagged; any other ARN fails with ValidationException. Tag keys and values take letters, white space, numbers and + - = . _ : /, a key cannot start with aws:, and a resource holds at most 50 tags (ValidationException beyond that; AWS does not document the exception). UntagResource removes the given key and value pairs and fails with ValidationException, removing nothing, when a pair is not a tag of the resource (AWS does not document this case). ListTagsForResource returns tags in key order, all of them without maxResults, with a nextToken bound to the resource and Region.",
 	},
 }
 
@@ -332,8 +333,40 @@ var (
 	keyspacesCollections = []string{"list", "set", "map", "tuple", "frozen"}
 )
 
+// keyspacesFrozenDepth is the deepest nesting of frozen keywords in a CQL type.
+func keyspacesFrozenDepth(text string) int {
+	text = strings.ToLower(text)
+	deepest, depth := 0, 0
+	var open []bool
+	word := 0
+	for i, c := range text {
+		switch c {
+		case '<':
+			frozen := strings.TrimSpace(text[word:i]) == "frozen"
+			open = append(open, frozen)
+			if frozen {
+				depth++
+				deepest = max(deepest, depth)
+			}
+			word = i + 1
+		case '>':
+			if len(open) > 0 {
+				if open[len(open)-1] {
+					depth--
+				}
+				open = open[:len(open)-1]
+			}
+			word = i + 1
+		case ',':
+			word = i + 1
+		}
+	}
+	return deepest
+}
+
 // keyspacesCQLType checks a CQL type: a scalar type, or a collection of
-// them where user-defined types are allowed only inside frozen.
+// them. A user-defined type name is accepted where frozen is set: directly
+// inside frozen, and as the whole type of a table column.
 func keyspacesCQLType(text string, frozen bool) bool {
 	text = strings.ToLower(strings.TrimSpace(text))
 	head, rest, generic := strings.Cut(text, "<")
@@ -381,6 +414,17 @@ func keyspacesCreateKeyspace(input map[string]any) error {
 			return Failure("ValidationException", "Only single-Region keyspaces are supported: use SINGLE_REGION without regionList.")
 		}
 	}
+	return keyspacesTags(input["tags"])
+}
+
+// keyspacesColumnType checks the CQL type of a table column.
+func keyspacesColumnType(name, text string) error {
+	if !keyspacesCQLType(text, true) {
+		return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+	}
+	if keyspacesFrozenDepth(text) > keyspacesFrozenNesting {
+		return Failure("ServiceQuotaExceededException", "The type of column "+name+" nests more than 8 frozen collections.")
+	}
 	return nil
 }
 
@@ -395,8 +439,8 @@ func keyspacesSchema(schema map[string]any) error {
 			return Failure("ValidationException", "The column "+name+" is defined twice.")
 		}
 		columns[name] = true
-		if !keyspacesCQLType(column["type"].(string), false) {
-			return Failure("ValidationException", "The type of column "+name+" is not a supported CQL data type.")
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
 		}
 	}
 	keys := map[string]bool{}
@@ -428,9 +472,9 @@ func keyspacesSchema(schema map[string]any) error {
 // table operations accept, and refuses the settings that need a second Region
 // or a change stream.
 func keyspacesTableOptions(input map[string]any) error {
-	for _, member := range []string{"replicaSpecifications", "cdcSpecification"} {
+	for _, member := range []string{"replicaSpecifications", "cdcSpecification", "autoScalingSpecification"} {
 		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not supported: the simulator has one Region and no change streams.")
+			return Failure("ValidationException", member+" is not supported: the simulator has one Region, no change streams and no auto scaling.")
 		}
 	}
 	if spec, ok := input["capacitySpecification"].(map[string]any); ok {
@@ -459,15 +503,40 @@ func keyspacesCreateTable(input map[string]any) error {
 	if err := keyspacesTableOptions(input); err != nil {
 		return err
 	}
+	if err := keyspacesTags(input["tags"]); err != nil {
+		return err
+	}
 	schema, _ := input["schemaDefinition"].(map[string]any)
 	return keyspacesSchema(schema)
 }
 
 func keyspacesUpdateTable(input map[string]any) error {
-	if _, ok := input["addColumns"]; ok {
-		return Failure("ValidationException", "addColumns is not supported: a table schema cannot change after creation.")
+	if err := keyspacesTableOptions(input); err != nil {
+		return err
 	}
-	return keyspacesTableOptions(input)
+	settings := 0
+	for _, member := range []string{"addColumns", "capacitySpecification", "encryptionSpecification", "pointInTimeRecovery", "ttl", "defaultTimeToLive", "clientSideTimestamps"} {
+		if _, ok := input[member]; ok {
+			settings++
+		}
+	}
+	if settings > 1 {
+		return Failure("ValidationException", "Only one table setting can be updated per UpdateTable operation.")
+	}
+	seen := map[string]bool{}
+	added, _ := input["addColumns"].([]any)
+	for _, item := range added {
+		column := item.(map[string]any)
+		name := strings.ToLower(column["name"].(string))
+		if seen[name] {
+			return Failure("ValidationException", "The column "+name+" is added twice.")
+		}
+		seen[name] = true
+		if err := keyspacesColumnType(name, column["type"].(string)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keyspacesTypeName lowercases a type name, as Keyspaces does for unquoted names.
@@ -494,7 +563,10 @@ func keyspacesCreateType(input map[string]any) error {
 		}
 		seen[name] = true
 		if !keyspacesCQLType(field["type"].(string), false) {
-			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type.")
+			return Failure("ValidationException", "The type of field "+name+" is not a supported CQL data type; a nested user-defined type must be frozen.")
+		}
+		if keyspacesFrozenDepth(field["type"].(string)) > keyspacesFrozenNesting {
+			return Failure("ServiceQuotaExceededException", "The type of field "+name+" nests more than 8 frozen collections.")
 		}
 	}
 	return nil
