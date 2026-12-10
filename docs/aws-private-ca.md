@@ -87,7 +87,7 @@ Each authority keeps at most 1000 issued certificates, and one team database kee
 - be valid at the current time, and
 - mark no extension critical outside the list the official operation allows.
 
-A ROOT authority takes a self-signed certificate without a chain. A SUBORDINATE authority takes a certificate that is not self-signed, with a `CertificateChain` ordered from its issuer to a self-signed root. The chain may come from an authority in the simulator or from an external one; it must verify at the current time. The simulator accepts a chain of at most 5 certificates and 64 KiB.
+A ROOT authority takes a self-signed certificate without a chain. A SUBORDINATE authority takes a certificate that is not self-signed, with a `CertificateChain` ordered from its issuer to a self-signed root. The chain may come from an authority in the simulator or from an external one; it must verify at the current time. A chain certificate whose path length constraint leaves no room for the imported authority is refused with `CertificateMismatchException`; whether AWS refuses it at import is not verified. The simulator accepts a chain of at most 5 certificates and 64 KiB.
 
 The authority then becomes `ACTIVE` and reports `Serial`, `NotBefore` and `NotAfter`. Replacing or renewing an installed certificate is not supported: a second import returns `InvalidStateException`. An `ACTIVE` authority whose certificate has expired reads as `EXPIRED` and stops issuing.
 
@@ -101,7 +101,7 @@ The authority then becomes `ACTIVE` and reports `Serial`, `NotBefore` and `NotAf
 
 `UpdateCertificateAuthority` moves an authority between `ACTIVE` and `DISABLED`. A disabled authority stops issuing and revoking; its certificates stay readable. An authority whose certificate has expired cannot be activated again.
 
-`DeleteCertificateAuthority` refuses an `ACTIVE` authority, as AWS does; disable it first. Deletion is immediate. It removes the authority together with its private key, its signing request, its CA certificate, every certificate it issued and their revocation marks. There is no `DELETED` state and no restoration window, `PermanentDeletionTimeInDays` is refused, and `RestoreCertificateAuthority` returns HTTP 501.
+`DeleteCertificateAuthority` refuses an `ACTIVE` authority, as AWS does; disable it first. Deletion is immediate. It deletes the authority together with its private key row, its signing request, its CA certificate, every certificate it issued and their revocation marks. There is no `DELETED` state and no restoration window, `PermanentDeletionTimeInDays` is refused, and `RestoreCertificateAuthority` returns HTTP 501. After deletion no operation can read or use the key, but SQLite is not opened with `secure_delete`, so the key bytes may remain in the free pages of the team database file until they are reused.
 
 ## Authorization and errors
 

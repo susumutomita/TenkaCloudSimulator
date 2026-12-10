@@ -814,6 +814,14 @@ func pcaVerifyChain(certificate *x509.Certificate, chain []*x509.Certificate, no
 	if _, err := certificate.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
 		return mismatch("The certificate does not verify against CertificateChain: %v", err)
 	}
+	// The imported certificate is the leaf of that verification, so Go does not
+	// count the authority itself below chain[0]. chain[i] has i certificates of
+	// the chain plus the imported authority below it.
+	for i, issuer := range chain {
+		if issuer.BasicConstraintsValid && (issuer.MaxPathLen > 0 || issuer.MaxPathLen == 0 && issuer.MaxPathLenZero) && issuer.MaxPathLen < i+1 {
+			return mismatch("Certificate %d of CertificateChain has a path length constraint of %d, which leaves no room for the imported authority.", i+1, issuer.MaxPathLen)
+		}
+	}
 	return nil
 }
 

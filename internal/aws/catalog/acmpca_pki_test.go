@@ -1466,7 +1466,24 @@ func TestPrivateCASubordinateAcceptsAnExternalChainOnlyWhenItVerifies(t *testing
 	_, marked, _ := external(8, "Marked Root", nil, nil, func(c *x509.Certificate) {
 		c.ExtraExtensions = []pkix.Extension{{Id: asn1.ObjectIdentifier{1, 2, 3, 4}, Critical: true, Value: []byte{0x05, 0x00}}}
 	})
+	// pathLen0 issues the imported authority directly, so it leaves no room for it.
+	pathLen := func(n int) func(*x509.Certificate) {
+		return func(c *x509.Certificate) { c.MaxPathLen, c.MaxPathLenZero = n, n == 0 }
+	}
+	rootA, rootAText, rootAKey := external(9, "Path Root", nil, nil, plain)
+	zero, zeroText, zeroKey := external(10, "Path Length Zero Issuer", rootA, rootAKey, pathLen(0))
+	_, underZero := pcaCraft(t, l.authorityTemplate(11, csr.RawSubject), zero, csr.PublicKey, zeroKey)
+	one, oneText, oneKey := external(12, "Path Length One Issuer", rootA, rootAKey, pathLen(1))
+	middle, middleText, middleKey := external(14, "Path Length One Middle", rootA, rootAKey, pathLen(1))
+	lower, lowerText, lowerKey := external(15, "Lower Intermediate", middle, middleKey, plain)
+	_, underLower := pcaCraft(t, l.authorityTemplate(16, csr.RawSubject), lower, csr.PublicKey, lowerKey)
+	upper, upperText, upperKey := external(17, "Plain Upper Intermediate", rootA, rootAKey, plain)
+	nearer, nearerText, nearerKey := external(18, "Plain Lower Intermediate", upper, upperKey, plain)
+	_, underNearer := pcaCraft(t, l.authorityTemplate(19, csr.RawSubject), nearer, csr.PublicKey, nearerKey)
 	cases := []struct{ name, code, certificate, chain string }{
+		{"valid chain with its two intermediates in the wrong order", "CertificateMismatchException", underNearer, upperText + "\n" + nearerText + "\n" + rootAText},
+		{"issuer whose path length 0 leaves no room for the authority", "CertificateMismatchException", underZero, zeroText + "\n" + rootAText},
+		{"three-level chain whose second certificate allows only one CA below it", "CertificateMismatchException", underLower, lowerText + "\n" + middleText + "\n" + rootAText},
 		{"self-signed certificate for a subordinate", "InvalidRequestException", selfSigned, intermediateText + "\n" + rootText},
 		{"no chain", "InvalidRequestException", subText, ""},
 		{"chain from the root down", "CertificateMismatchException", subText, rootText + "\n" + intermediateText},
@@ -1485,6 +1502,18 @@ func TestPrivateCASubordinateAcceptsAnExternalChainOnlyWhenItVerifies(t *testing
 		l.refused(c.name, "ImportCertificateAuthorityCertificate", input, 400, c.code)
 	}
 
+	if state := l.describe(arn); state["Status"] != "PENDING_CERTIFICATE" || state["Serial"] != nil {
+		t.Fatalf("a refused import changed the authority: %v", state)
+	}
+	// An issuer with path length 1 leaves room for exactly the imported authority.
+	other := l.create("SUBORDINATE", "EC_prime256v1", pcaEC, "Path Length One CA")
+	otherBlock, _ := pem.Decode([]byte(l.csr(other)))
+	otherCSR, _ := x509.ParseCertificateRequest(otherBlock.Bytes)
+	_, underOne := pcaCraft(t, l.authorityTemplate(13, otherCSR.RawSubject), one, otherCSR.PublicKey, oneKey)
+	l.ok("ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": other, "Certificate": []byte(underOne), "CertificateChain": []byte(oneText + "\n" + rootAText)})
+	if active := l.describe(other); active["Status"] != "ACTIVE" {
+		t.Fatalf("authority under a path length 1 issuer %v", active)
+	}
 	l.ok("ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": arn, "Certificate": []byte(subText), "CertificateChain": []byte(intermediateText + "\n\n" + rootText + "\n")})
 	installed := l.ok("GetCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": arn})
 	if installed["Certificate"] != subText || installed["CertificateChain"] != intermediateText+"\n"+rootText {
