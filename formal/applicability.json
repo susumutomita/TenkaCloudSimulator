@@ -11,21 +11,21 @@
     },
     {
       "path": "README.md",
-      "sha256": "797e9eb73d05108d3419490144b450f92a7297569e2bfd8d6654590dd24029c4",
+      "sha256": "24f78fdecf83e7e534cb58160338abfc26d7c49aa8245c39e5970816c766c342",
       "disposition": "documentation",
       "reason": "#80: Documents the Amazon MQ operations, lifecycle, limits and refusals, or regenerates the service table from them.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "90bcc5eef90f142e7e95b2ce3890f87c7265fb848707ad5621637c84d2e6e45c",
+      "sha256": "8fe7373adbf4a7027597de8bfb89a87980565a2f83f635162ef52c9f0b28a348",
       "disposition": "documentation",
       "reason": "#80: Documents the Amazon MQ operations, lifecycle, limits and refusals, or regenerates the service table from them.",
       "models": []
     },
     {
       "path": "docs/aws-mq.md",
-      "sha256": "f49433dc193423e2d868d95d5f2c29abc82a8c4c88900edbecd9419cb54a6ade",
+      "sha256": "bfc2f1560d9e17dd70ee0d273e8d10fefd6eaea3ca85f8885908bd8e8fb4df39",
       "disposition": "documentation",
       "reason": "#80: Documents the Amazon MQ operations, lifecycle, limits and refusals, or regenerates the service table from them.",
       "models": []
@@ -60,7 +60,7 @@
     },
     {
       "path": "formal/MQBrokerLifecycle.tla",
-      "sha256": "672cdd2aed0c4c1ec350f354c16db74ccef05821862e5e92c97cd3375d80b4ca",
+      "sha256": "033944b71303c40b8b76340e23dadf062e384b79eca9346b3f4393a629cd0a61",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "7167faba1c85a1dc52c24e10eb9e87e568cd4db1f524796e3680201212a4506c",
+      "sha256": "363fe1ef0b7b07bd960f9042fd0b3472e38c89f7201edf931e38d2c1e3f4f767",
       "disposition": "formal-infrastructure",
       "reason": "#80: Registers the MQBrokerLifecycle model and its mutants in the gate, or adds the Amazon MQ panel unit test to the existing console test step; no other step changes.",
       "models": []
@@ -721,7 +721,7 @@
     },
     {
       "path": "internal/aws/catalog/mq_broker.go",
-      "sha256": "25d9122f3bbcf800229e2079af21aa4d92299cfa377098cf9b502875d8ba4742",
+      "sha256": "5000c69f0b80a40cbfea768cc564f5288e5bcfcf00e51e378a8b65d0cbd7951d",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -742,7 +742,7 @@
     },
     {
       "path": "internal/aws/catalog/mq_config.go",
-      "sha256": "00d574cbaad7b37ddaa8d0234080660b8db911ef6aa21ada8febecc0f5b6f79f",
+      "sha256": "ddfd7dbd1b19beabb69d33cf4ac622c193bbe49b10e52f49463912074d084d4e",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -763,7 +763,28 @@
     },
     {
       "path": "internal/aws/catalog/mq_faults_test.go",
-      "sha256": "ec08bff9bf975e7232d9cdbe9656b95074e53c86770242884d3a3f93764680ac",
+      "sha256": "4cd5e192d9a912249390e2dc6934079ae069a76d14c04de5e52942897d08a330",
+      "disposition": "modeled",
+      "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
+      "models": [
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/mq_review_test.go",
+      "sha256": "28e75e956d3bb9b4d62937d07fd8403e980c33a2a89f481ecc1c31a53384d9d3",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -784,7 +805,7 @@
     },
     {
       "path": "internal/aws/catalog/mq_test.go",
-      "sha256": "75433078105f7d1c1cbc0e32408a1387ba179abc97d60f6c987d8ea832293e44",
+      "sha256": "b334dcd89187b991ed17bce3601c6de5d872a8b8d5498156ae24bdec47ff2972",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -1689,7 +1710,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "eacc9faa6c05be2fa14e37a959cd05aac43023d70fc28288154afa18d6254eef",
+      "sha256": "7450db534e8c9e9715390fb1490fdc241cedc84dd58460a95ed566fd94f7a5f6",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -1984,7 +2005,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/mq.json",
-      "sha256": "7a92fb0c9ddb6a89312886a5d521a55b2eef4945f84e5e933b7a011946c394c5",
+      "sha256": "486ca2a92ffa7b9c238bdb6c2d528e8076bf36ff412244f466e207e02cd3525e",
       "disposition": "presentation",
       "reason": "#80: Amazon MQ console panel, its generated bundle or the generated local Scalar reference.",
       "models": []
@@ -3005,7 +3026,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b016346500243e416443124d5a2de1305ceee6be19349cad75772f791193495a",
+      "sha256": "63e0fb4a383931f8866b97b3af74a901680f9165b2f89ab4400d6e0df572a369",
       "disposition": "formal-infrastructure",
       "reason": "#80: Registers the MQBrokerLifecycle model and its mutants in the gate, or adds the Amazon MQ panel unit test to the existing console test step; no other step changes.",
       "models": []
@@ -3018,8 +3039,96 @@
       "models": []
     },
     {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "cb4bcae5cdcdb169a374d5e2b9ecd0dbe05b99e14966c4a5db498b3426d86fab",
+      "disposition": "modeled",
+      "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
+      "models": [
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/catalog_fixtures/mq.json",
-      "sha256": "79098cbaf1a7b54b95ca585ccc483c31496279778d97fbbf9bdc6e6b8684ebff",
+      "sha256": "0a6f2ffeb9fcda18a4793edacee0c6c0f1dc857a5d70c3b6a77cf93d297ea2da",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
@@ -3040,7 +3149,7 @@
     },
     {
       "path": "test/e2e/mq_broker.py",
-      "sha256": "933f9dc0c3ce1582279fedb8dd5aadd2742179b6191125c2cc5905d435fbb2ee",
+      "sha256": "0e5009ca8c663e3c870ec32a3950c19706730846adbe043a3c91a9f2381c0582",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
