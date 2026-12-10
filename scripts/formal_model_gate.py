@@ -8418,6 +8418,40 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('ARCSafetyRules')
+BASE_INVARIANTS['ARCSafetyRules'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AtomicApply',
+    'AssertionGuard',
+    'GateGuard',
+    'WaitGuard',
+}
+REQUIRED_MUTANTS['ARCSafetyRules'] = {
+    'SkipAssertionRule',
+    'OverrideAssertionOpensGate',
+    'SkipGatingRule',
+    'IgnoreWaitPeriod',
+    'ForgetWaitOnRestart',
+    'ApplyRefusedUpdate',
+    'ChangeSiblingControl',
+}
+REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
+    'internal/aws/catalog/arc.go',
+    'internal/aws/catalog/arc_cluster.go',
+    'internal/aws/catalog/arc_rules.go',
+    'internal/aws/catalog/arc_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/route53-recovery-cluster.json',
+    'internal/aws/catalog/models/route53-recovery-control-config.json',
+    'test/e2e/arc_failover.py',
+    'test/e2e/catalog_fixtures/route53-recovery-cluster.json',
+    'test/e2e/catalog_fixtures/route53-recovery-control-config.json',
+}
 
 BASE_MODELS.add('ShieldProtectionGroups')
 BASE_INVARIANTS['ShieldProtectionGroups'] = {
