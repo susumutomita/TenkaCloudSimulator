@@ -349,9 +349,962 @@
     {
       "path": "internal/server/web/app.js",
       "sha256": "54264eaa976b0e459c5cff946df46b53f5209484d24d745f4e853dd41e0ce950",
-      "disposition": "presentation",
-      "reason": "Console panel for re:Post Private administrators and roles, its generated bundle and the served API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Shared file in this model's scope; it carries the re:Post Private access operations, panel or limits and no change to the modeled behavior.",
+      "models": [
+        {
+          "id": "SecretsRevealEpoch",
+          "properties": [
+            "TypeOK",
+            "NoUnmountedDisplay",
+            "FreshEmissionHistory",
+            "ReturnedARNMatches",
+            "VisibleContextMatches"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite explicit-retrieve/display model, not React, DOM, AbortController, memory zeroization or implementation refinement. Only the successful response path is modeled; native store/IAM must authorize before returning any secret. A returned ARN can differ and must be rejected. Retrieve, Hide and navigation invalidate epochs; unmount also clears visible state. Parent must remount on region/principal changes. Emission history captures the context at each acceptance so later Hide/navigation cannot relabel an earlier stale acceptance. Draft entry, mutation atomicity and form layout are outside this model. Parent main.jsx scope binds only Secrets routing/remount key (region/principal/navigation); the generated app.js binding is the canonical compiled artifact of those source inputs, independently checked by bundle/asset hashes. It does not model unrelated existing console services or prove JavaScript compilation."
+        },
+        {
+          "id": "SakuraDisksViewEpoch",
+          "properties": [
+            "TypeOK",
+            "AcceptedReadScope",
+            "SuccessfulReadOnly",
+            "RenderedScopeBound",
+            "RenderedResourceBound",
+            "StaleReadFrame",
+            "StaleWriteFrame",
+            "NavigationACKFrame",
+            "AckClosesForm",
+            "AckClearsDraft",
+            "ReadRetryOnly",
+            "SingleWriteSend",
+            "LocaleFrame",
+            "CancelDraftClear"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Original bounded UI safety projection only, not React/JS/AbortController scheduling or server/SQL/IAM/token authority proof. Opaque scope combines trusted principal/session/globalnavigation/endpoint; actualcredential/contextKey production remainstrustedcaller. Read responses may complete afterabort/headers, no zero-network/body-cancel guarantee. No orphan-loading/liveness/hungread promise. ACK is actual2xxresponse beforeCreatebody/metadata, not serverrollback/idempotency underunknownnetworkoutcome. Two opens/onewriteintent excludearbitrarynew-sessionwrite concurrency. Independent request/frame snapshots monitoractualpublishedview changes, not ghost-only mutations. Nativepayloadbytes/schema/confirmation/keyentropy/quota/APIwire/SDK andauthenticatedcloudvisualparity areoutside. Shared main scope is ONLY Sakura fixedcapabilityconfiguration/contextKey+request mount, notAWS/GCP/Azure behavior; shell/CSS/neutralcatalogstate not proved. The generated app.js scope binds only the canonical compiled artifact of this separately declared Sakura child/mount projection; it does not prove bundler/compiler correctness or unrelated AWS/GCP/Azure behavior."
+        },
+        {
+          "id": "DynamoDBConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "NoStalePublication",
+            "ReadGenerationVerified",
+            "DisplayedKeyBound",
+            "CancelNoOrphanLoading",
+            "AckClosesDraft",
+            "AckBelongsToCurrentView",
+            "ReadRetryNeverWrites",
+            "SingleSendBeforeACK",
+            "LocalePreservesDraft"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. UI finite safety abstraction only, not JS/React/AbortController scheduling refinement, native protocol/JSON/IAM/auth/SQLite state/number/binary/size/capacity proof. TableId checks establish agreement at item-read acceptance only, not freshness after later native changes or atomic TableId-CAS on mutation; official TableName writes remain subject to recreation between preflight and send. Combined context labels abstract principal/region/remount, not credentials/tenant isolation. Stutter observation admits no liveness/hung-read progress claim. One write intent only; symbolic ACK/no automatic replay, not server rollback when an aborted request already committed. No concrete item values, missing-item/delete-confirmation semantics or arbitrary pagination. Main caller scope is limited to the DynamoDB route and its region|principal|navigation mount key/reset; embedded app.js is the canonical derived component/caller artifact. Neither binding proves other shell/components, compiler/bundler correctness or JavaScript refinement."
+        },
+        {
+          "id": "SecretMetadataViewEpoch",
+          "properties": [
+            "TypeOK",
+            "MetadataRequestsOnly",
+            "CursorRequestBound",
+            "NoStaleCallbackAcceptance",
+            "NoStaleRenderedMetadata",
+            "NoStaleRenderedError",
+            "LoadingTracksLatest",
+            "PendingClearsMetadata",
+            "NoRowsOnError",
+            "ValidatedMetadataOnly",
+            "CurrentPageOnly",
+            "LocalePreservesQuery",
+            "ParentRevealClearedForMetadata"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Scoped metadata-child contract and the parent tab-change invalidate call only. A prior-parent-reveal Boolean models clearing visible state on entry, not pending GetSecretValue replies, byte erasure, old asyncRetrieve, disclosure channels or SQL. Opaque cursor provenance is an annotation, not decoding or HMAC validation. A valid-response Boolean abstracts the concrete metadata parser. Host callback identity/remount and active scope are assumptions, not main navigation/authentication proofs. Abort leaves callbacks schedulable to check guards; actual browser Abort may prevent JavaScript delivery. Locale transitions preserve query state, not arbitrary React scheduling. Finite safety projection only: no stable history snapshot, page completeness, backend/JSON/IAM refinement, whole React proof or liveness. Source scope on the parent and bundle is limited to this tab and child projection; unrelated retrieval/mutation code is excluded."
+        },
+        {
+          "id": "KMSAliasesViewEpoch",
+          "properties": [
+            "TypeOK",
+            "CurrentListOutcome",
+            "NoCachedRowsOnFailure",
+            "CurrentTargetMetadata",
+            "ClosedFormHasNoTarget",
+            "AckClosesForm",
+            "AckClearsDraft",
+            "ReadRetryNeverWrites",
+            "OnlyVerifiedTargetSubmitted",
+            "DeleteRequiresExactConfirmation",
+            "LocalePreservesIntent"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite UI protocol abstraction, not JS/React/Cloudscape/HTTP/SQL/IAM/crypto refinement or liveness. Initial key-list/Describe lookup completion is abstracted because actual source disables selection until it finishes; later target reads may overlap. Target/list revisions normalized after these reads. Excludes all parser/format/pagination/permission semantics, arbitrary key sets, repeated forms beyond bound, network ambiguity without ACK and full AWS console parity. Current list outcome and target metadata are stored fields, not derived tautologies. Retired-list mutation jointly bypasses redundant captured-object/active/abort checks; submit-target mutation abstracts both button and handler defenses. Retry mutant creates actual second pending write plus request counter, not a ghost-only edit. Root parent context key/principal binding is assumed; locale frame is only this model state, not the locale provider. Parent kms.jsx/main.jsx declarations bind only the Aliases mount and supplied region/principal/key identity; other KMS/general services remain outside. app.js is the canonical compiled correspondence artifact of that component/mount, independently checked by bundle hashes, not a proof of compilation or unrelated UI."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "LoginInputIntent",
+          "properties": [
+            "TypeOK",
+            "NoEmptyPOST",
+            "NoPOSTWhileBlocked",
+            "StaleFileCompletionFrame",
+            "SubmissionSelectionExact",
+            "AdoptedValueExact",
+            "IntentInvalidatesAsync",
+            "LocaleIntentFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification."
+        },
+        {
+          "id": "S3MultipartConsolePaging",
+          "properties": [
+            "TypeOK",
+            "OnlyCanonicalRows",
+            "OnlyProgressingCursor",
+            "OnlyCompleteListing",
+            "NoReadAfterStop"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite read-only console listing abstraction; models ascending unique part numbers, cursor progress, result visibility and stop semantics. Does not execute XML parsing, DOM, React scheduling, HTTP, storage, IAM, writes or AWS; does not establish implementation refinement or cover unrelated portions of the embedded bundle."
+        },
+        {
+          "id": "S3MultipartPartReceipt",
+          "properties": [
+            "TypeOK",
+            "ConfirmedReadback",
+            "CurrentViewNotice",
+            "NoMutationReplay"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite Console receipt/state abstraction only. A scoped terminal read summarizes live page admission; a subsequent SDK write does not invalidate an already supported observation. No proof of HTTP/XML/JavaScript/browser/SQL/MD5 refinement, consistent cross-page snapshots, real AWS behavior, or liveness."
+        },
+        {
+          "id": "LambdaLogTailDisclosure",
+          "properties": [
+            "TypeOK",
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
+        },
+        {
+          "id": "TerminalClientEpoch",
+          "properties": [
+            "TypeOK",
+            "ReceiptEvidence",
+            "SocketEvidence",
+            "SingleOpen",
+            "UIEvidence",
+            "DisposeNotRemoteTermination",
+            "NoAutomaticStartRetry",
+            "DiscardPreservesIdentity"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite client lifecycle contract, not JS/React/browser/fetch/WebSocket refinement. Single abstract remote lifecycle does not represent arbitrary concurrent sessions. Assumes authentic native response and component/channel identity checks; parsing, transport, DOM, token cryptography and guest termination are independent. Operation epoch is defense in depth under busy/permanent-disposal guards; no impossible overlapping operation is invented to produce an epoch-only counterexample."
+        },
+        {
+          "id": "EC2SecurityGroupConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "EligibleRequest",
+            "ReadOnlyOperation",
+            "OnlyCurrentScope",
+            "OnlySelectedVPC",
+            "FailuresNeverEmpty"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite presentation projection only. Region and identity transitions share the epoch label with VPC selection. Does not prove Access or EC2 IAM, request/abort signal implementation, XML validation, DOM, packet filtering, network liveness, SQL or Go/React refinement."
+        },
+        {
+          "id": "CloudDNSConsoleScope",
+          "properties": [
+            "TypeOK",
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery",
+            "OnlyCurrentReadVisible",
+            "NoStaleContinuation"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite presentation and admission projection: backend oracle abstracts authenticated identity and existing AWS handoff, and frontend models capability epochs, read replacement and continuation. Assumes same-origin transport and effective local actor; does not execute middleware, React, DOM, HTTP, RRset data/state updates, SDK, Terraform or establish implementation refinement. Generated app.js binding is limited to this changed Cloud DNS projection."
+        },
+        {
+          "id": "SakuraServerReadEpoch",
+          "properties": [
+            "TypeOK",
+            "NoUnadvertisedMount",
+            "OnlyCurrentResult",
+            "NoDifferentServer"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite read-only presentation projection. Production Server capability is default-off; enabled states represent the explicitly guarded local operator opt-in after capability projection. Models descriptor/disabled/handoff admission, abstract context and list/detail request revision, and matching detail identity. Does not prove CLI validation or binding, proxy exposure, real authentication or browser authority, React/DOM/HTTP behavior, response schemas, pagination, mutations, runtime availability, SDK or Terraform. Generated bundle binding applies only to changed Server-view code."
+        },
+        {
+          "id": "AzureBlobRowDownload",
+          "properties": [
+            "TypeOK",
+            "RowIsRequestTarget",
+            "CurrentDownloadOnly",
+            "SuccessfulBytesOnly"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models explicit row identity versus toolbar selection, one in-flight operation, a bounded two-request epoch and view retirement, and only bounded successful abstract HTTP bytes may emit a download. Does not execute DNS, React/focus, the browser/anchor, URL/path mapping, authentication, HTTP or Blob bytes and does not establish implementation refinement. Generated app.js binding covers only Azure row download behavior introduced by this change."
+        },
+        {
+          "id": "AzureQueueOwnerAccess",
+          "properties": [
+            "TypeOK",
+            "FixedParticipant",
+            "OnlyCurrentDiscovery",
+            "NewestObservationRetained",
+            "DiscoveryAuthority",
+            "PresentationOwnerOnly",
+            "ReferenceGetAuthorized",
+            "ReferenceAccountIsConfigured",
+            "NativePermissionBoundary"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models only normalized owner/actor decisions, selected discovery epoch and matching principal, configured account projection in the dynamic spec enum/default, and native admission independent of UI visibility. Does not prove token handling, actual Go/React/SQLite refinement, URL parsing, whole schema, SDK, browser, route transport, runtime or liveness. Embedded bundle binding is the generated projection of the exact source guards, not a model of the build system or JavaScript event delivery."
+        },
+        {
+          "id": "SNSConsoleResponseAdmission",
+          "properties": [
+            "TypeOK",
+            "MountRequiresCapabilityAndNoHandoff",
+            "KeyedOwnerMatchesScope",
+            "OnlyOneCurrentFlight",
+            "NoLateVisibleEffect",
+            "AbortInhibitsCallback",
+            "OnlyCurrentTopicUpdates",
+            "OnlyCurrentTopicChoices"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Bound only visible SNS console hook state, projected typed capability and valid per-topic selection labels. Instance and topic revision are ghost labels, not invented callback-generation checks. No theorem about React or JS scheduling/code refinement, backend AWS IAM, parser/wire, final remote write outcome, shared 401 redirect/onSaving side effects, capability refresh, actual browser/keyboard, or build correctness. Scalar is signed-in session and fixed us-east-1, not Console principal/region parity; it is not modeled."
+        },
+        {
+          "id": "SimpleDBConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "VisibleRequiresCapability",
+            "OnlyCurrentScopeVisible",
+            "SingleCurrentChain",
+            "ReadbackOnlyAfterAck",
+            "WriteNoticeRequiresAck"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Symbolic local capability, React view ownership, native acknowledgements and publication only. No Go/JavaScript refinement, DOM focus, CSS/reflow, XML parsing or HTTP decoding, native IAM, transaction/SQLite proof, actual cancellation of server writes, or complete SimpleDB semantics."
+        },
+        {
+          "id": "EC2RouteTableConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "EligibleRead",
+            "FixedRead",
+            "CurrentIdentity",
+            "CurrentRegion",
+            "CurrentTarget",
+            "CurrentRevision",
+            "CurrentGate",
+            "StatusIsEvidence",
+            "DefaultIsRecorded",
+            "AssociationIsExplicit",
+            "NoImplicitMain",
+            "CurrentSubnet",
+            "ValidSubnetRequest"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Readout projection only. A change may keep identity, region, VPC, revision or availability constant, independently exercising stale responses. Bounded labels are not arbitrary refresh/ABA interleavings. Does not prove React scheduling, authentication, IAM/SQL/HTTP/XML, packet reachability, route edits, completeness or runtime refinement. Subnets and exact-match flags are symbolic. It does not prove the input parser or correlation of real transport callbacks."
+        },
+        {
+          "id": "SimpleDBSelectConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "ReadAdmission",
+            "BoundedReadRequest",
+            "SingleCurrentRead",
+            "CursorOrigin",
+            "OnlyCurrentOwner",
+            "OnlyAcceptedPages",
+            "CursorMirrorsReply",
+            "NextOfferedExactly",
+            "FailureClearsPage",
+            "EffectIsolation",
+            "ChoiceDoesNotObserve"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Abstract bounded names-only requests and React owner replacement in a finite user-visible lifecycle. One symbolic name represents an admitted page, not the 25-row payload. Does not verify native IAM, SQL, cryptographic cursor validation, actual HTTP/XML, browser cancellation at the server, React scheduling or DOM refocus, mutation acknowledgements, linearizable snapshots, Scalar, or Go/JavaScript refinement."
+        },
+        {
+          "id": "EC2NativeSubnetLifecycle",
+          "properties": [
+            "StackUnchanged",
+            "AuthorizedWrites",
+            "NativeParent",
+            "Nonoverlap",
+            "Bounded",
+            "ExactDelete",
+            "ExactRead"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite atomic store choices and regional read evidence only; no YAML/XML/parser/HTTP implementation, CIDR arithmetic, Windows/browser, exact timing, AWS runtime, or code-refinement proof."
+        },
+        {
+          "id": "EC2TemplatePreviewEpoch",
+          "properties": [
+            "TypeOK",
+            "OrdinaryPreview",
+            "BoundedDraft",
+            "FixedDeclarationRead",
+            "OnlyCurrentIdentity",
+            "OnlyCurrentRegion",
+            "OnlyCurrentDraft",
+            "NoClosedOrHandoffResult",
+            "EvidencePreserved",
+            "NoReturnedValues"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite UI declaration-preview projection only. Context changes are bounded, not arbitrary browser interleavings. Does not model actual authentication or IAM, raw HTTP, YAML/XML validation, secrets in the editable textarea, backend guest availability or code refinement."
+        },
+        {
+          "id": "EC2DetachedNetworkConsole",
+          "properties": [
+            "TypeOK",
+            "AdmittedNativeOnly",
+            "OnlyCurrentScope",
+            "VerifiedWriteOnly",
+            "ScopeChangeFenced",
+            "SiblingLeasePreserved",
+            "LeaseUntilReadback"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+        },
+        {
+          "id": "EC2InternetGatewayLifecycle",
+          "properties": [
+            "TypeOK",
+            "Authorized",
+            "TaggedCreation",
+            "NativeOwnership",
+            "DependentRowsPreserved",
+            "DurableMutation",
+            "FaithfulRead",
+            "ExactConfirmation",
+            "ConfirmedNotice"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Detached allocation and cleanup; excludes actual SQL, wire serialization, cryptography, React, attachment mutation, routing and guest behavior. No implementation refinement proof."
+        },
+        {
+          "id": "EC2InternetGatewayInventoryPages",
+          "properties": [
+            "TypeOK",
+            "PageAuthorized",
+            "PageBounded",
+            "PageFenced",
+            "ContinuationBound",
+            "CompletePublication"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Symbolic paging and selection consistency, not cryptography, overflow/serializer math, real SQL/concurrency, transport or React refinement."
+        },
+        {
+          "id": "EC2InternetGatewayAttachment",
+          "properties": [
+            "TypeOK",
+            "OneGatewayPerVPC",
+            "ExactMutation",
+            "Authority",
+            "Committed",
+            "ReadbackFence",
+            "ConfirmedNotice"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Native attachment configuration only. Prior link availability and same-region eligibility are modeled, not local IAM policy evaluation. Durability and view scopes are finite witnesses: no SQLite/JSON/Query, real concurrency, React, IP assignment, routes, RDS runtime or packet paths. No implementation refinement."
+        },
+        {
+          "id": "EC2NativeDefaultRouteLifecycle",
+          "properties": [
+            "TypeOK",
+            "OwnedGraph",
+            "GrantAndScope",
+            "AtomicEffect",
+            "ExactReadback",
+            "VerifiedNotice"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite native default-route configuration, dependency and console readback abstraction. No implementation refinement, real IAM evaluation, XML, SQLite, React, concurrency proof, subnet routing, or packets. The native VPC/IGW pairing is abstracted in DefaultGateway and attachments; actor/region are summarized in one scoped admission and a browser epoch."
+        },
+        {
+          "id": "EC2NativeIPv4RouteSet",
+          "properties": [
+            "TypeOK",
+            "OwnedCanonical",
+            "PerTableLimit",
+            "AtomicClass",
+            "ExactRouteEffect",
+            "CompleteReadback",
+            "ConfirmedNotice"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite shared-destination map, same-native-witness abstraction and exact current-readback state only. Real limit is 16. No IP arithmetic proof, actual SQLite/JSON/Query/IAM/React refinement, actor concurrency or network forwarding."
+        },
+        {
+          "id": "EC2RouteTableInventoryPages",
+          "properties": [
+            "TypeOK",
+            "PageAuthorized",
+            "PageBounds",
+            "ScopedContinuation",
+            "CurrentAssembly",
+            "CompletePublication",
+            "ExactWriteReadback"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite symbolic paging, exact query/binding and post-write UI completion; no cryptographic, actual SQLite, wire/byte math, React or packet refinement. A small or empty complete first page is admitted; a continued response cannot end empty."
+        },
+        {
+          "id": "EC2NativeRouteAssociationReplacement",
+          "properties": [
+            "TypeOK",
+            "ExactOutcome",
+            "NoEffectOnRefusal",
+            "OneExplicit",
+            "ExactMove",
+            "OtherStateUnchanged",
+            "ConfirmedNotice",
+            "RetiredRetryNeverApplies"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite association graph, normalized permission/transaction outcomes and UI acknowledgment ordering only. No cryptographic ID or lasting tombstone guarantee; actual Go, SQLite concurrency/storage quota, XML, native pagination, React, guest isolation and packet routing require separate evidence."
+        },
+        {
+          "id": "EC2NativeSubnetPublicIPv4",
+          "properties": [
+            "TypeOK",
+            "ExactAdmission",
+            "RefusalNoEffect",
+            "ExactPreference",
+            "SameFrame",
+            "CurrentConfirmedNotice",
+            "NoReplay"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Bounded normalized authorization, atomic configuration and acknowledgement only. Does not prove Go, request parser, SQL, IAM parity, Cloudscape/browser, durability or liveness; no public IP allocation, guest, reachability or forwarding behavior."
+        },
+        {
+          "id": "EC2DetachedSecurityGroupRules",
+          "properties": [
+            "TypeOK",
+            "OwnershipFrame",
+            "DirectionBounds",
+            "ExactTransition"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Abstracts XML/Query/SQLite/React mechanics, physical IP networks, timing and API edge parsing. Describes only the native group projection, not the distinct CloudFormation read protocol, no actual NIC/traffic, and no implementation refinement."
+        },
+        {
+          "id": "EC2NativeVPCMainRoute",
+          "properties": [
+            "TypeOK",
+            "AtomicPairedSlot",
+            "OwnedLocalOnly",
+            "NoImplicitWire",
+            "CountersExcludeLocal",
+            "RetainedFencesDelete",
+            "ReadInvalidRefuses",
+            "UnrelatedOwnershipUnchanged",
+            "EffectiveNeedsFreshInventories",
+            "EffectiveOnlyUnassociated"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite symbolic parent/child and recorded-route lifecycle, explicit filter and current effective-pane evidence only. The implementation storage bound is 1,000 and the explicit table limit is 16. No Go/SQLite, mixed-case JSON, XML or pagination/cryptography refinement; no IAM, React or browser scheduling proof, legacy migration, guest, reachability or packet routing."
+        },
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "TypeOK",
+            "QualifiedMutation",
+            "SingleMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch",
+            "NoGuestLivenessClaim"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite three UX generations with one reply in flight, actor roles and a configuration observation. An admission sample does not exclude expiry between discovery and CreateStack. This models only the workflow and no replay/retarget acknowledgment, not actual token/HTTP bounds, runtime health, SQLite rollback, live guest launch or cleanup, React or browser refinement."
+        },
+        {
+          "id": "EC2VPCCreateForm",
+          "properties": [
+            "TypeOK",
+            "PairedNeedsOperator",
+            "InvalidDraftNeverWrites",
+            "NativeAndStackRemainDistinct",
+            "DiscardRetiredRead",
+            "ConfirmedBeforeSuccess"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. VPC creation form only. Capability availability, draft validity and qualified native/stack readback are abstract; not a proof of CIDR/Name parsing, React or keyboard layout, cryptography, CloudFormation/SQLite or persistence semantics. Retired view checks do not cancel an accepted server-side write. No VM, packet, existing-network attachment, or AWS parity claim."
+        },
+        {
+          "id": "EC2RegionalSubnetConsole",
+          "properties": [
+            "TypeOK",
+            "OnlyNativeParentWrites",
+            "ConfirmedInventoryBeforeWrite",
+            "ReadbackBeforeDetail",
+            "CurrentScopeOnly",
+            "NoUnreconciledRetry"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Standalone subnet UI caller only. Does not refine XML, CIDR, IAM, partial two-read snapshots, SQLite, React focus, actual launch or route/ACL dataplanes. A view retirement does not reverse an already committed write. Route association readback and actual browser/API behavior are checked separately."
+        },
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "TypeOK",
+            "AdvertisedOnly",
+            "CurrentRegionAndView",
+            "VerifiedDisplay",
+            "NoLocalDepartureDuringWrite",
+            "CurrentWriteOwnsLease"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Model of frontend route, local write lease and async result presentation only; no IAM, Go or persistence refinement, DOM/events, or path/XML parser proof."
+        },
+        {
+          "id": "EC2VpcResourceMap",
+          "properties": [
+            "TypeOK",
+            "AssociationQualityExact",
+            "ExplicitNeedsEvidence",
+            "MainNeedsWitness",
+            "ExactAttachedGatewayEdges",
+            "GatewayFailureNotEmpty",
+            "GatewayHoleReported"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. One bounded join over already normalized read outcomes and symbolic target identities; no input parsing, cross-page protocol, atomic snapshots, real routing, DNS, IAM, Go/SQLite, React, or implementation proof. Existing separate models retain their lease/route claims."
+        },
+        {
+          "id": "EC2DetachedNetworkACLRules",
+          "properties": [
+            "TypeOK",
+            "ScopeFrame",
+            "OnlyEditablePersisted",
+            "AtomicGeneration",
+            "ExactNativeOperation",
+            "ExactReadProjection",
+            "VerifiedSelectedConsole"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof."
+        },
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "TypeOK",
+            "ExactNativeAdmission",
+            "ExactTagEffect",
+            "AtomicTagCommit",
+            "NonTagFrame",
+            "ExactConsoleRequest",
+            "VerifiedConsoleOutcome",
+            "NoConfirmationRollback"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Local one-VPC, one-tag metadata and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback."
+        },
+        {
+          "id": "EC2NativeSubnetTags",
+          "properties": [
+            "TypeOK",
+            "SubnetAndParentFences",
+            "SingleDocumentCommit",
+            "UnchangedNetworkFrame",
+            "ExactNativeTagProjection",
+            "ExactSelectedSubnetRequest",
+            "ExactSelectedSubnetConfirmation",
+            "NoUnconfirmedUndo"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Additive local subnet tag metadata, independent native inventory and exact selected-row receipts only. Shared API parsing and quotas remain in EC2NativeVPCTags. Input normalization, finite ownership/main/DNS/CIDR/AZ witnesses, exact document re-read and total changed row count are abstractions, not raw SQL/parser/IAM proofs. No full regional inventory validation, filter/pagination, schedule exhaustiveness, rollback from UI, browser routing/refetch timing/capacity diagnostics, cloud parity, packet behavior or Go/JavaScript refinement."
+        },
+        {
+          "id": "ScalingPlanConsole",
+          "properties": [
+            "TypeOK",
+            "OnlyCurrentReplyPublishes",
+            "SuccessRequiresAck",
+            "RetryRequiresNamedRefresh"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite UI request ownership and publication within one mounted scope. A refresh is an explicit exact-name read. Does not model concurrent plan replacement, React/DOM, JavaScript or Go refinement, IAM, HTTP or storage. AutoScalingPlanTargets independently models native capacity effects."
+        },
+        {
+          "id": "CloudFrontConsoleEpoch",
+          "properties": [
+            "TypeOK",
+            "CurrentContent",
+            "CurrentReceipt",
+            "ProtectedDownload",
+            "AcknowledgedReceipt",
+            "StableUnknownCaller",
+            "ExplicitWriteConfirmation",
+            "OneCurrentWrite"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models bounded asynchronous content reads and invalidation ownership, abstract protected content, confirmation, unknown acknowledgement and stable explicit replay of fixed /* paths. One abstract scope combines identity, region, route and distribution. Does not model XML/UTF-8/DOM/React, download or OS execution, actual HTTP abort effects, IAM policy evaluation, SQLite, native cache or JavaScript/Go refinement. CloudFrontLocalCache and real SDK/browser/native tests cover separate backend behavior. Known-receipt GET retry/lookup retention is checked by the real browser/storage-outage fixture, not represented in this model."
+        },
+        {
+          "id": "ServiceQuotaRequestConsole",
+          "properties": [
+            "SingleIntent",
+            "NoAutomaticWrite",
+            "NativeFrame",
+            "SavedExactlyOnce",
+            "Acknowledgement",
+            "FreshRecovery",
+            "ObservedOnly",
+            "SeparateIntent",
+            "RetiredRead",
+            "ScopeCleared",
+            "BlockedRetry",
+            "FreshCapacity",
+            "VisibleLookup",
+            "VisibleMount"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
+        },
+        {
+          "id": "ALBConsoleWorkflow",
+          "properties": [
+            "TypeOK",
+            "ReadAdmission",
+            "TruthfulHealth",
+            "DeniedProjection",
+            "ScopeFrame",
+            "RetiredWriteFrame",
+            "SingleSend",
+            "NativeFrame",
+            "Acknowledgement",
+            "CompleteDetail",
+            "BoundReadback",
+            "CheckedHealth",
+            "ObservedOnly",
+            "LinkFrame",
+            "PreflightAdmission"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Scope and task identity abstract the request source, section, principal, region, selected ARN and mount. A detail is published only after its required native results are available. Path and health checks express logical requirements of one joined read; the model does not impose a transport completion order. A preflight on the group verifies the selected balancer before sending. Reassociation after that check can still affect the native request: ModifyTargetGroup has no atomic balancer precondition. Recovery may observe the current linked group, its loss of association, or its absence without verifying the previous write. The interlock belongs to that mounted scope. Placement, listener and target fields are represented by typed symbolic outcomes. Explicit reads seeded at a selected resource do not model navigation reachability, React, XML decoding, IAM, HTTP delivery, physical deployment, native concurrency or actual listener traffic. Routing and bundle bindings concern component selection and retirement only."
+        },
+        {
+          "id": "CodeCommitConsoleIntent",
+          "properties": [
+            "TypeOK",
+            "ChoiceAndParent",
+            "PhysicalAdmission",
+            "NoReplay",
+            "Acknowledged",
+            "SavedWhenVerified",
+            "ConflictKeepsEdit",
+            "UnknownLock",
+            "RecoveryEvidence",
+            "RecoveryCompletes",
+            "CurrentIsObservation"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Abstract command selection and user-visible outcomes; generic mount epochs are covered separately by CatalogConsoleEpoch, and native Git object/ref CAS and repository lifetimes by CodeCommitGitReferences. A current recovery read can never attribute an earlier lost write. GetRepository before and after a native call cannot guarantee an atomic cross-request repositoryId condition. No Git hash, wire, timing, quota, browser, IAM or SQLite implementation proof; one command per run excludes subsequent independent user edits."
+        },
+        {
+          "id": "NotificationRuleConsole",
+          "properties": [
+            "TypeOK",
+            "ReadFrame",
+            "CanceledRead",
+            "ScopeReset",
+            "LateWriteFrame",
+            "WriteLock",
+            "AckState",
+            "SavedState",
+            "RecoveryState",
+            "ExactReplay"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Read and mutation trials separately check the shared component control rules; they do not enumerate concurrent browser tasks. Unknown Create can use only explicit replay with the original inputs in the same mount. An exact refresh of a known ARN resolves current state without proving the original write committed. Current denial on a list continuation clears both the previously visible page and its continuation. A retryable failure may retain the acknowledged page; a retired request cannot clear current state. A known-ARN read or definitive response unlocks a new user command; a new Create uses a fresh symbolic token. Accepted response shapes and matching fields represent the native client decoder and Describe readback; a native Update acknowledgement is empty and retains the submitted ARN. Tokens and ARNs are symbolic: no proof of token generation, idempotent server storage, exact HTTP/React execution, CSS/keyboard accessibility, SDK interoperability, native queue delivery or wall-clock behavior. Navigation/capability and embedded bundle bindings cover only entry into and retirement of a scoped view."
+        },
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite UI intent and state publication only. Grant and read replies are normalized input events. Native cryptography, HTTP, simulator authentication, SQLite, origin resolution, reference decoding, browser storage and accessibility are independently exercised. The modeled GetUser mismatch represents a known conflicting identity; no cross-request atomicity, automatic revocation on discard, or token-based simulator login. Observed required-surface advertisement and unchanged authenticated selection are modeled admission inputs. The capability check and following request are separate physical HTTP operations."
+        },
+        {
+          "id": "GCPInterconnectLocationDirectory",
+          "properties": [
+            "TypeOK",
+            "ReadAgreement",
+            "PublishedOnly",
+            "ScopedLinks",
+            "KnownPair",
+            "RestartDropsCursor"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Abstracts immutable published facts, scoped read admission, permitted lookup and cursor authority. Exact names, provenance, per-process MACs, HTTP wire, live UI and SQLite nonmutation are checked separately."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubInventoryView",
+          "properties": [
+            "TypeOK",
+            "CurrentScope",
+            "MatchingResponse",
+            "SuccessfulRead",
+            "ActiveOwner",
+            "Readback",
+            "BoundWrite"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "CloudControlParameterRequest",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "DurableToken",
+            "PendingInvisible",
+            "RecoveryFrame",
+            "PeerIsolation",
+            "NativeEffect",
+            "TerminalResult",
+            "IdempotentReply",
+            "ReadBoundary",
+            "ProgressBoundary",
+            "WriteOnlyDescription"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
+        },
+        {
+          "id": "ECRTagMutabilitySetting",
+          "properties": [
+            "TypeOK",
+            "DarkHostRemainsDark",
+            "OnlyPlainSelection",
+            "RequestAllowed",
+            "CurrentExactVersion",
+            "AtomicWriteOnlyOneSetting",
+            "NoWritesOnRefusal",
+            "StaleDiscardsDraft",
+            "PrivateReceiptIsFresh",
+            "VerifiedNeedsPrivateAndNative",
+            "CurrentViewOnly"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Symbolic standalone admission, request-time IAM, opaque selected revision equality and atomic setting update; native readback confirms observable identity and mode, not post-commit row generation. No cryptography, actual HTTP/SQLite/React refinement, arbitrary concurrent histories, liveness or transparent relay attestation."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ApplicationScalingWorker",
+          "properties": [
+            "TypeOK",
+            "Authority",
+            "ExclusiveOwner",
+            "ClockDoesNotExecute",
+            "ReadKeepsWork",
+            "RestartKeepsWork",
+            "RefusalPreservesStore",
+            "ExpiredScheduleRecorded",
+            "ExactWorkerTarget",
+            "OnlyWorkerAtDue",
+            "SelectedWorkIsDue",
+            "PendingOnly",
+            "ScheduledPublication",
+            "MetricPublication",
+            "ActivityMatches",
+            "PeerAndDimension",
+            "DeregisterKeepsTable"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
+        },
+        {
+          "id": "RegionalLicenseView",
+          "properties": [
+            "TypeOK",
+            "SwitchClears",
+            "RejectedFrame",
+            "ConfirmedRead",
+            "OwnScopeOnly"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models the provenance of a delivered response and scope changes. DOM, native SQL, transport and actual browser timing are separately tested."
+        },
+        {
+          "id": "GCPErrorReportingView",
+          "properties": [
+            "TypeOK",
+            "OwnerView",
+            "NoForeignEdit",
+            "AcknowledgedOnly"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models scope, aborted response publication and truthful write acknowledgement. It abstracts React, the actual project cookie and native HTTP/SDK state. Browser and backend checks exercise those boundaries."
+        },
+        {
+          "id": "WellArchitectedReviewView",
+          "properties": [
+            "TypeOK",
+            "MatchingView",
+            "ImmutableSelection",
+            "CurrentReply",
+            "SuccessfulRead",
+            "ActiveRequest",
+            "Readback",
+            "NativeWrite"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        },
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "TypeOK",
+            "OtherFrame",
+            "ReviewedOnly",
+            "CleanStart",
+            "DoneMeansGone",
+            "StopReport",
+            "NonCascadingAPI",
+            "VpcDependency"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Console review/confirmation order and server dependency refusals only. Security groups and network ACLs are folded into the subnet kind; IAM, Query/XML, pagination, per-resource readback, React scheduling and real concurrency are not modeled. Not one transaction: a stop can leave reviewed components deleted. No Go/JavaScript refinement."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
