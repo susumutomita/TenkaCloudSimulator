@@ -40357,7 +40357,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 82656,
+      "bytes": 82657,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
