@@ -1024,7 +1024,7 @@
  {
   "model": "resource-explorer-2",
   "official": 32,
-  "operations": 13,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "AWS Resource Explorer"
  },

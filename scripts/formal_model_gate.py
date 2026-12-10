@@ -8772,3 +8772,46 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('ResourceExplorerSearch')
+BASE_INVARIANTS['ResourceExplorerSearch'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'IndexedRegionsOnly',
+    'FilterHonoured',
+    'Complete',
+    'NoIndexNoAnswer',
+    'NoDisclosure',
+    'UnsupportedRefused',
+    'DefaultNeedsView',
+    'SingleAggregator',
+}
+REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
+    'InventStoredResource',
+    'LocalSeesEveryRegion',
+    'AggregatorIgnoresIndex',
+    'IgnoreViewFilter',
+    'DropGlobalResources',
+    'AnswerWithoutIndex',
+    'DeniedStillAnswers',
+    'AnswerUnsupportedQuery',
+    'KeepDefaultAfterDelete',
+    'AllowSecondAggregator',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_query.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/resource-explorer-2.json',
+    'formal/ResourceExplorerSearch.tla',
+    'formal/ResourceExplorerSearch.cfg',
+    'internal/aws/catalog/resource_explorer_test.go',
+    'test/e2e/catalog_fixtures/resource-explorer-2.json',
+    'test/e2e/resource_explorer_search.py',
+    'internal/aws/catalog/resource_explorer_formats.go',
+    'tools/resource-explorer-types/generate.py',
+}
