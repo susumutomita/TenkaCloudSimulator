@@ -144,6 +144,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "imagebuilder" {
+			if _, err := db.Exec(ibBuildSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
