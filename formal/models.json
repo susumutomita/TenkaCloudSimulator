@@ -54606,6 +54606,135 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "DataSyncExecutions",
+      "model": "formal/DataSyncExecutions.tla",
+      "config": "formal/DataSyncExecutions.cfg",
+      "bounds": "One task, four executions started in order, at most two queued, a launch delay of one step on a three-step engine clock, each run succeeding or failing, cancellation of launching and queued executions, and TaskQueueing enabled or disabled per start.",
+      "properties": [
+        "TypeOK",
+        "OneLaunching",
+        "WritesOnlyFromSuccess",
+        "SuccessWrote",
+        "RunsAfterDelay",
+        "QueueBounded",
+        "FifoLaunch",
+        "QueueingDisabledNeverQueued"
+      ],
+      "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/datasync.go",
+        "internal/aws/catalog/datasync_task.go",
+        "internal/aws/catalog/datasync_test.go",
+        "internal/aws/catalog/models/datasync.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/datasync_s3.go",
+        "internal/aws/datasync_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/datasync.json",
+        "test/e2e/datasync_transfer.py",
+        "tools/console/src/datasync-transfers.jsx",
+        "tools/console/src/datasync-transfers.mjs",
+        "tools/console/test/datasync-transfers.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "LaunchBesideActiveExecution",
+          "edits": [
+            {
+              "old": "IF Active = {}",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneLaunching"
+        },
+        {
+          "id": "KeepFailedRunWrites",
+          "edits": [
+            {
+              "old": "written'=IF ok THEN written \\cup {e} ELSE written",
+              "new": "written'=written \\cup {e}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesOnlyFromSuccess"
+        },
+        {
+          "id": "CancelLeavesWrites",
+          "edits": [
+            {
+              "old": "  /\\ written'=written\n",
+              "new": "  /\\ written'=written \\cup {e}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesOnlyFromSuccess"
+        },
+        {
+          "id": "DropSuccessfulWrites",
+          "edits": [
+            {
+              "old": "written'=IF ok THEN written \\cup {e} ELSE written",
+              "new": "written'=written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessWrote"
+        },
+        {
+          "id": "RunBeforeLaunchDelay",
+          "edits": [
+            {
+              "old": "/\\ now >= launch[e]+Delay",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RunsAfterDelay"
+        },
+        {
+          "id": "UnboundedQueue",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Queued) < MaxQueue",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueBounded"
+        },
+        {
+          "id": "PromoteNewestQueued",
+          "edits": [
+            {
+              "old": "\\A f \\in S : e <= f",
+              "new": "\\A f \\in S : e >= f",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FifoLaunch"
+        },
+        {
+          "id": "QueueWhenQueueingDisabled",
+          "edits": [
+            {
+              "old": "/\\ ~off /\\ Cardinality",
+              "new": "/\\ TRUE /\\ Cardinality",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueingDisabledNeverQueued"
+        }
+      ]
     }
   ]
 }

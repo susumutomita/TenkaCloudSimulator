@@ -36,6 +36,8 @@ type Config struct {
 	FirehoseS3   FirehoseSink
 	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
 	DataExchangeS3 *DataExchangeObjects
+	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
+	DataSyncS3 *DataSyncObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -290,6 +292,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "mq" {
 			if _, err := db.Exec(mqSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == dsModel {
+			if _, err := db.Exec(dataSyncSchema); err != nil {
 				return nil, err
 			}
 		}

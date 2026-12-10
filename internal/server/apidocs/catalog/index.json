@@ -357,6 +357,13 @@
   "title": "AWS Data Exchange"
  },
  {
+  "model": "datasync",
+  "official": 53,
+  "operations": 17,
+  "protocol": "json",
+  "title": "AWS DataSync"
+ },
+ {
   "model": "datazone",
   "official": 172,
   "operations": 13,

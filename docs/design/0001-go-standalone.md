@@ -383,6 +383,10 @@ The AWS catalog binds regional custom lens ARNs and its existing workload rows i
 
 AWS カタログは re:Post Private のスペースとチャンネルの行に、管理者 (`userAdmins`)、スペースのロール (`roles`)、チャンネルのロール (`channelRoles`) を保存します。変更は行の世代を比較する同一トランザクションで書かれ、スペースの削除で一緒に消え、再起動後も残り、リージョンごとに独立します。呼び出し元の認可は、スペース ARN とチャンネル ARN に対する IAM 評価だけです。保存したアクセサー ID はローカルのどの ID にも対応しないため、認可には使いません。ユーザーとグループの区別はできないので、管理者はすべて `userAdmins` に報告します。メールを送る `SendInvites` は送信も記録もせず HTTP 501 のままです。[範囲と制限](../aws-repostspace.md)
 
+### DataSync の S3 転送
+
+AWS DataSync は S3 ロケーション、タスク、タスク実行を 3 つの専用テーブルに保存し、ローカル S3 のバケット間でオブジェクトをコピーする。実行は開始時に `LAUNCHING`（同じタスクに実行中のものがあり TaskQueueing が ENABLED なら `QUEUED`、1 タスク 50 件まで）となり、エンジン時計で 3 秒経過後の最初の DataSync リクエストの中で、一覧、フィルター、コピー、検証を 1 トランザクションで行う。背景のワーカーは持たない。各ロケーションの BucketAccessRoleArn は datasync.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。`ERROR` で終わる実行と取り消された実行は転送先を変更しない。エージェント、S3 以外のロケーション、スケジュール、CloudWatch Logs、マニフェスト、タスクレポート、削除処理は拒否または HTTP 501 とする。ErrorCode は Simulator で始まる独自の値で、AWS のコードではない。有限モデル `formal/DataSyncExecutions.tla` は実装の証明ではない。詳細は [AWS DataSync](../aws-datasync.md) に記す。
+
 ### B2B Data Interchange のトランスフォーマージョブ
 
 AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョンの S3 にある X12 850 004010 の発注書 1 件（64 KiB 以下）を読み、AWS の入門チュートリアルにある purchaseOrder の JSON へ変換して同じリージョンのバケットに書く。ジョブ行と出力オブジェクトは 1 つのトランザクションで保存し、拒否された呼び出しは何も残さない。変換規則は組み込みで、トランスフォーマーに保存された JSONata/XSLT は評価しない。壊れた EDI は failed のジョブとして記録し、出力を書かない。ジョブは 30 日後に参照できなくなる（読み取り時にエンジンの時計で判定する）。[仕様と制限](../aws-b2b-data-interchange.md)

@@ -791,6 +791,25 @@
     "UpdateDataSet",
     "UpdateRevision"
   ],
+  "datasync": [
+    "CancelTaskExecution",
+    "CreateLocationS3",
+    "CreateTask",
+    "DeleteLocation",
+    "DeleteTask",
+    "DescribeLocationS3",
+    "DescribeTask",
+    "DescribeTaskExecution",
+    "ListLocations",
+    "ListTagsForResource",
+    "ListTaskExecutions",
+    "ListTasks",
+    "StartTaskExecution",
+    "TagResource",
+    "UntagResource",
+    "UpdateLocationS3",
+    "UpdateTask"
+  ],
   "datazone": [
     "CreateDomain",
     "CreateProject",

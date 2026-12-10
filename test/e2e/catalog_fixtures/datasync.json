@@ -1,0 +1,53 @@
+{
+ "client": "datasync",
+ "steps": [
+  {"op": "create_location_s3", "args": {"S3BucketArn": "arn:aws:s3:::fixture-ds-src", "Subdirectory": "/data", "S3Config": {"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-datasync"}, "Tags": [{"Key": "side", "Value": "source"}]}, "save": {"src": "LocationArn"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-datasync", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"datasync.amazonaws.com\"}}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-datasync", "PolicyName": "buckets", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":[\"arn:aws:s3:::fixture-ds-src\",\"arn:aws:s3:::fixture-ds-src/*\",\"arn:aws:s3:::fixture-ds-dst\",\"arn:aws:s3:::fixture-ds-dst/*\"]}]}"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-ds-src"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-ds-dst"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-ds-src", "Key": "data/report.csv", "Body": "a,b\n1,2\n", "ContentType": "text/csv"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-ds-src", "Key": "data/scratch.tmp", "Body": "skip me"}},
+  {"op": "create_location_s3", "args": {"S3BucketArn": "arn:aws:s3:::fixture-ds-dst", "Subdirectory": "copy", "S3StorageClass": "INTELLIGENT_TIERING", "S3Config": {"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-datasync"}}, "save": {"dst": "LocationArn"}},
+  {"op": "describe_location_s3", "args": {"LocationArn": "${src}"}, "expect": {"LocationUri": "s3://fixture-ds-src/data/", "S3StorageClass": "STANDARD", "S3Config.BucketAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-datasync"}},
+  {"op": "update_location_s3", "args": {"LocationArn": "${dst}", "Subdirectory": "copy/"}},
+  {"op": "list_locations", "args": {"Filters": [{"Name": "LocationUri", "Operator": "BeginsWith", "Values": ["s3://fixture-ds-dst/"]}]}, "expect": {"Locations#count": 1, "Locations[0].LocationUri": "s3://fixture-ds-dst/copy/"}},
+  {"op": "create_location_s3", "args": {"S3BucketArn": "arn:aws:s3:::fixture-ds-src", "S3StorageClass": "GLACIER", "S3Config": {"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-datasync"}}, "error": "InvalidRequestException", "status": 400},
+  {"op": "create_task", "args": {"SourceLocationArn": "${src}", "DestinationLocationArn": "${dst}", "Name": "fixture-copy", "Excludes": [{"FilterType": "SIMPLE_PATTERN", "Value": "*.tmp"}], "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"task": "TaskArn"}},
+  {"op": "create_task", "args": {"SourceLocationArn": "${src}", "DestinationLocationArn": "${dst}", "Schedule": {"ScheduleExpression": "rate(12 hours)"}}, "error": "InvalidRequestException", "status": 400},
+  {"op": "describe_task", "args": {"TaskArn": "${task}"}, "expect": {"Status": "AVAILABLE", "Name": "fixture-copy", "TaskMode": "BASIC", "Options.VerifyMode": "POINT_IN_TIME_CONSISTENT", "Excludes[0].Value": "*.tmp"}},
+  {"op": "update_task", "args": {"TaskArn": "${task}", "Name": "fixture-copy-2", "Options": {"OverwriteMode": "ALWAYS"}}},
+  {"op": "list_tasks", "args": {"Filters": [{"Name": "LocationId", "Operator": "Equals", "Values": ["${dst}"]}]}, "expect": {"Tasks#count": 1, "Tasks[0].Name": "fixture-copy-2"}},
+  {"op": "start_task_execution", "args": {"TaskArn": "${task}", "Tags": [{"Key": "run", "Value": "first"}]}, "save": {"exec": "TaskExecutionArn"}},
+  {"op": "describe_task_execution", "args": {"TaskExecutionArn": "${exec}"}, "until": {"Status": "SUCCESS"}, "expect": {"FilesTransferred": 1, "BytesWritten": 8, "FilesVerified": 1, "Result.VerifyStatus": "SUCCESS"}},
+  {"client": "s3", "op": "get_object", "args": {"Bucket": "fixture-ds-dst", "Key": "copy/report.csv"}, "expect": {"ContentType": "text/csv", "StorageClass": "INTELLIGENT_TIERING"}, "expect_utf8_bytes": {"Body": "a,b\n1,2\n"}},
+  {"client": "s3", "op": "head_object", "args": {"Bucket": "fixture-ds-dst", "Key": "copy/scratch.tmp"}, "error": "404"},
+  {"op": "start_task_execution", "args": {"TaskArn": "${task}"}, "save": {"cancelled": "TaskExecutionArn"}},
+  {"op": "cancel_task_execution", "args": {"TaskExecutionArn": "${cancelled}"}},
+  {"op": "describe_task_execution", "args": {"TaskExecutionArn": "${cancelled}"}, "expect": {"Status": "ERROR", "Result.ErrorCode": "SimulatorCancelled", "FilesTransferred": 0}},
+  {"op": "cancel_task_execution", "args": {"TaskExecutionArn": "${cancelled}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "list_task_executions", "args": {"TaskArn": "${task}"}, "expect": {"TaskExecutions#count": 2, "TaskExecutions[0].Status": "SUCCESS", "TaskExecutions[1].Status": "ERROR"}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${task}", "Tags": [{"Key": "stage", "Value": "test"}]}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${task}", "Keys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${task}"}, "expect": {"Tags": [{"Key": "stage", "Value": "test"}]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${exec}"}, "expect": {"Tags": [{"Key": "run", "Value": "first"}]}},
+  {"op": "delete_location", "args": {"LocationArn": "${src}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "create_agent", "args": {"ActivationKey": "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_locations", "args": {}, "expect": {"Locations#count": 0}},
+  {"op": "list_tasks", "args": {}, "expect": {"Tasks#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_task", "args": {"TaskArn": "${task}"}, "expect": {"Name": "fixture-copy-2", "Status": "AVAILABLE", "CurrentTaskExecutionArn": "${cancelled}"}},
+  {"op": "describe_task_execution", "args": {"TaskExecutionArn": "${exec}"}, "expect": {"Status": "SUCCESS", "FilesTransferred": 1}},
+  {"client": "s3", "op": "get_object", "args": {"Bucket": "fixture-ds-dst", "Key": "copy/report.csv"}, "expect_utf8_bytes": {"Body": "a,b\n1,2\n"}}
+ ],
+ "cleanup": [
+  {"op": "delete_task", "args": {"TaskArn": "${task}"}},
+  {"op": "describe_task_execution", "args": {"TaskExecutionArn": "${exec}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "delete_location", "args": {"LocationArn": "${src}"}},
+  {"op": "delete_location", "args": {"LocationArn": "${dst}"}},
+  {"op": "list_locations", "args": {}, "expect": {"Locations#count": 0}}
+ ]
+}
