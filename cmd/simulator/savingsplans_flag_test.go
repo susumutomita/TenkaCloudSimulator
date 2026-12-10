@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +23,7 @@ func TestSavingsPlansOfferingsFileIsValidatedAtStartUp(t *testing.T) {
 		}
 		return path
 	}
-	good := write("good.json", `{"offerings":[]}`)
+	good := write("good.json", `{"offerings":[{"offeringId":"11111111-1111-4111-8111-111111111111","productTypes":["SageMaker"],"planType":"SageMaker","description":"Synthetic","paymentOption":"No Upfront","durationSeconds":31536000,"currency":"USD","serviceCode":"SageMaker","usageType":"u","operation":"","properties":[],"rates":[]}]}`)
 	for name, tc := range map[string]struct {
 		file   string
 		accept bool
@@ -42,7 +45,23 @@ func TestSavingsPlansOfferingsFileIsValidatedAtStartUp(t *testing.T) {
 					"--savingsplans-offerings-file", tc.file}, output)
 			}()
 			select {
-			case <-output.ready:
+			case msg := <-output.ready:
+				if tc.accept {
+					// The loaded file must reach the engine: a start-up that
+					// dropped it would list no offering.
+					endpoint := regexp.MustCompile(`http://127\.0\.0\.1:[0-9]+`).FindString(msg)
+					request, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/DescribeSavingsPlansOfferings", strings.NewReader("{}"))
+					request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMEXAMPLE/20261106/us-east-1/savingsplans/aws4_request, SignedHeaders=host, Signature=0")
+					response, err := http.DefaultClient.Do(request)
+					if err != nil {
+						t.Fatal(err)
+					}
+					body, _ := io.ReadAll(response.Body)
+					response.Body.Close()
+					if response.StatusCode != 200 || !strings.Contains(string(body), "11111111-1111-4111-8111-111111111111") {
+						t.Fatalf("the offerings file did not reach the service: %d %s", response.StatusCode, body)
+					}
+				}
 				stop()
 				if err := <-done; err != nil || !tc.accept {
 					t.Fatalf("started with %s: accept=%v err=%v", name, tc.accept, err)

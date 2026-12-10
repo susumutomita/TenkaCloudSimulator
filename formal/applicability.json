@@ -322,7 +322,7 @@
     },
     {
       "path": "cmd/simulator/savingsplans_flag_test.go",
-      "sha256": "914e25669f10ab05d827d330ffaeec586bf185913369ac0146183bef40ad6d09",
+      "sha256": "fd384ae2a2152442b10492f8f3c63c912ae1bd5ad5396e25b05c9ad175cdbd3a",
       "disposition": "modeled",
       "reason": "Savings Plans purchase records over operator-supplied synthetic offerings, with tests, fixtures, console panel and generated files (#102).",
       "models": [
@@ -343,14 +343,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8b82a5608a74c4660e041b4d85ae01de32779967b526c91e3c49fdfbd75fdee0",
+      "sha256": "595030c976f2a23f98b3d4cf70abe66c793be7d0d2aa4ef24927fbf9644c03d4",
       "disposition": "documentation",
       "reason": "Documents the Savings Plans workflow, the operator-supplied offerings file and its limits (#102).",
       "models": []
     },
     {
       "path": "docs/aws-savings-plans.md",
-      "sha256": "5143aff7b4e92b424d0e2f83b304326baf69ccb19f65295c0a4f7a244eb7c23f",
+      "sha256": "2e790f6df92a24755e4a4bdce22f6687704ccc1b2cd6fe9f5e8762ff4937a588",
       "disposition": "documentation",
       "reason": "Documents the Savings Plans workflow, the operator-supplied offerings file and its limits (#102).",
       "models": []
@@ -406,7 +406,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "3f58815f2b5bb3edb2cf7d387e1064609b4960726c2eebcff00ae9d9af295242",
+      "sha256": "00cecb8ae035afe6cbea4d96f681ae0fbdf53ea9464b8707aa740427b12aa0a7",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SavingsPlanPurchase model with its properties, limits, scope and mutants.",
       "models": []
@@ -1137,8 +1137,92 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/protocol.go",
+      "sha256": "5dc3a56e7a1870cb99cefa58b647a6762d6eb5243734ae674a25a8263f7d5b25",
+      "disposition": "modeled",
+      "reason": "Empty 200 body for the Savings Plans operations whose API reference documents one (#102).",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "SavingsPlanPurchase",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogOfferings",
+            "TokenOnce",
+            "DeletedBeforeStart",
+            "ReturnWindow",
+            "ReturnLimit",
+            "StoredStateOnlyByRequests"
+          ],
+          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/savingsplans.go",
-      "sha256": "57895d8bd1a3c05ead0369e0230ec9719ba6a4aca8d240c5d8b5fc88a54893e8",
+      "sha256": "e366f99c9f4eb7693d5c6181a5b62c5d83dd26ad727e345b721ac34937b57318",
       "disposition": "modeled",
       "reason": "Savings Plans purchase records over operator-supplied synthetic offerings, with tests, fixtures, console panel and generated files (#102).",
       "models": [
@@ -1159,7 +1243,7 @@
     },
     {
       "path": "internal/aws/catalog/savingsplans_catalog.go",
-      "sha256": "78e3b81eef95e1320cf818cea1c0a8e3be0d589c8826a33bdccaede45ca4356b",
+      "sha256": "314cfd57cdc7cddf996842174b705a4623a9f500fa92af86152646866447bd5f",
       "disposition": "modeled",
       "reason": "Savings Plans purchase records over operator-supplied synthetic offerings, with tests, fixtures, console panel and generated files (#102).",
       "models": [
@@ -1180,7 +1264,7 @@
     },
     {
       "path": "internal/aws/catalog/savingsplans_test.go",
-      "sha256": "c4e68cbfc75f02399ff31a16633caff412c1d0050b4ac4466225e46a29aec75f",
+      "sha256": "7bfc5d25a6923e43ab653ed888c05efe362d9ebf6867b50eb4c216d5b9e81403",
       "disposition": "modeled",
       "reason": "Savings Plans purchase records over operator-supplied synthetic offerings, with tests, fixtures, console panel and generated files (#102).",
       "models": [
@@ -2656,7 +2740,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/savingsplans.json",
-      "sha256": "9c92af2008daec7e1b2fb97e091fe6b0b8bd7cca4017e1505a602cfcb1933402",
+      "sha256": "262962e196f811d3f3d55271b2ab909191850d554cad7678f0c845d1e131db26",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the Savings Plans service.",
       "models": []
@@ -5347,7 +5431,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "7affe61fdafd95f8af1378264b6320a45b09f5a489e85437b70a58fe882b8680",
+      "sha256": "bc2e984fab63350fd5a37dd2f1a1f43246f45f9dc9fe4454cb185a85c46e6000",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SavingsPlanPurchase base invariants, required mutants and source scope.",
       "models": []

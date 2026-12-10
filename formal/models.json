@@ -52409,7 +52409,8 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/test/savings-plans.test.mjs"
+        "tools/console/test/savings-plans.test.mjs",
+        "internal/aws/catalog/protocol.go"
       ],
       "mutants": [
         {

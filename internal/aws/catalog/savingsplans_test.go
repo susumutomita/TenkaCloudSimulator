@@ -149,6 +149,17 @@ func TestSavingsPlansCatalogFileIsValidatedWhole(t *testing.T) {
 		"rate product":        replace(`"productType":"Fargate"`, `"productType":"SageMaker"`),
 		"rate service":        replace(`"serviceCode":"AmazonECS"`, `"serviceCode":"AmazonS3"`),
 		"rate property":       replace(`"name":"instanceType"`, `"name":"cpu"`),
+		"duplicate offerings": strings.TrimSuffix(good, `}`) + `,"offerings":[]}`,
+		"duplicate member":    replace(`"paymentOption":"All Upfront"`, `"paymentOption":"All Upfront","paymentOption":"No Upfront"`),
+		"duplicate property":  replace(`{"name":"region","value":"us-east-1"}`, `{"name":"region","name":"region","value":"us-east-1"}`),
+		"member case":         replace(`"offeringId":"`+spAllUpfront+`"`, `"OfferingID":"`+spAllUpfront+`"`),
+		"upper plan type":     replace(`"planType":"EC2Instance"`, `"PLANTYPE":"EC2Instance"`),
+		"upper offerings":     strings.Replace(good, `"offerings"`, `"Offerings"`, 1),
+		"misplaced member":    replace(`"currency":"USD","serviceCode":"ComputeSavingsPlans"`, `"currency":"USD","unit":"Hrs","serviceCode":"ComputeSavingsPlans"`),
+		"deep nesting":        `{"offerings":` + strings.Repeat("[", 50) + strings.Repeat("]", 50) + `}`,
+		"ec2 with sagemaker":  replace(`"unit":"Hrs","productType":"EC2","serviceCode":"AmazonEC2"`, `"unit":"Lambda-GB-Second","productType":"EC2","serviceCode":"AmazonSageMaker"`),
+		"ec2 with lambda":     replace(`"unit":"Hrs","productType":"EC2","serviceCode":"AmazonEC2"`, `"unit":"Request","productType":"EC2","serviceCode":"AmazonEC2"`),
+		"fargate with ec2":    replace(`"productType":"Fargate","serviceCode":"AmazonECS"`, `"productType":"Fargate","serviceCode":"AmazonEC2"`),
 	}
 	for name, text := range bad {
 		if _, err := ParseSavingsPlansCatalog([]byte(text)); err == nil {
@@ -875,7 +886,9 @@ func TestSavingsPlansAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 	calls := []call{
 		{"CreateSavingsPlan", map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1"}, "*"},
 		{"CreateSavingsPlan", map[string]any{"savingsPlanOfferingId": "99999999-9999-4999-8999-999999999999", "commitment": "1"}, "*"},
-		{"DescribeSavingsPlans", nil, "*"},
+		{"DescribeSavingsPlans", nil, "arn:aws:savingsplans::000000000000:savingsplan/*"},
+		{"DescribeSavingsPlans", map[string]any{"savingsPlanIds": []string{id}}, arn},
+		{"DescribeSavingsPlans", map[string]any{"savingsPlanArns": []string{arn}}, arn},
 		{"DescribeSavingsPlansOfferings", nil, "*"},
 		{"DescribeSavingsPlansOfferingRates", nil, "*"},
 		{"DescribeSavingsPlanRates", map[string]any{"savingsPlanId": id}, arn},
@@ -921,6 +934,17 @@ func TestSavingsPlansAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 			t.Errorf("%s checked %q", c.op, h.policy.calls[len(h.policy.calls)-1])
 		}
 	}
+	// A tagged purchase also needs savingsplans:TagResource on the new plan.
+	tagged := map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1", "tags": map[string]string{"k": "v"}}
+	h.policy.deny["savingsplans:TagResource"] = true
+	expect(t, h.sp("CreateSavingsPlan", tagged), 403, "AccessDeniedException")
+	untagged := map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1"}
+	expect(t, h.sp("CreateSavingsPlan", untagged), 200, "")
+	delete(h.policy.deny, "savingsplans:TagResource")
+	if got := h.policy.calls[len(h.policy.calls)-1]; got != "simulator-admin savingsplans:CreateSavingsPlan *" {
+		t.Errorf("an untagged purchase checked %q", got)
+	}
+	before = snapshot()
 	// An action name that is denied for every resource stops the call as well.
 	h.policy.deny["savingsplans:ReturnSavingsPlan"] = true
 	expect(t, h.sp("ReturnSavingsPlan", map[string]any{"savingsPlanId": id}), 403, "AccessDeniedException")
@@ -943,6 +967,82 @@ func TestSavingsPlansAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 	expect(t, h.sp("ListTagsForResource", map[string]any{"resourceArn": arn}), 200, "")
 	if snapshot() != before {
 		t.Fatal("an implicit denial changed state")
+	}
+}
+
+// A participant allowed to list only on the savingsplan resource type sees
+// every plan, and one allowed on a single plan lists only requests naming it.
+func TestSavingsPlansListingIsAuthorizedOnTheSavingsPlanResourceType(t *testing.T) {
+	h := spHarness(t)
+	first := spBuy(t, h, spNoUpfront, "1", nil)
+	second := spBuy(t, h, spNoUpfront, "1", nil)
+	prefix := "arn:aws:savingsplans::000000000000:savingsplan/"
+	allow := func(resources ...string) {
+		cfg := h.engine.cfg
+		cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+			for _, allowed := range resources {
+				if action == "savingsplans:DescribeSavingsPlans" && resource == allowed {
+					return "allowed", nil
+				}
+			}
+			return "implicitDeny", nil
+		}
+		engine, err := New(h.db, cfg, []*Service{savingsPlans})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine = engine
+	}
+	allow(prefix + "*")
+	r := h.sp("DescribeSavingsPlans", nil)
+	expect(t, r, 200, "")
+	if len(r.body["savingsPlans"].([]any)) != 2 {
+		t.Fatal(r.raw)
+	}
+	allow(prefix + first)
+	expect(t, h.sp("DescribeSavingsPlans", nil), 403, "AccessDeniedException")
+	expect(t, h.sp("DescribeSavingsPlans", map[string]any{"savingsPlanIds": []string{second}}), 403, "AccessDeniedException")
+	expect(t, h.sp("DescribeSavingsPlans", map[string]any{"savingsPlanIds": []string{first, second}}), 403, "AccessDeniedException")
+	only := h.sp("DescribeSavingsPlans", map[string]any{"savingsPlanArns": []string{prefix + first}})
+	expect(t, only, 200, "")
+	if len(only.body["savingsPlans"].([]any)) != 1 {
+		t.Fatal(only.raw)
+	}
+	expect(t, h.sp("DescribeSavingsPlans", map[string]any{"savingsPlanIds": make([]string, 101)}), 400, "ValidationException")
+	expect(t, h.sp("DescribeSavingsPlans", map[string]any{"savingsPlanIds": []string{strings.Repeat("a", 129)}}), 400, "ValidationException")
+}
+
+func TestSavingsPlansTaggedPurchaseReplayChecksTheFirstPlan(t *testing.T) {
+	h := spHarness(t)
+	in := map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1", "clientToken": "again", "tags": map[string]string{"k": "v"}}
+	first := h.sp("CreateSavingsPlan", in)
+	expect(t, first, 200, "")
+	h.policy.calls = nil
+	expect(t, h.sp("CreateSavingsPlan", in), 200, "")
+	want := "simulator-admin savingsplans:TagResource arn:aws:savingsplans::000000000000:savingsplan/" + str(first.body["savingsPlanId"])
+	if got := h.policy.calls; len(got) != 2 || got[1] != want {
+		t.Fatalf("a replay checked %v, want TagResource on the first plan", got)
+	}
+	h.policy.deny["savingsplans:TagResource"] = true
+	expect(t, h.sp("CreateSavingsPlan", in), 403, "AccessDeniedException")
+}
+
+func TestSavingsPlansAnswerAnEmptyBodyWhereTheAPIReferenceDoes(t *testing.T) {
+	h := spHarness(t)
+	id := spBuy(t, h, spNoUpfront, "1", nil)
+	queued := spBuy(t, h, spNoUpfront, "1", map[string]any{"purchaseTime": h.now.Add(time.Hour).Unix()})
+	arn := "arn:aws:savingsplans::000000000000:savingsplan/" + id
+	for name, r := range map[string]reply{
+		"DeleteQueuedSavingsPlan": h.sp("DeleteQueuedSavingsPlan", map[string]any{"savingsPlanId": queued}),
+		"TagResource":             h.sp("TagResource", map[string]any{"resourceArn": arn, "tags": map[string]string{"a": "b"}}),
+		"UntagResource":           h.sp("UntagResource", map[string]any{"resourceArn": arn, "tagKeys": []string{"a"}}),
+	} {
+		if r.status != 200 || r.raw != "" || r.header.Get("Content-Length") != "0" {
+			t.Errorf("%s: %d %q", name, r.status, r.raw)
+		}
+	}
+	if r := h.sp("ReturnSavingsPlan", map[string]any{"savingsPlanId": id}); r.status != 200 || r.body["savingsPlanId"] != id {
+		t.Fatal(r.raw)
 	}
 }
 

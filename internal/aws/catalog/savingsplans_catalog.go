@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/big"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -127,14 +128,17 @@ func ParseSavingsPlansCatalog(data []byte) (*SavingsPlansCatalog, error) {
 	if len(data) > savingsPlansFileLimit {
 		return nil, fmt.Errorf("Savings Plans offerings file is larger than %d bytes", savingsPlansFileLimit)
 	}
+	// encoding/json keeps the last of two equal keys and matches names in any
+	// letter case, so walk the tokens first: every key must be an exact member
+	// name, appear once per object, and exactly one document must follow.
+	if err := spStrict(data); err != nil {
+		return nil, fmt.Errorf("Savings Plans offerings file is not valid: %w", err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var catalog SavingsPlansCatalog
 	if err := decoder.Decode(&catalog); err != nil {
 		return nil, fmt.Errorf("Savings Plans offerings file is not valid: %w", err)
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("Savings Plans offerings file must hold exactly one JSON document")
 	}
 	if err := catalog.validate(); err != nil {
 		return nil, fmt.Errorf("Savings Plans offerings file: %w", err)
@@ -228,6 +232,10 @@ func (r *SavingsPlansRate) validate(at string, offering *SavingsPlansOffering) e
 	if !slices.Contains(spRateServices, r.ServiceCode) {
 		return fmt.Errorf("%s: serviceCode must be AmazonEC2, AmazonECS, AmazonEKS, AWSLambda or AmazonSageMaker", at)
 	}
+	fit := spRateFits[r.ProductType]
+	if !slices.Contains(fit.services, r.ServiceCode) || !slices.Contains(fit.units, r.Unit) {
+		return fmt.Errorf("%s: a %s rate uses service code %s and unit %s", at, r.ProductType, strings.Join(fit.services, " or "), strings.Join(fit.units, " or "))
+	}
 	if err := spText(at, "usageType", r.UsageType, spDescriptor, true); err != nil {
 		return err
 	}
@@ -259,6 +267,77 @@ func spProperties(at string, properties []SavingsPlansProperty, names []string) 
 		}
 	}
 	return nil
+}
+
+// spKeys are the exact member names of the file, read from the types.
+var spKeys = func() map[string]bool {
+	keys := map[string]bool{}
+	for _, t := range []reflect.Type{reflect.TypeOf(SavingsPlansCatalog{}), reflect.TypeOf(SavingsPlansOffering{}), reflect.TypeOf(SavingsPlansRate{}), reflect.TypeOf(SavingsPlansProperty{})} {
+		for i := 0; i < t.NumField(); i++ {
+			keys[strings.Split(t.Field(i).Tag.Get("json"), ",")[0]] = true
+		}
+	}
+	return keys
+}()
+
+const spMaxDepth = 8
+
+func spStrict(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if err := spWalk(decoder, 0); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("the file must hold exactly one JSON document")
+	}
+	return nil
+}
+
+func spWalk(decoder *json.Decoder, depth int) error {
+	if depth > spMaxDepth {
+		return errors.New("the document is nested too deeply")
+	}
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		if delim == '{' {
+			key, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			name, _ := key.(string)
+			if !spKeys[name] {
+				return fmt.Errorf("member %q is not a member of the file (names are exact and case-sensitive)", name)
+			}
+			if seen[name] {
+				return fmt.Errorf("member %q appears twice in one object", name)
+			}
+			seen[name] = true
+		}
+		if err := spWalk(decoder, depth+1); err != nil {
+			return err
+		}
+	}
+	_, err = decoder.Token()
+	return err
+}
+
+// spRateFits lists, for each product type, the service codes and units a rate
+// of that product can use. They follow the user guide: EC2 and SageMaker
+// usage is hourly, Fargate runs under ECS or EKS, Lambda is priced per GB-second
+// and per request.
+var spRateFits = map[string]struct{ services, units []string }{
+	"EC2":       {[]string{"AmazonEC2"}, []string{"Hrs"}},
+	"Fargate":   {[]string{"AmazonECS", "AmazonEKS"}, []string{"Hrs"}},
+	"Lambda":    {[]string{"AWSLambda"}, []string{"Lambda-GB-Second", "Request"}},
+	"SageMaker": {[]string{"AmazonSageMaker"}, []string{"Hrs"}},
 }
 
 // spDecimal parses a validated non-negative decimal text exactly.

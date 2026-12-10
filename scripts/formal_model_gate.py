@@ -9038,6 +9038,7 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/protocol.go',
     'cmd/simulator/main.go',
     'cmd/simulator/savingsplans_flag_test.go',
     'internal/server/server.go',
