@@ -4,23 +4,30 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "80f5e75e57c8ae27f16fbe164dda23db1b528459f863f0e9666357eee54ff337",
+      "sha256": "3a37d21fdc044aeb6cdaa268abf150f31c80b0a5fb7e516603f08654b93cead2",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the Verified Permissions console helper unit test to the existing native catalog service panels step; no action added. Adds one step that runs the Polly lexicon console helper unit test; no gate is removed or weakened. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds the Shield console panel unit test to the existing native catalog service panels step; nothing else changes.",
+      "reason": "Adds the Verified Permissions console helper unit test to the existing native catalog service panels step; no action added. Adds one step that runs the Polly lexicon console helper unit test; no gate is removed or weakened. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds the Shield console panel unit test to the existing native catalog service panels step; nothing else changes. Adds the ACM panel unit test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "da0bb156158ecaa1f67bebf0829bb2a5141eca4bc7cdc28fdeed54435e523371",
+      "sha256": "d0414f9af2bb9d66f1091c4efcb5863c0c1b7f40bf564a9ed7674c94a4bad46a",
       "disposition": "documentation",
-      "reason": "One line for the Verified Permissions policy evaluation workflow. Adds one line describing native Polly lexicons and the refused speech synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. One line for the AWS Shield workflow.",
+      "reason": "One line for the Verified Permissions policy evaluation workflow. Adds one line describing native Polly lexicons and the refused speech synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. One line for the AWS Shield workflow. Adds the AWS Certificate Manager bullet that links the certificate workflow page.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-acm.md",
+      "sha256": "d3829bd37016085519d425df8569a80208386dd110133648a12b18db5ffc1465",
+      "disposition": "documentation",
+      "reason": "Documents the local certificate workflow, the public certificate refusal, the export encryption, the limits and the unverified decisions. Integration: documents concurrent exports, EXPIRED on read and the console key type request, and drops the stale claim that returned PEM has no trailing newline.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "013578d515090736df104f82bf043c12afbd362141d112f6fddc460a1936b91d",
+      "sha256": "2440eee9d0a310af4efd973ab9bd4c19e1130cda7fe2ae56dc632c3b6a999a5f",
       "disposition": "documentation",
-      "reason": "Regenerated service table row for verifiedpermissions from its reviewed specification. Regenerated service table and Polly limits. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. Regenerated service table row for AWS Shield.",
+      "reason": "Regenerated service table row for verifiedpermissions from its reviewed specification. Regenerated service table and Polly limits. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. Regenerated service table row for AWS Shield. Regenerated catalog table with the new ACM operations and bounds. Integration: regenerated ACM row.",
       "models": []
     },
     {
@@ -53,10 +60,56 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "80edb2049f4c3a47d6bb38e6449f44c92023697f5e3e7fec3b767560123a8410",
+      "sha256": "4fbb4e7ae0a94b9ab266424aed7fc2ab384bd4803298e83b3d50b070cc63bd19",
       "disposition": "documentation",
-      "reason": "One Japanese paragraph on the Verified Permissions storage and evaluation boundary. Japanese paragraph on Polly lexicon storage and the refusal of synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. The integration adds the blank line between the Verified Permissions and Application Recovery Controller paragraphs. Japanese paragraph for the Shield design.",
+      "reason": "One Japanese paragraph on the Verified Permissions storage and evaluation boundary. Japanese paragraph on Polly lexicon storage and the refusal of synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. The integration adds the blank line between the Verified Permissions and Application Recovery Controller paragraphs. Japanese paragraph for the Shield design. Japanese paragraph for the ACM certificate workflow, as a public contract change requires.",
       "models": []
+    },
+    {
+      "path": "formal/ACMCertificates.cfg",
+      "sha256": "8bb67d8255a98a8e7b711ee9b06d2f39c9e819bbb1a3ba539efe02df44c97f5b",
+      "disposition": "modeled",
+      "reason": "TLC configuration listing the nine invariants of the model.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "formal/ACMCertificates.tla",
+      "sha256": "dcdb9a9e8408186ce082b2ae9dc2f7dd94382797fb2d873d9e6a312c474c1fe3",
+      "disposition": "modeled",
+      "reason": "The finite model of certificate issuance, import, export, get and delete.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
     },
     {
       "path": "formal/IncidentManagerRecords.cfg",
@@ -240,17 +293,78 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "70678ed7065df23c08e4bf923dfaeb5cb9b80365fb9b9fd8c45e3307b14e852e",
+      "sha256": "8e375e93d2499f123305f97ae2256e36bcc5014b0ff87fa9f2f9b23ad79eef3d",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the VerifiedPermissionsDecision model and its mutants. Registers the PollyLexicons model and its eleven mutants. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers ShieldProtectionGroups with its mutants. Integration: adds ChangedOnlyWhileActive and the ProtectAfterTermEnded, UpdateGroupAfterTermEnded and CreateGroupAfterTermEnded mutants to ShieldProtectionGroups and names the ghost record in its limits.",
+      "reason": "Registers the VerifiedPermissionsDecision model and its mutants. Registers the PollyLexicons model and its eleven mutants. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers ShieldProtectionGroups with its mutants. Integration: adds ChangedOnlyWhileActive and the ProtectAfterTermEnded, UpdateGroupAfterTermEnded and CreateGroupAfterTermEnded mutants to ShieldProtectionGroups and names the ghost record in its limits. Registers the ACMCertificates model, its properties, scope and 16 mutants.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "679cac983172ca9122ceafa0100ffbe1a7cb97b82d380660ad66a1c00038d5b1",
+      "path": "internal/aws/catalog/acm_certificates.go",
+      "sha256": "fd37f5f866dd14ff0df4ef6f31d27d8741970f88df423a098d8f6e8241becad1",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Initializes the Polly lexicon table and migrates earlier shared rows at start-up. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Integration: keeps both the CodeArtifact and the Shield schema setup.",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: ExportCertificate reads the row again inside its transaction, so concurrent first exports all succeed and only the first records Exported; an ISSUED certificate past NotAfter reads as EXPIRED on the engine clock, including in the CertificateStatuses filter.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/acm_certificates_test.go",
+      "sha256": "102145c613842f5ff57c48697f183ce524ad77c848b8514f08213919e440d582",
+      "disposition": "modeled",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: adds a concurrent first export test, an expiry-on-read test for Describe, List and the status filter, an RSA_1024 default key type assertion and a trailing newline assertion on the exported key.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "58f53d6662b2168c15d8f4541f4759fb3c76b4548d4b7f0f16e1a2e0581691ea",
+      "disposition": "modeled",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Initializes the Polly lexicon table and migrates earlier shared rows at start-up. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Integration: keeps both the CodeArtifact and the Shield schema setup. Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ARCSafetyRules",
           "properties": [
@@ -813,6 +927,47 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/models/acm.json",
+      "sha256": "bfc389bb8fec65230e3d6bb726239675e879b889d767aaa2f3781cb180335d45",
+      "disposition": "modeled",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/models/shield.json",
       "sha256": "c5650eafadf0a76c468c93f4a10c90713f388956c70062e7e8eed849013fab6b",
       "disposition": "modeled",
@@ -952,10 +1107,25 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "1b350eea60857328627e0dcd4fd6463a077d589ab28946f17de6d8297c073326",
+      "sha256": "e7daf19c64ea9f7b0c0e71bf664b82017e90a8b980acd8340193964266321386",
       "disposition": "modeled",
-      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ARCSafetyRules",
           "properties": [
@@ -1337,10 +1507,25 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "ca3633ee1b16996d74dbf21aa75383b8d7ab1250cee97209b017a052225357a8",
+      "sha256": "a3ea900206a0f821274647ed1955962ebc44b7e528763add7b084a6e9e87f4b9",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: the ACM response projection reports EXPIRED for an ISSUED certificate past NotAfter, and the list filter uses the engine clock.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ARCSafetyRules",
           "properties": [
@@ -2086,10 +2271,25 @@
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "52694e271c053bd7e4bc05ad7f8bb069530cb4052e4da3aae800ab7909dc3345",
+      "sha256": "36ee51a4abe12e99993a655149ac385fb7764af18ab12185d10b524ed2335318",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: the ACM bounds state that an expired certificate reads as EXPIRED without a stored change.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
@@ -2159,10 +2359,25 @@
     },
     {
       "path": "internal/aws/catalog/services_security_test.go",
-      "sha256": "950d3ba4117407fd57be32096f8db34824eedf8f0d8ede455d41e86f3c73d150",
+      "sha256": "826d63e57aa110158330dea25a3f289eed2b0a0b4d2015ded3183c837b1675b8",
       "disposition": "modeled",
-      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ShieldProtectionGroups",
           "properties": [
@@ -2418,11 +2633,33 @@
       ]
     },
     {
+      "path": "internal/server/apidocs/catalog/acm.json",
+      "sha256": "e8ea5b24dcdb07ddd076a18c982b0f237843fa1dd02b4b50fdf5667ec36b3b5f",
+      "disposition": "presentation",
+      "reason": "Regenerated served API reference of the ACM operations. Integration: regenerated ACM bounds.",
+      "models": []
+    },
+    {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "c620db85b94cef6254536dd0348f1da1b323cb640726efa9dccc8e49cd3ffb2a",
+      "sha256": "6f4362c43f7b3eafaa9509820834d7cff51c8c1db30663cf1071dff70c2efdd1",
       "disposition": "modeled",
-      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -3880,10 +4117,25 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "365955e23f28495acf23b0ea0dc4c14b005a2749f3d4bc1b2a2b9c799fdfd297",
+      "sha256": "74753fd948dfdc7ceec0e74f3fccfeb16137791b7b709cdd734edc57f86c7e86",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Generated console bundle containing the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Generated console bundle containing the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ALBConsoleWorkflow",
           "properties": [
@@ -4937,24 +5189,62 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d349e1768515d0799b9b91eb4d37f18156b962147fe36d489868a5020886ef9a",
+      "sha256": "fd4d0180087ad49be8fd8876ed50e5fdc7f95580b1b68772a3b791f771f31355",
       "disposition": "formal-infrastructure",
-      "reason": "Formal gate registration for the new model. Registers PollyLexicons invariants, mutants and source scope. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers the ShieldProtectionGroups invariants, mutants and source scope. Integration: requires ChangedOnlyWhileActive and the three term-ended mutants for ShieldProtectionGroups.",
+      "reason": "Formal gate registration for the new model. Registers PollyLexicons invariants, mutants and source scope. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers the ShieldProtectionGroups invariants, mutants and source scope. Integration: requires ChangedOnlyWhileActive and the three term-ended mutants for ShieldProtectionGroups. Registers the ACMCertificates invariants, mutants and source scope in the protected gate policy.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "880f004b8ccd72710e48141cd4452d6971a813905159ba280b30952008b8b2b9",
+      "sha256": "c150a625289d13bcb8c0a2812d8f38c572518b87dcab330a7311166da4b3da17",
       "disposition": "formal-infrastructure",
-      "reason": "Formal gate registration for the new model. Adds PollyLexicons to the expected registry ids. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds ShieldProtectionGroups to the registry id assertion.",
+      "reason": "Formal gate registration for the new model. Adds PollyLexicons to the expected registry ids. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds ShieldProtectionGroups to the registry id assertion. Adds ACMCertificates to the explicit set of registry ids.",
       "models": []
     },
     {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "1eec0a6b8f006e5efd78aeaab4839c6dc5b29c07ce58022ec9394bb2b70d788b",
+      "path": "test/e2e/acm_certificates.py",
+      "sha256": "7baf2be40a3bd867f33d17d5821c31e4ed4830427da89776ce4e8744618df37b",
       "disposition": "modeled",
-      "reason": "Fixture driver: a fixture may exempt single operations that cannot succeed in a real-time run, each with a reason (#271). Integration: the module docstring describes not_exercised.",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "374acb6ccc06800a8a11610f89d5034d120bfbecdb7c34efc9e686e498c3ae17",
+      "disposition": "modeled",
+      "reason": "Fixture driver: a fixture may exempt single operations that cannot succeed in a real-time run, each with a reason (#271). Integration: the module docstring describes not_exercised. Runs the ACM fixture hook that makes the imported certificate and its key at run time, so no key is stored in the repository.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "CodeArtifactPackages",
           "properties": [
@@ -5043,6 +5333,29 @@
             "RuleCap"
           ],
           "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/acm.json",
+      "sha256": "ab7ac89df64c4e4d1f7e6e26a988b46827b61155083a3dd0e7a0f40bdb84eb55",
+      "disposition": "modeled",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         }
       ]
     },
@@ -5143,10 +5456,25 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1439de95d7614b3687338825c1e6f2c1700094897a044868464f18c38aaa7956",
+      "sha256": "435292f708dbbccb630cff2aec1baed6329e780f73b9e05972ed7d04949d47fa",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle digests for the Polly panel build. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle digests for the Polly panel build. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -5471,10 +5799,25 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c9ceaae95454d87779f98ffadf5806d8d5900e37aac37bfb733585fc62f43cbd",
+      "sha256": "71f96ec9733c047fde1d8dec6e6ec879595586bfa7e8716970f9a7c28f6e181a",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle inputs including the Polly panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle inputs including the Polly panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -5798,11 +6141,72 @@
       ]
     },
     {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "836a8fd44df0480c7562b45121a1f6f249637d824c0a5650a06a536000ce875d",
+      "path": "tools/console/src/acm-certificate.jsx",
+      "sha256": "18ae55965814871b08d5718748b96919e5d878c3b691fadc54f39763ebf7b6c3",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Registers the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/acm-certificate.mjs",
+      "sha256": "8ebe3edb3978d477d3ef65ae58b8d980c1d90f8ef0304c4458f4e7cc872fa606",
+      "disposition": "modeled",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: the list input asks ListCertificates for every key type in the KeyAlgorithm enum.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "549f4f0b83584d6fcdff47c22f98657a9528db335812806413c9304363cfd2f9",
+      "disposition": "modeled",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Registers the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: the catalog list request sends the ACM list input.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ApplicationScalingWorker",
           "properties": [
@@ -6388,6 +6792,29 @@
             "ForbidsDetermine"
           ],
           "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/acm-certificate.test.mjs",
+      "sha256": "11d1c0c2365e264924744937d377332e5d0ab2d4e6404b1f32e3dd978ab1bee8",
+      "disposition": "modeled",
+      "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test. Integration: checks the key types against the model enum and that the catalog list request sends them.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
         }
       ]
     },
