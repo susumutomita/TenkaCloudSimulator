@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "598698cffb1b087c60bf457e4da37e575412c35350156e72b8d981f7a9459b1c",
+      "sha256": "a828987df4143d95c3ce65c54c688080c8ced4e9052eef91247510bff9c60516",
       "disposition": "documentation",
       "reason": "Documents the Resource Access Manager principal sharing contract, limits and regenerated service table.",
       "models": []
     },
     {
       "path": "docs/aws-resource-access-manager.md",
-      "sha256": "0d7d2a1055b2fcf05cdf555d2dbbe3fec2c34ad5a84ed905ef9f6b91c7dbd92b",
+      "sha256": "92283c2c0cc7814c0252b8ede2b1843f758043643751dfcaf0bd1348138bc2f9",
       "disposition": "documentation",
       "reason": "Documents the Resource Access Manager principal sharing contract, limits and regenerated service table.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/ResourceShareInvitations.cfg",
-      "sha256": "091b810330acd22e66d00498be9b18d24161465a35285e37aa48b60ad8ea000e",
+      "sha256": "16d91486763475bc59552c53bf4c369f5d8d712aa4e8170e41bdeb82858376ac",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -50,16 +50,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "formal/ResourceShareInvitations.tla",
-      "sha256": "bbc9d8ba804286993fe00ff21463f4491b6969a52c9d0af00ee76b7197d26372",
+      "sha256": "10f304de7645a94b73978c9043e9ae06d1e21b15958ff6c2e7fe41da60163289",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -70,16 +69,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "2f3dbe6e8060b8e151fb59315c6a60056480182c0f6c0686f22715309cd4705e",
+      "sha256": "076fb8372ae850badd26e2faba05b89258a2017cfa8202b82e85c7a547e88221",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ResourceShareInvitations model and its mutants in the gate, or adds the console test to the existing CI step.",
       "models": []
@@ -772,10 +770,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -810,16 +807,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/ram.go",
-      "sha256": "4210b9aa8e4fe16c561f3efc154a0d39ac22c3b6bba4ffa750c7646e17265f6c",
+      "sha256": "d576156c0d8c9789e54b17a4896c98b26de6dc9462cf9d7a69b77f8d87127ab8",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -830,16 +826,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/ram_test.go",
-      "sha256": "f66a2d5c6e214f2e4e31efb079d0c516aace4edecf8a0081cef8cbee1f24db03",
+      "sha256": "c28eddef50ca5d26493dce3d5a9687f83bf296ac33febba5a69503d69c6e4f12",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -850,10 +845,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -1380,10 +1374,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -1976,16 +1969,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "ccf1499f61e707b4d94d99c95606b38f5a0210a9866976ab22d752fc2eaa5a95",
+      "sha256": "7197dd9e00e032fe3d3f3791939d8dbe5205447cf6ae1c25bd93a447bf4533f6",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -2089,10 +2081,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -2330,14 +2321,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/ram.json",
-      "sha256": "4bea5d1f0429a452d4efbaaf8f47a941068296b44529718fa08c95b0227bac1b",
+      "sha256": "df1307c224e8f87a1ecb492e54f52859c27f6dcb64b1f8116fc4e9b874f64567",
       "disposition": "presentation",
       "reason": "Generated Scalar reference, console panel and bundle for the Resource Access Manager principals and invitations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "27f6392399de01e8016f574840940c810d465f153e63ed40cec0fd693e7251a5",
+      "sha256": "268160212f5e3f6b92e7b9925c3018583519d7d40b08ba6e649f240199dfefe6",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -3431,16 +3422,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "618d95559926e3f54dfcfcf0ae698f2602f7b8de719a4e6b3f8ba960d686ef13",
+      "sha256": "3fee699fc34848fc70d82de1faba7334e84169e015204fde8f614f1ac831918f",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ResourceShareInvitations model and its mutants in the gate, or adds the console test to the existing CI step.",
       "models": []
@@ -3465,10 +3455,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -3485,16 +3474,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "fc9272d7b3af0fd3dafbc6fdf7b8d25602cc28ac84384a39bb749a00c9c38a12",
+      "sha256": "3b6aad314a00444a391cf3439f65b8484d4aa4edc45c36a059e79f5eccf664cf",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -3907,16 +3895,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "fc7d80550fce08bdd4471dd3ff024b8723c2b1672b011f61852f2517bfabc5ab",
+      "sha256": "eeb73828c0e3ba6b0404610fbcd10d85d7d2f4e333edfafea042f48d7b95bd28",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -4329,10 +4316,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
@@ -4835,16 +4821,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/ram-sharing.jsx",
-      "sha256": "2cb1b9723b141ddff4bec096ad0c428951b1a29b33358b1d9956b22f343a1d1f",
+      "sha256": "b72d03ecd15aa0aed1eaa2207c6cd29d50452808a717969c48e4e165ef8aa240",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -4855,16 +4840,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/ram-sharing.mjs",
-      "sha256": "5cde913a422885405a96ae46119ee7a6b9ae7a8b534d139718f416b4ba816371",
+      "sha256": "319393fddebcea01395e3686503e914786b36bfc8186de818d707bbe79c8af45",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -4875,16 +4859,15 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/test/ram-sharing.test.mjs",
-      "sha256": "2cb457a56163cee66330fc3df6402e2b376a456c3f304ae09948d92c3de82cfc",
+      "sha256": "df2655452e52b610b3062aa18c804b2b191e8b6ef244d637973d2d5f997fc70f",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -4895,10 +4878,9 @@
             "InvitationMatchesAssociation",
             "ForeignInvitationUnanswered",
             "AnswerOnce",
-            "PendingQuota",
-            "PeerFrame"
+            "PendingQuota"
           ],
-          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
+          "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation."
         }
       ]
     }
