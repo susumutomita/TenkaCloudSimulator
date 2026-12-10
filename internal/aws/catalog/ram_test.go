@@ -751,3 +751,76 @@ func TestRAMPrincipalAssociationQuotaIs25000PerRegion(t *testing.T) {
 	// Another Region has its own quota.
 	expect(t, h.ramIn("ap-northeast-1", "POST", "/createresourceshare", map[string]any{"name": "elsewhere", "principals": []string{"999999999999"}}), 200, "")
 }
+
+func TestRAMShareRefusingExternalPrincipalsAcceptsNoPrincipal(t *testing.T) {
+	h := newRAM(t)
+	arn := h.ramShare("internal-only")
+	expect(t, h.ramCall("UpdateResourceShare", map[string]any{"resourceShareArn": arn, "allowExternalPrincipals": false}), 200, "")
+	before := h.ramState()
+	expect(t, h.ramCall("AssociateResourceShare", map[string]any{"resourceShareArn": arn, "principals": []string{ramOther}}), 400, "InvalidParameterException")
+	if h.ramState() != before {
+		t.Fatal("a refused call changed state")
+	}
+}
+
+func TestRAMClientTokenBudgetIsBounded(t *testing.T) {
+	h := newRAM(t)
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO aws_ram_tokens SELECT 'us-east-1','CreateResourceShare',printf('t%d',i),'f','{}',? FROM n`, maxIdempotencyRows, h.now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	before := h.ramState()
+	expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "budget", "clientToken": "new"}), 400, "ResourceShareLimitExceededException")
+	if h.ramState() != before {
+		t.Fatal("a refused call changed state")
+	}
+	// A call without a token needs no budget.
+	expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "budget"}), 200, "")
+}
+
+func TestRAMInvitationPagesCarryTokens(t *testing.T) {
+	h := newRAM(t)
+	for i := 0; i < 3; i++ {
+		h.ramShare(fmt.Sprint("share", i), "000000000000")
+	}
+	first := h.ramCall("GetResourceShareInvitations", map[string]any{"maxResults": 2})
+	expect(t, first, 200, "")
+	if len(ramItems(t, first, "resourceShareInvitations")) != 2 || str(first.body["nextToken"]) == "" {
+		t.Fatalf("first page: %s", first.raw)
+	}
+	second := h.ramCall("GetResourceShareInvitations", map[string]any{"maxResults": 2, "nextToken": first.body["nextToken"]})
+	expect(t, second, 200, "")
+	if len(ramItems(t, second, "resourceShareInvitations")) != 1 || second.body["nextToken"] != nil {
+		t.Fatalf("second page: %s", second.raw)
+	}
+}
+
+func TestRAMReadsReportStorageFaults(t *testing.T) {
+	setup := func(op string, input map[string]any) func(t *testing.T, db *sql.DB) func(context.Context) error {
+		return func(t *testing.T, db *sql.DB) func(context.Context) error {
+			h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+			engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{ram})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.engine = engine
+			arn := h.ramShare("faulty", "000000000000")
+			if input["resourceShareArns"] != nil {
+				input["resourceShareArns"] = []string{arn}
+			}
+			return func(context.Context) error {
+				if r := h.ramCall(op, input); r.status != 200 {
+					return fmt.Errorf("status %d", r.status)
+				}
+				return nil
+			}
+		}
+	}
+	for op, input := range map[string]map[string]any{
+		"GetResourceShareAssociations": {"associationType": "PRINCIPAL", "resourceShareArns": []string{}},
+		"ListPrincipals":               {"resourceOwner": "SELF", "resourceShareArns": []string{}},
+		"GetResourceShareInvitations":  {"resourceShareArns": []string{}},
+	} {
+		t.Run(op, func(t *testing.T) { sweepFaultsMode(t, faultReported, setup(op, input)) })
+	}
+}
