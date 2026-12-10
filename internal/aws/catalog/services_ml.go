@@ -5,10 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/hex"
-	"encoding/xml"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 // Reviewed bounded specifications for machine learning and AI services.
@@ -417,73 +415,17 @@ func lexDraft(input map[string]any) error {
 
 var polly = &Service{
 	Model: "polly", Title: "Amazon Polly", IAMPrefix: "polly", Issues: []int{180},
-	Resources: []*Resource{
-		{Kind: "lexicon", Shape: "Lexicon", Summary: "LexiconDescription", ID: "name",
-			ARN:        "arn:{partition}:polly:{region}:{account}:lexicon/{name}",
-			NameMember: "Name", Unique: true, Limit: 100},
-	},
 	Ops: []Op{
-		{Name: "PutLexicon", Kind: Put, Resource: "lexicon", Lookup: "Name", Check: plsLexicon,
-			Set: map[string]any{"LexiconAttributes": map[string]any{"LexiconArn": "$arn", "LastModified": "$now"},
-				"Attributes": map[string]any{"LexiconArn": "$arn", "LastModified": "$now"}}},
-		{Name: "GetLexicon", Kind: Read, Resource: "lexicon", Lookup: "Name"},
-		{Name: "ListLexicons", Kind: List, Resource: "lexicon"},
-		{Name: "DeleteLexicon", Kind: Delete, Resource: "lexicon", Lookup: "Name"},
+		{Name: "PutLexicon", Kind: Native, Handle: pollyLexicon},
+		{Name: "GetLexicon", Kind: Native, Handle: pollyLexicon},
+		{Name: "ListLexicons", Kind: Native, Handle: pollyLexicon},
+		{Name: "DeleteLexicon", Kind: Native, Handle: pollyLexicon},
 	},
 	Bounds: []string{
-		"Pronunciation lexicons are stored PLS documents that are never applied: SynthesizeSpeech, speech synthesis tasks and DescribeVoices return UnknownOperationException with HTTP 501.",
-		"PutLexicon checks that Content is a PLS lexicon element with an ipa or x-sampa alphabet, a supported xml:lang, at most 4,000 characters and lexemes of at most 100 characters; it creates or replaces the lexicon. Lexicon attributes report LexiconArn and LastModified but not Alphabet, LanguageCode, LexemesCount or Size.",
+		"The simulator has no speech engine and fakes none: SynthesizeSpeech, StartSpeechSynthesisTask, GetSpeechSynthesisTask, ListSpeechSynthesisTasks and DescribeVoices return UnknownOperationException with HTTP 501. No audio is produced, no speech synthesis task exists or can be reported completed, nothing is written to S3 and no voice is listed, because the pinned model carries voice identifiers but no per-voice language, gender or engine data.",
+		"Lexicons are stored PLS documents per Region, replaced by a PutLexicon of the same name and never applied to any speech. PutLexicon accepts a W3C PLS 1.0 document whose lexicon element has version 1.0, an ipa or x-sampa alphabet and an xml:lang that is one of the 42 pinned language codes or the bare code en, with at most 40,000 characters, at most 100 phoneme or alias characters per entry, and a grapheme and a phoneme or alias in every lexeme; at most 100 lexicons per Region.",
+		"GetLexicon and ListLexicons report Alphabet, LanguageCode, LexemesCount (lexeme elements) and Size (characters) derived from the stored document. ListLexicons returns one page ordered by name and refuses any NextToken. Tags, PutLexicon tag arguments and the operations newer than the pinned model are not implemented.",
 	},
-}
-
-// pollyLanguages are the official Polly language codes.
-var pollyLanguages = map[string]bool{}
-
-func init() {
-	for _, code := range strings.Fields("arb cmn-CN cy-GB da-DK de-DE en-AU en-GB en-GB-WLS en-IN en-US es-ES es-MX es-US fr-CA fr-FR is-IS it-IT ja-JP hi-IN ko-KR nb-NO nl-NL pl-PL pt-BR pt-PT ro-RO ru-RU sv-SE tr-TR en-NZ en-ZA ca-ES de-AT yue-CN ar-AE fi-FI en-IE nl-BE fr-BE cs-CZ de-CH en-SG") {
-		pollyLanguages[code] = true
-	}
-}
-
-// plsDocument is the part of a W3C PLS lexicon that the checks read.
-type plsDocument struct {
-	XMLName  xml.Name
-	Alphabet string `xml:"alphabet,attr"`
-	Language string `xml:"http://www.w3.org/XML/1998/namespace lang,attr"`
-	Lexemes  []struct {
-		Graphemes []string `xml:"grapheme"`
-		Aliases   []string `xml:"alias"`
-		Phonemes  []string `xml:"phoneme"`
-	} `xml:"lexeme"`
-}
-
-// plsLexicon applies the documented PLS lexicon rules before storing it.
-func plsLexicon(input map[string]any) error {
-	content, _ := input["Content"].(string)
-	if utf8.RuneCountInString(content) > 4000 {
-		return Failure("LexiconSizeExceededException", "Lexicons are limited to 4,000 characters.")
-	}
-	var document plsDocument
-	if err := xml.Unmarshal([]byte(content), &document); err != nil || document.XMLName.Local != "lexicon" || document.XMLName.Space != "http://www.w3.org/2005/01/pronunciation-lexicon" {
-		return Failure("InvalidLexiconException", "Content must be a W3C PLS lexicon document.")
-	}
-	if document.Alphabet != "ipa" && document.Alphabet != "x-sampa" {
-		return Failure("UnsupportedPlsAlphabetException", "The lexicon alphabet must be ipa or x-sampa.")
-	}
-	if !pollyLanguages[document.Language] {
-		return Failure("UnsupportedPlsLanguageException", "The lexicon xml:lang is not an Amazon Polly language code.")
-	}
-	for _, lexeme := range document.Lexemes {
-		if len(lexeme.Graphemes) == 0 || len(lexeme.Aliases)+len(lexeme.Phonemes) == 0 {
-			return Failure("InvalidLexiconException", "Every lexeme needs a grapheme and an alias or phoneme.")
-		}
-		for _, text := range append(append(lexeme.Graphemes, lexeme.Aliases...), lexeme.Phonemes...) {
-			if utf8.RuneCountInString(text) > 100 {
-				return Failure("MaxLexemeLengthExceededException", "Lexeme graphemes, aliases and phonemes are limited to 100 characters.")
-			}
-		}
-	}
-	return nil
 }
 
 var rekognition = &Service{

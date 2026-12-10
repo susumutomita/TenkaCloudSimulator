@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"regexp"
 	"strings"
 )
 
@@ -24,38 +23,30 @@ var acm = &Service{
 			Generate: map[string]any{"ExpiryEvents": map[string]any{"DaysBeforeExpiry": 45}}},
 	},
 	Ops: []Op{
-		{Name: "RequestCertificate", Kind: Create, Resource: "certificate", Check: certificateRequest},
+		{Name: "RequestCertificate", Kind: Create, Resource: "certificate", Check: acmCheckRequest},
+		{Name: "ImportCertificate", Kind: Create, Resource: "certificate", Check: acmCheckImport, Handle: (*request).acmImport},
+		{Name: "GetCertificate", Kind: Read, Resource: "certificate", Lookup: "CertificateArn", Handle: (*request).acmGet},
+		{Name: "ExportCertificate", Kind: Read, Resource: "certificate", Lookup: "CertificateArn", Check: acmCheckExport, Handle: (*request).acmExport},
 		{Name: "DescribeCertificate", Kind: Read, Resource: "certificate", Lookup: "CertificateArn"},
-		{Name: "ListCertificates", Kind: List, Resource: "certificate"},
-		{Name: "UpdateCertificateOptions", Kind: Update, Resource: "certificate", Lookup: "CertificateArn", Fields: []string{"Options"}},
+		{Name: "ListCertificates", Kind: List, Resource: "certificate", Check: acmCheckList},
+		{Name: "UpdateCertificateOptions", Kind: Update, Resource: "certificate", Lookup: "CertificateArn", Fields: []string{"Options"}, Merged: acmCheckOptions},
 		{Name: "DeleteCertificate", Kind: Delete, Resource: "certificate", Lookup: "CertificateArn"},
 		{Name: "GetAccountConfiguration", Kind: Read, Resource: "accountConfiguration"},
 		{Name: "PutAccountConfiguration", Kind: Put, Resource: "accountConfiguration", Accept: []string{"IdempotencyToken"}},
 		{Name: "AddTagsToCertificate", Kind: Tag, Lookup: "CertificateArn"},
 		{Name: "ListTagsForCertificate", Kind: ListTags, Lookup: "CertificateArn"},
+		{Name: "RemoveTagsFromCertificate", Kind: Untag, Lookup: "CertificateArn", Handle: (*request).pcaUntag},
 	},
 	Bounds: []string{
-		"Requested certificates stay PENDING_VALIDATION with RSA_2048 keys: no key pair, certificate body, domain validation record, validation email or renewal is produced, and no DNS, HTTP or email system is contacted.",
-		"ValidationMethod, IdempotencyToken, CertificateAuthorityArn (private issuance), ManagedBy and other key algorithms are refused; ImportCertificate (private keys), ExportCertificate, GetCertificate, RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501.",
-		"ListCertificates returns every stored certificate in creation order; its Includes, CertificateStatuses, SortBy and SortOrder members are refused.",
-		"RemoveTagsFromCertificate is not implemented because its key/value removal list has no catalog tag binding; AddTagsToCertificate and ListTagsForCertificate are.",
+		"A certificate requested without CertificateAuthorityArn is public: it stays PENDING_VALIDATION with no key pair, certificate body, domain validation record, validation email or renewal, and no DNS, HTTP or email system is contacted. Nothing local could issue it truthfully, so GetCertificate and ExportCertificate answer RequestInProgressException for it.",
+		"A certificate requested with the CertificateAuthorityArn of an ACTIVE local Private CA authority in the same Region is issued at once: a real key pair (RSA_2048, EC_prime256v1 or EC_secp384r1, of the same algorithm family as the authority's key) is generated, the authority signs an end-entity certificate valid for 395 days (a simulator choice, not an ACM value), and the certificate is Type PRIVATE and Status ISSUED. The issuer is the local simulator authority; the certificate is not trusted outside the simulator, the authority's ACM permission grant is not modeled, and the issuance is not recorded in the authority.",
+		"ValidationMethod, IdempotencyToken, DomainValidationOptions, ManagedBy, Options on a private certificate, and the key algorithms RSA_1024, RSA_3072, RSA_4096 and EC_secp521r1 on a request are refused; RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501. RenewalEligibility is always INELIGIBLE and InUseBy is always empty: no renewal and no association with another service is simulated or observed.",
+		"ImportCertificate parses one PEM certificate, an unencrypted PEM private key and an optional chain, and stores them with the key unencrypted in the team database. It requires a certificate valid now, a non-empty issuer, a common name or DNS subject alternative name, a key of RSA 1024, 2048, 3072 or 4096 bits or ECDSA P-256, P-384 or P-521 that matches the private key, and a signature of the same algorithm family as its key, an OCSP URL of at most 1000 characters, and a chain in which each certificate signed the one before it (at most 10 certificates). Replacing a certificate with CertificateArn is refused.",
+		"GetCertificate returns the stored certificate and chain. ExportCertificate returns the certificate, its chain and the private key encrypted as PKCS #8 (PBES2, PBKDF2-HMAC-SHA256 with 100000 iterations, AES-256-CBC) with a passphrase of ASCII characters other than #, $ and %; the certificate then reports Exported true; only private certificates issued by the simulator are exported, and imported certificates are refused.",
+		"ListCertificates lists RSA_1024 and RSA_2048 certificates unless Includes.keyTypes names other algorithms, and applies CertificateStatuses. An ISSUED certificate past its NotAfter on the engine clock reads as EXPIRED in DescribeCertificate, ListCertificates and the CertificateStatuses filter, without a stored change or a background task; GetCertificate and ExportCertificate still return it. Includes.keyUsage, extendedKeyUsage, exportOption and managedBy, SortBy and SortOrder are refused. UpdateCertificateOptions applies only to public requests; Options.Export is stored but never consulted.",
+		"RemoveTagsFromCertificate removes a tag by key, or only when a supplied value matches; AddTagsToCertificate and ListTagsForCertificate are bound.",
 		"PutAccountConfiguration stores ExpiryEvents on every call; its idempotency token is accepted but no earlier result is replayed, and no expiry event is ever emitted.",
 	},
-}
-
-// certificateRequest refuses request members whose official effect is
-// issuance or key generation the simulator does not perform.
-func certificateRequest(input map[string]any) error {
-	if _, ok := input["CertificateAuthorityArn"]; ok {
-		return Failure("InvalidParameterException", "Private certificate issuance through ACM Private CA is not performed by the simulator.")
-	}
-	if _, ok := input["ManagedBy"]; ok {
-		return Failure("InvalidParameterException", "Certificates managed by another service are not supported by the simulator.")
-	}
-	if algorithm, ok := input["KeyAlgorithm"].(string); ok && algorithm != "RSA_2048" {
-		return Failure("InvalidParameterException", "The simulator stores only RSA_2048 certificate requests.")
-	}
-	return nil
 }
 
 var acmPCA = &Service{
@@ -216,43 +207,55 @@ var shield = &Service{
 	Model: "shield", Title: "AWS Shield", IAMPrefix: "shield", Issues: []int{271}, Global: true,
 	Resources: []*Resource{
 		// One protection per protected resource: the resource ARN is the
-		// unique name, the protection ID the identifier.
+		// unique name, the protection ID the identifier. The limit covers the
+		// documented 1,000 per resource type, enforced per type by the handler.
 		{Kind: "protection", Shape: "Protection", ID: "uuid", ARN: "arn:{partition}:shield::{account}:protection/{id}",
-			ARNMember: "ProtectionArn", IDMember: "Id", NameMember: "ResourceArn", Unique: true, Limit: 100,
-			Generate: map[string]any{"ProtectionId": "$id"}},
+			ARNMember: "ProtectionArn", IDMember: "Id", NameMember: "ResourceArn", Unique: true, Limit: 6000,
+			Generate: map[string]any{"ProtectionId": "$id", "HealthCheckIds": []any{}}},
 		{Kind: "protectionGroup", Shape: "ProtectionGroup", ID: "name", ARN: "arn:{partition}:shield::{account}:protection-group/{name}",
 			ARNMember: "ProtectionGroupArn", NameMember: "ProtectionGroupId", Unique: true, Limit: 100,
 			Generate: map[string]any{"Members": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateProtection", Kind: Create, Resource: "protection", Check: protectedResource},
-		{Name: "DescribeProtection", Kind: Read, Resource: "protection", Lookup: "ProtectionId"},
-		{Name: "ListProtections", Kind: List, Resource: "protection"},
-		{Name: "DeleteProtection", Kind: Delete, Resource: "protection", Lookup: "ProtectionId"},
-		{Name: "CreateProtectionGroup", Kind: Create, Resource: "protectionGroup", Check: protectionGroupPattern},
-		{Name: "DescribeProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId"},
-		{Name: "ListProtectionGroups", Kind: List, Resource: "protectionGroup"},
-		{Name: "DeleteProtectionGroup", Kind: Delete, Resource: "protectionGroup", Lookup: "ProtectionGroupId"},
+		{Name: "CreateSubscription", Kind: Native, Handle: shieldOp(shieldCreateSubscription)},
+		{Name: "DescribeSubscription", Kind: Native, Handle: shieldOp(shieldDescribeSubscription)},
+		{Name: "GetSubscriptionState", Kind: Native, Handle: shieldOp(shieldGetSubscriptionState)},
+		{Name: "UpdateSubscription", Kind: Native, Handle: shieldOp(shieldUpdateSubscription)},
+		{Name: "DeleteSubscription", Kind: Native, Handle: shieldOp(shieldDeleteSubscription)},
+		{Name: "CreateProtection", Kind: Create, Resource: "protection", Handle: shieldOp(shieldCreateProtection)},
+		{Name: "DescribeProtection", Kind: Read, Resource: "protection", Lookup: "ProtectionId", LookupAlt: []string{"ResourceArn"}, Handle: shieldOp(shieldDescribeProtection)},
+		{Name: "ListProtections", Kind: List, Resource: "protection", Handle: shieldOp(shieldListProtections)},
+		{Name: "DeleteProtection", Kind: Delete, Resource: "protection", Lookup: "ProtectionId", Handle: shieldOp(shieldDelete("Protection", "ProtectionId"))},
+		{Name: "CreateProtectionGroup", Kind: Create, Resource: "protectionGroup", Check: protectionGroupPattern, Handle: shieldOp(shieldCreateProtectionGroup)},
+		{Name: "DescribeProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldDescribeGroup)},
+		{Name: "ListProtectionGroups", Kind: List, Resource: "protectionGroup", Handle: shieldOp(shieldListProtectionGroups)},
+		{Name: "UpdateProtectionGroup", Kind: Update, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Check: protectionGroupPattern, Handle: shieldOp(shieldUpdateProtectionGroup)},
+		{Name: "DeleteProtectionGroup", Kind: Delete, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldDelete("ProtectionGroup", "ProtectionGroupId"))},
+		{Name: "ListResourcesInProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldListResourcesInGroup)},
+		{Name: "ListAttacks", Kind: Native, Handle: shieldOp(shieldListAttacks)},
+		{Name: "DescribeAttack", Kind: Native, Handle: shieldOp(shieldDescribeAttack)},
+		{Name: "DescribeAttackStatistics", Kind: Native, Handle: shieldOp(shieldAttackStatistics)},
+		{Name: "AssociateDRTRole", Kind: Native, Handle: shieldOp(shieldAssociateRole)},
+		{Name: "DisassociateDRTRole", Kind: Native, Handle: shieldOp(shieldDisassociateRole)},
+		{Name: "AssociateDRTLogBucket", Kind: Native, Handle: shieldOp(shieldAssociateBucket)},
+		{Name: "DisassociateDRTLogBucket", Kind: Native, Handle: shieldOp(shieldDisassociateBucket)},
+		{Name: "DescribeDRTAccess", Kind: Native, Handle: shieldOp(shieldDescribeAccess)},
+		{Name: "AssociateProactiveEngagementDetails", Kind: Native, Handle: shieldOp(shieldAssociateProactive)},
+		{Name: "EnableProactiveEngagement", Kind: Native, Handle: shieldOp(shieldSetProactive("ENABLED"))},
+		{Name: "DisableProactiveEngagement", Kind: Native, Handle: shieldOp(shieldSetProactive("DISABLED"))},
+		{Name: "UpdateEmergencyContactSettings", Kind: Native, Handle: shieldOp(shieldUpdateContacts)},
+		{Name: "DescribeEmergencyContactSettings", Kind: Native, Handle: shieldOp(shieldDescribeContacts)},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Protections and protection groups are configuration metadata that behave as if a Shield Advanced subscription exists: no traffic is inspected or mitigated, no attack is detected and no subscription or billing commitment is made.",
-		"Protected resource ARNs must name a supported resource type but are not checked against other services; DescribeProtection looks up by ProtectionId only, and list InclusionFilters are refused.",
-		"Subscriptions, attacks, DRT access, health checks, emergency contacts, proactive engagement, application-layer automatic response and UpdateProtectionGroup return UnknownOperationException with HTTP 501.",
+		"Shield Advanced is local configuration: the subscription (one-year term, AutoRenew), protections, protection groups, response team access, proactive engagement and emergency contacts are stored. No traffic is inspected or mitigated, nobody is billed and nobody is contacted: the Shield Response Team, e-mail addresses and phone numbers are never reached, and the stored role and S3 log bucket names are not resolved or used.",
+		"CreateProtection checks the resource ARN against the simulator's own stores for exactly these types: CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator standard accelerators. A missing resource is InvalidResourceException. Elastic IP allocations and Classic Load Balancers have no native store and are refused with InvalidResourceException. Protections need an active subscription and count against the documented 1,000 per resource type; ListProtections supports the documented InclusionFilters.",
+		"Protection group members are computed when read from the protections that exist: ALL lists every protected resource, BY_RESOURCE_TYPE those of the type, and ARBITRARY the stored Members that are currently protected. At most 100 groups and 1,000 ARBITRARY members are allowed, the documented default quotas.",
+		"No attack ever happens: ListAttacks returns an empty list, DescribeAttack answers every ID with AccessDeniedException as documented for an unknown attack, and DescribeAttackStatistics reports zero attacks for the documented range of midnight UTC one year ago to midnight UTC today.",
+		"DeleteSubscription and changing AutoRenew are refused with LockedSubscriptionException until the term allows them; deleting a subscription removes its protections and groups. Health check association and application layer automatic response depend on Route 53 health checks and WAF web ACLs the simulator cannot verify and return UnknownOperationException with HTTP 501.",
 	},
-}
-
-// shieldResource matches the resource types Shield Advanced can protect.
-var shieldResource = regexp.MustCompile(`^arn:aws:(cloudfront::\d{12}:distribution/|route53:::hostedzone/|globalaccelerator::\d{12}:accelerator/|ec2:[a-z0-9-]+:\d{12}:eip-allocation/eipalloc-|elasticloadbalancing:[a-z0-9-]+:\d{12}:loadbalancer/)[A-Za-z0-9/_.-]+$`)
-
-// protectedResource refuses ARNs of resource types Shield cannot protect.
-func protectedResource(input map[string]any) error {
-	if arn, _ := input["ResourceArn"].(string); !shieldResource.MatchString(arn) {
-		return Failure("InvalidResourceException", "ResourceArn must name a CloudFront distribution, Route 53 hosted zone, Global Accelerator accelerator, Elastic IP allocation or load balancer.")
-	}
-	return nil
 }
 
 // protectionGroupPattern applies the documented rule that Members belong to
@@ -285,11 +288,23 @@ var verifiedPermissions = &Service{
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "PutSchema", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "GetSchema", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "CreatePolicy", Kind: Native, Handle: (*request).vpOperation, Check: vpCheckPolicyDefinition},
+		{Name: "UpdatePolicy", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "GetPolicy", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "DeletePolicy", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "ListPolicies", Kind: Native, Handle: (*request).vpOperation},
+		{Name: "BatchGetPolicy", Kind: Native, Handle: (*request).vpOperation, Action: "GetPolicy"},
+		{Name: "IsAuthorized", Kind: Native, Handle: (*request).vpOperation, Check: vpCheckIsAuthorized},
+		{Name: "BatchIsAuthorized", Kind: Native, Handle: (*request).vpOperation, Action: "IsAuthorized", Check: vpCheckBatch},
 	},
 	Bounds: []string{
-		"Policy stores are configuration metadata: no Cedar policy, template, schema or identity source is stored and no authorization request is evaluated.",
-		"IsAuthorized, IsAuthorizedWithToken, their batch forms, policies, policy templates, schemas and identity sources return UnknownOperationException with HTTP 501.",
-		"deletionProtection ENABLED is refused; GetPolicyStore always includes tags, and deleting a missing policy store returns ResourceNotFoundException instead of succeeding.",
+		"A schema is stored per policy store. Only the Cedar JSON subset of namespaces with entityTypes (memberOfTypes only) and actions (memberOf only) is accepted; attribute shapes, tags, common types, appliesTo and annotations are refused. In STRICT mode a policy is accepted only if every entity type and action it names is declared (a store without a schema rejects all policies); attribute and operator type checking is not performed. Requests that supply entities are checked against a stored schema.",
+		"Static policies are stored per policy store and evaluated by a bounded Cedar evaluator written for the simulator: permit and forbid; principal and resource scopes ==, in, is and is-in; action scopes ==, in and in-list; when and unless clauses with boolean, long and string literals, sets, records, entity references, attribute access, has, like, is, in, ==, !=, <, <=, >, >=, &&, ||, !, unary minus, + - *, if-then-else and contains, containsAll and containsAny. Annotations, template slots, extension types and functions (ip, decimal, datetime, duration), tags and every other construct are refused when the policy is created or updated, never stored.",
+		"IsAuthorized and BatchIsAuthorized follow Cedar semantics: a satisfied forbid denies, otherwise a satisfied permit allows, otherwise the request is denied by default. Determining policies are the satisfied policies of the winning effect; a policy that raises an evaluation error is not satisfied and is reported in errors. Principal, action and resource are required; entities carry attributes and parents; context is a contextMap; cedarJson entities and context, entity tags and extension-typed values are refused. The wording of error descriptions is the simulator's own.",
+		"Policy templates, template-linked policies, identity sources and the token operations IsAuthorizedWithToken and BatchIsAuthorizedWithToken return UnknownOperationException with HTTP 501 (CreatePolicy refuses templateLinked definitions). Local limits, not the Amazon Verified Permissions quotas: 200 policies per store, 100000 bytes of schema, 1000 entities per request and 16 MiB of policies and schemas per team.",
+		"deletionProtection ENABLED is refused; GetPolicyStore always includes tags, and deleting a missing policy store returns ResourceNotFoundException instead of succeeding. Deleting a policy store deletes its schema and policies.",
 	},
 }
 
