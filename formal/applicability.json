@@ -123,7 +123,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "bad939ef44d3217a4de49cc28574a2c8f21cd25d2904effbcf216a686f7b7a2d",
+      "sha256": "3f58815f2b5bb3edb2cf7d387e1064609b4960726c2eebcff00ae9d9af295242",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SavingsPlanPurchase model with its properties, limits, scope and mutants.",
       "models": []
@@ -375,7 +375,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "87eea6ebcb4d893c1be1ce3d1aae90b8daa9f570546c1e3ef360494e9d7f887a",
+      "sha256": "7affe61fdafd95f8af1378264b6320a45b09f5a489e85437b70a58fe882b8680",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SavingsPlanPurchase base invariants, required mutants and source scope.",
       "models": []
