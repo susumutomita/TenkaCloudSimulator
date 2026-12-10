@@ -329,6 +329,13 @@
   "title": "Amazon Comprehend"
  },
  {
+  "model": "comprehendmedical",
+  "official": 26,
+  "operations": 20,
+  "protocol": "json",
+  "title": "Amazon Comprehend Medical"
+ },
+ {
   "model": "config",
   "official": 97,
   "operations": 10,
@@ -376,6 +383,13 @@
   "operations": 11,
   "protocol": "json",
   "title": "AWS Data Pipeline"
+ },
+ {
+  "model": "datasync",
+  "official": 53,
+  "operations": 17,
+  "protocol": "json",
+  "title": "AWS DataSync"
  },
  {
   "model": "datazone",
@@ -630,6 +644,13 @@
   "title": "Amazon GuardDuty"
  },
  {
+  "model": "health",
+  "official": 14,
+  "operations": 6,
+  "protocol": "json",
+  "title": "AWS Health"
+ },
+ {
   "model": "healthlake",
   "official": 13,
   "operations": 7,
@@ -810,6 +831,13 @@
   "operations": 19,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
+ },
+ {
+  "model": "marketplace-catalog",
+  "official": 13,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Marketplace Catalog Service"
  },
  {
   "model": "mediaconnect",
@@ -1265,6 +1293,13 @@
   "operations": 11,
   "protocol": "json",
   "title": "Amazon Translate"
+ },
+ {
+  "model": "trustedadvisor",
+  "official": 11,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Trusted Advisor"
  },
  {
   "model": "verifiedpermissions",
