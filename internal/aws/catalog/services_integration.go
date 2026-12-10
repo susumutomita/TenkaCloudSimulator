@@ -223,13 +223,13 @@ var mwaa = &Service{
 	Resources: []*Resource{
 		{Kind: "environment", Shape: "Environment", ID: "name", ARN: "arn:{partition}:airflow:{region}:{account}:environment/{name}",
 			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 10,
-			Generate: map[string]any{"Status": "CREATING", "CreatedAt": "$now"}},
+			Generate: map[string]any{"Status": "CREATING", "CreatedAt": "$now"}, InitDocument: mwaaInit},
 	},
 	Ops: []Op{
-		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: airflowCapacity},
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: func(input map[string]any) error { return mwaaValidate(input, input) }},
 		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "Name"},
 		{Name: "ListEnvironments", Kind: List, Resource: "environment", ListValue: "Name"},
-		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "Name", Check: airflowCapacity, Merged: func(document, _ map[string]any) error { return airflowCapacity(document) },
+		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "Name", Check: func(input map[string]any) error { return mwaaValidate(input, input) }, Merged: mwaaMerged, CheckReplacement: mwaaTransition, Accept: []string{"WorkerReplacementStrategy"},
 			Fields: []string{"ExecutionRoleArn", "AirflowConfigurationOptions", "AirflowVersion", "DagS3Path", "EnvironmentClass", "LoggingConfiguration",
 				"MaxWorkers", "MinWorkers", "MaxWebservers", "MinWebservers", "PluginsS3Path", "PluginsS3ObjectVersion", "RequirementsS3Path",
 				"RequirementsS3ObjectVersion", "Schedulers", "SourceBucketArn", "StartupScriptS3Path", "StartupScriptS3ObjectVersion",
@@ -240,9 +240,12 @@ var mwaa = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Environments are configuration metadata and stay CREATING: no Airflow scheduler, worker, web server, VPC endpoint or log group is provisioned, and DAG, plugin, requirement and startup-script paths in S3 are not read.",
-		"CreateCliToken, CreateWebLoginToken, InvokeRestApi and PublishMetrics return UnknownOperationException with HTTP 501; no WebserverUrl or service-linked role is assigned.",
-		"UpdateEnvironment cannot change NetworkConfiguration or WorkerReplacementStrategy. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Environments are configuration metadata and stay CREATING: no Airflow scheduler, worker, web server, VPC endpoint or log group is provisioned, and DAG, plugin, requirement and startup-script paths in S3 are not read. No DAG run exists: the official API has no operation that lists or creates DAG runs, which live in Airflow and are reached only through InvokeRestApi.",
+		"CreateCliToken, CreateWebLoginToken, InvokeRestApi and PublishMetrics return UnknownOperationException with HTTP 501; no WebserverUrl, ServiceRoleArn, VPC endpoint service or Celery queue is assigned.",
+		"Create and update refuse AirflowVersion values outside the current API reference (2.7.2, 2.8.1, 2.9.2, 2.10.1, 2.10.3, 2.11.0, 3.0.6; the pinned model lists an older set, the user guide lists newer versions such as 3.3.1 that the API reference does not and they are refused, and deprecations cannot be told apart), EnvironmentClass values outside the documented list, MinWorkers and MaxWorkers above 25 and MinWebservers and MaxWebservers above 5 (the default service quotas, which AWS can raise; the simulator keeps the defaults), Schedulers below 1 or other than 2 to 5 on a larger-than-micro class, web server counts other than 2 to 5 on a larger-than-micro class, and any worker, web server or scheduler count above 1 on mw1.micro, which does not scale. A rule is applied to the members a request supplies, so a row written by an earlier release stays readable and updatable. UpdateEnvironment refuses an AirflowVersion change to another major version (for example 2.x to 3.x); the simulator does not model deprecated versions, so any listed version of the same major version is accepted, up or down. Up to 10 environments exist per Region; the separate quota of 5 mw1.xlarge or mw1.2xlarge environments is not enforced.",
+		"CreateEnvironment stores the latest AirflowVersion of that list (3.0.6) when none is sent, and a Schedulers count only when the class decides it (1 for mw1.micro, 2 for another class); EnvironmentClass has no documented default and stays absent.",
+		"KmsKey must be an enabled customer managed key of the account and Region in the native KMS service, by key ID, key/<id> or key ARN; aliases are refused. ExecutionRoleArn, SourceBucketArn, subnets and security groups are checked for shape only, not against the native IAM, S3 or EC2 stores.",
+		"UpdateEnvironment cannot change NetworkConfiguration. It records LastUpdate with CreatedAt and the supplied WorkerReplacementStrategy but no Status, because nothing applies the update. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
 	},
 }
 

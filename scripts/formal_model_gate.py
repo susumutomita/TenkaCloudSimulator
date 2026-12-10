@@ -9108,3 +9108,35 @@ REQUIRED_SOURCE_SCOPES['MQBrokerLifecycle'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that time never advances.
+BASE_MODELS.add('MWAAEnvironmentRules')
+BASE_INVARIANTS['MWAAEnvironmentRules'] = {
+    'TypeOK',
+    'CapacityOrdered',
+    'ClassSchedulers',
+    'FailedWriteFrame',
+    'RegionIsolation',
+    'RegionLimit',
+    'StatusStaysCreating',
+    'DeleteRemoves',
+    'VersionFamilyStable',
+}
+REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
+    'IgnoreCapacityOrder',
+    'AcceptTwoSchedulersOnMicro',
+    'CommitDeniedWrite',
+    'CommitAfterStorageFailure',
+    'ReplaceExistingName',
+    'WriteOtherRegion',
+    'ExceedRegionLimit',
+    'AdvanceStatusWithTime',
+    'DeleteKeepsRow',
+    'AllowMajorVersionChange',
+}
+REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
+    'internal/aws/catalog/mwaa.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/semantics.go',
+}

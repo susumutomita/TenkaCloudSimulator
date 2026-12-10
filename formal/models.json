@@ -52655,6 +52655,146 @@
           "expect_invariant": "ConfigurationInUse"
         }
       ]
+    },
+    {
+      "id": "MWAAEnvironmentRules",
+      "model": "formal/MWAAEnvironmentRules.tla",
+      "config": "formal/MWAAEnvironmentRules.cfg",
+      "bounds": "Two Regions, two environment names, a limit of one environment per Region, a worker range that is ordered or inverted, scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), create, update and delete each with an authorization and a storage outcome, a time step that changes nothing, and a reopen step.",
+      "properties": [
+        "TypeOK",
+        "CapacityOrdered",
+        "ClassSchedulers",
+        "FailedWriteFrame",
+        "RegionIsolation",
+        "RegionLimit",
+        "StatusStaysCreating",
+        "DeleteRemoves",
+        "VersionFamilyStable"
+      ],
+      "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
+      "source_scope": [
+        "internal/aws/catalog/mwaa.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/semantics.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreCapacityOrder",
+          "edits": [
+            {
+              "old": "/\\ Valid(ord,cls,sch)",
+              "new": "/\\ (cls=\"micro\" => sch=1)",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "CapacityOrdered"
+        },
+        {
+          "id": "AcceptTwoSchedulersOnMicro",
+          "edits": [
+            {
+              "old": "Valid(ord,cls,sch) == ord /\\ (cls=\"micro\" => sch=1)",
+              "new": "Valid(ord,cls,sch) == ord",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassSchedulers"
+        },
+        {
+          "id": "CommitDeniedWrite",
+          "edits": [
+            {
+              "old": "okDelete == allowed /\\ durable /\\ exists",
+              "new": "okDelete == durable /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okUpdate == allowed /\\ durable /\\ exists",
+              "new": "okUpdate == allowed /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplaceExistingName",
+          "edits": [
+            {
+              "old": "okCreate == allowed /\\ durable /\\ ~exists /\\",
+              "new": "okCreate == allowed /\\ durable /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "WriteOtherRegion",
+          "edits": [
+            {
+              "old": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged]",
+              "new": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged, ![Other(r)][n]=merged]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "ExceedRegionLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live(env,r) \\ {n}) < Limit",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RegionLimit"
+        },
+        {
+          "id": "AdvanceStatusWithTime",
+          "edits": [
+            {
+              "old": "/\\ env'=env\n",
+              "new": "/\\ env'=[r \\in Regions |-> [n \\in Names |-> IF ~env[r][n].on THEN Absent ELSE [env[r][n] EXCEPT !.status=\"AVAILABLE\"]]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusStaysCreating"
+        },
+        {
+          "id": "DeleteKeepsRow",
+          "edits": [
+            {
+              "old": "[] OTHER -> [env EXCEPT ![r][n]=Absent]",
+              "new": "[] OTHER -> env",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemoves"
+        },
+        {
+          "id": "AllowMajorVersionChange",
+          "edits": [
+            {
+              "old": "okUpdate == allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "okUpdate == allowed /\\ durable /\\ exists /\\ Valid(",
+              "count": 1
+            },
+            {
+              "old": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ Valid(",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionFamilyStable"
+        }
+      ]
     }
   ]
 }
