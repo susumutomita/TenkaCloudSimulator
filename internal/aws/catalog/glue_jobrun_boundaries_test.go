@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -747,5 +748,54 @@ func TestGlueFailedOutputWriteLeavesNoPartialObject(t *testing.T) {
 	}
 	if g.runCount() != 1 {
 		t.Fatalf("runs %d", g.runCount())
+	}
+}
+
+func TestGlueJobRunStoreFaultFailsTheStartAndRecordsNothing(t *testing.T) {
+	// A fault of the object store that is not a modeled object failure (a
+	// broken disk, not a missing object) fails StartJobRun as an internal error
+	// and undoes everything the run did, including what the store wrote.
+	for name, write := range map[string]bool{"source read": false, "target write": true} {
+		t.Run(name, func(t *testing.T) {
+			g := newGlueRunHarness(t)
+			g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+			inject(t, g.db, "CREATE TABLE glue_probe(v INTEGER)")
+			g.engine.cfg.GlueObject = func(ctx context.Context, tx *sql.Tx, r GlueObjectRequest) ([]byte, error) {
+				if r.Write != write {
+					return g.s3.hook(ctx, tx, r)
+				}
+				if _, err := tx.ExecContext(ctx, "INSERT INTO glue_probe VALUES(1)"); err != nil {
+					return nil, err
+				}
+				return nil, errors.New("object store unavailable")
+			}
+			g.job(glueVisualJob("glue-role"))
+			expect(t, g.start(map[string]any{"JobName": "visual"}), 500, "InternalServiceException")
+			var probe int
+			if err := g.db.QueryRow("SELECT count(*) FROM glue_probe").Scan(&probe); err != nil || probe != 0 {
+				t.Fatalf("store writes kept: %d %v", probe, err)
+			}
+			if g.runCount() != 0 || len(g.s3.written()) != 0 {
+				t.Fatalf("runs %d, written %v", g.runCount(), g.s3.written())
+			}
+			if list := g.json1("glue", "GetJobRuns", map[string]any{"JobName": "visual"}); len(list.body["JobRuns"].([]any)) != 0 {
+				t.Fatalf("lists %s", list.raw)
+			}
+		})
+	}
+}
+
+func TestGlueJobRunRefusesAStoredMappingEntryThatIsNotAnObject(t *testing.T) {
+	g := newGlueRunHarness(t)
+	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+	document := `{"Name":"damaged","JobMode":"VISUAL","Role":"glue-role","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://in/fruit.csv"],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["A"],"Mapping":["id"]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["B"],"Path":"s3://out/p","Format":"csv"}}}}`
+	inject(t, g.db, fmt.Sprintf("INSERT INTO aws_catalog_resources VALUES('glue','us-east-1','job','','damaged','damaged','arn:aws:glue:us-east-1:000000000000:job/damaged',%s,'{}',777,1)", sqlQuote(document)))
+	r := g.start(map[string]any{"JobName": "damaged"})
+	expect(t, r, 400, "InvalidInputException")
+	if !strings.Contains(r.raw, "Mapping entries must be objects.") {
+		t.Fatalf("message %s", r.raw)
+	}
+	if g.runCount() != 0 || g.s3.count() != 0 {
+		t.Fatal("refused start changed state")
 	}
 }
