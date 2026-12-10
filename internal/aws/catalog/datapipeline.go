@@ -86,11 +86,11 @@ var dataPipeline = &Service{
 	},
 	Bounds: []string{
 		"A pipeline holds one definition this simulator can run: a Default object (scheduleType ondemand and a local IAM role that trusts datapipeline.amazonaws.com), two S3DataNode objects (filePath s3://bucket/key, s3EncryptionType NONE) and one CopyActivity (input, output and workerGroup local-copy). Any other object type, field or reference is reported as a validation error: ValidatePipelineDefinition and PutPipelineDefinition return errored=true with the messages, PutPipelineDefinition keeps the definition as the latest version and ActivatePipeline refuses it with InvalidRequestException. No EC2 or EMR resource, task runner, schedule, precondition, parameter, expression, shell command, SNS notification or retry exists.",
-		"ActivatePipeline records one run of the copy and returns an empty body. The run starts 2 seconds later, evaluated on the first read of the pipeline at or after that time: there is no background worker. It copies the whole current version of the input object to the output key with the permissions of the Default role only (s3:GetObject on the input, s3:PutObject on the output), in one SQLite transaction with the run record. A missing, deleted, multipart, over 8 MiB, NUL-containing or non-UTF-8 input, a bucket in another Region, a role that is gone, replaced, untrusted or denied, or a full local store makes the run FAILED with a message and leaves the output as it was. Text with CRLF or other bytes the copy would have to alter is also refused. Reactivating a pipeline cancels a run that has not started. A run is never in the RUNNING state.",
-		"DeactivatePipeline with cancelActive true (the default) cancels the run that has not started. With cancelActive false that run still executes when due and the pipeline is DEACTIVATING until it has. Deactivating a pipeline that was never activated is refused with InvalidRequestException; deactivating an INACTIVE pipeline succeeds. DeletePipeline removes the pipeline, its definitions and its run history at once, cancelling a run that has not started, and leaves every S3 object. Afterwards the pipeline is PipelineNotFoundException everywhere: PipelineDeletedException is never returned.",
+		"ActivatePipeline records one run of the copy and returns an empty body. The run starts 2 seconds later and is executed by the first DescribePipelines, QueryObjects, DescribeObjects, ActivatePipeline, DeactivatePipeline or DeletePipeline of that pipeline at or after that time, evaluated against the engine clock: there is no background worker, and GetPipelineDefinition and ListPipelines do not run it. It copies the whole current version of the input object to the output key with the permissions of the Default role only (s3:GetObject on the input, s3:PutObject on the output), in one SQLite transaction with the run record; the copy runs inside a savepoint that is rolled back on any refusal, so a FAILED run leaves S3 exactly as it was. A missing, deleted, multipart, over 8 MiB, NUL-containing or non-UTF-8 input, a bucket in another Region, a role that is gone, replaced, untrusted or denied, or a full local store makes the run FAILED with a message and leaves the output as it was. Text with CRLF or other bytes the copy would have to alter is also refused. Reactivating a pipeline cancels a run that has not started. A run is never in the RUNNING state.",
+		"DeactivatePipeline with cancelActive true (the default) cancels the run that has not started. With cancelActive false that run still executes when due and the pipeline is DEACTIVATING until it has. Deactivating a pipeline that was never activated is refused with InvalidRequestException; deactivating an INACTIVE pipeline succeeds. DeletePipeline first runs a run that is already due, then removes the pipeline, its definitions and its run history, cancelling only a run that has not started yet, and leaves every S3 object. Afterwards the pipeline is PipelineNotFoundException everywhere: PipelineDeletedException is never returned.",
 		"QueryObjects and DescribeObjects serve COMPONENT objects from the active definition, INSTANCE objects (one per run, id @<activity>_run<n>) and ATTEMPT objects (one per run that executed or failed, id @<activity>_run<n>_Attempt=1). Only the CopyActivity has instances and attempts. A query takes up to ten selectors and supports name and @status with EQ, @componentParent and @instanceParent with REF_EQ; other fields and operators are refused with InvalidRequestException. QueryObjects limit defaults to 100. DescribeObjects takes up to 25 ids, an unknown id is InvalidRequestException and evaluateExpressions has no effect because definitions hold no expressions.",
 		"DescribePipelines returns the @pipelineState (PENDING, SCHEDULED, DEACTIVATING or INACTIVE), @accountId and uniqueId fields and the description. @userId, tags and a FINISHED pipeline state are not served. ListPipelines returns 25 pipelines per page (the simulator's choice; AWS documents no size) with a hasMoreResults flag and a marker bound to the Region. At most 100 pipelines per Region (documented quota) and 100 runs per pipeline (the simulator's retention bound; ActivatePipeline then refuses with InvalidRequestException until the pipeline is deleted) are kept. The simulator picks the pipeline identifier format df- followed by 19 characters.",
-		"CreatePipeline repeated with the same name and uniqueId in a Region returns the first pipelineId and changes nothing; the pair is free again after DeletePipeline. Tags, parameterObjects, parameterValues and a startTimestamp that would matter are not supported: tags and parameters are refused with InvalidRequestException, and startTimestamp is accepted and ignored because AWS does not use it for on-demand pipelines. A field with both or neither of stringValue and refValue, or an empty string or empty reference value, and more than 100 objects are refused with InvalidRequestException and change nothing. More than 50 fields or 15360 bytes in an object are validation errors. Authorization uses exactly the datapipeline actions the service authorization reference lists for each operation (no iam:PassRole check): the role is checked when the pipeline is defined, activated and run.",
+		"CreatePipeline repeated with the same name and uniqueId in a Region returns the first pipelineId and changes nothing; the pair is free again after DeletePipeline. Tags, parameterObjects, parameterValues and a startTimestamp that would matter are not supported: tags and parameters are refused with InvalidRequestException, and startTimestamp is accepted and ignored because AWS does not use it for on-demand pipelines. A field with both or neither of stringValue and refValue is refused with InvalidRequestException and changes nothing. An empty string value and more than 100 objects are reported as validation errors with errored=true (as the PutPipelineDefinition reference lists them) and the definition is not saved; a pipeline-level error has no id. An object id or name over 256 bytes is a validation error. More than 50 fields or 15360 bytes in an object are validation errors. Authorization uses the datapipeline actions the service authorization reference lists for each operation. In addition, as the simulator's reading of the Developer Guide (which grants iam:PassRole on the roles Data Pipeline needs), PutPipelineDefinition and ActivatePipeline check iam:PassRole on the role the Default object names, before any write and outside the store transaction; ValidatePipelineDefinition and a Put that is not saved do not. The role is also checked when the pipeline is defined and run. The copy uses the Default role field; the AWS resourceRole, Task Runner and EC2 resources do not exist.",
 		"AddTags, RemoveTags, EvaluateExpression, GetAccountLimits, PollForTask, PutAccountLimits, ReportTaskProgress, ReportTaskRunnerHeartbeat, SetStatus and SetTaskStatus are not implemented and answer HTTP 501 UnknownOperationException. Access to a pipeline without the datapipeline action is AccessDeniedException (HTTP 403).",
 	},
 }
@@ -273,6 +273,22 @@ func dpIssueList(issues []dpIssue) []any {
 	return out
 }
 
+// dpPassRole checks iam:PassRole on the role the Default object names. It runs
+// before any write and outside the store transaction.
+func (q *request) dpPassRole(objects []dpObject) error {
+	for _, o := range objects {
+		if o.ID != dpDefaultObjectID {
+			continue
+		}
+		for _, f := range o.Fields {
+			if f.Key == "role" && f.String != nil && *f.String != "" {
+				return q.authorizeAction("iam:PassRole", "arn:aws:iam::"+q.e.cfg.Account+":role/"+*f.String)
+			}
+		}
+	}
+	return nil
+}
+
 func dpValidatePut(q *request) (map[string]any, error) {
 	for _, member := range []string{"parameterObjects", "parameterValues"} {
 		if list, _ := q.input[member].([]any); len(list) != 0 {
@@ -283,9 +299,15 @@ func dpValidatePut(q *request) (map[string]any, error) {
 	if err := q.authorize(q.dpARN(id)); err != nil {
 		return nil, err
 	}
-	objects, err := parseDPObjects(q.input["pipelineObjects"])
+	objects, blocking, err := parseDPObjects(q.input["pipelineObjects"])
 	if err != nil {
 		return nil, err
+	}
+	store := q.op.Name == "PutPipelineDefinition"
+	if store && len(blocking) == 0 {
+		if err = q.dpPassRole(objects); err != nil {
+			return nil, err
+		}
 	}
 	tx, err := q.dpBegin()
 	if err != nil {
@@ -296,11 +318,13 @@ func dpValidatePut(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	issues, _, _, err := q.dpAssess(tx, objects)
-	if err != nil {
-		return nil, err
+	issues := blocking
+	if len(blocking) == 0 {
+		if issues, _, _, err = q.dpAssess(tx, objects); err != nil {
+			return nil, err
+		}
 	}
-	if q.op.Name == "PutPipelineDefinition" {
+	if store && len(blocking) == 0 {
 		raw, err := json.Marshal(objects)
 		if err != nil {
 			return nil, err
@@ -374,6 +398,12 @@ func dpGetDefinition(q *request) (map[string]any, error) {
 
 func dpDescribePipelines(q *request) (map[string]any, error) {
 	ids := dpStrings(q.input["pipelineIds"])
+	if len(ids) == 0 {
+		if err := q.authorize("*"); err != nil {
+			return nil, err
+		}
+		return nil, dpFail("InvalidRequestException", "Name at least one pipeline identifier.")
+	}
 	if len(ids) > 25 {
 		return nil, dpFail("InvalidRequestException", "At most 25 pipeline identifiers can be described at once.")
 	}
@@ -538,6 +568,11 @@ func (q *request) dpExecute(tx *sql.Tx, p *dpPipeline, no int64, definition, rol
 	if q.e.cfg.DataPipelineCopy == nil {
 		return "FAILED", "This simulator has no local S3 store attached.", "", "", nil
 	}
+	// A refused copy must leave S3 exactly as it was: the bridge may already
+	// have removed the output's null version before the store refused it.
+	if _, err = tx.ExecContext(q.ctx, "SAVEPOINT dp_copy"); err != nil {
+		return "", "", "", "", err
+	}
 	result, err := q.e.cfg.DataPipelineCopy(q.ctx, tx, DataPipelineCopyRequest{
 		Region: q.region, Role: plan.Role, RoleID: roleID,
 		InputBucket: plan.InputBucket, InputKey: plan.InputKey, OutputBucket: plan.OutputBucket, OutputKey: plan.OutputKey,
@@ -545,6 +580,12 @@ func (q *request) dpExecute(tx *sql.Tx, p *dpPipeline, no int64, definition, rol
 	})
 	var problem *DataPipelineProblem
 	if errors.As(err, &problem) {
+		if _, err = tx.ExecContext(q.ctx, "ROLLBACK TO dp_copy"); err != nil {
+			return "", "", "", "", err
+		}
+		if _, err = tx.ExecContext(q.ctx, "RELEASE dp_copy"); err != nil {
+			return "", "", "", "", err
+		}
 		message = problem.Message
 		if len(message) > 1000 {
 			message = message[:1000]
@@ -552,6 +593,9 @@ func (q *request) dpExecute(tx *sql.Tx, p *dpPipeline, no int64, definition, rol
 		return "FAILED", message, "", "", nil
 	}
 	if err != nil {
+		return "", "", "", "", err
+	}
+	if _, err = tx.ExecContext(q.ctx, "RELEASE dp_copy"); err != nil {
 		return "", "", "", "", err
 	}
 	return "FINISHED", "", result.InputVersion, result.OutputVersion, nil
@@ -565,6 +609,18 @@ func dpActivate(q *request) (map[string]any, error) {
 	if err := q.authorize(q.dpARN(id)); err != nil {
 		return nil, err
 	}
+	// The role named by the definition read now must be passable by the
+	// caller. The transaction below acts on that same definition only.
+	checked, err := q.dpLookup(q.e.store.db, id)
+	if err != nil {
+		return nil, err
+	}
+	if !checked.hasLatest {
+		return nil, dpFail("InvalidRequestException", "Pipeline %s has no definition; call PutPipelineDefinition first.", id)
+	}
+	if err = q.dpPassRole(checked.latestObjects); err != nil {
+		return nil, err
+	}
 	tx, err := q.dpBegin()
 	if err != nil {
 		return nil, err
@@ -574,11 +630,11 @@ func dpActivate(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Latest != checked.Latest {
+		return nil, &fault{kind: "conflict", message: "The pipeline definition changed while it was being activated; retry."}
+	}
 	if err = q.dpSettle(tx, &p); err != nil {
 		return nil, err
-	}
-	if !p.hasLatest {
-		return nil, dpFail("InvalidRequestException", "Pipeline %s has no definition; call PutPipelineDefinition first.", id)
 	}
 	issues, _, role, err := q.dpAssess(tx, p.latestObjects)
 	if err != nil {
@@ -668,15 +724,16 @@ func dpDelete(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(q.ctx, "DELETE FROM aws_dp_pipelines WHERE region=? AND id=?", q.region, id)
+	p, err := q.dpLookup(tx, id)
 	if err != nil {
 		return nil, err
 	}
-	if n, err := result.RowsAffected(); err != nil || n == 0 {
-		if err != nil {
-			return nil, err
-		}
-		return nil, dpNotFound(id)
+	// A run that is already due has happened: settle it before the history goes.
+	if err = q.dpSettle(tx, &p); err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(q.ctx, "DELETE FROM aws_dp_pipelines WHERE seq=?", p.Seq); err != nil {
+		return nil, err
 	}
 	if err = q.commitMutation(tx); err != nil {
 		return nil, err

@@ -9153,7 +9153,7 @@ BASE_INVARIANTS['DataPipelineCopyRun'] = {
     'FinishedCopiesOnce',
     'RoleGate',
     'ExecutedOnlyWhenDue',
-    'PeerFrame',
+    'PassRoleRequired',
 }
 REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
     'ActivateInvalidDefinition',
@@ -9164,7 +9164,7 @@ REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
     'FailedRunWritesOutput',
     'WriteTwice',
     'IgnoreRolePermission',
-    'ExecuteTouchesPeerRegion',
+    'ActivateWithoutPassRole',
 }
 REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'internal/aws/catalog/datapipeline.go',
@@ -9177,6 +9177,7 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'internal/aws/catalog/services.go',
     'internal/aws/datapipeline_bridge.go',
     'internal/aws/datapipeline_bridge_test.go',
+    'internal/aws/datapipeline_run_test.go',
     'internal/server/web/app.js',
     'test/e2e/catalog_fixtures/datapipeline.json',
     'test/e2e/datapipeline_copy.py',

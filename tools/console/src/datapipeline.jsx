@@ -62,7 +62,10 @@ export default function DataPipelinePanel({region, request, onPending}) {
     const ids = pages.flatMap(page => page.ids || []);
     const described = [];
     for (const group of batches(ids)) described.push(await call('DescribeObjects', {pipelineId: id, objectIds: group}, signal));
-    setRuns(runRows(described));
+    const attemptPages = (await collectPages(marker => call('QueryObjects', {pipelineId: id, sphere: 'ATTEMPT', ...(marker ? {marker} : {})}, signal))).pages;
+    const attemptDescribed = [];
+    for (const group of batches(attemptPages.flatMap(page => page.ids || []))) attemptDescribed.push(await call('DescribeObjects', {pipelineId: id, objectIds: group}, signal));
+    setRuns(runRows(described, attemptDescribed));
   }
   const refresh = () => run(async signal => {
     await loadRows(signal);
@@ -128,7 +131,8 @@ export default function DataPipelinePanel({region, request, onPending}) {
             {id: 'id', header: t('Instance', 'インスタンス'), cell: item => item.id, minWidth: 200},
             {id: 'status', header: t('Status', 'ステータス'), cell: item => <StatusIndicator type={stateType(item.status)}>{item.status}</StatusIndicator>, minWidth: 140},
             {id: 'scheduled', header: t('Scheduled start', '開始予定'), cell: item => item.scheduled, minWidth: 180},
-            {id: 'ended', header: t('Ended', '終了'), cell: item => item.ended || '-', minWidth: 180}]}/>
+            {id: 'ended', header: t('Ended', '終了'), cell: item => item.ended || '-', minWidth: 180},
+            {id: 'error', header: t('Failure', '失敗の理由'), cell: item => item.error || '-', minWidth: 240}]}/>
       </SpaceBetween>}
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
     </SpaceBetween>

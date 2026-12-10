@@ -50,7 +50,7 @@ test('run rows read status and times from the described instances', () => {
   const rows = runRows([{pipelineObjects: [{id: '@Copy_run1', fields: [
     {key: '@status', stringValue: 'FINISHED'}, {key: '@scheduledStartTime', stringValue: '2026-12-10T12:00:02'},
     {key: '@componentParent', refValue: 'Copy'}]}]}]);
-  assert.deepEqual(rows, [{id: '@Copy_run1', status: 'FINISHED', scheduled: '2026-12-10T12:00:02', ended: ''}]);
+  assert.deepEqual(rows, [{id: '@Copy_run1', status: 'FINISHED', scheduled: '2026-12-10T12:00:02', ended: '', error: ''}]);
   assert.equal(fieldValue([{key: 'x', refValue: 'Copy'}], 'x'), 'Copy');
   assert.equal(fieldValue(undefined, 'x'), '');
 });
@@ -74,4 +74,16 @@ test('states map to indicator types', () => {
   assert.equal(stateType('CANCELED'), 'stopped');
   assert.equal(stateType('DEACTIVATING'), 'in-progress');
   assert.equal(stateType(''), 'pending');
+});
+
+test('a failed run shows the errorMessage of its own attempt only', () => {
+  const instances = [{pipelineObjects: [
+    {id: '@Copy_run1', fields: [{key: '@status', stringValue: 'FAILED'}]},
+    {id: '@Copy_run2', fields: [{key: '@status', stringValue: 'FINISHED'}]}]}];
+  const attempts = [{pipelineObjects: [{id: '@Copy_run1_Attempt=1', fields: [
+    {key: '@instanceParent', refValue: '@Copy_run1'}, {key: 'errorMessage', stringValue: 'The input object does not exist.'}]}]}];
+  const rows = runRows(instances, attempts);
+  assert.equal(rows[0].error, 'The input object does not exist.');
+  assert.equal(rows[1].error, '');
+  assert.equal(runRows(instances)[0].error, '');
 });

@@ -18,6 +18,7 @@ const (
 	dpMaxObjectBytes  = 15360 // documented quota: UTF-8 bytes per object
 	dpWorkerGroup     = "local-copy"
 	dpMaxKeyBytes     = 1024
+	dpMaxIdentifier   = 256     // documented quota: bytes per identifier
 	dpMaxCopyBytes    = 8 << 20 // the local S3 object limit
 	dpDefaultObjectID = "Default"
 )
@@ -64,15 +65,18 @@ func (f dpField) value() string {
 }
 
 // parseDPObjects converts the decoded pipelineObjects list. The shape decoder
-// has already enforced member types, lengths and required members. It refuses
-// what a stored definition could not represent faithfully: a field that holds
-// both or neither of its values, an empty value, or more objects than the
-// documented quota.
-func parseDPObjects(value any) ([]dpObject, error) {
+// has already enforced member types, lengths and required members. A field
+// that holds both or neither of its values is refused outright. The cases
+// the PutPipelineDefinition reference lists as validation errors that keep
+// the definition from being saved (an empty string value, more objects than
+// the quota) come back as blocking issues: the caller reports them with
+// errored=true and stores nothing.
+func parseDPObjects(value any) ([]dpObject, []dpIssue, error) {
 	list, _ := value.([]any)
 	if len(list) > dpMaxObjects {
-		return nil, invalid("A pipeline can hold at most %d objects.", dpMaxObjects)
+		return nil, []dpIssue{{Messages: []string{fmt.Sprintf("A pipeline can hold at most %d objects.", dpMaxObjects)}}}, nil
 	}
+	var blocking []dpIssue
 	objects := make([]dpObject, 0, len(list))
 	for _, item := range list {
 		m, _ := item.(map[string]any)
@@ -85,12 +89,13 @@ func parseDPObjects(value any) ([]dpObject, error) {
 			r, hasRef := fm["refValue"].(string)
 			switch {
 			case hasString && hasRef:
-				return nil, invalid("Field %q of object %q sets both stringValue and refValue; use one.", field.Key, object.ID)
+				return nil, nil, invalid("Field %q of object %q sets both stringValue and refValue; use one.", field.Key, object.ID)
 			case !hasString && !hasRef:
-				return nil, invalid("Field %q of object %q has no stringValue or refValue.", field.Key, object.ID)
-			case hasString && s == "":
-				return nil, invalid("Field %q of object %q has an empty string value.", field.Key, object.ID)
+				return nil, nil, invalid("Field %q of object %q has no stringValue or refValue.", field.Key, object.ID)
 			case hasString:
+				if s == "" {
+					blocking = append(blocking, dpIssue{ID: object.ID, Messages: []string{fmt.Sprintf("Field %q has an empty string value.", field.Key)}})
+				}
 				field.String = &s
 			default:
 				field.Ref = &r
@@ -99,7 +104,7 @@ func parseDPObjects(value any) ([]dpObject, error) {
 		}
 		objects = append(objects, object)
 	}
-	return objects, nil
+	return objects, blocking, nil
 }
 
 func dpObjectJSONBytes(o dpObject) int {
@@ -140,6 +145,9 @@ func dpCheckStructure(objects []dpObject) ([]dpIssue, *dpPlan) {
 	var nodes, activities []dpObject
 	hasDefault := false
 	for _, o := range objects {
+		if len(o.ID) > dpMaxIdentifier || len(o.Name) > dpMaxIdentifier {
+			add(o.ID, "An object id and name can be at most %d bytes.", dpMaxIdentifier)
+		}
 		if len(o.Fields) > dpMaxFields {
 			add(o.ID, "An object can hold at most %d fields.", dpMaxFields)
 		}

@@ -37472,12 +37472,12 @@
       "format": "esm"
     },
     "src/datapipeline.mjs": {
-      "bytes": 3823,
+      "bytes": 4161,
       "imports": [],
       "format": "esm"
     },
     "src/datapipeline.jsx": {
-      "bytes": 9973,
+      "bytes": 10476,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45865,10 +45865,10 @@
           "bytesInOutput": 5436
         },
         "src/datapipeline.jsx": {
-          "bytesInOutput": 7166
+          "bytesInOutput": 7488
         },
         "src/datapipeline.mjs": {
-          "bytesInOutput": 1741
+          "bytesInOutput": 1888
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3649
@@ -46210,7 +46210,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3598409
+      "bytes": 3598878
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

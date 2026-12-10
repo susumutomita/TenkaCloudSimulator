@@ -52800,19 +52800,19 @@
       "id": "DataPipelineCopyRun",
       "model": "formal/DataPipelineCopyRun.tla",
       "config": "formal/DataPipelineCopyRun.cfg",
-      "bounds": "One pipeline Region and a peer Region, one run slot with at most two activations, a valid or invalid definition, the engine clock reaching the start time or not, source availability and role permission as independent outcomes, cancellation before the run starts.",
+      "bounds": "One pipeline run slot with at most two activations, a valid or invalid definition, an iam:PassRole decision on the named role, the engine clock reaching the start time or not, source availability and role permission as independent outcomes, cancellation before the run starts.",
       "properties": [
         "TypeOK",
         "InvalidNeverActivates",
+        "PassRoleRequired",
         "NoEarlyCopy",
         "UnsuccessfulLeavesOutput",
         "CanceledNeverCopies",
         "FinishedCopiesOnce",
         "RoleGate",
-        "ExecutedOnlyWhenDue",
-        "PeerFrame"
+        "ExecutedOnlyWhenDue"
       ],
-      "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/datapipeline.go",
         "internal/aws/catalog/datapipeline_definition.go",
@@ -52832,15 +52832,16 @@
         "tools/console/test/datapipeline.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/datapipeline_run_test.go"
       ],
       "mutants": [
         {
           "id": "ActivateInvalidDefinition",
           "edits": [
             {
-              "old": "Activate == /\\ defValid /\\ acts<2",
-              "new": "Activate == /\\ TRUE /\\ acts<2",
+              "old": "Activate == /\\ defValid /\\ passOk",
+              "new": "Activate == /\\ TRUE /\\ passOk",
               "count": 1
             }
           ],
@@ -52850,8 +52851,8 @@
           "id": "CopyAtActivation",
           "edits": [
             {
-              "old": "UNCHANGED <<defValid,out,writes,lastSrc,lastPerm,peer>>",
-              "new": "/\\ out'=\"new\" /\\ UNCHANGED <<defValid,writes,lastSrc,lastPerm,peer>>",
+              "old": "UNCHANGED <<defValid,passOk,out,writes,lastSrc,lastPerm>>",
+              "new": "/\\ out'=\"new\" /\\ UNCHANGED <<defValid,passOk,writes,lastSrc,lastPerm>>",
               "count": 1
             }
           ],
@@ -52883,8 +52884,8 @@
           "id": "CancelStillCopies",
           "edits": [
             {
-              "old": "UNCHANGED <<defValid,due,out,before,writes,base,acts,lastSrc,lastPerm,peer>>",
-              "new": "out'=\"new\" /\\ UNCHANGED <<defValid,due,before,writes,base,acts,lastSrc,lastPerm,peer>>",
+              "old": "UNCHANGED <<defValid,passOk,due,out,before,writes,base,acts,lastSrc,lastPerm>>",
+              "new": "out'=\"new\" /\\ UNCHANGED <<defValid,passOk,due,before,writes,base,acts,lastSrc,lastPerm>>",
               "count": 1
             }
           ],
@@ -52924,15 +52925,15 @@
           "expect_invariant": "RoleGate"
         },
         {
-          "id": "ExecuteTouchesPeerRegion",
+          "id": "ActivateWithoutPassRole",
           "edits": [
             {
-              "old": "UNCHANGED <<defValid,due,before,base,acts,canceled,peer>>",
-              "new": "/\\ peer'=\"new\" /\\ UNCHANGED <<defValid,due,before,base,acts,canceled>>",
+              "old": "Activate == /\\ defValid /\\ passOk /\\ acts<2",
+              "new": "Activate == /\\ defValid /\\ TRUE /\\ acts<2",
               "count": 1
             }
           ],
-          "expect_invariant": "PeerFrame"
+          "expect_invariant": "PassRoleRequired"
         }
       ]
     }

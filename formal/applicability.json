@@ -18,28 +18,28 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "720f1bf7c64b152b9760810f1fa4233faa943b6cab696828727261307403d1b8",
+      "sha256": "1421e792ad753f3b0453839e492806a2db21f327e8652882bca28024fabcd6dd",
       "disposition": "documentation",
       "reason": "Regenerated service table for the AWS Data Pipeline bound.",
       "models": []
     },
     {
       "path": "docs/aws-datapipeline.md",
-      "sha256": "3bb466277e66fce154a5ae117d282393e316e4494ddfe3dd2e824b45f989aca4",
+      "sha256": "7786b0c2309160fdc7c3b48e0d5d19ee02fc694c5132b3ea784d9d9522c6aea2",
       "disposition": "documentation",
       "reason": "Documents the AWS Data Pipeline operations, definition rules, run semantics, limits and unverified choices.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e7b9ecb9802bb9c5f0f099dba891ec384b5dde89528822f57d353858d5842ead",
+      "sha256": "ebc10ed629559d43970059c6ea6610b7b58d921c187600c7d3cf26c30585a816",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for AWS Data Pipeline.",
       "models": []
     },
     {
       "path": "formal/DataPipelineCopyRun.cfg",
-      "sha256": "fbe077e2f7252c7038818bc629c1ac01240bc577be8cbe95bb62baebb3341f5d",
+      "sha256": "1603fc0c8b59942fce807071c2284e95352926ed771961b26ef4784174bb0dbf",
       "disposition": "modeled",
       "reason": "#66: The finite model and its configuration for the AWS Data Pipeline run workflow.",
       "models": [
@@ -48,21 +48,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "formal/DataPipelineCopyRun.tla",
-      "sha256": "f67341db1d0715ddd1f3ddae73ac93ab1bffb71b12d260f18771c80ad9d87be7",
+      "sha256": "131f3a9f64e92d694bd612990c8886503794de89da4d801c3534c22ed506b00d",
       "disposition": "modeled",
       "reason": "#66: The finite model and its configuration for the AWS Data Pipeline run workflow.",
       "models": [
@@ -71,28 +71,28 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "8bdc1d67e985aacef14350d7e98458d799609657a32a14bc21479462b8f9a37e",
+      "sha256": "4efd5076c2b973a6f1d2bd34296881de0ea52117b156de5216f7b276a04285ae",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataPipelineCopyRun model and its mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/datapipeline.go",
-      "sha256": "24bc3a0ac78517e40e6ebfd2b4c81ecd48e6a55427e725388c96edcc9c77fd1b",
+      "sha256": "6b20479e137db72cf9de8c1fff7c66fe752ac685a9fbd15df73f898e2a1b45cf",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -101,21 +101,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/datapipeline_definition.go",
-      "sha256": "09cc797fa20b7f0c7f894a0768ad8de64189e82310176298250ef94b02b65926",
+      "sha256": "683550c92b7869b91af04b3e629d66a64652d0b9d0fe3a1cfc31ae30b2f6d97d",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -124,21 +124,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/datapipeline_test.go",
-      "sha256": "7a9dc05fb0d0f4326a5aae54a2007ce610954de0851739f5d2195dbc82653bcd",
+      "sha256": "a10bf9d60d627aafae77303c505d9907cc9f609235f4fca07ec88e5e904f34ed",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -147,15 +147,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -866,15 +866,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -889,15 +889,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -1405,15 +1405,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -2019,15 +2019,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -2168,15 +2168,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -2191,15 +2191,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -2214,21 +2214,44 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/datapipeline_run_test.go",
+      "sha256": "b316c3eb4f88659bad20f55f9084da6055fc5ca99769928a79286d0add75ba08",
+      "disposition": "modeled",
+      "reason": "#66: Tests the Data Pipeline run on the real S3 and IAM tables: a refused copy on a full store leaves the output, and iam:PassRole is required with a real identity policy.",
+      "models": [
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/datapipeline.json",
-      "sha256": "ed8627001a52c269b8b0b732a37f0d11b84f0e50a2ef9214532f81a556fe89e8",
+      "sha256": "da4827b53055b412477d2018063e3c15bb3273839f487701e2afef04e9b2e6f0",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the AWS Data Pipeline bound.",
       "models": []
@@ -3801,7 +3824,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "90512b42a5af2de084921bac863461f3188ff876e676f0bb339a5b3d8ddf0504",
+      "sha256": "91cb51473a65081bdec8c2ab88171ebae72c884a1ebb762ab8d878fa87958b6c",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -4958,21 +4981,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6f879ecf0fd945c2c238f38d5ee116e8e071e599d5bd103f9c9f1a508019430f",
+      "sha256": "df7d300ec8589f1b62f6285a6668977da83db84fbdb4bb72f7caece06b4878d7",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataPipelineCopyRun invariants, mutants and source scope in the gate.",
       "models": []
@@ -4995,15 +5018,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -5018,21 +5041,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "490ff0b8e2bb9f193371ec358e8edfd92295a93752a2c62b5bd3bd3b74ad709e",
+      "sha256": "463e2f7d0dcf6d4536ac52d8131e7904539414869e2b61de17897e55da99e106",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -5460,21 +5483,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "dd51e36aef76c593817db58c08abaca7191ab84f25cba151ce7fd84dbb219ae5",
+      "sha256": "a0bdecbe4518e59bec39abb42acb4a91382e4a268feb2a9150176d72883eaf48",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -5902,15 +5925,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -6437,21 +6460,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/src/datapipeline.jsx",
-      "sha256": "7155983399860c4fc07db799058905afd3147c70a24294abf03dcb70f1612e7d",
+      "sha256": "cb1e2ff763b318d03d5bc9ddba15af8ac62f5e90b04c18bd814be6aea0984873",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -6460,21 +6483,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/src/datapipeline.mjs",
-      "sha256": "5057e1c0b4e0705fcd47fc06539bfb7fbf2febe083690206f3a08efbdabc5a85",
+      "sha256": "a45f5a4651340ed322e39b46cb110cae0c7746c73f60b7ef86bf049d64bbedc5",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -6483,21 +6506,21 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/test/datapipeline.test.mjs",
-      "sha256": "54e8c737123611556776ea829d0193e3c3e2b54a491cc880411e782211f91305",
+      "sha256": "074ccce4dba66594a1665cc4c040c7adc8513babb75c192285118201f7811251",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [
@@ -6506,15 +6529,15 @@
           "properties": [
             "TypeOK",
             "InvalidNeverActivates",
+            "PassRoleRequired",
             "NoEarlyCopy",
             "UnsuccessfulLeavesOutput",
             "CanceledNeverCopies",
             "FinishedCopiesOnce",
             "RoleGate",
-            "ExecutedOnlyWhenDue",
-            "PeerFrame"
+            "ExecutedOnlyWhenDue"
           ],
-          "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     }

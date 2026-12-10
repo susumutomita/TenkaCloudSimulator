@@ -53,11 +53,16 @@ export function pipelineRows(pages, described) {
   return pages.flatMap(page => page.pipelineIdList || []).map(p => ({id: p.id, name: p.name, state: states.get(p.id) || ''}));
 }
 
-/** Instances of a pipeline in run order with their status and failure text. */
-export function runRows(described) {
+/**
+ * Instances of a pipeline in run order with their status, times and, for a run that executed and
+ * failed, the failure text of its attempt (matched by the attempt's @instanceParent).
+ */
+export function runRows(described, attempts = []) {
+  const failures = new Map(attempts.flatMap(page => page.pipelineObjects || [])
+    .map(o => [fieldValue(o.fields, '@instanceParent'), fieldValue(o.fields, 'errorMessage')]));
   return described.flatMap(page => page.pipelineObjects || []).map(o => ({
     id: o.id, status: fieldValue(o.fields, '@status'), scheduled: fieldValue(o.fields, '@scheduledStartTime'),
-    ended: fieldValue(o.fields, '@actualEndTime')
+    ended: fieldValue(o.fields, '@actualEndTime'), error: failures.get(o.id) || ''
   }));
 }
 

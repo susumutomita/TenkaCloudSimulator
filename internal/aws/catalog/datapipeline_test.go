@@ -253,12 +253,16 @@ func TestDataPipelineDefinitionValidation(t *testing.T) {
 	expect(t, d.put(id, neither), 400, "InvalidRequestException")
 	empty := goodObjects()
 	empty[1].(map[string]any)["fields"].([]any)[0] = sv("type", "")
-	expect(t, d.put(id, empty), 400, "InvalidRequestException")
+	if r := d.put(id, empty); r.status != 200 || r.body["errored"] != true || !strings.Contains(r.raw, "empty string value") {
+		t.Fatalf("empty value: %s", r.raw)
+	}
 	many := make([]any, 101)
 	for i := range many {
 		many[i] = map[string]any{"id": fmt.Sprint("o", i), "name": "n", "fields": []any{}}
 	}
-	expect(t, d.put(id, many), 400, "InvalidRequestException")
+	if r := d.put(id, many); r.status != 200 || r.body["errored"] != true || !strings.Contains(r.raw, "at most 100 objects") || strings.Contains(r.raw, `"id"`) {
+		t.Fatalf("over quota: %s", r.raw)
+	}
 	expect(t, d.call("PutPipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects(), "parameterValues": []any{map[string]any{"id": "a", "stringValue": "b"}}}), 400, "InvalidRequestException")
 	expect(t, d.call("PutPipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects(), "parameterObjects": []any{map[string]any{"id": "a", "attributes": []any{}}}}), 400, "InvalidRequestException")
 	expect(t, d.call("PutPipelineDefinition", map[string]any{"pipelineId": id}), 400, "InvalidRequestException")
@@ -657,7 +661,7 @@ func TestDataPipelineStructureHelpers(t *testing.T) {
 	if _, ok := dpPlanOf(nil); ok {
 		t.Fatal("empty definition planned")
 	}
-	objects, err := parseDPObjects(goodObjects())
+	objects, _, err := parseDPObjects(goodObjects())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +678,7 @@ func TestDataPipelineStructureHelpers(t *testing.T) {
 	if issues, _ := dpCheckStructure(noDefault); len(issues) == 0 {
 		t.Fatal("missing Default accepted")
 	}
-	if _, err := parseDPObjects([]any{map[string]any{"id": "a", "name": "a", "fields": []any{map[string]any{"key": "k"}}}}); err == nil {
+	if _, _, err := parseDPObjects([]any{map[string]any{"id": "a", "name": "a", "fields": []any{map[string]any{"key": "k"}}}}); err == nil {
 		t.Fatal("empty field accepted")
 	}
 }
@@ -813,5 +817,78 @@ func TestDataPipelineProblemReadsAsItsMessage(t *testing.T) {
 	var err error = &DataPipelineProblem{Message: "reason"}
 	if err.Error() != "reason" {
 		t.Fatal(err)
+	}
+}
+
+func TestDataPipelinePassRoleIsCheckedBeforeAnyWrite(t *testing.T) {
+	d := newDPHarness(t)
+	id := d.create("pass")
+	arn := "arn:aws:iam::000000000000:role/PipelineRole"
+	d.policy.deny["iam:PassRole "+arn] = true
+	before := d.dump()
+	expect(t, d.put(id, goodObjects()), 403, "AccessDeniedException")
+	if d.dump() != before {
+		t.Fatal("a refused PutPipelineDefinition stored something")
+	}
+	// A definition that is not saved needs no PassRole: validation stores nothing.
+	r := d.call("ValidatePipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects()})
+	expect(t, r, 200, "")
+	delete(d.policy.deny, "iam:PassRole "+arn)
+	expect(t, d.put(id, goodObjects()), 200, "")
+	d.policy.deny["iam:PassRole "+arn] = true
+	before = d.dump()
+	expect(t, d.call("ActivatePipeline", map[string]any{"pipelineId": id}), 403, "AccessDeniedException")
+	if d.dump() != before {
+		t.Fatal("a refused ActivatePipeline recorded a run")
+	}
+	delete(d.policy.deny, "iam:PassRole "+arn)
+	expect(t, d.call("ActivatePipeline", map[string]any{"pipelineId": id}), 200, "")
+	// An unrelated denial does not matter, a denial on the named role does.
+	d.policy.deny["iam:PassRole arn:aws:iam::000000000000:role/Other"] = true
+	expect(t, d.call("ActivatePipeline", map[string]any{"pipelineId": id}), 200, "")
+	checked := false
+	for _, call := range d.policy.calls {
+		checked = checked || strings.HasSuffix(call, "iam:PassRole "+arn)
+	}
+	if !checked {
+		t.Fatal("iam:PassRole was never evaluated on the role ARN")
+	}
+}
+
+func TestDataPipelineDeleteSettlesADueRunAndReadsDoNotClaimTo(t *testing.T) {
+	d := newDPHarness(t)
+	id := d.active("settle")
+	d.now = d.now.Add(time.Minute)
+	expect(t, d.call("GetPipelineDefinition", map[string]any{"pipelineId": id}), 200, "")
+	expect(t, d.call("ListPipelines", map[string]any{}), 200, "")
+	if len(d.bridge.copies) != 0 {
+		t.Fatal("GetPipelineDefinition or ListPipelines ran the copy")
+	}
+	expect(t, d.call("DeletePipeline", map[string]any{"pipelineId": id}), 200, "")
+	if len(d.bridge.copies) != 1 {
+		t.Fatalf("a due run was dropped by DeletePipeline: %d copies", len(d.bridge.copies))
+	}
+}
+
+func TestDataPipelineDescribeWithoutIdsIsAuthorizedThenRefused(t *testing.T) {
+	d := newDPHarness(t)
+	expect(t, d.call("DescribePipelines", map[string]any{"pipelineIds": []any{}}), 400, "InvalidRequestException")
+	d.policy.deny["datapipeline:DescribePipelines"] = true
+	expect(t, d.call("DescribePipelines", map[string]any{"pipelineIds": []any{}}), 403, "AccessDeniedException")
+}
+
+func TestDataPipelineIdentifiersAreBoundedAtTheReferenceLimit(t *testing.T) {
+	d := newDPHarness(t)
+	id := d.create("long")
+	o := goodObjects()
+	o[1].(map[string]any)["id"] = strings.Repeat("x", 257)
+	if r := d.put(id, o); r.body["errored"] != true || !strings.Contains(r.raw, "at most 256 bytes") {
+		t.Fatalf("long identifier: %s", r.raw)
+	}
+	o = goodObjects()
+	o[1].(map[string]any)["id"] = strings.Repeat("x", 256)
+	o[3].(map[string]any)["fields"].([]any)[1] = rv("input", strings.Repeat("x", 256))
+	if r := d.put(id, o); r.body["errored"] != false {
+		t.Fatalf("256-byte identifier refused: %s", r.raw)
 	}
 }
