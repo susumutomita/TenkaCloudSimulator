@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -357,9 +358,15 @@ func TestARCWaitPeriodIsEvaluatedAgainstTheEngineClock(t *testing.T) {
 	// A restart keeps the wait: the last change is stored, not a timer.
 	h.reopen()
 	expect(t, h.set(a, "Off"), 400, "ConflictException")
-	// An override skips the wait and still records the change.
+	// An override skips the wait, and the change it makes starts a new wait.
+	h.now = h.now.Add(4999 * time.Millisecond)
 	expect(t, h.set(a, "Off", rule), 200, "")
-	expect(t, h.set(b, "Off"), 400, "ConflictException")
+	h.now = h.now.Add(time.Millisecond)
+	// The first change's wait is over, but the overridden change restarted it.
+	expect(t, h.set(b, "On"), 400, "ConflictException")
+	h.now = h.now.Add(5 * time.Second)
+	expect(t, h.set(a, "On"), 200, "")
+	expect(t, h.set(a, "Off", rule), 200, "")
 	// The clock moving backwards never shortens a wait.
 	h.now = h.now.Add(-time.Hour)
 	expect(t, h.set(b, "Off", rule), 200, "")
@@ -1153,4 +1160,54 @@ func TestARCClientTokenBudgetIsBounded(t *testing.T) {
 	if err.Error() != "boom" {
 		t.Fatal(err)
 	}
+}
+
+func TestARCListsUseTheDocumentedDefaultPageSizes(t *testing.T) {
+	h := newARC(t)
+	var panelID string
+	if err := h.db.QueryRow("SELECT id FROM aws_arc_control_panels WHERE arn=?", h.panel).Scan(&panelID); err != nil {
+		t.Fatal(err)
+	}
+	// Rows are inserted directly: the documented quotas stop the API at 100 per panel.
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<550)
+		INSERT INTO aws_arc_routing_controls SELECT ?||'/routingcontrol/'||printf('%032x',i), printf('%032x',i), ?, printf('c%d',i), 'Off', 100000+i FROM n`, h.panel, h.panel); err != nil {
+		t.Fatal(err)
+	}
+	data := h.dp("ListRoutingControls", map[string]any{})
+	expect(t, data, 200, "")
+	if n := len(data.body["RoutingControls"].([]any)); n != 500 || data.body["NextToken"] == nil {
+		t.Fatalf("data plane default page: %d entries, token %v; the documented default is 500", n, data.body["NextToken"])
+	}
+	control := h.cp("GET", "/controlpanel/"+esc(h.panel)+"/routingcontrols", nil)
+	expect(t, control, 200, "")
+	if n := len(control.body["RoutingControls"].([]any)); n != 100 || control.body["NextToken"] == nil {
+		t.Fatalf("control plane default page: %d entries", n)
+	}
+}
+
+func TestARCTagWritesReadAndWriteInOneTransaction(t *testing.T) {
+	h := newARC(t)
+	created := h.cp("POST", "/controlpanel", map[string]any{"ClusterArn": h.cluster, "ControlPanelName": "t"})
+	panel := str(created.body["ControlPanel"].(map[string]any)["ControlPanelArn"])
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.cp("POST", "/tags/"+esc(panel), map[string]any{"Tags": map[string]any{fmt.Sprintf("k%d", i): "v"}})
+		}()
+	}
+	wg.Wait()
+	got := h.cp("GET", "/tags/"+esc(panel), nil).body["Tags"].(map[string]any)
+	if len(got) != 8 {
+		t.Fatalf("concurrent tag writes lost updates: %v", got)
+	}
+}
+
+func TestARCAcceptsDocumentedIdentifiersOfAnyLength(t *testing.T) {
+	h := newARC(t)
+	// The developer guide's example identifiers are not 32 characters long.
+	example := "arn:aws:route53-recovery-control::000000000000:controlpanel/0123456bbbbbbb0123456bbbbbb0123456/routingcontrol/abcdefg1234567"
+	expect(t, h.cp("GET", "/routingcontrol/"+esc(example), nil), 404, "ResourceNotFoundException")
+	expect(t, h.dp("GetRoutingControlState", map[string]any{"RoutingControlArn": example}), 400, "ResourceNotFoundException")
 }

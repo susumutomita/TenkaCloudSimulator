@@ -2,7 +2,7 @@
 
 Issue #242 asked for routing controls, safety rules and zonal shift state with bounded failover constraints. This page records the decisions behind the part that is implemented: the routing control configuration API (`route53-recovery-control-config`) and the routing control data plane (`route53-recovery-cluster`). Zonal shift is not implemented, so the pull request says "Part of #242".
 
-Both APIs follow the pinned botocore 1.41.6 models. Each team runs its own process, SQLite database and token authority. Both services are global: a request signed for any supported simulator Region reads and changes the same state.
+Both APIs follow the pinned botocore 1.41.6 models. Each team runs its own process, SQLite database and token authority. In AWS the control plane is served only from us-west-2, and the data plane through five Regional cluster endpoints (one per Region, tried in turn). The simulator has one listener per team and both services are global there: a request signed for any supported simulator Region reads and changes the same state, and no endpoint list exists to try.
 
 ## Operations
 
@@ -27,6 +27,11 @@ Both APIs follow the pinned botocore 1.41.6 models. Each team runs its own proce
 
 These were not verified against AWS and are the simulator's reading.
 
+- A routing control starts Off. The documentation gives no initial state; this is the simulator's choice.
+- Control panel names need not be unique, and neither need routing control names.
+- Identifiers inside ARNs may be any 1 to 64 alphanumeric characters (cluster identifiers also allow hyphens), because the model only gives the pattern `^[A-Za-z0-9:.\/_-]*$` and the developer guide's example identifiers are not the 32 hexadecimal characters the simulator generates. A well-formed ARN of an unknown identifier is `ResourceNotFoundException`; other shapes are `ValidationException`.
+- A gating rule may name the same routing control as gating and target control. An assertion rule may be created while it is already violated; it then blocks every request that names one of its controls, even one that changes nothing, until the states satisfy it or the rule is overridden or deleted.
+- ListRoutingControls of the data plane returns up to 500 entries by default, as its model documents. The models document no default for the control plane lists, so the simulator returns 100; both accept 1 to 1000 and refuse more.
 - A blocked update returns `ConflictException` with the blocking rule ARN in `resourceId` and the message. Every blocking rule is named in the message.
 - A gating rule is evaluated over its GatingControls as they were before the request, so one call cannot open a gate and pass it. An assertion rule is evaluated over the states after the request. A rule is consulted only when the request names one of its governed controls (AssertedControls or TargetControls).
 - WaitPeriodMs counts engine-clock milliseconds from the last change of a governed control. Evaluation happens when a request arrives; no background task runs. A restart keeps it. An override skips the wait of the overridden rule.

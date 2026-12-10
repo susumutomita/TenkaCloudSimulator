@@ -37467,12 +37467,12 @@
       "format": "esm"
     },
     "src/arc-routing.mjs": {
-      "bytes": 2738,
+      "bytes": 3442,
       "imports": [],
       "format": "esm"
     },
     "src/arc-routing.jsx": {
-      "bytes": 4357,
+      "bytes": 4646,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44509,10 +44509,10 @@
           "bytesInOutput": 5437
         },
         "src/arc-routing.jsx": {
-          "bytesInOutput": 3535
+          "bytesInOutput": 3846
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1597
+          "bytesInOutput": 1890
         },
         "src/xray-traces.jsx": {
           "bytesInOutput": 6081
@@ -44746,7 +44746,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3480127
+      "bytes": 3480731
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

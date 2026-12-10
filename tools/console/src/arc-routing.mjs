@@ -47,3 +47,19 @@ export async function arcCall(request, region, operation, input, signal) {
   if (!response.ok) throw Error(output.message || output.__type || 'HTTP ' + response.status);
   return output;
 }
+
+// Every page of ListRoutingControls, up to maxPages. A repeated token is an
+// error; a list that is still continuing at the limit is reported as truncated.
+export async function arcListAll(request, region, input, signal, maxPages = 20) {
+  const rows = [], seen = new Set();
+  let token;
+  for (let page = 0; page < maxPages; page++) {
+    const output = await arcCall(request, region, 'ListRoutingControls', token ? {...input, NextToken: token} : input, signal);
+    rows.push(...arcRows(output));
+    token = output.NextToken;
+    if (!token) return {rows, truncated: false};
+    if (seen.has(token)) throw Error('Repeated page token.');
+    seen.add(token);
+  }
+  return {rows, truncated: true};
+}

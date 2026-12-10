@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {arcCall, arcOverrides, arcRequest, arcRows, arcUpdateInput} from '../src/arc-routing.mjs';
+import {arcCall, arcListAll, arcOverrides, arcRequest, arcRows, arcUpdateInput} from '../src/arc-routing.mjs';
 
 const panel = 'arn:aws:route53-recovery-control::000000000000:controlpanel/' + 'a'.repeat(32);
 const control = panel + '/routingcontrol/' + 'b'.repeat(32);
@@ -42,4 +42,25 @@ test('a failed call reports the service message, naming the blocking rule', asyn
   await assert.rejects(arcCall(empty, 'us-east-1', 'ListRoutingControls', {}), /HTTP 500/);
   const ok = async () => ({ok: true, status: 200, text: async () => ''});
   assert.deepEqual(await arcCall(ok, 'us-east-1', 'ListRoutingControls', {}), {});
+});
+
+test('every page is read, a repeated token is an error and a long list is reported truncated', async () => {
+  const row = n => ({RoutingControlArn: panel + '/routingcontrol/' + String(n).repeat(32).slice(0, 32), RoutingControlName: 'n' + n, RoutingControlState: 'Off'});
+  const bodies = [];
+  const paged = async (path, options) => {
+    const input = JSON.parse(options.body); bodies.push(input);
+    const out = input.NextToken ? {RoutingControls: [row(2)]} : {RoutingControls: [row(1)], NextToken: 't1'};
+    return {ok: true, status: 200, text: async () => JSON.stringify(out)};
+  };
+  const all = await arcListAll(paged, 'us-east-1', {});
+  assert.deepEqual(all.rows.map(r => r.name), ['n1', 'n2']);
+  assert.equal(all.truncated, false);
+  assert.equal(bodies[1].NextToken, 't1');
+  const loop = async () => ({ok: true, status: 200, text: async () => JSON.stringify({RoutingControls: [row(1)], NextToken: 'same'})});
+  await assert.rejects(arcListAll(loop, 'us-east-1', {}), /Repeated page token/);
+  let n = 0;
+  const endless = async () => ({ok: true, status: 200, text: async () => JSON.stringify({RoutingControls: [row(1)], NextToken: 't' + n++})});
+  const cut = await arcListAll(endless, 'us-east-1', {}, undefined, 3);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.rows.length, 3);
 });

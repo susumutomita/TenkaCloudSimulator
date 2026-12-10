@@ -26,9 +26,12 @@ const (
 	arcClustersPerAccount = 2
 
 	// Simulator bounds the official model leaves open.
-	arcMaxWaitMs   = 24 * 3600 * 1000
-	arcDefaultPage = 100
-	arcMaxPage     = 1000
+	arcMaxWaitMs = 24 * 3600 * 1000
+	// The data plane documents a default of 500 for ListRoutingControls MaxResults;
+	// the control plane documents none, so the simulator uses 100.
+	arcDefaultPage     = 100
+	arcDataDefaultPage = 500
+	arcMaxPage         = 1000
 )
 
 const arcSchema = `
@@ -60,7 +63,10 @@ func (q *request) arcModel() bool {
 	return q.b.spec.Model == arcConfigModel || q.b.spec.Model == arcClusterModel
 }
 
-var arcARN = regexp.MustCompile(`^arn:aws:route53-recovery-control::[0-9]{12}:(?:cluster/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})|controlpanel/([0-9a-f]{32})(?:/(routingcontrol|safetyrule)/([0-9a-f]{32}))?)$`)
+// Identifiers are documented only by the ARN pattern ^[A-Za-z0-9:.\\/_-]*$ and by
+// example ARNs of other lengths than the ones the simulator generates, so any
+// alphanumeric identifier is syntactically valid and is then looked up.
+var arcARN = regexp.MustCompile(`^arn:aws:route53-recovery-control::[0-9]{12}:(?:cluster/([A-Za-z0-9-]{1,64})|controlpanel/([A-Za-z0-9]{1,64})(?:/(routingcontrol|safetyrule)/([A-Za-z0-9]{1,64}))?)$`)
 
 // arcRef is the syntactic form of one routing control ARN.
 type arcRef struct {
@@ -260,6 +266,9 @@ func (q *request) arcClusterDeleting(tx *sql.Tx, cluster row) error {
 // the operation and the filter scope and continues after the last sequence.
 func (q *request) arcPaging(scope string) (int, int64, error) {
 	limit := arcDefaultPage
+	if q.b.spec.Model == arcClusterModel {
+		limit = arcDataDefaultPage
+	}
 	if v, ok := q.input["MaxResults"]; ok {
 		n, _ := Number(v)
 		if n < 1 || n > arcMaxPage {
@@ -804,39 +813,48 @@ func (q *request) arcTags() (map[string]any, error) {
 	if ref.kind == "safetyrule" {
 		table, label = "aws_arc_safety_rules", "safety rule"
 	}
-	var raw string
-	if err := q.e.store.db.QueryRow("SELECT tags FROM "+table+" WHERE arn=?", arn).Scan(&raw); errors.Is(err, sql.ErrNoRows) {
-		return nil, arcNotFound(label, arn)
-	} else if err != nil {
-		return nil, err
-	}
-	var tags map[string]string
-	if err := arcDecodeTags(raw, &tags); err != nil {
-		return nil, err
-	}
-	if q.op.Kind == ListTags {
-		return map[string]any{"Tags": tags}, nil
-	}
-	if q.op.Kind == Tag {
-		add, err := q.arcTagMap("Tags")
-		if err != nil {
+	read := func(db querier) (map[string]string, error) {
+		var raw string
+		if err := db.QueryRow("SELECT tags FROM "+table+" WHERE arn=?", arn).Scan(&raw); errors.Is(err, sql.ErrNoRows) {
+			return nil, arcNotFound(label, arn)
+		} else if err != nil {
 			return nil, err
 		}
-		for k, v := range add {
-			tags[k] = v
-		}
-	} else {
-		keys, _ := q.input["TagKeys"].([]any)
-		for _, k := range keys {
-			delete(tags, k.(string))
+		var tags map[string]string
+		return tags, arcDecodeTags(raw, &tags)
+	}
+	if q.op.Kind == ListTags {
+		tags, err := read(q.e.store.db)
+		return map[string]any{"Tags": tags}, err
+	}
+	var add map[string]string
+	if q.op.Kind == Tag {
+		var err error
+		if add, err = q.arcTagMap("Tags"); err != nil {
+			return nil, err
 		}
 	}
-	if len(tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
-	}
-	encoded := jsonMarshalTags(tags)
+	// The stored map is read and rewritten in one transaction so concurrent
+	// tag changes cannot overwrite each other.
 	err := q.commit(func(tx *sql.Tx) error {
-		return exactlyOne(tx.Exec("UPDATE "+table+" SET tags=? WHERE arn=?", encoded, arn))
+		tags, err := read(tx)
+		if err != nil {
+			return err
+		}
+		if q.op.Kind == Tag {
+			for k, v := range add {
+				tags[k] = v
+			}
+		} else {
+			keys, _ := q.input["TagKeys"].([]any)
+			for _, k := range keys {
+				delete(tags, k.(string))
+			}
+		}
+		if len(tags) > maxTagsPerResource {
+			return &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+		}
+		return exactlyOne(tx.Exec("UPDATE "+table+" SET tags=? WHERE arn=?", jsonMarshalTags(tags), arn))
 	})
 	return map[string]any{}, err
 }

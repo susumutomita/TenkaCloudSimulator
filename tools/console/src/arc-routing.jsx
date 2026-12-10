@@ -8,13 +8,14 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {arcCall, arcRows, arcUpdateInput} from './arc-routing.mjs';
+import {arcCall, arcListAll, arcUpdateInput} from './arc-routing.mjs';
 
 export default function ArcRoutingControls({region, request, onPending}) {
   const {t} = useLocale();
   const [panel, setPanel] = useState('');
   const [override, setOverride] = useState('');
   const [rows, setRows] = useState([]);
+  const [truncated, setTruncated] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(null);
@@ -27,11 +28,12 @@ export default function ArcRoutingControls({region, request, onPending}) {
     catch (error) {if (active.current === controller) setFeedback({type: 'error', message: error.message});}
     finally {if (active.current === controller) {active.current = null; setBusy(false); onPending(false);}}
   }
-  const load = signal => arcCall(request, region, 'ListRoutingControls', panel.trim() ? {ControlPanelArn: panel.trim()} : {}, signal)
-    .then(output => setRows(arcRows(output)));
+  const load = signal => arcListAll(request, region, panel.trim() ? {ControlPanelArn: panel.trim()} : {}, signal)
+    .then(result => {setRows(result.rows); setTruncated(result.truncated);});
   const change = (arn, state) => run(async signal => {
     await arcCall(request, region, 'UpdateRoutingControlState', arcUpdateInput(arn, state, override), signal);
     await load(signal);
+    setOverride('');
     setFeedback({type: 'success', message: t('Routing control set to ', 'ルーティングコントロールを次の状態にしました：') + state});
   });
   return <Container header={<Header variant="h2" description={t('Reads and changes routing control states under their safety rules.',
@@ -50,6 +52,7 @@ export default function ArcRoutingControls({region, request, onPending}) {
           {id: 'actions', header: t('Actions', 'アクション'), cell: row => <SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy || row.state === 'On'} onClick={() => change(row.arn, 'On')}>{t('Set On', 'On にする')}</Button>
             <Button disabled={busy || row.state === 'Off'} onClick={() => change(row.arn, 'Off')}>{t('Set Off', 'Off にする')}</Button></SpaceBetween>}]}/>
+      {truncated && <Alert type="warning">{t('Only the first pages of routing controls are shown.', 'ルーティングコントロールの先頭のページのみ表示しています。')}</Alert>}
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
     </SpaceBetween>
   </Container>;
