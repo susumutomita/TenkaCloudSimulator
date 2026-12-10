@@ -117,9 +117,9 @@ func TestBudgetsUseDocumentedIAMActions(t *testing.T) {
 }
 
 // First-party descriptors and the reference use serialized wire names, so
-// the console sends and reads what SDKs do (Amazon MQ uses lowerCamel keys).
+// the console sends and reads what SDKs do (Amazon MSK uses lowerCamel keys).
 func TestDescriptorsAndReferenceUseWireNames(t *testing.T) {
-	h := newHarness(t, amazonMQ)
+	h := newHarness(t, msk)
 	d := h.engine.Describe()[0]
 	var create, list OpDescriptor
 	var res ResourceDescriptor
@@ -132,14 +132,14 @@ func TestDescriptorsAndReferenceUseWireNames(t *testing.T) {
 	for _, m := range create.Members {
 		wire[m.Name] = m.LocationName
 	}
-	if wire["Name"] != "name" || wire["EngineType"] != "engineType" {
+	if wire["Name"] != "name" || wire["KafkaVersions"] != "kafkaVersions" {
 		t.Fatalf("create members %v", create.Members)
 	}
 	if list.Items != "configurations" || res.NameWire != "name" || res.ARNWire != "arn" || res.NameMember != "Name" {
 		t.Fatalf("list %+v resource %+v", list, res)
 	}
-	doc, _ := json.Marshal(h.engine.OpenAPI()["mq"])
-	if !strings.Contains(string(doc), `"engineType"`) || strings.Contains(string(doc), `"EngineType":{`) {
+	doc, _ := json.Marshal(h.engine.OpenAPI()["kafka"])
+	if !strings.Contains(string(doc), `"kafkaVersions"`) || strings.Contains(string(doc), `"KafkaVersions":{`) {
 		t.Fatal("the reference must document wire names")
 	}
 }

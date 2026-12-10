@@ -250,7 +250,7 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 	if id := str(configuration.body["id"]); len(id) != 34 || configuration.body["arn"] != "arn:aws:mq:us-east-1:000000000000:configuration:"+id {
 		t.Fatalf("mq configuration %v", configuration.body)
 	}
-	expect(t, h.rest("mq", "POST", "/v1/brokers", map[string]any{"brokerName": "b"}), 501, "UnknownOperationException")
+	expect(t, h.rest("mq", "GET", "/v1/broker-engine-types", nil), 501, "UnknownOperationException")
 
 	expect(t, h.json1("firehose", "CreateDeliveryStream", map[string]any{"DeliveryStreamName": "s", "ExtendedS3DestinationConfiguration": map[string]any{"RoleARN": "arn:aws:iam::000000000000:role/r", "BucketARN": "arn:aws:s3:::b"}}), 200, "")
 	expect(t, h.json1("firehose", "StartDeliveryStreamEncryption", map[string]any{"DeliveryStreamName": "s"}), 200, "")

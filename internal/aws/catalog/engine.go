@@ -172,6 +172,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "mq" {
+			if _, err := db.Exec(mqSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -661,7 +666,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // fail maps a typed failure onto the operation's modeled exception. A nil
