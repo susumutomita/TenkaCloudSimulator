@@ -1,0 +1,720 @@
+package catalog
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+const ibDoc = "name: demo\nschemaVersion: 1.0\nphases:\n  - name: build\n    steps:\n      - name: hello\n        action: ExecuteBash\n        inputs:\n          commands:\n            - echo hello\n"
+
+// ib sends one Image Builder operation. GET and DELETE operations carry their
+// members in the query string; the others carry a JSON body.
+func (h *harness) ib(op string, input map[string]any) reply {
+	h.t.Helper()
+	return h.ibIn("us-east-1", op, input)
+}
+
+func (h *harness) ibIn(region, op string, input map[string]any) reply {
+	h.t.Helper()
+	method := map[string]string{"Get": "GET", "Del": "DELETE", "Lis": "POST", "Tag": "POST", "Unt": "DELETE", "Upd": "PUT", "Imp": "PUT", "Ret": "PUT", "Put": "PUT", "Dis": "PUT"}[op[:3]]
+	switch {
+	case strings.HasPrefix(op, "ListTags"), op == "GetImagePolicy":
+		method = "GET"
+	case op == "ListImageScanFindings":
+		method = "POST"
+	case strings.HasPrefix(op, "Create"), strings.HasPrefix(op, "Start"), strings.HasPrefix(op, "Cancel"):
+		method = "PUT"
+	case strings.HasPrefix(op, "Tag"):
+		method = "POST"
+	}
+	path := "/" + op
+	var body []byte
+	if method == "GET" || method == "DELETE" {
+		query := url.Values{}
+		for k, v := range input {
+			query.Set(k, v.(string))
+		}
+		path += "?" + query.Encode()
+	} else {
+		body, _ = json.Marshal(input)
+	}
+	switch op {
+	case "TagResource", "ListTagsForResource", "UntagResource":
+		path = "/tags/" + url.PathEscape(input["resourceArn"].(string))
+		if op == "TagResource" {
+			body, _ = json.Marshal(map[string]any{"tags": input["tags"]})
+		} else if op == "UntagResource" {
+			path += "?tagKeys=" + strings.Join(input["tagKeys"].([]string), "&tagKeys=")
+		}
+		method = map[string]string{"TagResource": "POST", "ListTagsForResource": "GET", "UntagResource": "DELETE"}[op]
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	sign(req, "imagebuilder", region)
+	return h.do(req)
+}
+
+// ibFixture creates a component, recipe and infrastructure configuration and
+// returns their ARNs.
+func ibFixture(t *testing.T, h *harness) (component, recipe, infra string) {
+	t.Helper()
+	c := h.ib("CreateComponent", map[string]any{"name": "web", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "c1"})
+	expect(t, c, 200, "")
+	component = str(c.body["componentBuildVersionArn"])
+	r := h.ib("CreateImageRecipe", map[string]any{"name": "base", "semanticVersion": "2.1.0", "parentImage": "ami-0123456789abcdef0",
+		"components": []any{map[string]any{"componentArn": component}}, "clientToken": "r1", "tags": map[string]any{"team": "a"}})
+	expect(t, r, 200, "")
+	recipe = str(r.body["imageRecipeArn"])
+	i := h.ib("CreateInfrastructureConfiguration", map[string]any{"name": "infra", "instanceProfileName": "profile", "clientToken": "i1"})
+	expect(t, i, 200, "")
+	infra = str(i.body["infrastructureConfigurationArn"])
+	return
+}
+
+func ibStatus(t *testing.T, h *harness, arn string) string {
+	t.Helper()
+	g := h.ib("GetImage", map[string]any{"imageBuildVersionArn": arn})
+	expect(t, g, 200, "")
+	return str(g.body["image"].(map[string]any)["state"].(map[string]any)["status"])
+}
+
+func TestImageBuilderWireShapes(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	if component != "arn:aws:imagebuilder:us-east-1:000000000000:component/web/1.0.0/1" || recipe != "arn:aws:imagebuilder:us-east-1:000000000000:image-recipe/base/2.1.0" {
+		t.Fatal(component, recipe)
+	}
+	g := h.ib("GetComponent", map[string]any{"componentBuildVersionArn": component})
+	expect(t, g, 200, "")
+	comp := g.body["component"].(map[string]any)
+	if comp["type"] != "BUILD" || comp["platform"] != "Linux" || comp["version"] != "1.0.0" || comp["owner"] != "000000000000" || comp["data"] != ibDoc {
+		t.Fatalf("component: %v", comp)
+	}
+	// A version ARN names its newest build.
+	expect(t, h.ib("GetComponent", map[string]any{"componentBuildVersionArn": strings.TrimSuffix(component, "/1")}), 200, "")
+	rg := h.ib("GetImageRecipe", map[string]any{"imageRecipeArn": recipe})
+	expect(t, rg, 200, "")
+	rec := rg.body["imageRecipe"].(map[string]any)
+	if rec["platform"] != "Linux" || rec["version"] != "2.1.0" || rec["type"] != "AMI" || rec["tags"].(map[string]any)["team"] != "a" {
+		t.Fatalf("recipe: %v", rec)
+	}
+	lc := h.ib("ListComponents", map[string]any{})
+	expect(t, lc, 200, "")
+	versions := lc.body["componentVersionList"].([]any)
+	if len(versions) != 1 || versions[0].(map[string]any)["arn"] != strings.TrimSuffix(component, "/1") {
+		t.Fatalf("components: %s", lc.raw)
+	}
+	lb := h.ib("ListComponentBuildVersions", map[string]any{"componentVersionArn": strings.TrimSuffix(component, "/1")})
+	expect(t, lb, 200, "")
+	if len(lb.body["componentSummaryList"].([]any)) != 1 {
+		t.Fatal(lb.raw)
+	}
+	if lr := h.ib("ListImageRecipes", map[string]any{}); lr.status != 200 || len(lr.body["imageRecipeSummaryList"].([]any)) != 1 {
+		t.Fatal(lr.raw)
+	}
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "nightly", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p1",
+		"description": "d", "imageTestsConfiguration": map[string]any{"imageTestsEnabled": false}})
+	expect(t, pl, 200, "")
+	pg := h.ib("GetImagePipeline", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"])})
+	expect(t, pg, 200, "")
+	p := pg.body["imagePipeline"].(map[string]any)
+	if p["platform"] != "Linux" || p["status"] != "ENABLED" || p["imageRecipeArn"] != recipe || p["name"] != "nightly" {
+		t.Fatalf("pipeline: %v", p)
+	}
+	if lp := h.ib("ListImagePipelines", map[string]any{}); len(lp.body["imagePipelineList"].([]any)) != 1 {
+		t.Fatal(lp.raw)
+	}
+	if li := h.ib("ListInfrastructureConfigurations", map[string]any{}); len(li.body["infrastructureConfigurationSummaryList"].([]any)) != 1 {
+		t.Fatal(li.raw)
+	}
+	start := h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s1"})
+	expect(t, start, 200, "")
+	image := str(start.body["imageBuildVersionArn"])
+	if image != "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/1" {
+		t.Fatal(image)
+	}
+	ig := h.ib("GetImage", map[string]any{"imageBuildVersionArn": image})
+	img := ig.body["image"].(map[string]any)
+	if img["sourcePipelineName"] != "nightly" || img["imageRecipe"].(map[string]any)["name"] != "base" || img["infrastructureConfiguration"].(map[string]any)["name"] != "infra" || img["buildType"] != "USER_INITIATED" {
+		t.Fatalf("image: %v", img)
+	}
+	if _, built := img["outputResources"]; built {
+		t.Fatal("an image without a build must report no output resources")
+	}
+	pi := h.ib("ListImagePipelineImages", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"])})
+	expect(t, pi, 200, "")
+	if len(pi.body["imageSummaryList"].([]any)) != 1 {
+		t.Fatal(pi.raw)
+	}
+	// Tags work through the generic tag operations on every new kind.
+	expect(t, h.ib("TagResource", map[string]any{"resourceArn": component, "tags": map[string]any{"k": "v"}}), 200, "")
+	lt := h.ib("ListTagsForResource", map[string]any{"resourceArn": component})
+	if lt.body["tags"].(map[string]any)["k"] != "v" {
+		t.Fatal(lt.raw)
+	}
+}
+
+func TestImageBuilderLifecycleIsEvaluatedOnRead(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	create := func(token string, extra map[string]any) string {
+		in := map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": token}
+		for k, v := range extra {
+			in[k] = v
+		}
+		r := h.ib("CreateImage", in)
+		expect(t, r, 200, "")
+		return str(r.body["imageBuildVersionArn"])
+	}
+	image := create("a", nil)
+	want := []string{"PENDING", "CREATING", "BUILDING", "TESTING", "DISTRIBUTING", "INTEGRATING", "AVAILABLE", "AVAILABLE"}
+	for i, status := range want {
+		if got := ibStatus(t, h, image); got != status {
+			t.Fatalf("after %d stages: %s, want %s", i, got, status)
+		}
+		h.now = h.now.Add(ibStage)
+	}
+	// A second build of the same recipe is build 2, and the clock moving back is harmless.
+	second := create("b", map[string]any{"imageTestsConfiguration": map[string]any{"imageTestsEnabled": false}})
+	if !strings.HasSuffix(second, "/2.1.0/2") {
+		t.Fatal(second)
+	}
+	h.now = h.now.Add(-time.Hour)
+	if got := ibStatus(t, h, second); got != "PENDING" {
+		t.Fatal(got)
+	}
+	h.now = h.now.Add(time.Hour + 3*ibStage)
+	if got := ibStatus(t, h, second); got != "DISTRIBUTING" {
+		t.Fatalf("tests disabled must skip TESTING: %s", got)
+	}
+	// The state survives a restart because nothing advances in the background.
+	reopened, err := New(h.db, h.engine.cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = reopened
+	if got := ibStatus(t, h, second); got != "DISTRIBUTING" {
+		t.Fatal(got)
+	}
+	h.now = h.now.Add(24 * time.Hour)
+	g := h.ib("GetImage", map[string]any{"imageBuildVersionArn": second})
+	if st := g.body["image"].(map[string]any)["state"].(map[string]any); st["status"] != "AVAILABLE" || !strings.Contains(str(st["reason"]), "no image was built") {
+		t.Fatal(g.raw)
+	}
+	lv := h.ib("ListImages", map[string]any{})
+	expect(t, lv, 200, "")
+	if v := lv.body["imageVersionList"].([]any); len(v) != 1 || v[0].(map[string]any)["arn"] != strings.TrimSuffix(second, "/2") {
+		t.Fatal(lv.raw)
+	}
+	lb := h.ib("ListImageBuildVersions", map[string]any{"imageVersionArn": strings.TrimSuffix(second, "/2")})
+	if len(lb.body["imageSummaryList"].([]any)) != 2 {
+		t.Fatal(lb.raw)
+	}
+}
+
+func TestImageBuilderCancelAndDelete(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	r := h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "a"})
+	image := str(r.body["imageBuildVersionArn"])
+	expect(t, h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": image}), 400, "ResourceDependencyException")
+	cancel := map[string]any{"imageBuildVersionArn": image, "clientToken": "x"}
+	expect(t, h.ib("CancelImageCreation", cancel), 200, "")
+	if got := ibStatus(t, h, image); got != "CANCELLED" {
+		t.Fatal(got)
+	}
+	// The same token replays; a new token on a terminal image is refused.
+	expect(t, h.ib("CancelImageCreation", cancel), 200, "")
+	expect(t, h.ib("CancelImageCreation", map[string]any{"imageBuildVersionArn": image, "clientToken": "y"}), 400, "InvalidRequestException")
+	h.now = h.now.Add(time.Hour)
+	if got := ibStatus(t, h, image); got != "CANCELLED" {
+		t.Fatal("cancellation must outlast the lifecycle clock:", got)
+	}
+	expect(t, h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": image}), 200, "")
+	expect(t, h.ib("GetImage", map[string]any{"imageBuildVersionArn": image}), 400, "InvalidRequestException")
+	// A finished image can be deleted without a cancel.
+	r = h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "b"})
+	h.now = h.now.Add(time.Hour)
+	expect(t, h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": str(r.body["imageBuildVersionArn"])}), 200, "")
+}
+
+func TestImageBuilderRefusalsChangeNothing(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	count := func() string {
+		var n int
+		var seq int64
+		if err := h.db.QueryRow("SELECT count(*), (SELECT next FROM aws_catalog_sequence) FROM aws_catalog_resources").Scan(&n, &seq); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(n, seq)
+	}
+	before := count()
+	comp := func(over map[string]any) map[string]any {
+		in := map[string]any{"name": "other", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "z"}
+		for k, v := range over {
+			in[k] = v
+		}
+		return in
+	}
+	bad := func(doc string) map[string]any { return comp(map[string]any{"data": doc}) }
+	cases := []struct {
+		name string
+		op   string
+		in   map[string]any
+		code string
+	}{
+		{"duplicate component version", "CreateComponent", comp(map[string]any{"name": "web", "clientToken": "dup"}), "ResourceInUseException"},
+		{"uri", "CreateComponent", comp(map[string]any{"uri": "s3://b/k"}), "InvalidRequestException"},
+		{"kms", "CreateComponent", comp(map[string]any{"kmsKeyId": "alias/x"}), "InvalidRequestException"},
+		{"dry run", "CreateComponent", comp(map[string]any{"dryRun": true}), "InvalidRequestException"},
+		{"no data", "CreateComponent", map[string]any{"name": "other", "semanticVersion": "1.0.0", "platform": "Linux", "clientToken": "z"}, "InvalidParameterCombinationException"},
+		{"uppercase name", "CreateComponent", comp(map[string]any{"name": "Other"}), "InvalidRequestException"},
+		{"version node too large", "CreateComponent", comp(map[string]any{"semanticVersion": "1073741824.0.0"}), "InvalidVersionNumberException"},
+		{"leading zero", "CreateComponent", comp(map[string]any{"semanticVersion": "01.0.0"}), "InvalidVersionNumberException"},
+		{"not yaml mapping", "CreateComponent", bad("- a\n- b\n"), "InvalidRequestException"},
+		{"bad schema", "CreateComponent", bad(strings.Replace(ibDoc, "1.0", "2.0", 1)), "InvalidRequestException"},
+		{"no phases", "CreateComponent", bad("schemaVersion: 1.0\nphases: []\n"), "InvalidRequestException"},
+		{"unknown phase name only", "CreateComponent", bad(strings.Replace(ibDoc, "name: build", "name: setup", 1)), "InvalidRequestException"},
+		{"parameters unsupported", "CreateComponent", bad("schemaVersion: 1.0\nparameters:\n  - a: {type: string}\nphases:\n  - name: build\n    steps:\n      - {name: one, action: Reboot, inputs: {}}\n"), "InvalidRequestException"},
+		{"step without inputs", "CreateComponent", bad(strings.Replace(ibDoc, "        inputs:\n          commands:\n            - echo hello\n", "", 1)), "InvalidRequestException"},
+		{"bad onFailure", "CreateComponent", bad(strings.Replace(ibDoc, "action: ExecuteBash", "action: ExecuteBash\n        onFailure: Stop", 1)), "InvalidRequestException"},
+		{"bad timeout", "CreateComponent", bad(strings.Replace(ibDoc, "action: ExecuteBash", "action: ExecuteBash\n        timeoutSeconds: 0", 1)), "InvalidRequestException"},
+		{"bad attempts", "CreateComponent", bad(strings.Replace(ibDoc, "action: ExecuteBash", "action: ExecuteBash\n        maxAttempts: 0", 1)), "InvalidRequestException"},
+		{"unknown step field", "CreateComponent", bad(strings.Replace(ibDoc, "action: ExecuteBash", "action: ExecuteBash\n        loop: {}", 1)), "InvalidRequestException"},
+		{"duplicate step", "CreateComponent", bad(ibDoc + "      - name: hello\n        action: Reboot\n        inputs: {}\n"), "InvalidRequestException"},
+		{"short step name", "CreateComponent", bad(strings.Replace(ibDoc, "name: hello", "name: hi", 1)), "InvalidRequestException"},
+		{"recipe duplicate", "CreateImageRecipe", map[string]any{"name": "base", "semanticVersion": "2.1.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "q"}, "ResourceAlreadyExistsException"},
+		{"recipe wildcard version", "CreateImageRecipe", map[string]any{"name": "wild", "semanticVersion": "1.x.x", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "q"}, "InvalidVersionNumberException"},
+		{"recipe missing component", "CreateImageRecipe", map[string]any{"name": "nc", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": strings.Replace(component, "web", "nope", 1)}}, "clientToken": "q"}, "InvalidRequestException"},
+		{"recipe component parameters", "CreateImageRecipe", map[string]any{"name": "np", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component, "parameters": []any{map[string]any{"name": "a", "value": []any{"b"}}}}}, "clientToken": "q"}, "InvalidRequestException"},
+		{"recipe wildcard component", "CreateImageRecipe", map[string]any{"name": "wc", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": strings.TrimSuffix(component, "/1.0.0/1") + "/1.x.x"}}, "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline schedule", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "q", "schedule": map[string]any{"scheduleExpression": "cron(0 0 * * ? *)"}}, "InvalidRequestException"},
+		{"pipeline workflows", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "q", "executionRole": "role"}, "InvalidRequestException"},
+		{"pipeline scanning", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "q", "imageScanningConfiguration": map[string]any{"imageScanningEnabled": true}}, "InvalidRequestException"},
+		{"pipeline logging", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "q", "loggingConfiguration": map[string]any{"imageLogGroupName": "g"}}, "InvalidRequestException"},
+		{"pipeline container recipe", "CreateImagePipeline", map[string]any{"name": "sch", "containerRecipeArn": "arn:aws:imagebuilder:us-east-1:000000000000:container-recipe/c/1.0.0", "infrastructureConfigurationArn": infra, "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline without recipe", "CreateImagePipeline", map[string]any{"name": "sch", "infrastructureConfigurationArn": infra, "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline missing recipe", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe + "9", "infrastructureConfigurationArn": infra, "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline missing infrastructure", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra + "9", "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline missing distribution", "CreateImagePipeline", map[string]any{"name": "sch", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "distributionConfigurationArn": "arn:aws:imagebuilder:us-east-1:000000000000:distribution-configuration/none", "clientToken": "q"}, "InvalidRequestException"},
+		{"image missing recipe", "CreateImage", map[string]any{"imageRecipeArn": "arn:aws:imagebuilder:us-east-1:000000000000:image-recipe/none/1.0.0", "infrastructureConfigurationArn": infra, "clientToken": "q"}, "InvalidRequestException"},
+		{"image foreign recipe", "CreateImage", map[string]any{"imageRecipeArn": "arn:aws:imagebuilder:eu-west-1:000000000000:image-recipe/base/2.1.0", "infrastructureConfigurationArn": infra, "clientToken": "q"}, "InvalidRequestException"},
+		{"image scanning", "CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "q", "workflows": []any{map[string]any{"workflowArn": "arn:aws:imagebuilder:us-east-1:000000000000:workflow/build/w/1.0.0/1"}}}, "InvalidRequestException"},
+		{"list owner", "ListComponents", map[string]any{"owner": "Amazon"}, "InvalidRequestException"},
+		{"list filters", "ListImages", map[string]any{"filters": []any{map[string]any{"name": "name", "values": []any{"a"}}}}, "InvalidRequestException"},
+		{"list byName", "ListImageRecipes", map[string]any{"byName": true}, "InvalidRequestException"},
+		{"get wildcard", "GetComponent", map[string]any{"componentBuildVersionArn": strings.TrimSuffix(component, "/1.0.0/1") + "/x.x.x"}, "InvalidRequestException"},
+		{"get missing", "GetComponent", map[string]any{"componentBuildVersionArn": strings.Replace(component, "web", "nope", 1)}, "InvalidRequestException"},
+		{"get image missing", "GetImage", map[string]any{"imageBuildVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/9"}, "InvalidRequestException"},
+		{"cancel missing", "CancelImageCreation", map[string]any{"imageBuildVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/9", "clientToken": "q"}, "InvalidRequestException"},
+		{"pipeline images missing", "ListImagePipelineImages", map[string]any{"imagePipelineArn": "arn:aws:imagebuilder:us-east-1:000000000000:image-pipeline/none"}, "ResourceNotFoundException"},
+		{"start missing", "StartImagePipelineExecution", map[string]any{"imagePipelineArn": "arn:aws:imagebuilder:us-east-1:000000000000:image-pipeline/none", "clientToken": "q"}, "ResourceNotFoundException"},
+		{"component in use", "DeleteComponent", map[string]any{"componentBuildVersionArn": component}, "ResourceDependencyException"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := h.ib(c.op, c.in)
+			if r.status < 400 || r.code() != c.code {
+				t.Fatalf("want %s, got %d %s: %s", c.code, r.status, r.code(), r.raw)
+			}
+			if after := count(); after != before {
+				t.Fatalf("a refused call changed state: %s -> %s", before, after)
+			}
+		})
+	}
+	// A pipeline blocks deleting what it uses; deleting the pipeline releases them.
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "pipe", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "pp"})
+	expect(t, pl, 200, "")
+	expect(t, h.ib("DeleteImageRecipe", map[string]any{"imageRecipeArn": recipe}), 400, "ResourceDependencyException")
+	expect(t, h.ib("DeleteInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra}), 400, "ResourceDependencyException")
+	expect(t, h.ib("DeleteImagePipeline", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"])}), 200, "")
+	expect(t, h.ib("DeleteImageRecipe", map[string]any{"imageRecipeArn": recipe}), 200, "")
+	expect(t, h.ib("DeleteComponent", map[string]any{"componentBuildVersionArn": component}), 200, "")
+	expect(t, h.ib("DeleteInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra}), 200, "")
+}
+
+func TestImageBuilderRecipeNeedsOneBuildComponentOfOnePlatform(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	testOnly := strings.Replace(ibDoc, "name: build", "name: test", 1)
+	test := h.ib("CreateComponent", map[string]any{"name": "check", "semanticVersion": "1.0.0", "platform": "Linux", "data": testOnly, "clientToken": "a"})
+	expect(t, test, 200, "")
+	if g := h.ib("GetComponent", map[string]any{"componentBuildVersionArn": str(test.body["componentBuildVersionArn"])}); g.body["component"].(map[string]any)["type"] != "TEST" {
+		t.Fatal(g.raw)
+	}
+	win := h.ib("CreateComponent", map[string]any{"name": "win", "semanticVersion": "1.0.0", "platform": "Windows", "data": ibDoc, "clientToken": "b"})
+	lin := h.ib("CreateComponent", map[string]any{"name": "lin", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "c"})
+	recipe := func(name string, arns ...any) reply {
+		var list []any
+		for _, a := range arns {
+			list = append(list, map[string]any{"componentArn": a})
+		}
+		return h.ib("CreateImageRecipe", map[string]any{"name": name, "semanticVersion": "1.0.0", "parentImage": "p", "components": list, "clientToken": name})
+	}
+	expect(t, recipe("only-test", test.body["componentBuildVersionArn"]), 400, "InvalidRequestException")
+	expect(t, recipe("mixed", win.body["componentBuildVersionArn"], lin.body["componentBuildVersionArn"]), 400, "InvalidRequestException")
+	expect(t, recipe("both", lin.body["componentBuildVersionArn"], test.body["componentBuildVersionArn"]), 200, "")
+	// Deleting a component that a recipe lists by version ARN is refused too.
+	byVersion := h.ib("CreateImageRecipe", map[string]any{"name": "by-version", "semanticVersion": "1.0.0", "parentImage": "p", "clientToken": "v",
+		"components": []any{map[string]any{"componentArn": strings.TrimSuffix(str(win.body["componentBuildVersionArn"]), "/1")}}})
+	expect(t, byVersion, 200, "")
+	expect(t, h.ib("DeleteComponent", map[string]any{"componentBuildVersionArn": str(win.body["componentBuildVersionArn"])}), 400, "ResourceDependencyException")
+	var many []any
+	for i := 0; i < ibMaxComponents+1; i++ {
+		many = append(many, lin.body["componentBuildVersionArn"])
+	}
+	expect(t, recipe("many", many...), 400, "InvalidRequestException")
+}
+
+func TestImageBuilderClientTokens(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	in := map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "same"}
+	first := h.ib("CreateImage", in)
+	expect(t, first, 200, "")
+	again := h.ib("CreateImage", in)
+	if again.raw != first.raw {
+		t.Fatalf("replay differs: %s vs %s", again.raw, first.raw)
+	}
+	in["tags"] = map[string]any{"x": "y"}
+	expect(t, h.ib("CreateImage", in), 400, "IdempotentParameterMismatchException")
+	if l := h.ib("ListImageBuildVersions", map[string]any{"imageVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0"}); len(l.body["imageSummaryList"].([]any)) != 1 {
+		t.Fatal("a replay must not create a second image:", l.raw)
+	}
+	// Tokens are per operation and Region.
+	expect(t, h.ib("CreateComponent", map[string]any{"name": "cmp2", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "same"}), 200, "")
+}
+
+func TestImageBuilderRegionsAreIsolated(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	west := "ap-northeast-1"
+	expect(t, h.ibIn(west, "GetComponent", map[string]any{"componentBuildVersionArn": component}), 400, "InvalidRequestException")
+	expect(t, h.ibIn(west, "GetComponent", map[string]any{"componentBuildVersionArn": strings.Replace(component, "us-east-1", west, 1)}), 400, "InvalidRequestException")
+	expect(t, h.ibIn(west, "CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "w"}), 400, "InvalidRequestException")
+	if l := h.ibIn(west, "ListComponents", map[string]any{}); len(l.body["componentVersionList"].([]any)) != 0 {
+		t.Fatal(l.raw)
+	}
+	// The same name and version can exist in both Regions.
+	expect(t, h.ibIn(west, "CreateComponent", map[string]any{"name": "web", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "c1"}), 200, "")
+	expect(t, h.ibIn(west, "TagResource", map[string]any{"resourceArn": component, "tags": map[string]any{"a": "b"}}), 404, "")
+}
+
+func TestImageBuilderAuthorizationPrecedesDisclosure(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "pipe", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "pp"})
+	pipeline := str(pl.body["imagePipelineArn"])
+	img := h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "i"})
+	image := str(img.body["imageBuildVersionArn"])
+	missing := "arn:aws:imagebuilder:us-east-1:000000000000:component/ghost/1.0.0/1"
+	base := "arn:aws:imagebuilder:us-east-1:000000000000:"
+	denied := []struct {
+		action, resource, op string
+		in                   map[string]any
+		unchanged            string
+	}{
+		{"imagebuilder:GetComponent", component, "GetComponent", map[string]any{"componentBuildVersionArn": component}, ""},
+		{"imagebuilder:GetComponent", missing, "GetComponent", map[string]any{"componentBuildVersionArn": missing}, ""},
+		{"imagebuilder:CreateComponent", base + "component/nam/1.0.0/1", "CreateComponent", map[string]any{"name": "nam", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "d"}, "component"},
+		{"imagebuilder:ListComponents", "*", "ListComponents", map[string]any{}, ""},
+		{"imagebuilder:ListComponentBuildVersions", strings.TrimSuffix(component, "1") + "*", "ListComponentBuildVersions", map[string]any{"componentVersionArn": strings.TrimSuffix(component, "/1")}, ""},
+		{"imagebuilder:DeleteComponent", component, "DeleteComponent", map[string]any{"componentBuildVersionArn": component}, "component"},
+		{"imagebuilder:CreateImageRecipe", base + "image-recipe/rec/1.0.0", "CreateImageRecipe", map[string]any{"name": "rec", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "d"}, "imageRecipe"},
+		{"imagebuilder:CreateImagePipeline", base + "image-pipeline/pipe2", "CreateImagePipeline", map[string]any{"name": "pipe2", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d"}, "imagePipeline"},
+		{"imagebuilder:GetImagePipeline", pipeline, "GetImagePipeline", map[string]any{"imagePipelineArn": pipeline}, ""},
+		{"imagebuilder:StartImagePipelineExecution", pipeline, "StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "d"}, "image"},
+		{"imagebuilder:ListImagePipelineImages", pipeline, "ListImagePipelineImages", map[string]any{"imagePipelineArn": pipeline}, ""},
+		{"imagebuilder:CreateImage", base + "image/base/2.1.0/2", "CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d"}, "image"},
+		{"imagebuilder:GetImage", image, "GetImage", map[string]any{"imageBuildVersionArn": image}, ""},
+		{"imagebuilder:CancelImageCreation", image, "CancelImageCreation", map[string]any{"imageBuildVersionArn": image, "clientToken": "d"}, "image"},
+		{"imagebuilder:DeleteImage", image, "DeleteImage", map[string]any{"imageBuildVersionArn": image}, "image"},
+		{"imagebuilder:ListImageBuildVersions", strings.TrimSuffix(image, "1") + "*", "ListImageBuildVersions", map[string]any{"imageVersionArn": strings.TrimSuffix(image, "/1")}, ""},
+		{"imagebuilder:ListImages", "*", "ListImages", map[string]any{}, ""},
+	}
+	rows := func() string {
+		var out strings.Builder
+		r, err := h.db.Query("SELECT kind,id,generation FROM aws_catalog_resources ORDER BY seq")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		for r.Next() {
+			var k, id string
+			var g int
+			_ = r.Scan(&k, &id, &g)
+			fmt.Fprintln(&out, k, id, g)
+		}
+		return out.String()
+	}
+	before := rows()
+	for _, c := range denied {
+		t.Run(c.op+" "+c.resource, func(t *testing.T) {
+			key := c.action + " " + c.resource
+			h.policy.deny[key] = true
+			defer delete(h.policy.deny, key)
+			r := h.ib(c.op, c.in)
+			if r.status != 403 && r.status != 400 || !strings.Contains(r.raw, "IAM evaluation") {
+				t.Fatalf("want an IAM denial, got %d %s", r.status, r.raw)
+			}
+			if rows() != before {
+				t.Fatal("a denied call changed state")
+			}
+			// The denial names the checked resource exactly once for the operation.
+			last := h.policy.calls[len(h.policy.calls)-1]
+			if !strings.HasSuffix(last, " "+c.action+" "+c.resource) {
+				t.Fatalf("authorized %q, want %s %s", last, c.action, c.resource)
+			}
+		})
+	}
+}
+
+func TestImageBuilderImplicitDenyAndExactActions(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	var calls []string
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		calls = append(calls, action+" "+resource)
+		if strings.HasPrefix(action, "imagebuilder:Tag") {
+			return "implicitDeny", nil
+		}
+		return "allowed", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	component, recipe, infra := ibFixture(t, h)
+	// Creating with tags checks only the create action: no extra TagResource check.
+	calls = nil
+	expect(t, h.ib("CreateComponent", map[string]any{"name": "tagged", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "t", "tags": map[string]any{"a": "b"}}), 200, "")
+	if len(calls) != 1 || calls[0] != "imagebuilder:CreateComponent arn:aws:imagebuilder:us-east-1:000000000000:component/tagged/1.0.0/1" {
+		t.Fatal(calls)
+	}
+	calls = nil
+	expect(t, h.ib("CreateImagePipeline", map[string]any{"name": "pipe", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "pp"}), 200, "")
+	pipeline := "arn:aws:imagebuilder:us-east-1:000000000000:image-pipeline/pipe"
+	calls = nil
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s"}), 200, "")
+	if len(calls) != 1 || calls[0] != "imagebuilder:StartImagePipelineExecution "+pipeline {
+		t.Fatalf("StartImagePipelineExecution must check only its own action: %v", calls)
+	}
+	expect(t, h.ib("TagResource", map[string]any{"resourceArn": component, "tags": map[string]any{"k": "v"}}), 403, "AccessDeniedException")
+}
+
+func TestImageBuilderPagination(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	for i := 0; i < 3; i++ {
+		expect(t, h.ib("CreateComponent", map[string]any{"name": "cmp", "semanticVersion": fmt.Sprintf("1.0.%d", i), "platform": "Linux", "data": ibDoc, "clientToken": fmt.Sprint("t", i)}), 200, "")
+	}
+	var seen []string
+	token := ""
+	for pages := 0; ; pages++ {
+		in := map[string]any{"maxResults": 1}
+		if token != "" {
+			in["nextToken"] = token
+		}
+		r := h.ib("ListComponents", in)
+		expect(t, r, 200, "")
+		items := r.body["componentVersionList"].([]any)
+		if len(items) != 1 {
+			t.Fatal(r.raw)
+		}
+		seen = append(seen, str(items[0].(map[string]any)["version"]))
+		token = str(r.body["nextToken"])
+		if token == "" {
+			break
+		}
+		if pages > 5 {
+			t.Fatal("unbounded paging")
+		}
+	}
+	if strings.Join(seen, ",") != "1.0.0,1.0.1,1.0.2" {
+		t.Fatal(seen)
+	}
+	r := h.ib("ListComponents", map[string]any{"maxResults": 1})
+	tok := str(r.body["nextToken"])
+	expect(t, h.ib("ListComponents", map[string]any{"nextToken": "bogus"}), 400, "InvalidPaginationTokenException")
+	// A token of another operation or request scope is refused.
+	expect(t, h.ib("ListImages", map[string]any{"nextToken": tok}), 400, "InvalidPaginationTokenException")
+	expect(t, h.ibIn("ap-northeast-1", "ListComponents", map[string]any{"nextToken": tok}), 400, "InvalidPaginationTokenException")
+	expect(t, h.ib("ListComponents", map[string]any{"maxResults": 26}), 400, "")
+	// Without maxResults the page holds up to ibPage items and never truncates silently.
+	if r := h.ib("ListComponents", map[string]any{}); r.body["nextToken"] != nil || len(r.body["componentVersionList"].([]any)) != 3 {
+		t.Fatal(r.raw)
+	}
+}
+
+func TestImageBuilderLimits(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	for i := 0; i < 100; i++ {
+		r := h.ib("CreateComponent", map[string]any{"name": "cmp", "semanticVersion": fmt.Sprintf("1.0.%d", i), "platform": "Linux", "data": ibDoc, "clientToken": fmt.Sprint("t", i)})
+		expect(t, r, 200, "")
+	}
+	expect(t, h.ib("CreateComponent", map[string]any{"name": "cmp", "semanticVersion": "2.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "over"}), 402, "ServiceQuotaExceededException")
+	// The limit is per Region.
+	expect(t, h.ibIn("ap-northeast-1", "CreateComponent", map[string]any{"name": "cmp", "semanticVersion": "2.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "over"}), 200, "")
+	big := strings.Repeat("# padding\n", 1700) + ibDoc
+	expect(t, h.ib("CreateComponent", map[string]any{"name": "big", "semanticVersion": "1.0.0", "platform": "Linux", "data": big, "clientToken": "big"}), 400, "")
+}
+
+func TestImageBuilderImageLimit(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	for i := 0; i < 200; i++ {
+		expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": fmt.Sprint("t", i)}), 200, "")
+	}
+	expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "over"}), 402, "ServiceQuotaExceededException")
+}
+
+func TestImageBuilderUnboundOperationsAnswer501(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	for _, op := range []string{"UpdateImagePipeline", "UpdateInfrastructureConfiguration", "CreateWorkflow", "CreateContainerRecipe", "ImportComponent", "RetryImage", "GetImagePolicy", "PutComponentPolicy", "ListImageScanFindings", "DistributeImage"} {
+		if r := h.ib(op, map[string]any{}); r.status != 501 || r.code() != "UnknownOperationException" {
+			t.Fatalf("%s: %d %s", op, r.status, r.raw)
+		}
+	}
+}
+
+// Rows written by the release before Image Builder builds kept only
+// distribution configurations and lifecycle policies. They must still load and
+// stay usable now that pipelines and images can refer to them.
+func TestImageBuilderRowsFromThePreviousRelease(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	legacy := map[string]any{"name": "old", "distributions": []any{map[string]any{"region": "us-east-1"}}, "clientToken": "d"}
+	d := h.ib("CreateDistributionConfiguration", legacy)
+	expect(t, d, 200, "")
+	arn := str(d.body["distributionConfigurationArn"])
+	if _, err := h.db.Exec(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+		VALUES('imagebuilder','us-east-1','lifecyclePolicy','','older','older','arn:aws:imagebuilder:us-east-1:000000000000:lifecycle-policy/older','{"name":"older","status":"ENABLED","dateCreated":"2026-01-01T00:00:00Z","lifecyclePolicyArn":"arn:aws:imagebuilder:us-east-1:000000000000:lifecycle-policy/older"}','{}',900,1)`); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := New(h.db, h.engine.cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = reopened
+	expect(t, h.ib("GetDistributionConfiguration", map[string]any{"distributionConfigurationArn": arn}), 200, "")
+	expect(t, h.ib("GetLifecyclePolicy", map[string]any{"lifecyclePolicyArn": "arn:aws:imagebuilder:us-east-1:000000000000:lifecycle-policy/older"}), 200, "")
+	_, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "pipe", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "distributionConfigurationArn": arn, "clientToken": "pp"})
+	expect(t, pl, 200, "")
+	expect(t, h.ib("DeleteDistributionConfiguration", map[string]any{"distributionConfigurationArn": arn}), 400, "ResourceDependencyException")
+	st := h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"})
+	expect(t, st, 200, "")
+	g := h.ib("GetImage", map[string]any{"imageBuildVersionArn": str(st.body["imageBuildVersionArn"])})
+	if g.body["image"].(map[string]any)["distributionConfiguration"].(map[string]any)["name"] != "old" {
+		t.Fatal(g.raw)
+	}
+	expect(t, h.ib("DeleteImagePipeline", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"])}), 200, "")
+	expect(t, h.ib("DeleteDistributionConfiguration", map[string]any{"distributionConfigurationArn": arn}), 200, "")
+	// An image keeps its embedded snapshot after the configuration is gone.
+	if g := h.ib("GetImage", map[string]any{"imageBuildVersionArn": str(st.body["imageBuildVersionArn"])}); g.status != 200 {
+		t.Fatal(g.raw)
+	}
+}
+
+func TestImageBuilderDamagedRowsAreReportedNotServed(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, _, _ := ibFixture(t, h)
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document='{\"dateCreated\": 5}' WHERE kind='component'"); err != nil {
+		t.Fatal(err)
+	}
+	r := h.ib("GetComponent", map[string]any{"componentBuildVersionArn": component})
+	if r.status == 500 {
+		t.Fatal(r.raw)
+	}
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document='not json' WHERE kind='component'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.ib("GetComponent", map[string]any{"componentBuildVersionArn": component}), 500, "")
+	// A stored creation time that cannot be read marks the image FAILED instead of failing the request.
+	_, recipe, infra := ibFixture2(t, h)
+	img := h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "i"})
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document=json_set(document,'$.dateCreated','yesterday') WHERE kind='image'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ibStatus(t, h, str(img.body["imageBuildVersionArn"])); got != "FAILED" {
+		t.Fatal(got)
+	}
+}
+
+// ibFixture2 builds a second fixture after the first component was damaged.
+func ibFixture2(t *testing.T, h *harness) (component, recipe, infra string) {
+	t.Helper()
+	if _, err := h.db.Exec("DELETE FROM aws_catalog_idempotency"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE kind='component'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE kind IN ('imageRecipe','infrastructureConfiguration')"); err != nil {
+		t.Fatal(err)
+	}
+	return ibFixture(t, h)
+}
+
+func TestImageBuilderWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	for name, call := range map[string]func(h *harness) reply{
+		"component": func(h *harness) reply {
+			return h.ib("CreateComponent", map[string]any{"name": "nam", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "f"})
+		},
+		"image": func(h *harness) reply {
+			return h.ib("CreateImage", map[string]any{"imageRecipeArn": "arn:aws:imagebuilder:us-east-1:000000000000:image-recipe/base/2.1.0", "infrastructureConfigurationArn": "arn:aws:imagebuilder:us-east-1:000000000000:infrastructure-configuration/infra", "clientToken": "f"})
+		},
+		"cancel": func(h *harness) reply {
+			return h.ib("CancelImageCreation", map[string]any{"imageBuildVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/1", "clientToken": "f"})
+		},
+		"delete": func(h *harness) reply {
+			h.now = h.now.Add(time.Hour)
+			return h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/1"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+				engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{imageBuilder})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.engine = engine
+				_, recipe, infra := ibFixture(t, h)
+				expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "first"}), 200, "")
+				return func(context.Context) error {
+					r := call(h)
+					if r.status == 200 {
+						return nil
+					}
+					if r.status != 500 {
+						t.Fatalf("storage fault misreported: %d %s", r.status, r.raw)
+					}
+					return fmt.Errorf("%s", r.raw)
+				}
+			})
+		})
+	}
+}
+
+func TestImageBuilderDisabledPipelineAndSchemaVersionForms(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "off", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p", "status": "DISABLED"})
+	expect(t, pl, 200, "")
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 400, "InvalidRequestException")
+	for i, form := range []string{`"1.0"`, `"1"`, "1", "1.0"} {
+		doc := strings.Replace(ibDoc, "schemaVersion: 1.0", "schemaVersion: "+form, 1)
+		expect(t, h.ib("CreateComponent", map[string]any{"name": fmt.Sprint("form", i), "semanticVersion": "1.0.0", "platform": "Linux", "data": doc, "clientToken": fmt.Sprint("f", i)}), 200, "")
+	}
+	for i, form := range []string{"2", "1.5", "[1]"} {
+		doc := strings.Replace(ibDoc, "schemaVersion: 1.0", "schemaVersion: "+form, 1)
+		expect(t, h.ib("CreateComponent", map[string]any{"name": fmt.Sprint("bad", i), "semanticVersion": "1.0.0", "platform": "Linux", "data": doc, "clientToken": fmt.Sprint("b", i)}), 400, "InvalidRequestException")
+	}
+}
