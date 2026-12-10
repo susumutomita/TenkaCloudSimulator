@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "22bc43a072cf4f6d96804397ef7e68c2809ef09c587f2782fc705b0b7bf7b542",
+      "sha256": "3323c2531c8f2e620c0acc03d7b3492941f2100c811ced9f2a274f58bbd968d5",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Managed Service for Prometheus bounds.",
       "models": []
     },
     {
       "path": "docs/aws-managed-prometheus.md",
-      "sha256": "1c4cf68190f8a2b49e2ab69c246d47eee69b4158cf6d528e8503330bd5745d66",
+      "sha256": "147a2017a6cf9cec4ef58c2d89b993b1ac512b6032bde14856c316f13a4c37c9",
       "disposition": "documentation",
       "reason": "Documents the Managed Service for Prometheus operations, IAM actions, quotas, data plane, PromQL subset, rule evaluation and unverified decisions (#202).",
       "models": []
@@ -86,7 +86,7 @@
     },
     {
       "path": "internal/aws/catalog/amp.go",
-      "sha256": "53beb623b657c101f5ce8f27970774b7d7258e0f6089aa488ab42f046d748c82",
+      "sha256": "f2bc2e92ba485328303414dca48a2c85ac9e059c87502d5350a8bb4725b21ce7",
       "disposition": "modeled",
       "reason": "Managed Service for Prometheus alert manager definitions, rules file validation, remote write ingestion, instant queries and rule evaluation on read, with tests, fixture, console panel and generated files (#202).",
       "models": [
@@ -106,7 +106,7 @@
     },
     {
       "path": "internal/aws/catalog/amp_data.go",
-      "sha256": "1386d818f75f4a8f1f36f191fe8feab1c05f40d34562456fc43257603c6dd4ce",
+      "sha256": "994e4b89108a6f98faaadfda967fb801fe3397ca42d8bc3e6ce407d8dbef8b99",
       "disposition": "modeled",
       "reason": "Managed Service for Prometheus alert manager definitions, rules file validation, remote write ingestion, instant queries and rule evaluation on read, with tests, fixture, console panel and generated files (#202).",
       "models": [
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/amp_test.go",
-      "sha256": "a067dd7ccfab9454e66bb3bb156712c5a93cdbf305e5626f31dd3ad22184a7b3",
+      "sha256": "bb5fbfef0576ae3f9fe9087497ee4c2935fda35636cedd9ae7bb95c667690bd4",
       "disposition": "modeled",
       "reason": "Managed Service for Prometheus alert manager definitions, rules file validation, remote write ingestion, instant queries and rule evaluation on read, with tests, fixture, console panel and generated files (#202).",
       "models": [
@@ -1669,7 +1669,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "b62c06df113d8912841c980be0692e3dd047790d4d9b1ce12d3c7acc828f30b4",
+      "sha256": "58ef8cc04eecc01e70fc18c5140eaca1bd84c5ceb8993fdce5be01f470209e8d",
       "disposition": "modeled",
       "reason": "Managed Service for Prometheus alert manager definitions, rules file validation, remote write ingestion, instant queries and rule evaluation on read, with tests, fixture, console panel and generated files (#202).",
       "models": [
@@ -1709,7 +1709,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/amp.json",
-      "sha256": "2a1a897d69a241eb6d43d0166d8838aea15a406716299ca63c5ff3858e41044f",
+      "sha256": "96b9569883b44238c0f4335dff3f2aba6c47ad404ce878b57c05789528413c57",
       "disposition": "presentation",
       "reason": "Generated API reference for the newly bound alert manager definition operations.",
       "models": []
