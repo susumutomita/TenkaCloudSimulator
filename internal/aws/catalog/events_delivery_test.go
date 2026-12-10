@@ -85,7 +85,7 @@ func (h *harness) deliveries() []EventDelivery {
 }
 
 func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
-	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1},"grid":[["x",1],["y"]],"deep":[[{"sku":"c"}]],"mixed":[{"a":1},"m"]}}`
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1},"grid":[["x",1],["y"]],"deep":[[{"sku":"c"}]],"mixed":[{"a":1},"m"],"lines":[{"code":"a","tier":1,"meta":{"k":"v"}},{"code":"b","color":"red","tier":2,"meta-x":1,"meta_x":1}],"boxes":[[{"code":"a"}],[{"code":"b","color":"red"}]],"groups":[{"id":"g1","lines":[{"code":"a"},{"code":"b","color":"red"}]},{"id":"g2","lines":[{"code":"c"}]}]}}`
 	cases := []struct {
 		pattern string
 		want    bool
@@ -179,6 +179,40 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 		{`{"detail":{"mixed":{"b":[{"exists":false}]}}}`, true},
 		{`{"detail":{"items":{"sku":["b"],"qty":[{"numeric":[">",5]}]}}}`, true},
 		{`{"detail":{"items":{"sku":["a"],"qty":[{"numeric":[">",5]}]}}}`, false},
+		// exists over an array of objects, as event-ruler matches it: fields of
+		// one match come from one element of each array, and a key is checked
+		// for absence against the elements bound so far by the value matches of
+		// keys that sort before it. While no such match has bound an element,
+		// the key is present if any element has it.
+		{`{"detail":{"lines":{"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"items":{"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"items":{"color":[{"exists":true}]}}}`, false},
+		{`{"detail":{"items":{"sku":[{"exists":false}]}}}`, false},
+		{`{"detail":{"items":{"sku":[{"exists":true}]}}}`, true},
+		{`{"detail":{"boxes":{"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"boxes":{"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"lines":{"code":["a"],"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"lines":{"code":["b"],"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"code":["a"],"color":[{"exists":true}]}}}`, false},
+		{`{"detail":{"lines":{"code":["b"],"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"lines":{"code":[{"exists":true}],"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"boxes":{"code":["a"],"color":[{"exists":false}]}}}`, true},
+		// "color" sorts before "tier", so no element is bound when color is
+		// checked, and the second element's color makes the key present.
+		{`{"detail":{"lines":{"tier":[1],"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"tier":[1],"color":["red"]}}}`, false},
+		// Keys sort as Ruler's flattened paths do: lines.meta-x comes before
+		// lines.meta.k, and lines.meta_x after it.
+		{`{"detail":{"lines":{"meta":{"k":["v"]},"meta-x":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"meta":{"k":["v"]},"meta_x":[{"exists":false}]}}}`, true},
+		// The bound outer element limits the check to its own inner array.
+		{`{"detail":{"groups":{"lines":{"color":[{"exists":false}]}}}}`, false},
+		{`{"detail":{"groups":{"id":["g2"],"lines":{"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"id":["g1"],"lines":{"color":[{"exists":false}]}}}}`, false},
+		{`{"detail":{"groups":{"lines":{"code":["a"],"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"lines":{"code":["c"],"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"id":["g2"],"lines":{"code":["a"]}}}}`, false},
 		{`{"detail":{"file":[{"suffix":".png"}]}}`, false},
 		{`{"detail":{"big":[{"numeric":[">",1]}]}}`, false},
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -18,8 +19,11 @@ import (
 //
 // Supported, and nothing else:
 //   - a nested object, which matches the same object in the event (an array of
-//     objects in the event, nested arrays included, matches when any element
-//     does; a missing parent matches only through {"exists": false} leaves);
+//     objects in the event, nested arrays included, matches when one element
+//     matches every field, but an {"exists": false} leaf below it also looks
+//     at the other elements until a value match binds one, as eventFrame
+//     explains; a missing parent matches only through {"exists": false}
+//     leaves);
 //   - an array of alternatives per leaf (OR); every field of a pattern must
 //     match (AND); an event array, flattened through nested arrays, matches
 //     when any element matches;
@@ -266,42 +270,145 @@ func decodeEventObject(text string) (map[string]any, bool) {
 }
 
 func (n *eventNode) matches(event map[string]any) bool {
+	ok, _ := n.matchObject(event, nil)
+	return ok
+}
+
+// eventFrame is an array of objects that encloses the object being matched.
+// Ruler (rulesForJSONEvent) matches array-consistently: the fields of one
+// match come from one element of each array. A key with exists:false is
+// checked against the fields consistent with the elements bound so far,
+// and only the value matches of keys that sort before it bind an element.
+// While no such match has bound the element being tried, the key is present
+// if any element of the array has it.
+type eventFrame struct {
+	array any             // the event value of the array field
+	path  []string        // keys from the array field down to the object being matched
+	bound bool            // a value match below the array bound the element being tried
+	seen  map[string]bool // presence already computed for a path below the array
+}
+
+// withKey returns the frames as seen from the field key of the object.
+func withKey(frames []eventFrame, key string) []eventFrame {
+	out := make([]eventFrame, len(frames))
+	for i, frame := range frames {
+		frame.path = append(slices.Clone(frame.path), key)
+		out[i] = frame
+	}
+	return out
+}
+
+// bindAll marks every enclosing array as bound to the element being tried.
+func bindAll(frames []eventFrame) []eventFrame {
+	out := slices.Clone(frames)
+	for i := range out {
+		out[i].bound = true
+	}
+	return out
+}
+
+// absentIn reports whether a leaf field is absent where exists:false looks
+// for it: in the object being matched when every enclosing array is bound,
+// otherwise in every element of the outermost unbound array. A value match
+// binds every enclosing array, so the bound arrays are always the outer ones.
+func absentIn(frames []eventFrame, presentHere bool) bool {
+	for _, frame := range frames {
+		if frame.bound {
+			continue
+		}
+		key := strings.Join(frame.path, "\x00")
+		present, done := frame.seen[key]
+		if !done {
+			present = eventPathPresent(frame.array, frame.path)
+			frame.seen[key] = present
+		}
+		return !present
+	}
+	return !presentHere
+}
+
+// eventPathPresent reports whether a leaf field lies at path below value,
+// with arrays crushed out at any depth as Ruler does.
+func eventPathPresent(value any, path []string) bool {
+	if len(path) == 0 {
+		scalars, object := eventLeaves(value)
+		return !object || len(scalars) > 0
+	}
+	for _, object := range eventObjects(value) {
+		if next, ok := object[path[0]]; ok && eventPathPresent(next, path[1:]) {
+			return true
+		}
+	}
+	return false
+}
+
+// rulerOrder returns the keys of n in the order Ruler visits its flattened
+// paths: a nested object sorts as its key followed by ".", so lines.meta-x
+// comes before lines.meta.k.
+func (n *eventNode) rulerOrder() []string {
+	name := func(key string) string {
+		if n.object[key].object != nil {
+			return key + "."
+		}
+		return key
+	}
 	keys := make([]string, 0, len(n.object))
 	for key := range n.object {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		child := n.object[key]
-		value, present := event[key]
-		if child.object != nil {
-			if !child.matchesValue(value) {
-				return false
-			}
-			continue
-		}
-		if !child.leafMatches(value, present) {
-			return false
-		}
-	}
-	return true
+	sort.Slice(keys, func(i, j int) bool { return name(keys[i]) < name(keys[j]) })
+	return keys
 }
 
-// matchesValue matches a nested pattern against the event value of its field.
-func (n *eventNode) matchesValue(value any) bool {
+// matchObject matches n against one object inside frames, outermost first.
+// It reports whether n matches and whether a value match was made, which
+// binds every enclosing array to the element being tried.
+func (n *eventNode) matchObject(object map[string]any, frames []eventFrame) (bool, bool) {
+	bound := false
+	for _, key := range n.rulerOrder() {
+		child := n.object[key]
+		value, present := object[key]
+		var ok, valueMatch bool
+		if child.object != nil {
+			ok, valueMatch = child.matchField(value, withKey(frames, key))
+		} else {
+			ok, valueMatch = child.leafMatches(value, present, withKey(frames, key))
+		}
+		if !ok {
+			return false, false
+		}
+		if valueMatch && !bound {
+			bound, frames = true, bindAll(frames)
+		}
+	}
+	return true, bound
+}
+
+// matchField matches a nested pattern against the event value of its field.
+func (n *eventNode) matchField(value any, frames []eventFrame) (bool, bool) {
 	// Ruler crushes arrays out at any depth: each object, also one inside a
 	// nested array, is matched on its own as the field's value.
 	objects := eventObjects(value)
+	if _, array := value.([]any); array && len(objects) > 0 {
+		frames = append(slices.Clone(frames), eventFrame{array: value, seen: map[string]bool{}})
+	}
+	matched := false
 	for _, object := range objects {
-		if n.matches(object) {
-			return true
+		ok, valueMatch := n.matchObject(object, frames)
+		if ok && valueMatch {
+			// A bound element only makes later exists:false checks easier.
+			return true, true
 		}
+		matched = matched || ok
+	}
+	if len(objects) > 0 {
+		return matched, false
 	}
 	// A missing field, a scalar and an array holding no object have no field
 	// below them, so the nested pattern is matched against no fields: only
 	// exists:false leaves can hold, as Ruler's flattened keys show (an event
 	// with "status":"PAID" has no status.x key).
-	return len(objects) == 0 && n.matches(map[string]any{})
+	return n.matchObject(map[string]any{}, frames)
 }
 
 // eventObjects crushes the arrays of an event field out, at any depth, as
@@ -338,7 +445,10 @@ func eventLeaves(value any) (scalars []any, object bool) {
 	return []any{value}, false
 }
 
-func (n *eventNode) leafMatches(value any, present bool) bool {
+// leafMatches matches a leaf of the pattern against the field of the object
+// being matched. It reports whether the leaf matches and whether it matched
+// a value, which binds the enclosing arrays; exists:false binds nothing.
+func (n *eventNode) leafMatches(value any, present bool, frames []eventFrame) (bool, bool) {
 	scalars, object := eventLeaves(value)
 	// Operators work on leaf nodes: an object is not a leaf, and Ruler treats
 	// the objects of an array as the field's value, so for "exists" an object
@@ -347,24 +457,28 @@ func (n *eventNode) leafMatches(value any, present bool) bool {
 	if object && len(scalars) == 0 {
 		present = false
 	}
+	absent := false
 	for _, matcher := range n.matchers {
 		switch matcher.kind {
 		case "exists":
-			if matcher.flag == present {
-				return true
+			if matcher.flag && present {
+				return true, true
+			}
+			if !matcher.flag && !absent {
+				absent = absentIn(frames, present)
 			}
 		case "anythingbut":
 			// Arrays are matched per element: one element that is not excluded matches.
 			if present && slicesAny(scalars, func(v any) bool { return !matcher.excludes(v) }) {
-				return true
+				return true, true
 			}
 		default:
 			if present && slicesAny(scalars, matcher.matchesScalar) {
-				return true
+				return true, true
 			}
 		}
 	}
-	return false
+	return absent, false
 }
 
 func slicesAny(values []any, test func(any) bool) bool {
