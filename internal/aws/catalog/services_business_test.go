@@ -116,7 +116,7 @@ func TestB2BILifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("TagResource", map[string]any{"ResourceARN": "arn:aws:b2bi:us-east-1:000000000000:partnerships/ps-nope", "Tags": []any{}}), 400, "ResourceNotFoundException")
 
-	for _, op := range []string{"StartTransformerJob", "GetTransformerJob", "TestMapping", "TestParsing", "TestConversion", "GenerateMapping", "CreateStarterMappingTemplate"} {
+	for _, op := range []string{"TestMapping", "TestParsing", "TestConversion", "GenerateMapping", "CreateStarterMappingTemplate"} {
 		expect(t, call(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, call("DeletePartnership", map[string]any{"partnershipId": partnershipID}), 200, "")

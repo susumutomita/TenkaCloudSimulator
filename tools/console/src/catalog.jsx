@@ -6,9 +6,13 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import B2BIJobs from './b2bi-jobs.jsx';
+import SavingsPlans from './savings-plans.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import CloudSearchIndex from './cloudsearch-domain.jsx';
+import DataExchangeAssets from './dataexchange-assets.jsx';
+import {dataExchangeAvailable} from './dataexchange-assets.mjs';
 import ArcRoutingControls from './arc-routing.jsx';
 import AppRunnerServices from './apprunner-services.jsx';
 import {appRunnerOperations} from './apprunner-services.mjs';
@@ -24,6 +28,7 @@ import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
+import EntityResolution from './entity-resolution.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import OutpostsSites from './outposts-sites.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
@@ -40,6 +45,8 @@ import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import AppFabricDestinations from './appfabric-destinations.jsx';
+import {appFabricIngestion} from './appfabric-destinations.mjs';
 import CodeArtifactPackages from './codeartifact-packages.jsx';
 import ServerlessRepoVersions from './serverlessrepo-versions.jsx';
 import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
@@ -791,6 +798,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
       <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&appFabricIngestion(service,resource,detail,region)&&<AppFabricDestinations key={region+'|'+detail.arn}
+      ingestion={appFabricIngestion(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
@@ -883,6 +892,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+   {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
@@ -890,6 +901,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
     return project?.operations.list&&domain?.operations.list&&domain.operations.read&&<SageMakerStudio key={region} region={region} call={call} projects={{list:project.operations.list}} domains={{list:domain.operations.list,read:domain.operations.read}}/>})()}
    {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='entityresolution' && service.operations.includes('GenerateMatchId') && <EntityResolution key={region} region={region} request={request}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
@@ -905,6 +917,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
+    <SavingsPlans key="savingsplans" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
     <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>

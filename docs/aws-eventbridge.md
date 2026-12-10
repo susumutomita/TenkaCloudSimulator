@@ -27,7 +27,7 @@ PutRule, CreateArchive, UpdateArchive and TestEventPattern accept this subset of
 | `{"equals-ignore-case": "x"}` | Case-insensitive string equality. |
 | `{"anything-but": x}` | `x` is a string, a number, or a list of strings or of numbers. The field must exist. An event array matches when at least one element is not excluded. |
 | `{"numeric": [op, n]}` or `[lower, n, upper, n]` | `op` is `=`, `<`, `<=`, `>` or `>=`. A range is a lower bound then an upper bound. Only numbers within +/-2^53 are accepted, and event values outside it never match. |
-| `{"exists": true}`, `{"exists": false}` | Presence of a leaf field. An object value is not a leaf, and neither is an array that holds only objects (Ruler treats an array's objects as the field's value), so both count as absent. A missing parent object matches `exists: false` leaves. An empty array counts as present; the documentation does not say how the service treats it. |
+| `{"exists": true}`, `{"exists": false}` | Presence of a leaf field. An object value is not a leaf, and neither is an array that holds only objects (Ruler treats an array's objects as the field's value), so both count as absent. A missing parent object matches `exists: false` leaves. An empty array holds no leaf: inside an array of objects it counts as absent, in the element being matched and in the other elements alike, as event-ruler 2.3.0 treats it; elsewhere it counts as present. The documentation does not say how the service treats an empty array. |
 
 Refused: `$or`, `cidr`, `wildcard`, the nested forms of `prefix`, `suffix` and `anything-but`, more than 100 values in one array, nesting deeper than 10 objects and patterns over 2048 characters.
 

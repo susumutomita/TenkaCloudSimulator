@@ -108,17 +108,27 @@
     "UpdateEnvironment"
   ],
   "appfabric": [
+    "CreateAppAuthorization",
     "CreateAppBundle",
     "CreateIngestion",
+    "CreateIngestionDestination",
+    "DeleteAppAuthorization",
     "DeleteAppBundle",
     "DeleteIngestion",
+    "DeleteIngestionDestination",
+    "GetAppAuthorization",
     "GetAppBundle",
     "GetIngestion",
+    "GetIngestionDestination",
+    "ListAppAuthorizations",
     "ListAppBundles",
+    "ListIngestionDestinations",
     "ListIngestions",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateAppAuthorization",
+    "UpdateIngestionDestination"
   ],
   "appflow": [
     "CreateFlow",
@@ -290,11 +300,13 @@
     "GetPartnership",
     "GetProfile",
     "GetTransformer",
+    "GetTransformerJob",
     "ListCapabilities",
     "ListPartnerships",
     "ListProfiles",
     "ListTagsForResource",
     "ListTransformers",
+    "StartTransformerJob",
     "TagResource",
     "UntagResource",
     "UpdateCapability",
@@ -759,14 +771,23 @@
     "PutReportDefinition"
   ],
   "dataexchange": [
+    "CancelJob",
     "CreateDataSet",
+    "CreateJob",
     "CreateRevision",
+    "DeleteAsset",
     "DeleteDataSet",
     "DeleteRevision",
+    "GetAsset",
     "GetDataSet",
+    "GetJob",
     "GetRevision",
     "ListDataSetRevisions",
     "ListDataSets",
+    "ListJobs",
+    "ListRevisionAssets",
+    "StartJob",
+    "UpdateAsset",
     "UpdateDataSet",
     "UpdateRevision"
   ],
@@ -1050,13 +1071,19 @@
     "UpdateApplication"
   ],
   "entityresolution": [
+    "CreateMatchingWorkflow",
     "CreateSchemaMapping",
+    "DeleteMatchingWorkflow",
     "DeleteSchemaMapping",
+    "GenerateMatchId",
+    "GetMatchingWorkflow",
     "GetSchemaMapping",
+    "ListMatchingWorkflows",
     "ListSchemaMappings",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateMatchingWorkflow",
     "UpdateSchemaMapping"
   ],
   "events": [
@@ -2392,6 +2419,18 @@
     "UpdateExperiment",
     "UpdateNotebookInstanceLifecycleConfig",
     "UpdateProject"
+  ],
+  "savingsplans": [
+    "CreateSavingsPlan",
+    "DeleteQueuedSavingsPlan",
+    "DescribeSavingsPlanRates",
+    "DescribeSavingsPlans",
+    "DescribeSavingsPlansOfferingRates",
+    "DescribeSavingsPlansOfferings",
+    "ListTagsForResource",
+    "ReturnSavingsPlan",
+    "TagResource",
+    "UntagResource"
   ],
   "security-ir": [
     "CancelMembership",

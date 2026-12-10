@@ -8125,6 +8125,51 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
 }
 
 
+# Data Exchange S3 asset jobs: atomic transfer, read-only finalized revisions and Region isolation.
+BASE_MODELS.add('DataExchangeAssets')
+BASE_INVARIANTS['DataExchangeAssets'] = {
+    'TypeOK',
+    'FailedJobStoresNothing',
+    'CompletedAddsOne',
+    'SnapshotKeepsBytes',
+    'FinalizedReadOnly',
+    'ExportAtomic',
+    'ExportCopiesAsset',
+    'DeniedExportWritesNothing',
+}
+REQUIRED_MUTANTS['DataExchangeAssets'] = {
+    'ImportDespiteDeny',
+    'CommitAfterStorageFailure',
+    'CompleteWithoutStoring',
+    'AliasLiveSource',
+    'ImportIntoFinalizedRevision',
+    'PartialExport',
+    'ExportLiveSource',
+    'IgnoreDestinationDeny',
+}
+REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
+    'internal/aws/catalog/dataexchange_assets.go',
+    'internal/aws/catalog/dataexchange_assets_test.go',
+    'internal/aws/dataexchange_s3.go',
+    'internal/aws/dataexchange_s3_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/dataexchange.json',
+    'internal/server/server.go',
+    'tools/console/src/dataexchange-assets.jsx',
+    'tools/console/src/dataexchange-assets.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/dataexchange_assets.py',
+    'test/e2e/catalog_fixtures/dataexchange.json',
+}
+
+
 # re:Post Private administrator and role changes: authorization, existence and cascade.
 BASE_MODELS.add('RePostAccessBoundary')
 BASE_INVARIANTS['RePostAccessBoundary'] = {
@@ -9282,4 +9327,187 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('EntityResolutionMatching')
+BASE_INVARIANTS['EntityResolutionMatching'] = {
+    'TypeOK',
+    'SameKeySameGroup',
+    'IsolatedStaysAlone',
+    'GroupIsEarliest',
+    'RefusalFrame',
+    'ResubmitFrame',
+    'RecordCap',
+    'NoDanglingSchema',
+    'DeleteClears',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['EntityResolutionMatching'] = {
+    'EarliestMatchedWins',
+    'IgnoreSharedPhone',
+    'LeaveGroupsUnmerged',
+    'JoinWithoutSharedKey',
+    'LatestFounderWins',
+    'StoreRefusedRecord',
+    'ResubmitOverwritesAttributes',
+    'IgnoreRecordCap',
+    'DeleteSchemaInUse',
+    'KeepRecordsAfterWorkflowDelete',
+    'WriteToPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
+    'internal/aws/catalog/entityresolution.go',
+    'internal/aws/catalog/entityresolution_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/entityresolution.json',
+    'tools/console/src/entity-resolution.jsx',
+    'tools/console/src/entity-resolution.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/catalog_fixtures/entityresolution.json',
+}
+BASE_MODELS.add('AppFabricResources')
+BASE_INVARIANTS['AppFabricResources'] = {
+    'TypeOK',
+    'ParentsExist',
+    'DestinationsHaveIngestion',
+    'NoDanglingAuthorizationDelete',
+    'AuthorizationNeverConnected',
+    'IngestionStaysDisabled',
+    'DestinationQuota',
+    'CredentialsNotStored',
+}
+REQUIRED_MUTANTS['AppFabricResources'] = {
+    'DeleteBundleWithChildren',
+    'DeleteIngestionWithDestinations',
+    'DeleteAuthorizationWithIngestion',
+    'MoveTenantAwayFromIngestion',
+    'ConnectWithoutApplication',
+    'EnableOnCreate',
+    'ExceedDestinationQuota',
+    'StoreCredential',
+    'UnderflowDestinationCount',
+}
+REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
+    'internal/aws/catalog/appfabric.go',
+    'internal/aws/catalog/appfabric_test.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/appfabric.json',
+    'internal/server/apidocs/catalog/appfabric.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/appfabric.json',
+    'test/e2e/appfabric_destinations.py',
+    'tools/console/src/appfabric-destinations.jsx',
+    'tools/console/src/appfabric-destinations.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/appfabric-destinations.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('B2BITransformerJob')
+BASE_INVARIANTS['B2BITransformerJob'] = {
+    'TypeOK',
+    'AcceptedOnlyIfPermitted',
+    'RefusedStartFrame',
+    'FailedJobNoOutput',
+    'OutputFromInput',
+    'ReadScope',
+    'Retention',
+}
+REQUIRED_MUTANTS['B2BITransformerJob'] = {
+    'RunWithoutOutputBucket',
+    'IgnoreDenial',
+    'RunIneligibleTransformer',
+    'RunWithoutInput',
+    'WriteOutputBeforeStoreFailure',
+    'KeepJobAfterStoreFailure',
+    'WriteOutputOfFailedJob',
+    'FixedOutput',
+    'StoreOtherInput',
+    'IgnoreRegion',
+    'IgnoreTransformer',
+    'NeverExpire',
+    'ExpireOneTickLate',
+}
+REQUIRED_SOURCE_SCOPES['B2BITransformerJob'] = {
+    'internal/aws/catalog/b2bi_jobs.go',
+    'internal/aws/catalog/b2bi_x12.go',
+    'internal/aws/catalog/b2bi_jobs_test.go',
+    'internal/aws/b2bi_objects.go',
+    'internal/aws/b2bi_objects_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/b2bi.json',
+    'internal/server/server.go',
+    'test/e2e/b2bi_transform.py',
+    'test/e2e/catalog_fixtures/b2bi.json',
+    'tools/console/src/b2bi-jobs.jsx',
+    'tools/console/src/b2bi-jobs.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/B2BITransformerJob.tla',
+    'formal/B2BITransformerJob.cfg',
+}
+
+BASE_MODELS.add('SavingsPlanPurchase')
+BASE_INVARIANTS['SavingsPlanPurchase'] = {
+    'TypeOK',
+    'OnlyCatalogOfferings',
+    'TokenOnce',
+    'DeletedBeforeStart',
+    'ReturnWindow',
+    'ReturnLimit',
+    'StoredStateOnlyByRequests',
+}
+REQUIRED_MUTANTS['SavingsPlanPurchase'] = {
+    'AcceptUnknownOffering',
+    'IgnoreClientToken',
+    'DeleteStartedPurchase',
+    'ReturnOutsideWindow',
+    'ReturnQueuedPurchase',
+    'ExceedReturnLimit',
+    'PromoteQueuedOnTick',
+}
+REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
+    'internal/aws/catalog/savingsplans.go',
+    'internal/aws/catalog/savingsplans_catalog.go',
+    'internal/aws/catalog/savingsplans_test.go',
+    'internal/aws/catalog/models/savingsplans.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/protocol.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/savingsplans_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/savingsplans.json',
+    'test/e2e/savings_plans.py',
+    'test/e2e/savings_plans_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/savings-plans.jsx',
+    'tools/console/src/savings-plans.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/savings-plans.test.mjs',
 }

@@ -26,10 +26,16 @@ type Config struct {
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
+	// B2BI reads the input and writes the output of a B2B Data Interchange
+	// transformer job inside the job's transaction.
+	B2BI B2BIObjects
+
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	FirehoseS3   FirehoseSink
+	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
+	DataExchangeS3 *DataExchangeObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -39,6 +45,8 @@ type Config struct {
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
 	CostExplorerMicrosPerByteDay int64
+	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
+	SavingsPlans *SavingsPlansCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -92,6 +100,8 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	spCatalog        *SavingsPlansCatalog
+	spDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -129,6 +139,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "b2bi" {
+			if _, err := db.Exec(b2biJobSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "imagebuilder" {
+			if _, err := db.Exec(ibBuildSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
@@ -141,6 +161,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "firehose" {
 			if _, err := db.Exec(firehoseSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "dataexchange" {
+			if _, err := db.Exec(dataExchangeSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -203,8 +228,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == erModel {
+			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "savingsplans" {
+			if err := e.initSavingsPlans(); err != nil {
 				return nil, err
 			}
 		}
@@ -419,7 +454,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s has an unknown kind", spec.Model, op.Name)
 		}
 		input := model.Shapes[official.Input]
-		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent}, op.LookupAlt...) {
+		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
 			if member != "" && (input == nil || input.Members[member].Shape == "") {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
@@ -457,11 +492,17 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" {
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member", spec.Model, op.Name)
 		}
+		if op.Ancestor != "" {
+			res := spec.resource(op.Resource)
+			if res == nil || res.Parent == "" || spec.resource(res.Parent) == nil || spec.resource(res.Parent).Parent == "" {
+				return nil, fmt.Errorf("catalog %s operation %s names an ancestor member without a grandparent resource", spec.Model, op.Name)
+			}
+		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
-			if (op.Kind != Read && op.Kind != Put) || res == nil || op.Parent == "" ||
+			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != List) || res == nil || op.Parent == "" ||
 				res.Parent == "" || spec.resource(res.Parent) == nil {
-				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for Read or Put authorization", spec.Model, op.Name)
+				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for parent-ARN authorization", spec.Model, op.Name)
 			}
 		}
 		b.ops[op.Name] = op
@@ -721,6 +762,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 	for _, supported := range e.cfg.Regions {
 		if region == supported {
 			if b.spec.Global {
+				if b.spec.Model == "savingsplans" && region != "us-east-1" {
+					return "", invalid("The Savings Plans endpoint is in us-east-1.")
+				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")

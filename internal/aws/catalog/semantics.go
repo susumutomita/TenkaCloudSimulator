@@ -19,6 +19,9 @@ import (
 )
 
 type request struct {
+	// erFailure is a storage error met while deriving an Entity Resolution member.
+	erFailure        error
+	erGuarded        bool
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
@@ -40,9 +43,19 @@ type request struct {
 	header http.Header
 	// useErr records a failed read made while projecting an App Runner configuration.
 	useErr error
+	// ancestorRow is the row an operation's Ancestor member resolved to.
+	ancestorRow *row
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == erModel && !q.erGuarded {
+		q.erGuarded = true
+		out, err := q.execute()
+		if err == nil && q.erFailure != nil {
+			return nil, q.erFailure
+		}
+		return out, err
+	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
 			if dry {
@@ -287,7 +300,7 @@ func (q *request) members() map[string]any {
 
 // passive reports input members that carry no state change of their own.
 func (q *request) passive(key string) bool {
-	if key == q.op.Lookup || key == q.op.Parent || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
+	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
 	for _, member := range q.op.LookupAlt {
@@ -439,13 +452,43 @@ func (q *request) authorize(resource string) error {
 	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
 		return q.authorizeAlternateContact(resource)
 	}
-	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
+	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+}
+
+// authorizeChain authorizes the Ancestor row, the parent and then the target,
+// in that order, so a deny on any of them wins.
+func (q *request) authorizeChain(resource string, parent *row) error {
+	seen := map[string]bool{}
+	for _, arn := range []string{q.ancestorARN(), parentARN(parent), resource} {
+		if arn == "" || seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if err := q.authorize(arn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q *request) ancestorARN() string {
+	if q.ancestorRow == nil {
+		return ""
+	}
+	return q.ancestorRow.ARN
+}
+
+func parentARN(parent *row) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.ARN
 }
 
 // authorizeTarget separates an identity policy's resource from the
@@ -459,6 +502,9 @@ func (q *request) authorizeTarget(resource string, parent *row) error {
 			return fmt.Errorf("catalog %s/%s lacks a resolved authorization parent", q.b.spec.Model, q.op.Name)
 		}
 		resource = parent.ARN
+	}
+	if q.op.AuthorizeChain {
+		return q.authorizeChain(resource, parent)
 	}
 	return q.authorize(resource)
 }
@@ -508,9 +554,13 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 		replacer = append(replacer, match[0], value)
 	}
 	if parent != nil {
-		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name)
+		grandparent := parent.Parent
+		if grandparent == "" {
+			grandparent = "*"
+		}
+		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name, "{grandparent}", grandparent)
 	} else {
-		replacer = append(replacer, "{parent}", "*", "{parentName}", "*")
+		replacer = append(replacer, "{parent}", "*", "{parentName}", "*", "{grandparent}", "*")
 	}
 	return strings.NewReplacer(replacer...).Replace(res.ARN)
 }
@@ -522,9 +572,39 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, "", identifier)
+	ancestorID := ""
+	if q.op.Ancestor != "" {
+		ancestorRes := q.b.spec.resource(parentRes.Parent)
+		ancestorIdentifier, _ := q.input[q.op.Ancestor].(string)
+		ancestor, err := find(q.e.store.db, q.b.spec.Model, q.region, ancestorRes.Kind, "", ancestorIdentifier)
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := q.authorize(q.formatARN(ancestorRes, ancestorIdentifier, ancestorIdentifier, nil)); err != nil {
+				return nil, err
+			}
+			if err := q.authorizeMissingChain(res, parentRes, chainID(ancestorIdentifier), true); err != nil {
+				return nil, err
+			}
+			return nil, q.missingResource(ancestorRes.Kind, ancestorIdentifier, fmt.Sprintf("The %s %s does not exist.", ancestorRes.Kind, ancestorIdentifier))
+		}
+		if err != nil {
+			return nil, err
+		}
+		ancestorID = ancestor.ID
+		q.ancestorRow = &ancestor
+	}
+	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
+		if q.op.AuthorizeChain && q.ancestorRow != nil {
+			if err := q.authorize(q.ancestorRow.ARN); err != nil {
+				return nil, err
+			}
+		}
+		// A missing parent under a resolved ancestor is authorized with the real
+		// ancestor in its ARN, never a wildcard that a policy cannot match.
+		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, q.ancestorRow)); err != nil {
+			return nil, err
+		}
+		if err := q.authorizeMissingChain(res, parentRes, ancestorID, false); err != nil {
 			return nil, err
 		}
 		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
@@ -533,6 +613,45 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		return nil, err
 	}
 	return &found, nil
+}
+
+// authorizeMissingChain authorizes, for an AuthorizeChain operation whose
+// ancestor or parent is missing, the ARNs the request names below it, built
+// from the identifiers in the request: the parent when the ancestor is
+// missing, and the target when the operation names one. A policy then refuses
+// a missing chain with the same patterns as an existing one before the
+// not-found answer. Other operations keep authorizing only the missing row.
+func (q *request) authorizeMissingChain(res, parentRes *Resource, ancestorID string, ancestorMissing bool) error {
+	if !q.op.AuthorizeChain {
+		return nil
+	}
+	identifier, _ := q.input[q.op.Parent].(string)
+	if ancestorMissing {
+		parent := identifier
+		if !strings.HasPrefix(parent, "arn:") {
+			parent = q.formatARN(parentRes, identifier, identifier, &row{ID: ancestorID})
+		}
+		if err := q.authorize(parent); err != nil {
+			return err
+		}
+	}
+	if q.op.AuthorizeParent || q.op.Lookup == "" {
+		// The parent is the operation's target.
+		return nil
+	}
+	target := q.identifier()
+	if !strings.HasPrefix(target, "arn:") {
+		target = q.formatARN(res, target, target, &row{ID: chainID(identifier), Parent: ancestorID})
+	}
+	return q.authorize(target)
+}
+
+// chainID is an identifier's own ID: the last path segment of an ARN.
+func chainID(identifier string) string {
+	if strings.HasPrefix(identifier, "arn:") {
+		return identifier[strings.LastIndex(identifier, "/")+1:]
+	}
+	return identifier
 }
 
 func parentID(parent *row) string {
@@ -1200,6 +1319,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
+		if r.Service == erModel {
+			f.code = "ExceedsLimitException"
+			f.fields = map[string]any{"quotaName": erQuotaName(res.Kind), "quotaValue": int64(limit)}
+		}
 		return f
 	}
 	if res.Unique {
@@ -1341,6 +1464,17 @@ func (q *request) update() (map[string]any, error) {
 			r.Seq = seq
 			return insertRow(tx, r)
 		}
+		if q.op.CheckUpdate != nil {
+			previous, err := findARN(tx, r.Service, r.ARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
+					return err
+				}
+			}
+		}
 		if q.op.CheckReplacement != nil {
 			previous, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1379,6 +1513,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == erModel {
+			if err := q.erUpdating(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
 			if err := q.updateConductorPlanName(tx, r); err != nil {
 				return err
@@ -1413,7 +1552,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1434,7 +1573,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1479,6 +1618,9 @@ func (q *request) remove() (map[string]any, error) {
 	var missing *fault
 	if errors.As(err, &missing) && missing.kind == "notfound" && q.op.IdempotentDelete {
 		// The official operation succeeds when the resource is already gone.
+		if q.b.spec.Model == erModel {
+			return map[string]any{"message": erDeleted}, nil
+		}
 		return map[string]any{}, nil
 	}
 	if err != nil {
@@ -1634,6 +1776,9 @@ func (q *request) list() (map[string]any, error) {
 	}
 	inputToken, outputToken, limitKey := q.pagination()
 	consumed := map[string]bool{q.op.Parent: true, inputToken: true, limitKey: true}
+	if q.op.Ancestor != "" {
+		consumed[q.op.Ancestor] = true
+	}
 	mskClusters := q.b.spec.Model == "kafka" && q.op.Name == "ListClusters"
 	if mskClusters {
 		consumed["ClusterNameFilter"] = true
@@ -1669,8 +1814,15 @@ func (q *request) list() (map[string]any, error) {
 	if q.op.ListRequiresWildcard {
 		listResource = "*"
 	}
+	if q.op.AuthorizeParent && parent != nil && parent.ARN != "" {
+		listResource = parent.ARN
+	}
 	if handled, err := q.authorizePCS(listResource, parent); handled {
 		if err != nil {
+			return nil, err
+		}
+	} else if q.op.AuthorizeChain {
+		if err := q.authorizeChain(listResource, parent); err != nil {
 			return nil, err
 		}
 	} else if err := q.authorize(listResource); err != nil {
@@ -1833,6 +1985,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
+		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
@@ -1867,6 +2022,16 @@ func (q *request) output(r row, parent *row) map[string]any {
 	out := map[string]any{}
 	if q.official.Output == "" {
 		return out
+	}
+	if _, has := q.b.model.shape(q.official.Output).Members["hasWorkflows"]; has && q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
+		// The official output is the resource shape itself: derive the flag
+		// only for an output that carries it, so a write never fails after commit.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
 	shape := q.b.model.shape(q.official.Output)

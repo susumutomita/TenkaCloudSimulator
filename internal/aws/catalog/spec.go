@@ -57,9 +57,24 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read/Put to its resolved parent's ARN.
-	// The child ARN remains an internal storage identity, not an IAM target.
+	// AuthorizeParent binds a child Read, Put, Create or List to its resolved
+	// parent's ARN. The child ARN remains an internal storage identity, not an
+	// IAM target.
 	AuthorizeParent bool
+	// Ancestor names the input member that identifies the parent's own
+	// parent (for a destination under an ingestion, the app bundle). The
+	// resolved parent must belong to it, or the request fails as not found,
+	// so a child can never be reached through another ancestor. The ARN
+	// template may then use {grandparent}.
+	Ancestor string
+	// AuthorizeChain also authorizes the ARN of every ancestor (the parent and
+	// the Ancestor row) before the target, so an explicit deny on a bundle also
+	// stops its children, as the service authorization reference lists both
+	// resource types for such operations.
+	AuthorizeChain bool
+	// CheckUpdate validates the authorized row's matching generation against
+	// the replacement in the update transaction and can read related rows.
+	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
 	// Described publishes a native List handler in the console descriptors,

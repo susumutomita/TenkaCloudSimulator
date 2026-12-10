@@ -53291,6 +53291,743 @@
           "expect_invariant": "RecreatedDomainEmpty"
         }
       ]
+    },
+    {
+      "id": "EntityResolutionMatching",
+      "model": "formal/EntityResolutionMatching.tla",
+      "config": "formal/EntityResolutionMatching.cfg",
+      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, two email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "properties": [
+        "TypeOK",
+        "SameKeySameGroup",
+        "IsolatedStaysAlone",
+        "GroupIsEarliest",
+        "RefusalFrame",
+        "ResubmitFrame",
+        "RecordCap",
+        "NoDanglingSchema",
+        "DeleteClears",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
+      "source_scope": [
+        "internal/aws/catalog/entityresolution.go",
+        "internal/aws/catalog/entityresolution_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/entityresolution.json",
+        "tools/console/src/entity-resolution.jsx",
+        "tools/console/src/entity-resolution.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/catalog_fixtures/entityresolution.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreSharedPhone",
+          "edits": [
+            {
+              "old": "(e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
+              "new": "(e # 0 /\\ attr[s].e = e)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "LeaveGroupsUnmerged",
+          "edits": [
+            {
+              "old": "IF s \\in stored /\\ grp[s] \\in G THEN newg ELSE grp[s]",
+              "new": "grp[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "JoinWithoutSharedKey",
+          "edits": [
+            {
+              "old": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
+              "new": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p) \\/ (e = 0 /\\ p = 0)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
+          "id": "LatestFounderWins",
+          "edits": [
+            {
+              "old": "CHOOSE g \\in G : \\A h \\in G : born[g] <= born[h]",
+              "new": "CHOOSE g \\in G : \\A h \\in G : born[g] >= born[h]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupIsEarliest"
+        },
+        {
+          "id": "StoreRefusedRecord",
+          "edits": [
+            {
+              "old": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
+              "new": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ResubmitOverwritesAttributes",
+          "edits": [
+            {
+              "old": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
+              "new": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResubmitFrame"
+        },
+        {
+          "id": "IgnoreRecordCap",
+          "edits": [
+            {
+              "old": " /\\ wf /\\ Cardinality(stored) < Cap",
+              "new": " /\\ wf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordCap"
+        },
+        {
+          "id": "DeleteSchemaInUse",
+          "edits": [
+            {
+              "old": "DeleteSchema == /\\ schema /\\ ~wf /\\ schema'=FALSE",
+              "new": "DeleteSchema == /\\ schema /\\ schema'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingSchema"
+        },
+        {
+          "id": "KeepRecordsAfterWorkflowDelete",
+          "edits": [
+            {
+              "old": "/\\ wf /\\ wf'=FALSE /\\ stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero\n                  /\\ born'=Zero /\\ clock'=0",
+              "new": "/\\ wf /\\ wf'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClears"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ UNCHANGED <<schema,wf,peer>>",
+              "new": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ peer'=peer \\cup {i} /\\ UNCHANGED <<schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "EarliestMatchedWins",
+          "edits": [
+            {
+              "old": "newg == IF M = {} THEN i ELSE Earliest(G)",
+              "new": "newg == IF M = {} THEN i ELSE grp[CHOOSE s \\in M : \\A t \\in M : born[s] <= born[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupIsEarliest"
+        }
+      ]
+    },
+    {
+      "id": "AppFabricResources",
+      "model": "formal/AppFabricResources.tla",
+      "config": "formal/AppFabricResources.cfg",
+      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, and update of an authorization's tenant.",
+      "properties": [
+        "TypeOK",
+        "ParentsExist",
+        "DestinationsHaveIngestion",
+        "NoDanglingAuthorizationDelete",
+        "AuthorizationNeverConnected",
+        "IngestionStaysDisabled",
+        "DestinationQuota",
+        "CredentialsNotStored"
+      ],
+      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/appfabric.go",
+        "internal/aws/catalog/appfabric_test.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/appfabric.json",
+        "internal/server/apidocs/catalog/appfabric.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/appfabric.json",
+        "test/e2e/appfabric_destinations.py",
+        "tools/console/src/appfabric-destinations.jsx",
+        "tools/console/src/appfabric-destinations.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/appfabric-destinations.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteBundleWithChildren",
+          "edits": [
+            {
+              "old": "/\\ \\A a \\in Ids : auth[a]=\"none\"\n                /\\ bundle'=FALSE",
+              "new": "/\\ bundle'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentsExist"
+        },
+        {
+          "id": "DeleteIngestionWithDestinations",
+          "edits": [
+            {
+              "old": "ing[t]#\"none\" /\\ dest[t]=0 /\\ ing'=",
+              "new": "ing[t]#\"none\" /\\ ing'=",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DestinationsHaveIngestion"
+        },
+        {
+          "id": "DeleteAuthorizationWithIngestion",
+          "edits": [
+            {
+              "old": "DeleteAuth(a) == /\\ auth[a]#\"none\" /\\ ing[auth[a]]=\"none\"",
+              "new": "DeleteAuth(a) == /\\ auth[a]#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAuthorizationDelete"
+        },
+        {
+          "id": "MoveTenantAwayFromIngestion",
+          "edits": [
+            {
+              "old": "/\\ auth[a]#\"none\" /\\ (t=auth[a] \\/ ing[auth[a]]=\"none\")",
+              "new": "/\\ auth[a]#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAuthorizationDelete"
+        },
+        {
+          "id": "ConnectWithoutApplication",
+          "edits": [
+            {
+              "old": "status'=[status EXCEPT ![a]=\"PendingConnect\"]",
+              "new": "status'=[status EXCEPT ![a]=\"Connected\"]",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "AuthorizationNeverConnected"
+        },
+        {
+          "id": "EnableOnCreate",
+          "edits": [
+            {
+              "old": "ing'=[ing EXCEPT ![t]=\"disabled\"]",
+              "new": "ing'=[ing EXCEPT ![t]=\"enabled\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IngestionStaysDisabled"
+        },
+        {
+          "id": "ExceedDestinationQuota",
+          "edits": [
+            {
+              "old": "dest[t]<Cap",
+              "new": "dest[t]<Cap+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DestinationQuota"
+        },
+        {
+          "id": "StoreCredential",
+          "edits": [
+            {
+              "old": "Persist == FALSE",
+              "new": "Persist == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsNotStored"
+        },
+        {
+          "id": "UnderflowDestinationCount",
+          "edits": [
+            {
+              "old": "/\\ dest[t]>0 /\\ dest'=",
+              "new": "/\\ dest'=",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "DataExchangeAssets",
+      "model": "formal/DataExchangeAssets.tla",
+      "config": "formal/DataExchangeAssets.cfg",
+      "bounds": "One owned S3_SNAPSHOT revision with room for one asset, one source object that changes once, an import with presence, authorization, size and storage outcomes, two export destinations with independent authorization, finalize and de-finalize.",
+      "properties": [
+        "TypeOK",
+        "FailedJobStoresNothing",
+        "CompletedAddsOne",
+        "SnapshotKeepsBytes",
+        "FinalizedReadOnly",
+        "ExportAtomic",
+        "ExportCopiesAsset",
+        "DeniedExportWritesNothing"
+      ],
+      "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/dataexchange_assets.go",
+        "internal/aws/catalog/dataexchange_assets_test.go",
+        "internal/aws/dataexchange_s3.go",
+        "internal/aws/dataexchange_s3_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/dataexchange.json",
+        "internal/server/server.go",
+        "tools/console/src/dataexchange-assets.jsx",
+        "tools/console/src/dataexchange-assets.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/dataexchange_assets.py",
+        "test/e2e/catalog_fixtures/dataexchange.json"
+      ],
+      "mutants": [
+        {
+          "id": "ImportDespiteDeny",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=IF present /\\ fits /\\ assets < Cap /\\ ~final /\\ durable THEN assets+1 ELSE assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobStoresNothing"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=IF ok THEN assets+1 ELSE assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobStoresNothing"
+        },
+        {
+          "id": "CompleteWithoutStoring",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedAddsOne"
+        },
+        {
+          "id": "AliasLiveSource",
+          "edits": [
+            {
+              "old": "SourceChange == /\\ src'=2 /\\ UNCHANGED <<final,frozen,assets,before,job,taken,held,d1,d2,permit,wrote>>",
+              "new": "SourceChange == /\\ src'=2 /\\ held'=(IF assets>0 THEN 2 ELSE held) /\\ UNCHANGED <<final,frozen,assets,before,job,taken,d1,d2,permit,wrote>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotKeepsBytes"
+        },
+        {
+          "id": "ImportIntoFinalizedRevision",
+          "edits": [
+            {
+              "old": "assets < Cap /\\ ~final\n",
+              "new": "assets < Cap\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinalizedReadOnly"
+        },
+        {
+          "id": "PartialExport",
+          "edits": [
+            {
+              "old": "d2'=IF ok THEN held ELSE d2",
+              "new": "d2'=IF assets > 0 /\\ a2 /\\ durable THEN held ELSE d2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportAtomic"
+        },
+        {
+          "id": "ExportLiveSource",
+          "edits": [
+            {
+              "old": "d1'=IF ok THEN held ELSE d1",
+              "new": "d1'=IF ok THEN src ELSE d1",
+              "count": 1
+            },
+            {
+              "old": "d2'=IF ok THEN held ELSE d2",
+              "new": "d2'=IF ok THEN src ELSE d2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportCopiesAsset"
+        },
+        {
+          "id": "IgnoreDestinationDeny",
+          "edits": [
+            {
+              "old": "LET ok == assets > 0 /\\ a1 /\\ a2 /\\ durable",
+              "new": "LET ok == assets > 0 /\\ a2 /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedExportWritesNothing"
+        }
+      ]
+    },
+    {
+      "id": "B2BITransformerJob",
+      "model": "formal/B2BITransformerJob.tla",
+      "config": "formal/B2BITransformerJob.cfg",
+      "bounds": "One job start with independent authorization, transformer eligibility, input presence, output bucket presence, EDI validity and S3 write outcomes, two Regions, two transformers, two input documents and a three-step clock with a one-step retention, followed by one read.",
+      "properties": [
+        "TypeOK",
+        "AcceptedOnlyIfPermitted",
+        "RefusedStartFrame",
+        "FailedJobNoOutput",
+        "OutputFromInput",
+        "ReadScope",
+        "Retention"
+      ],
+      "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts.",
+      "source_scope": [
+        "internal/aws/catalog/b2bi_jobs.go",
+        "internal/aws/catalog/b2bi_x12.go",
+        "internal/aws/catalog/b2bi_jobs_test.go",
+        "internal/aws/b2bi_objects.go",
+        "internal/aws/b2bi_objects_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/b2bi.json",
+        "internal/server/server.go",
+        "test/e2e/b2bi_transform.py",
+        "test/e2e/catalog_fixtures/b2bi.json",
+        "tools/console/src/b2bi-jobs.jsx",
+        "tools/console/src/b2bi-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/B2BITransformerJob.tla",
+        "formal/B2BITransformerJob.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET refused == ~allowed \\/ ~eligible",
+              "new": "LET refused == ~eligible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "RunIneligibleTransformer",
+          "edits": [
+            {
+              "old": "\\/ ~eligible \\/ ~exists",
+              "new": "\\/ ~exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "RunWithoutInput",
+          "edits": [
+            {
+              "old": "\\/ ~exists \\/ ~bucketOk",
+              "new": "\\/ ~bucketOk",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "WriteOutputBeforeStoreFailure",
+          "edits": [
+            {
+              "old": "store'=IF refused THEN store ELSE IF valid THEN input ELSE store",
+              "new": "store'=IF valid /\\ allowed /\\ eligible /\\ exists THEN input ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "KeepJobAfterStoreFailure",
+          "edits": [
+            {
+              "old": "/\\ job'=IF refused THEN job",
+              "new": "/\\ job'=IF refused /\\ ~(valid /\\ ~storeOk) THEN job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "WriteOutputOfFailedJob",
+          "edits": [
+            {
+              "old": "ELSE IF valid THEN input ELSE store",
+              "new": "ELSE input",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobNoOutput"
+        },
+        {
+          "id": "FixedOutput",
+          "edits": [
+            {
+              "old": "[st |-> \"succeeded\", out |-> input,",
+              "new": "[st |-> \"succeeded\", out |-> \"po1\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputFromInput"
+        },
+        {
+          "id": "StoreOtherInput",
+          "edits": [
+            {
+              "old": "ELSE IF valid THEN input ELSE store",
+              "new": "ELSE IF valid THEN \"po1\" ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputFromInput"
+        },
+        {
+          "id": "IgnoreRegion",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.tr=t /\\ now < job.at+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadScope"
+        },
+        {
+          "id": "IgnoreTransformer",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.reg=r /\\ now < job.at+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadScope"
+        },
+        {
+          "id": "NeverExpire",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.reg=r /\\ job.tr=t",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retention"
+        },
+        {
+          "id": "ExpireOneTickLate",
+          "edits": [
+            {
+              "old": "job.tr=t /\\ now < job.at+1",
+              "new": "job.tr=t /\\ now < job.at+2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retention"
+        },
+        {
+          "id": "RunWithoutOutputBucket",
+          "edits": [
+            {
+              "old": "\\/ ~exists \\/ ~bucketOk \\/ (valid",
+              "new": "\\/ ~exists \\/ (valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        }
+      ]
+    },
+    {
+      "id": "SavingsPlanPurchase",
+      "model": "formal/SavingsPlanPurchase.tla",
+      "config": "formal/SavingsPlanPurchase.cfg",
+      "bounds": "Two plan slots, one operator-supplied offering plus one unknown offering, two client tokens plus none, queue delays of 0 to 2 ticks, a three-tick term, a one-tick return window, a clock of at most five ticks, one return allowed in the modeled year, and purchase, queued deletion, return and clock steps.",
+      "properties": [
+        "TypeOK",
+        "OnlyCatalogOfferings",
+        "TokenOnce",
+        "DeletedBeforeStart",
+        "ReturnWindow",
+        "ReturnLimit",
+        "StoredStateOnlyByRequests"
+      ],
+      "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/savingsplans.go",
+        "internal/aws/catalog/savingsplans_catalog.go",
+        "internal/aws/catalog/savingsplans_test.go",
+        "internal/aws/catalog/models/savingsplans.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/savingsplans_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/savingsplans.json",
+        "test/e2e/savings_plans.py",
+        "test/e2e/savings_plans_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/savings-plans.jsx",
+        "tools/console/src/savings-plans.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/savings-plans.test.mjs",
+        "internal/aws/catalog/protocol.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptUnknownOffering",
+          "edits": [
+            {
+              "old": "/\\ off \\in Offerings\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyCatalogOfferings"
+        },
+        {
+          "id": "IgnoreClientToken",
+          "edits": [
+            {
+              "old": "/\\ ~Taken(tok)\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "DeleteStartedPurchase",
+          "edits": [
+            {
+              "old": "/\\ Eff(plans[s]) = \"queued\"\n  /\\ plans' = [plans EXCEPT ![s].st = \"deleted\"",
+              "new": "/\\ plans[s].st = \"queued\"\n  /\\ plans' = [plans EXCEPT ![s].st = \"deleted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedBeforeStart"
+        },
+        {
+          "id": "ReturnOutsideWindow",
+          "edits": [
+            {
+              "old": "  /\\ clock <= plans[s].start + Window\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnWindow"
+        },
+        {
+          "id": "ReturnQueuedPurchase",
+          "edits": [
+            {
+              "old": "/\\ Eff(plans[s]) = \"active\"\n  /\\ clock <= plans[s].start + Window",
+              "new": "/\\ plans[s].st \\in {\"queued\",\"active\"}\n  /\\ clock <= plans[s].start + Window",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnWindow"
+        },
+        {
+          "id": "ExceedReturnLimit",
+          "edits": [
+            {
+              "old": "  /\\ returns < Limit\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnLimit"
+        },
+        {
+          "id": "PromoteQueuedOnTick",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < 5 /\\ clock' = clock + 1 /\\ UNCHANGED <<plans,returns>>",
+              "new": "Tick == /\\ clock < 5 /\\ clock' = clock + 1 /\\ plans' = [s \\in Slots |-> IF plans[s].st = \"queued\" /\\ plans[s].start <= clock + 1 THEN [plans[s] EXCEPT !.st = \"active\"] ELSE plans[s]] /\\ UNCHANGED returns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoredStateOnlyByRequests"
+        }
+      ]
     }
   ]
 }
