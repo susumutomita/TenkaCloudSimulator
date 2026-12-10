@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -62,12 +63,10 @@ func mwaaEnvironment(extra map[string]any) map[string]any {
 	body := map[string]any{"ExecutionRoleArn": "arn:aws:iam::000000000000:role/mwaa", "SourceBucketArn": "arn:aws:s3:::dags", "DagS3Path": "dags",
 		"NetworkConfiguration": map[string]any{"SubnetIds": []any{"subnet-1", "subnet-2"}, "SecurityGroupIds": []any{"sg-1"}}}
 	for k, v := range extra {
-		body[v2key(k)] = v
+		body[k] = v
 	}
 	return body
 }
-
-func v2key(k string) string { return k }
 
 func (m *mwaaTest) snapshot() string {
 	m.t.Helper()
@@ -329,6 +328,14 @@ func TestMWAACustomerManagedKeyMustBeAnEnabledNativeKMSKey(t *testing.T) {
 	before = m.snapshot()
 	m.refused("a customer managed key without native KMS", before, m.call("us-east-1", "PUT", "/environments/bad", mwaaEnvironment(map[string]any{"KmsKey": mwaaKeyID})), 400, "ValidationException")
 	expect(t, m.call("us-east-1", "PUT", "/environments/plain", mwaaEnvironment(nil)), 200, "")
+	// A failing key lookup is a server fault, not a statement about the key.
+	cfg = m.engine.cfg
+	cfg.KMSKey = func(context.Context, *sql.Tx, string, string) (string, bool, bool, error) {
+		return "", false, false, errors.New("key store unavailable")
+	}
+	m.restart(cfg)
+	before = m.snapshot()
+	m.refused("a failing key lookup", before, m.call("us-east-1", "PUT", "/environments/bad", mwaaEnvironment(map[string]any{"KmsKey": mwaaKeyID})), 500, "InternalServerException")
 }
 
 func TestMWAAAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
