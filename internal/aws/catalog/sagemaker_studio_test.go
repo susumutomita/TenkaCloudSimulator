@@ -283,6 +283,13 @@ func TestSageMakerStudioAuthorizationAndUnsupportedOperations(t *testing.T) {
 	expect(t, h.json1("sagemaker", "DeleteProject", map[string]any{"ProjectName": "kept"}), 403, "AccessDeniedException")
 	h.policy.deny["sagemaker:DescribeProject arn:aws:sagemaker:us-east-1:000000000000:project/ghost"] = true
 	expect(t, h.json1("sagemaker", "DescribeProject", map[string]any{"ProjectName": "ghost"}), 403, "AccessDeniedException")
+	// The authorization reference lists no resource type for the list actions, so they are checked against "*".
+	h.policy.calls = nil
+	expect(t, h.json1("sagemaker", "ListProjects", map[string]any{}), 200, "")
+	expect(t, h.json1("sagemaker", "ListDomains", map[string]any{}), 200, "")
+	if got := strings.Join(h.policy.calls, ";"); got != "simulator-admin sagemaker:ListProjects *;simulator-admin sagemaker:ListDomains *" {
+		t.Fatalf("list authorization %s", got)
+	}
 	h.policy.deny["sagemaker:ListProjects"] = true
 	expect(t, h.json1("sagemaker", "ListProjects", map[string]any{}), 403, "AccessDeniedException")
 	h.policy.deny["sagemaker:CreateDomain"] = true

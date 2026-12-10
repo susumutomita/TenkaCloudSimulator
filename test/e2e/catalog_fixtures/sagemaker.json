@@ -18,6 +18,17 @@
   {"op": "create_code_repository", "args": {"CodeRepositoryName": "fixture-repo", "GitConfig": {"RepositoryUrl": "https://example.com/fixture/repo.git", "Branch": "main"}}},
   {"op": "describe_code_repository", "args": {"CodeRepositoryName": "fixture-repo"}, "expect": {"GitConfig.Branch": "main"}},
   {"op": "list_code_repositories", "args": {}, "expect": {"CodeRepositorySummaryList#count": 1}},
+  {"op": "create_project", "args": {"ProjectName": "fixture-project", "ProjectDescription": "Metadata only"}, "save": {"project": "ProjectArn"}, "expect": {"ProjectArn": "arn:aws:sagemaker:us-east-1:000000000000:project/fixture-project"}},
+  {"op": "describe_project", "args": {"ProjectName": "fixture-project"}, "expect": {"ProjectStatus": "CreateCompleted", "ProjectArn": "${project}"}},
+  {"op": "list_projects", "args": {}, "expect": {"ProjectSummaryList#count": 1, "ProjectSummaryList[0].ProjectName": "fixture-project"}},
+  {"op": "update_project", "args": {"ProjectName": "fixture-project", "ProjectDescription": "Updated"}, "expect": {"ProjectArn": "${project}"}},
+  {"op": "create_project", "args": {"ProjectName": "fixture-provisioned", "ServiceCatalogProvisioningDetails": {"ProductId": "prod-fixture"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_domain", "args": {"DomainName": "fixture-domain", "AuthMode": "IAM", "VpcId": "vpc-0a1b2c", "SubnetIds": ["subnet-0a1b2c"], "DefaultUserSettings": {"ExecutionRole": "arn:aws:iam::000000000000:role/fixture-studio"}}, "save": {"domain": "DomainArn", "domainId": "DomainId"}},
+  {"op": "describe_domain", "args": {"DomainId": "${domainId}"}, "expect": {"Status": "InService", "VpcId": "vpc-0a1b2c", "DomainArn": "${domain}"}},
+  {"op": "list_domains", "args": {}, "expect": {"Domains#count": 1}},
+  {"op": "update_domain", "args": {"DomainId": "${domainId}", "SubnetIds": ["subnet-0d4e5f"]}, "expect": {"DomainArn": "${domain}"}},
+  {"op": "create_domain", "args": {"DomainName": "fixture-sso", "AuthMode": "SSO", "VpcId": "vpc-0a1b2c", "SubnetIds": ["subnet-0a1b2c"], "DefaultUserSettings": {}}, "error": "ValidationException", "status": 400},
+  {"op": "create_user_profile", "args": {"DomainId": "${domainId}", "UserProfileName": "fixture-user"}, "error": "UnknownOperationException", "status": 501},
   {"op": "add_tags", "args": {"ResourceArn": "${ui}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "delete_tags", "args": {"ResourceArn": "${ui}", "TagKeys": ["k"]}},
   {"op": "list_tags", "args": {"ResourceArn": "${ui}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
@@ -27,12 +38,16 @@
  ],
  "isolation": [
   {"op": "list_human_task_uis", "args": {}, "expect": {"HumanTaskUiSummaries#count": 0}},
-  {"op": "list_experiments", "args": {}, "expect": {"ExperimentSummaries#count": 0}}
+  {"op": "list_experiments", "args": {}, "expect": {"ExperimentSummaries#count": 0}},
+  {"op": "list_projects", "args": {}, "expect": {"ProjectSummaryList#count": 0}},
+  {"op": "list_domains", "args": {}, "expect": {"Domains#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_experiment", "args": {"ExperimentName": "fixture-experiment"}, "expect": {"Description": "Tuned"}},
   {"op": "describe_notebook_instance_lifecycle_config", "args": {"NotebookInstanceLifecycleConfigName": "fixture-setup"}, "expect": {"OnCreate#count": 1}},
-  {"op": "describe_flow_definition", "args": {"FlowDefinitionName": "fixture-review-flow"}, "expect": {"FlowDefinitionArn": "${flow}"}}
+  {"op": "describe_flow_definition", "args": {"FlowDefinitionName": "fixture-review-flow"}, "expect": {"FlowDefinitionArn": "${flow}"}},
+  {"op": "describe_project", "args": {"ProjectName": "fixture-project"}, "expect": {"ProjectDescription": "Updated"}},
+  {"op": "describe_domain", "args": {"DomainId": "${domainId}"}, "expect": {"SubnetIds[0]": "subnet-0d4e5f"}}
  ],
  "cleanup": [
   {"op": "delete_flow_definition", "args": {"FlowDefinitionName": "fixture-review-flow"}},
@@ -40,6 +55,10 @@
   {"op": "delete_experiment", "args": {"ExperimentName": "fixture-experiment"}, "expect": {"ExperimentArn": "${experiment}"}},
   {"op": "delete_notebook_instance_lifecycle_config", "args": {"NotebookInstanceLifecycleConfigName": "fixture-setup"}},
   {"op": "delete_code_repository", "args": {"CodeRepositoryName": "fixture-repo"}},
+  {"op": "delete_project", "args": {"ProjectName": "fixture-project"}},
+  {"op": "delete_domain", "args": {"DomainId": "${domainId}"}},
+  {"op": "list_projects", "args": {}, "expect": {"ProjectSummaryList#count": 0}},
+  {"op": "list_domains", "args": {}, "expect": {"Domains#count": 0}},
   {"op": "list_flow_definitions", "args": {}, "expect": {"FlowDefinitionSummaries#count": 0}},
   {"op": "list_human_task_uis", "args": {}, "expect": {"HumanTaskUiSummaries#count": 0}}
  ]

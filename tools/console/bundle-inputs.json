@@ -37760,6 +37760,67 @@
       ],
       "format": "esm"
     },
+    "src/sagemaker-studio.mjs": {
+      "bytes": 1665,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/sagemaker-studio.jsx": {
+      "bytes": 4915,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/sagemaker-studio.mjs",
+          "kind": "import-statement",
+          "original": "./sagemaker-studio.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -39408,7 +39469,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 77485,
+      "bytes": 77954,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39479,6 +39540,11 @@
           "path": "src/dlm-schedules.jsx",
           "kind": "import-statement",
           "original": "./dlm-schedules.jsx"
+        },
+        {
+          "path": "src/sagemaker-studio.jsx",
+          "kind": "import-statement",
+          "original": "./sagemaker-studio.jsx"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -41612,7 +41678,7 @@
           "bytesInOutput": 359
         },
         "node_modules/@cloudscape-design/components/button/internal.js": {
-          "bytesInOutput": 4709
+          "bytesInOutput": 4711
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
           "bytesInOutput": 398
@@ -41876,7 +41942,7 @@
           "bytesInOutput": 41
         },
         "node_modules/@cloudscape-design/components/button/icon-helper.js": {
-          "bytesInOutput": 549
+          "bytesInOutput": 550
         },
         "node_modules/@cloudscape-design/components/spinner/internal.js": {
           "bytesInOutput": 449
@@ -41897,7 +41963,7 @@
           "bytesInOutput": 12244
         },
         "node_modules/@cloudscape-design/components/button/style.js": {
-          "bytesInOutput": 2431
+          "bytesInOutput": 2432
         },
         "node_modules/@cloudscape-design/components/button/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -41912,7 +41978,7 @@
           "bytesInOutput": 133
         },
         "node_modules/@cloudscape-design/components/internal/components/visual-context/index.js": {
-          "bytesInOutput": 416
+          "bytesInOutput": 419
         },
         "node_modules/@cloudscape-design/components/internal/context/link-default-variant-context.js": {
           "bytesInOutput": 76
@@ -44780,7 +44846,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 53602
+          "bytesInOutput": 53947
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -44823,6 +44889,12 @@
         },
         "src/dlm-schedules.mjs": {
           "bytesInOutput": 812
+        },
+        "src/sagemaker-studio.jsx": {
+          "bytesInOutput": 3849
+        },
+        "src/sagemaker-studio.mjs": {
+          "bytesInOutput": 677
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -45062,7 +45134,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3504296
+      "bytes": 3509174
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
