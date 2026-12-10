@@ -22,6 +22,7 @@ export default function SavingsPlans({request,onPending}) {
   const [index,setIndex] = useState(0);
   const [loading,setLoading] = useState(true);
   const [options,setOptions] = useState([]);
+  const [offeringError,setOfferingError] = useState(null);
   const [selected,setSelected] = useState(null);
   const [commitment,setCommitment] = useState('');
   const [upfront,setUpfront] = useState('');
@@ -63,11 +64,19 @@ export default function SavingsPlans({request,onPending}) {
     } while(token);
     if(active.current===controller) setOptions(offeringOptions(pages));
   }
-  useEffect(()=>{run(async controller=>{await loadOfferings(controller);const result=await call('DescribeSavingsPlans',pageRequest([],0,PAGE),controller);
+  // The plans are listed even when the offerings cannot be, and that failure is
+  // shown on the offering field rather than as the panel's error.
+  useEffect(()=>{run(async controller=>{
+    try {await loadOfferings(controller);}
+    catch(error) {if(controller.signal.aborted) throw error;if(alive.current&&active.current===controller)setOfferingError(error.message);}
+    const result=await call('DescribeSavingsPlans',pageRequest([],0,PAGE),controller);
     if(active.current===controller){setRows(planRows(result));setTokens(storeNextToken([],0,result.nextToken));}});},[]);
 
   function purchase() {
-    const built = purchaseInput({offering:selected?.offering,commitment,upfront,purchaseTime:start});
+    // The upfront field is shown only for Partial Upfront; a value typed there
+    // before another offering was chosen is not part of the purchase.
+    const partial = selected?.offering.paymentOption==='Partial Upfront';
+    const built = purchaseInput({offering:selected?.offering,commitment,upfront:partial?upfront:'',purchaseTime:start});
     if(built.error) {setFeedback({type:'error',message:t('Check the '+built.error+' value.',built.error+' の値を確認してください。')});return;}
     setFeedback(null);
     run(async controller=>{
@@ -108,7 +117,8 @@ export default function SavingsPlans({request,onPending}) {
             <Button disabled={busy||!row.deletable} onClick={()=>setConfirm({action:'delete',row})}>{t('Delete queued','予約を削除')}</Button></SpaceBetween>}
         ]}/>
       <Header variant="h3">{t('Record a purchase','購入を記録')}</Header>
-      <FormField label={t('Offering','オファリング')} description={options.length===0&&!loading?t('The operator supplied no offerings, so no plan can be purchased.','オペレーターがオファリングを用意していないため、購入できません。'):undefined}>
+      <FormField label={t('Offering','オファリング')} description={options.length===0&&!loading&&!offeringError?t('The operator supplied no offerings, so no plan can be purchased.','オペレーターがオファリングを用意していないため、購入できません。'):undefined}
+        errorText={offeringError?t('The offerings could not be loaded: ','オファリングを読み込めませんでした: ')+offeringError:undefined}>
         <Select selectedOption={selected} options={options} disabled={busy||options.length===0} placeholder={t('Choose an offering','オファリングを選択')}
           onChange={({detail})=>setSelected(detail.selectedOption)}/></FormField>
       <FormField label={t('Hourly commitment','時間あたりのコミットメント')} constraintText={t('0.001 to 1,000,000, at most five decimals','0.001〜1,000,000、小数は最大 5 桁')}>

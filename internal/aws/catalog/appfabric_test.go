@@ -895,3 +895,80 @@ func TestAppFabricMissingParentIsAuthorizedOnTheNamedChildARNs(t *testing.T) {
 		}
 	}
 }
+
+// A bundle or ingestion named by its ARN is authorized on that ARN whether or
+// not it exists, so a deny on the ARN refuses a missing resource with 403 as
+// it refuses an existing one, before the not-found answer.
+func TestAppFabricMissingParentNamedByARNIsAuthorizedOnThatARN(t *testing.T) {
+	h := newHarness(t, appFabric)
+	bundleARN := afBundle(h)
+	bundleID := afID(bundleARN)
+	authID := afID(str(afAuthorization(h, bundleID, "SLACK", "T1")["appAuthorizationArn"]))
+	ingestionARN := str(afIngestion(h, bundleID, "SLACK", "T2")["arn"])
+	ingestionID := afID(ingestionARN)
+	missing := "33333333-3333-4333-8333-333333333333"
+	missingBundleARN := strings.Replace(bundleARN, bundleID, missing, 1)
+	missingIngestionARN := strings.Replace(ingestionARN, ingestionID, missing, 1)
+	before := afRows(t, h)
+	authorize := func(deny string) {
+		statements := []any{map[string]any{"Effect": "Allow", "Action": "appfabric:*", "Resource": "*"}}
+		if deny != "" {
+			statements = append(statements, map[string]any{"Effect": "Deny", "Action": "appfabric:*", "Resource": deny})
+		}
+		document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+		policy, err := core.ParsePolicy(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine.cfg.Authorize = func(_ context.Context, _, action, target string) (string, error) {
+			return core.Evaluate(policy, action, target), nil
+		}
+	}
+	type call struct {
+		action, method string
+		body           any
+		path           func(bundle, ingestion string) string
+	}
+	b := func(bundle string) string { return "/appbundles/" + url.PathEscape(bundle) }
+	bundleCalls := []call{
+		{"GetAppAuthorization", "GET", nil, func(x, _ string) string { return b(x) + "/appauthorizations/" + authID }},
+		{"ListAppAuthorizations", "GET", nil, func(x, _ string) string { return b(x) + "/appauthorizations" }},
+		{"CreateIngestion", "POST", map[string]any{"app": "SLACK", "tenantId": "T3", "ingestionType": "auditLog"}, func(x, _ string) string { return b(x) + "/ingestions" }},
+		{"ListIngestions", "GET", nil, func(x, _ string) string { return b(x) + "/ingestions" }},
+		{"GetIngestion", "GET", nil, func(x, _ string) string { return b(x) + "/ingestions/" + ingestionID }},
+		{"ListIngestionDestinations", "GET", nil, func(x, i string) string { return b(x) + "/ingestions/" + url.PathEscape(i) + "/ingestiondestinations" }},
+	}
+	for _, scope := range []struct {
+		name, existing, missing string
+		calls                   []call
+		path                    func(c call, arn string) string
+	}{
+		{"bundle", bundleARN, missingBundleARN, bundleCalls, func(c call, arn string) string { return c.path(arn, ingestionID) }},
+		{"ingestion", ingestionARN, missingIngestionARN, []call{
+			{"ListIngestionDestinations", "GET", nil, func(x, i string) string { return b(x) + "/ingestions/" + url.PathEscape(i) + "/ingestiondestinations" }},
+			{"GetIngestionDestination", "GET", nil, func(x, i string) string {
+				return b(x) + "/ingestions/" + url.PathEscape(i) + "/ingestiondestinations/" + missing
+			}},
+		}, func(c call, arn string) string { return c.path(bundleID, arn) }},
+	} {
+		for _, c := range scope.calls {
+			for _, arn := range []string{scope.existing, scope.missing} {
+				authorize(arn)
+				if r := afRest(h, c.method, scope.path(c, arn), c.body); r.status != 403 || r.code() != "AccessDeniedException" {
+					t.Fatalf("%s with the %s named by %s and a deny on that ARN: %d %s", c.action, scope.name, arn, r.status, r.raw)
+				}
+				if afRows(t, h) != before {
+					t.Fatalf("%s changed state", c.action)
+				}
+			}
+			// Without the deny the missing resource is answered as not found
+			// (CreateIngestion declares no ResourceNotFoundException).
+			authorize("")
+			if c.action == "CreateIngestion" {
+				expect(t, afRest(h, c.method, scope.path(c, scope.missing), c.body), 400, "ValidationException")
+			} else {
+				expect(t, afRest(h, c.method, scope.path(c, scope.missing), c.body), 404, "ResourceNotFoundException")
+			}
+		}
+	}
+}
