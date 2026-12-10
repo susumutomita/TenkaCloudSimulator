@@ -58,7 +58,7 @@
     },
     {
       "path": "formal/ResourceShareInvitations.tla",
-      "sha256": "10f304de7645a94b73978c9043e9ae06d1e21b15958ff6c2e7fe41da60163289",
+      "sha256": "b2063191d7da721da3703b2dd0788800364daa43744d9866d83c0e427a21d893",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
@@ -5595,7 +5595,7 @@
     },
     {
       "path": "tools/console/test/ram-sharing.test.mjs",
-      "sha256": "df2655452e52b610b3062aa18c804b2b191e8b6ef244d637973d2d5f997fc70f",
+      "sha256": "7daf8044fb404d6e6202af77a869fe57ad7d0efd20c17943f26f88078cf76b7d",
       "disposition": "modeled",
       "reason": "Resource Access Manager state, invitation answers and their console and SDK readback are governed by the listed models; each binding states what its finite model leaves out.",
       "models": [
