@@ -27,6 +27,7 @@ import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import CodeArtifactPackages from './codeartifact-packages.jsx';
 import {codeArtifactRepository} from './codeartifact-packages.mjs';
+import VerifiedPermissionsCheck from './verified-permissions.jsx';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
@@ -787,6 +788,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
+    {!loading&&page==='detail'&&service.model==='verifiedpermissions'&&resource.kind==='policyStore'&&detail?.policyStoreId&&service.operations.includes('IsAuthorized')&&
+      <VerifiedPermissionsCheck key={region+'-'+detail.policyStoreId} policyStoreId={detail.policyStoreId} region={region} request={request} t={t}/>}
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}

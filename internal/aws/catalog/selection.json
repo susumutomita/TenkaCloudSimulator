@@ -2583,13 +2583,23 @@
     "UntagResource"
   ],
   "verifiedpermissions": [
+    "BatchGetPolicy",
+    "BatchIsAuthorized",
+    "CreatePolicy",
     "CreatePolicyStore",
+    "DeletePolicy",
     "DeletePolicyStore",
+    "GetPolicy",
     "GetPolicyStore",
+    "GetSchema",
+    "IsAuthorized",
+    "ListPolicies",
     "ListPolicyStores",
     "ListTagsForResource",
+    "PutSchema",
     "TagResource",
     "UntagResource",
+    "UpdatePolicy",
     "UpdatePolicyStore"
   ],
   "vpc-lattice": [

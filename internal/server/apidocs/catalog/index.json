@@ -1213,7 +1213,7 @@
  {
   "model": "verifiedpermissions",
   "official": 30,
-  "operations": 8,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Verified Permissions"
  },

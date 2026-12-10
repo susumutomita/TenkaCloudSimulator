@@ -157,6 +157,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "verifiedpermissions" {
+			if _, err := db.Exec(vpSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
 				return nil, err
