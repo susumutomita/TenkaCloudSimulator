@@ -33,23 +33,23 @@ function FindingsPanel({detector, region, request}) {
   const [archived, setArchived] = useState('false');
   const [page, setPage] = useState({tokens: [''], index: 0});
   const [sampleType, setSampleType] = useState(GUARDDUTY_SAMPLE_TYPES[0]);
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState([]);
   useEffect(() => {show(archived, [''], 0);}, []);
   function apply(result) {
     if (result.aborted) return;
-    if (result.error) {setFeedback({type: 'error', message: result.error}); return;}
+    if (result.error) {setFeedback([{type: 'error', message: result.error}]); return;}
     setRows(result.rows); setSelected([]); setPage(result.page);
   }
   async function show(filter, tokens, index) {
-    setFeedback(null);
+    setFeedback([]);
     apply(await loadFindingsPage(slot.send, detector, filter, tokens, index));
   }
   async function act(write, reloadTokens, reloadIndex, success) {
-    setFeedback(null);
+    setFeedback([]);
     const outcome = await runAction(write, () => loadFindingsPage(slot.send, detector, archived, reloadTokens, reloadIndex), success);
     if (outcome.aborted) return;
     if (outcome.reloaded) apply(outcome.reloaded);
-    setFeedback(outcome.feedback || null);
+    setFeedback(outcome.feedback);
   }
   const typeOptions = GUARDDUTY_SAMPLE_TYPES.map(value => ({value, label: value}));
   return <Container header={<Header variant="h2" description={t('Detector', '検出器') + ' ' + detector}
@@ -59,7 +59,7 @@ function FindingsPanel({detector, region, request}) {
       <Button disabled={busy} onClick={() => show(archived, [''], 0)}>{t('Refresh', '更新')}</Button>
     </SpaceBetween>}>{t('Findings', '検出結果')}</Header>}>
     <SpaceBetween size="m">
-      {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
+      {feedback.map(item => <Alert key={item.type + item.message} type={item.type}>{item.message}</Alert>)}
       <SegmentedControl selectedId={archived} label={t('Finding status', '検出結果の状態')}
         options={[{id: 'false', text: t('Current', '現在'), disabled: busy}, {id: 'true', text: t('Archived', 'アーカイブ済み'), disabled: busy}, {id: 'all', text: t('All', 'すべて'), disabled: busy}]}
         onChange={({detail}) => {if (busy) return; setArchived(detail.selectedId); show(detail.selectedId, [''], 0);}}/>
@@ -96,23 +96,23 @@ function MembersPanel({detector, region, request}) {
   const [page, setPage] = useState({tokens: [''], index: 0});
   const [account, setAccount] = useState('');
   const [email, setEmail] = useState('');
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState([]);
   useEffect(() => {show([''], 0);}, []);
   function apply(result) {
     if (result.aborted) return;
-    if (result.error) {setFeedback({type: 'error', message: result.error}); return;}
+    if (result.error) {setFeedback([{type: 'error', message: result.error}]); return;}
     setRows(result.rows); setChosen([]); setPage(result.page);
   }
   async function show(tokens, index) {
-    setFeedback(null);
+    setFeedback([]);
     apply(await loadMembersPage(slot.send, detector, tokens, index));
   }
   async function act(write, success) {
-    setFeedback(null);
+    setFeedback([]);
     const outcome = await runAction(write, () => loadMembersPage(slot.send, detector, [''], 0), success);
     if (outcome.aborted) return;
     if (outcome.reloaded) apply(outcome.reloaded);
-    setFeedback(outcome.feedback || null);
+    setFeedback(outcome.feedback);
     return outcome;
   }
   async function add() {
@@ -123,7 +123,7 @@ function MembersPanel({detector, region, request}) {
   return <Container header={<Header variant="h2" description={t('Members are added with the status Created. No invitation is sent.', 'メンバーは Created の状態で追加されます。招待は送信されません。')}
     actions={<Button disabled={busy || !chosen.length} onClick={() => act(() => slot.send('POST', detectorPath(detector, '/member/delete'), {accountIds: chosen.map(row => row.accountId)}))}>{t('Delete members', 'メンバーを削除')}</Button>}>{t('Member accounts', 'メンバーアカウント')}</Header>}>
     <SpaceBetween size="m">
-      {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
+      {feedback.map(item => <Alert key={item.type + item.message} type={item.type}>{item.message}</Alert>)}
       <Table items={rows} trackBy="accountId" variant="embedded" selectionType="multi" loading={busy}
         selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
         ariaLabels={{selectionGroupLabel: t('Member accounts', 'メンバーアカウント'), itemSelectionLabel: (_, row) => row.accountId, allItemsSelectionLabel: () => t('All members', 'すべてのメンバー')}}

@@ -40170,12 +40170,12 @@
       "format": "esm"
     },
     "src/guardduty-findings.mjs": {
-      "bytes": 7603,
+      "bytes": 7831,
       "imports": [],
       "format": "esm"
     },
     "src/guardduty-findings.jsx": {
-      "bytes": 12265,
+      "bytes": 12307,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48365,7 +48365,7 @@
           "bytesInOutput": 829
         },
         "src/guardduty-findings.jsx": {
-          "bytesInOutput": 9450
+          "bytesInOutput": 9486
         },
         "node_modules/@cloudscape-design/components/segmented-control/index.js": {
           "bytesInOutput": 249
@@ -48389,7 +48389,7 @@
           "bytesInOutput": 1775
         },
         "src/guardduty-findings.mjs": {
-          "bytesInOutput": 3761
+          "bytesInOutput": 3779
         },
         "src/outposts-sites.jsx": {
           "bytesInOutput": 2836
@@ -48686,7 +48686,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3858422
+      "bytes": 3858476
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

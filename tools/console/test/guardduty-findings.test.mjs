@@ -89,14 +89,50 @@ test('a success message never hides a failed reload, and warnings report unproce
   let call = 0;
   const slot = createRequestSlot(async () => ++call === 1 ? reply(200, '') : reply(403, {message: 'list denied'}), 'us-east-1');
   const outcome = await runAction(() => slot.send('POST', '/x', {}), () => loadFindingsPage(slot.send, detector, 'false', [''], 0), 'Sample finding generated');
-  assert.deepEqual(outcome.feedback, {type: 'error', message: 'list denied'});
+  assert.deepEqual(outcome.feedback, [{type: 'error', message: 'list denied'}]);
   const failedWrite = await runAction(async () => ({ok: false, error: 'bad type'}), async () => assert.fail('no reload after a failed write'), 'done');
-  assert.deepEqual(failedWrite.feedback, {type: 'error', message: 'bad type'});
+  assert.deepEqual(failedWrite.feedback, [{type: 'error', message: 'bad type'}]);
   const ok = await runAction(async () => ({ok: true, data: {}}), async () => ({rows: [], page: {tokens: [''], index: 0}}), 'done');
-  assert.deepEqual(ok.feedback, {type: 'success', message: 'done'});
+  assert.deepEqual(ok.feedback, [{type: 'success', message: 'done'}]);
   const warned = await runAction(async () => ({ok: true, data: {unprocessedAccounts: [{accountId: '000000000000', result: 'self'}]}}),
     async () => ({rows: [], page: {tokens: [''], index: 0}}), 'done');
-  assert.deepEqual(warned.feedback, {type: 'warning', message: '000000000000: self'});
+  assert.deepEqual(warned.feedback, [{type: 'warning', message: '000000000000: self'}]);
+  const silent = await runAction(async () => ({ok: true, data: {}}), async () => ({rows: [], page: {tokens: [''], index: 0}}));
+  assert.deepEqual(silent.feedback, []);
+});
+
+test('a failed reload after CreateMembers keeps the unprocessed-account warning beside the reload error', async () => {
+  let call = 0;
+  const slot = createRequestSlot(async () => ++call === 1
+    ? reply(200, {unprocessedAccounts: [{accountId: '000000000000', result: 'The request is rejected because the account is the administrator account.'}]})
+    : reply(500, {message: 'storage'}), 'us-east-1');
+  const outcome = await runAction(() => slot.send('POST', detectorPath(detector, '/member'), {accountDetails: []}),
+    () => loadMembersPage(slot.send, detector, [''], 0), 'Member account added');
+  assert.deepEqual(outcome.feedback, [
+    {type: 'warning', message: '000000000000: The request is rejected because the account is the administrator account.'},
+    {type: 'error', message: 'storage'},
+  ]);
+  assert.equal(outcome.reloaded, undefined);
+  assert.equal(outcome.written.ok, true);
+});
+
+test('a request superseded after its response arrived publishes nothing, even when it succeeded', async () => {
+  const bodies = [];
+  // The fake response ignores the abort signal, so only the slot's own check can drop the older answer.
+  const request = async () => ({ok: true, status: 200, text: () => new Promise(resolve => bodies.push(resolve))});
+  const busy = [];
+  const slot = createRequestSlot(request, 'us-east-1', value => busy.push(value));
+  const older = slot.send('POST', '/detector/' + detector + '/findings', {});
+  await new Promise(resolve => setImmediate(resolve));
+  const newer = slot.send('POST', '/detector/' + detector + '/findings', {});
+  await new Promise(resolve => setImmediate(resolve));
+  bodies[0](JSON.stringify({findingIds: ['stale']}));
+  assert.deepEqual(await older, {aborted: true});
+  assert.equal(slot.busy(), true, 'the superseded request must not clear the newer one');
+  bodies[1](JSON.stringify({findingIds: ['fresh']}));
+  assert.deepEqual(await newer, {ok: true, data: {findingIds: ['fresh']}});
+  assert.equal(slot.busy(), false);
+  assert.deepEqual(busy, [true, true, false]);
 });
 
 test('requests of one panel never discard another panel; a newer request in a slot supersedes the older one', async () => {

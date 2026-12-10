@@ -158,15 +158,19 @@ export async function loadMembersPage(send, detector, tokens, index) {
   return {rows: memberRows(listed.data), page: {tokens: pageTokens(tokens, index, listed.data.nextToken), index}};
 }
 
-// runAction performs a write and then reloads. The outcome reports the first
-// failure; a success message is produced only when every step succeeded.
+// runAction performs a write and then reloads. Its feedback lists every alert
+// to show: a failed write, the accounts a successful write left unprocessed,
+// and a failed reload, so a reload failure never hides the write's warning.
+// A success message is produced only when every step succeeded.
 export async function runAction(write, reload, success) {
   const written = await write();
   if (written.aborted) return {aborted: true};
-  if (!written.ok) return {feedback: {type: 'error', message: written.error}};
+  if (!written.ok) return {feedback: [{type: 'error', message: written.error}]};
+  const warnings = unprocessed(written.data);
+  const feedback = warnings.length ? [{type: 'warning', message: warnings.join('; ')}] : [];
   const reloaded = await reload();
   if (reloaded.aborted) return {aborted: true, written};
-  if (reloaded.error) return {feedback: {type: 'error', message: reloaded.error}, written};
-  const warnings = unprocessed(written.data);
-  return {reloaded, written, feedback: warnings.length ? {type: 'warning', message: warnings.join('; ')} : success && {type: 'success', message: success}};
+  if (reloaded.error) return {feedback: [...feedback, {type: 'error', message: reloaded.error}], written};
+  if (!feedback.length && success) feedback.push({type: 'success', message: success});
+  return {reloaded, written, feedback};
 }
