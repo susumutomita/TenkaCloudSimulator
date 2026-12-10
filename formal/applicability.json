@@ -4,23 +4,23 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "b181f58f71c56a3a298ecec3730e61f9cc4e4ee6f64cf09ccf86984b1c1c85ba",
+      "sha256": "80f5e75e57c8ae27f16fbe164dda23db1b528459f863f0e9666357eee54ff337",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the Verified Permissions console helper unit test to the existing native catalog service panels step; no action added. Adds one step that runs the Polly lexicon console helper unit test; no gate is removed or weakened. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
+      "reason": "Adds the Verified Permissions console helper unit test to the existing native catalog service panels step; no action added. Adds one step that runs the Polly lexicon console helper unit test; no gate is removed or weakened. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds the Shield console panel unit test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "63c491b8f306c5fb530f2fbe260adb2ae1b1645294712979e50b17b60488c851",
+      "sha256": "da0bb156158ecaa1f67bebf0829bb2a5141eca4bc7cdc28fdeed54435e523371",
       "disposition": "documentation",
-      "reason": "One line for the Verified Permissions policy evaluation workflow. Adds one line describing native Polly lexicons and the refused speech synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
+      "reason": "One line for the Verified Permissions policy evaluation workflow. Adds one line describing native Polly lexicons and the refused speech synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. One line for the AWS Shield workflow.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b8cb50f6a428ae1d5a8386a7255893b9aa27cb87de7cccf03be1a806992bf61f",
+      "sha256": "013578d515090736df104f82bf043c12afbd362141d112f6fddc460a1936b91d",
       "disposition": "documentation",
-      "reason": "Regenerated service table row for verifiedpermissions from its reviewed specification. Regenerated service table and Polly limits. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
+      "reason": "Regenerated service table row for verifiedpermissions from its reviewed specification. Regenerated service table and Polly limits. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. Regenerated service table row for AWS Shield.",
       "models": []
     },
     {
@@ -38,6 +38,13 @@
       "models": []
     },
     {
+      "path": "docs/aws-shield.md",
+      "sha256": "52f95853b7553e6b88b4a559e73703f298b03d3372b41e4d78e2de75d13cb4d9",
+      "disposition": "documentation",
+      "reason": "Shield subscription, protection, group, attack and response team behavior, limits, rows from earlier builds and unsourced decisions. Integration: documents the error codes for one member over the ARBITRARY group limit.",
+      "models": []
+    },
+    {
       "path": "docs/aws-verifiedpermissions.md",
       "sha256": "1fd714fbee7e7386355fd8f3bf1c8ada21ceeaa7f70dc6345aa16d0d7ba79359",
       "disposition": "documentation",
@@ -46,9 +53,9 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d1386e4dfd74a0af9291818bc2c1845560a6ff72519bd4e1e13d1f4d8c50bf74",
+      "sha256": "80edb2049f4c3a47d6bb38e6449f44c92023697f5e3e7fec3b767560123a8410",
       "disposition": "documentation",
-      "reason": "One Japanese paragraph on the Verified Permissions storage and evaluation boundary. Japanese paragraph on Polly lexicon storage and the refusal of synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. The integration adds the blank line between the Verified Permissions and Application Recovery Controller paragraphs.",
+      "reason": "One Japanese paragraph on the Verified Permissions storage and evaluation boundary. Japanese paragraph on Polly lexicon storage and the refusal of synthesis. Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm. The integration adds the blank line between the Verified Permissions and Application Recovery Controller paragraphs. Japanese paragraph for the Shield design.",
       "models": []
     },
     {
@@ -142,6 +149,50 @@
       ]
     },
     {
+      "path": "formal/ShieldProtectionGroups.cfg",
+      "sha256": "073490ea0a0b40b365e3ce33d9bfbcd0e31f8179cf2ffdbd55414627dca7663b",
+      "disposition": "modeled",
+      "reason": "Configuration of the Shield TLA+ model (#271). Integration: checks ChangedOnlyWhileActive.",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "formal/ShieldProtectionGroups.tla",
+      "sha256": "27de20247a6b0c65d7d52fe466cdca34399763bd67612577ee976035146ce41b",
+      "disposition": "modeled",
+      "reason": "TLA+ model of Shield subscription term, protections, computed group members and refusal without change (#271). Integration: adds the ghost record changedUnder and the ChangedOnlyWhileActive invariant, so creating or changing a protection or group after a term ended without renewal violates the model.",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
       "path": "formal/VerifiedPermissionsDecision.cfg",
       "sha256": "c17a8b495f1c54fca19a5940ceb9e4835fba57e9ff845df039307a860dc6108a",
       "disposition": "modeled",
@@ -189,16 +240,16 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "159201b4a18778bd0ff984c2f08eb5acb75463d7c1b25e9e96da69cbe7025f9a",
+      "sha256": "70678ed7065df23c08e4bf923dfaeb5cb9b80365fb9b9fd8c45e3307b14e852e",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the VerifiedPermissionsDecision model and its mutants. Registers the PollyLexicons model and its eleven mutants. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
+      "reason": "Registers the VerifiedPermissionsDecision model and its mutants. Registers the PollyLexicons model and its eleven mutants. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers ShieldProtectionGroups with its mutants. Integration: adds ChangedOnlyWhileActive and the ProtectAfterTermEnded, UpdateGroupAfterTermEnded and CreateGroupAfterTermEnded mutants to ShieldProtectionGroups and names the ghost record in its limits.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "af0dca08774cb25eb3cd473a02b63abcb061dc0144e23ba178d3055adbc02555",
+      "sha256": "679cac983172ca9122ceafa0100ffbe1a7cb97b82d380660ad66a1c00038d5b1",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Initializes the Polly lexicon table and migrates earlier shared rows at start-up.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Initializes the Polly lexicon table and migrates earlier shared rows at start-up. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Integration: keeps both the CodeArtifact and the Shield schema setup.",
       "models": [
         {
           "id": "ARCSafetyRules",
@@ -673,6 +724,20 @@
           "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "CreationHistory",
@@ -744,6 +809,46 @@
             "RuleCap"
           ],
           "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/shield.json",
+      "sha256": "c5650eafadf0a76c468c93f4a10c90713f388956c70062e7e8eed849013fab6b",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         }
       ]
     },
@@ -847,9 +952,9 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "06556be870d34fc80c85141fd2898799c7423120ae5a96a418322a9b3ca09db8",
+      "sha256": "1b350eea60857328627e0dcd4fd6463a077d589ab28946f17de6d8297c073326",
       "disposition": "modeled",
-      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "ARCSafetyRules",
@@ -1166,6 +1271,20 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
           "id": "TimestreamRecordLifecycle",
@@ -1967,9 +2086,9 @@
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "8c847084f34bf25d2011dc6af40c9d5ca2b5c02e867e7c089965d00a8755a6ec",
+      "sha256": "52694e271c053bd7e4bc05ad7f8bb069530cb4052e4da3aae800ab7909dc3345",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2008,6 +2127,20 @@
           "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "VerifiedPermissionsDecision",
           "properties": [
             "TypeOK",
@@ -2021,6 +2154,116 @@
             "ForbidsDetermine"
           ],
           "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_security_test.go",
+      "sha256": "950d3ba4117407fd57be32096f8db34824eedf8f0d8ede455d41e86f3c73d150",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/shield_ops.go",
+      "sha256": "adc0824ec8e2c7fa16b3963fc8da5791688f300af1cb69306fcb072e32aa77f4",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/shield_settings.go",
+      "sha256": "ebe02a48b89a9567c93b65b3b81d18af525f3a6686f5a2f4a552d2d92e506299",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/shield_state.go",
+      "sha256": "a7faf5628487c2f9827a4f65d4094f755f4be28f3eae1476046ec7384e29ca30",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Integration: corrects the shieldChecked comment, which does not check the account; no code change.",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/shield_test.go",
+      "sha256": "4a294e377003739906937b1db0fee68097f887f89374dc0e93c3c69de33f379d",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271). Integration: adds a member-limit boundary test (1000 accepted, 1001 refused on create and update) and a test that CreateProtection, CreateProtectionGroup, ListProtections and ListProtectionGroups are authorized once on *.",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         }
       ]
     },
@@ -2131,10 +2374,54 @@
       "models": []
     },
     {
-      "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "90f07ebbdc0aea487b4cbc422315854b84ae5b9994217dc09ec2d8d8d7ac3435",
+      "path": "internal/aws/shield_resource.go",
+      "sha256": "9da10b0b91a35abff9626b318187a5c14baa11dc4ab0b32fac738a9a72fd2d6d",
       "disposition": "modeled",
-      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/shield_resource_test.go",
+      "sha256": "727fa3e33a9137aaf7cc03607cc881b2039ec191d7cf8dcd876f69cb0ad5e004",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "c620db85b94cef6254536dd0348f1da1b323cb640726efa9dccc8e49cd3ffb2a",
+      "disposition": "modeled",
+      "reason": "Regenerated or shared catalog artifact for the newly bound Verified Permissions operations; covered by the named existing model. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2288,6 +2575,20 @@
           "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "XRayTraceStore",
           "properties": [
             "TypeOK",
@@ -2313,6 +2614,28 @@
       "disposition": "presentation",
       "reason": "Regenerated API reference for Polly.",
       "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/shield.json",
+      "sha256": "67261ffb64fee8c26e22e886d447bef124d098f0a4fc5e8803d96e97362f8809",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "internal/server/apidocs/catalog/ssm-incidents.json",
@@ -2345,10 +2668,1221 @@
       "models": []
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "f46bc3ae1b3ec1089c99931815962cde13851bf2ceaf57ebd119f06675608076",
+      "path": "internal/server/server.go",
+      "sha256": "f4a524c35d2624f41680446d08986c1fb7d96ae7f795c47b8e0b76ea550198a9",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Generated console bundle containing the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ALBConsoleWorkflow",
+          "properties": [
+            "ReadAdmission",
+            "TruthfulHealth",
+            "DeniedProjection",
+            "ScopeFrame",
+            "RetiredWriteFrame",
+            "SingleSend",
+            "NativeFrame",
+            "Acknowledgement",
+            "CompleteDetail",
+            "BoundReadback",
+            "CheckedHealth",
+            "ObservedOnly",
+            "LinkFrame",
+            "PreflightAdmission"
+          ],
+          "limits": "Scope and task identity abstract the request source, section, principal, region, selected ARN and mount. A detail is published only after its required native results are available. Path and health checks express logical requirements of one joined read; the model does not impose a transport completion order. A preflight on the group verifies the selected balancer before sending. Reassociation after that check can still affect the native request: ModifyTargetGroup has no atomic balancer precondition. Recovery may observe the current linked group, its loss of association, or its absence without verifying the previous write. The interlock belongs to that mounted scope. Placement, listener and target fields are represented by typed symbolic outcomes. Explicit reads seeded at a selected resource do not model navigation reachability, React, XML decoding, IAM, HTTP delivery, physical deployment, native concurrency or actual listener traffic. Routing and bundle bindings concern component selection and retirement only."
+        },
+        {
+          "id": "ALBNativePlacement",
+          "properties": [
+            "AdmittedPlacement",
+            "CanceledUnchanged",
+            "ReopenUnchanged",
+            "StageInvisible",
+            "LegacyUnbound",
+            "ProjectionExact",
+            "CompleteReferences",
+            "ReferencesExist"
+          ],
+          "limits": "Checks normalized placement admission, exact stored VPC/zone projection, complete per-ALB ownership, canceled staging, legacy replay, peer-owner retention during deletion, removal of unbound resources and reopen. The model serializes transaction boundaries and abstracts immutable resource metadata. It does not establish SQL or Go refinement, locking, HTTP or SDK behavior, process durability, concrete IAM, CloudFormation behavior, IP/ENI allocation, DNS or network reachability. Team/region are normalized ownership tags, not independent simulated processes."
+        },
+        {
+          "id": "AppEngineTraffic",
+          "properties": [
+            "AllocationsReferenceVersions",
+            "SplitComplete",
+            "DefaultFirst",
+            "ApplicationParent",
+            "DenialAtomic",
+            "OtherTeamUnchanged",
+            "ApplicationPermanent",
+            "ServedThroughRouteAndFirewall"
+          ],
+          "limits": "Admin-plane ownership, traffic-split, deletion-order and request-routing abstraction only; no Go, SQL, HTTP, Python sandbox, Cloud Storage copy, pagination, operations, quotas, IP or cookie sharding, crash or liveness proof. Native Go and official-client tests independently cover implementation boundaries."
+        },
+        {
+          "id": "ApplicationScalingWorker",
+          "properties": [
+            "Authority",
+            "ExclusiveOwner",
+            "ClockDoesNotExecute",
+            "ReadKeepsWork",
+            "RestartKeepsWork",
+            "RefusalPreservesStore",
+            "ExpiredScheduleRecorded",
+            "ExactWorkerTarget",
+            "OnlyWorkerAtDue",
+            "SelectedWorkIsDue",
+            "PendingOnly",
+            "ScheduledPublication",
+            "MetricPublication",
+            "ActivityMatches",
+            "PeerAndDimension",
+            "DeregisterKeepsTable"
+          ],
+          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
+        },
+        {
+          "id": "AutoScalingPlanTargets",
+          "properties": [
+            "BoundedWhileOwned",
+            "OnlyAuthorizedValid",
+            "NoOwnershipSteal",
+            "DeleteKeepsCapacity",
+            "RejectionFrame",
+            "OtherTeamUnchanged",
+            "PendingInvisible"
+          ],
+          "limits": "Capacity-bound/ownership/authority/rollback/team-frame abstraction only; no Go/SQL/JSON parsing, IAM matching, pagination, status derivation text, quotas, crash recovery, target tracking evaluation or liveness proof. Native Go, composed-server and SDK tests provide separate implementation evidence."
+        },
+        {
+          "id": "AzureQueueOwnerAccess",
+          "properties": [
+            "FixedParticipant",
+            "OnlyCurrentDiscovery",
+            "NewestObservationRetained",
+            "DiscoveryAuthority",
+            "PresentationOwnerOnly",
+            "ReferenceGetAuthorized",
+            "ReferenceAccountIsConfigured",
+            "NativePermissionBoundary"
+          ],
+          "limits": "Models only normalized owner/actor decisions, selected discovery epoch and matching principal, configured account projection in the dynamic spec enum/default, and native admission independent of UI visibility. Does not prove token handling, actual Go/React/SQLite refinement, URL parsing, whole schema, SDK, browser, route transport, runtime or liveness. Embedded bundle binding is the generated projection of the exact source guards, not a model of the build system or JavaScript event delivery."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "BedrockRuntimeAdmission",
+          "properties": [
+            "BackendOnlyAfterAdmission",
+            "AuthorizationFirst",
+            "NoCallAfterClose",
+            "ConcurrencyBound",
+            "SuccessOnlyFromBackend",
+            "NoFallback",
+            "TruthfulFailure",
+            "NoPersistence"
+          ],
+          "limits": "Finite admission/result abstraction of the opt-in local Bedrock Runtime only. Assumes the authenticated exercise identity, IAM decision, strict body validation and Ollama transport pins are computed correctly; the shutdown and canceled responses are distinct kinds here but share ServiceUnavailableException on the wire. No Go/HTTP/JSON refinement, real Ollama or model behavior, deadline arithmetic, listener deadlines, token counts, streaming, tool use, concrete Apple hardware/API availability, native pipe/process execution, OS service lifetime, Claude Code or liveness proof. Native, CLI and SDK tests independently cover implementation boundaries."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "CFNWAFBinding",
+          "properties": [
+            "CreateRequiresEmptyStage",
+            "AdmissionRequired",
+            "CreateComplete",
+            "RefusalAtomic",
+            "ChangedBindingLosesReceipt",
+            "RemovedBindingLosesReceipt",
+            "NativeRetryKeepsReceipt",
+            "CleanupPreservesNative",
+            "CleanupComplete",
+            "CapabilitiesMatch"
+          ],
+          "limits": "Atomic step abstraction of the stage association and its stack claim. Validation outcomes and permissions are inputs. Does not model concrete parsing, ACL token bytes, IAM policy matching, SQLite triggers, runtime traffic, durability, or Go refinement."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "CanonicalVMComposition",
+          "properties": [
+            "PinnedPlan",
+            "JournalBeforeLaunch",
+            "PreparedIdentity",
+            "PausedExactControl",
+            "ExactAttachment",
+            "AttachBeforeActivation",
+            "PrivateAgentReadiness",
+            "PublicationAdmission",
+            "IndependentCleanup",
+            "ObservedContainment",
+            "ReleaseAfterContainment",
+            "NetworkOwnership",
+            "FrozenNetwork",
+            "AuthorizedDelete",
+            "CreatorAdmission",
+            "NoReconstruction",
+            "UncertainDebtRetained",
+            "ConfigurationAdmission",
+            "ConfiguredIsNotReady",
+            "TypedProvider",
+            "SavedAssociation",
+            "NoRebinding",
+            "SavedOperationAuthority"
+          ],
+          "limits": "Companion to unchanged EC2GuestAttachmentLifecycle, not a replacement. Checks ordering of pinned planning, durable readback, captured paused QMP ownership, attachment/activation, private QGA readiness, generation publication, teardown, network ownership and child admission. Equality/validity predicates abstract byte validation and SQL/OS APIs; no proof of parser correctness, actual networking, cryptography, PID/FD identity, resource quota cardinality, packet routing, real image execution, liveness or Go refinement. Separate modes do not prove arbitrary cross-mode interference. Restart cannot recover physical authority. Successful checking is not physical Battle acceptance."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "CloudControlParameterRequest",
+          "properties": [
+            "Admission",
+            "DurableToken",
+            "PendingInvisible",
+            "RecoveryFrame",
+            "PeerIsolation",
+            "NativeEffect",
+            "TerminalResult",
+            "IdempotentReply",
+            "ReadBoundary",
+            "ProgressBoundary",
+            "WriteOnlyDescription"
+          ],
+          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
+        },
+        {
+          "id": "CloudDNSConsoleScope",
+          "properties": [
+            "CapabilityAuthorized",
+            "OnlyCurrentDiscovery",
+            "OnlyCurrentReadVisible",
+            "NoStaleContinuation"
+          ],
+          "limits": "Finite presentation and admission projection: backend oracle abstracts authenticated identity and existing AWS handoff, and frontend models capability epochs, read replacement and continuation. Assumes same-origin transport and effective local actor; does not execute middleware, React, DOM, HTTP, RRset data/state updates, SDK, Terraform or establish implementation refinement. Generated app.js binding is limited to this changed Cloud DNS projection."
+        },
+        {
+          "id": "CloudFrontLocalCache",
+          "properties": [
+            "FreshJointAuthority",
+            "ExactHitIdentity",
+            "MissReadsOrigin",
+            "FailureRollsBack",
+            "RefusalUnchanged",
+            "StaleETagUnchanged",
+            "UpdateClearsCache",
+            "InvalidationClearsCache",
+            "RestartPreserves",
+            "PeerUnchanged"
+          ],
+          "limits": "Checks an atomic abstract transaction and one immutable pair of policy decisions per delivery. A bucket lifetime fingerprint is assumed distinct for the single ordinary recreation; actual wall-clock buckets.created plus region does not prove ABA resistance under clock rollback. One abstract cache line does not model concrete multi-entry quotas, exact paths, TTL seconds, SQL/triggers/locking, authentication, HTTP/XML/S3 parsing, cache buffers, ETags or Go refinement. Restart preserves abstract committed state only, not crash durability. Native and SDK tests separately cover the real implementation."
+        },
+        {
+          "id": "CloudWatchAlarmEvaluation",
+          "properties": [
+            "PeerFrame",
+            "NoStagedPublish",
+            "RefusedFrame",
+            "AcknowledgedAtomic",
+            "ActualSampleState",
+            "MeasuredValueExact",
+            "InitialState",
+            "UpdatePreservesState",
+            "DeleteKeepsSamples",
+            "FreshIdentity"
+          ],
+          "limits": "Finite rational evaluation and transaction-frame scenarios only. Separate specification selector/rational oracle; multiplicities, true zero versus no value, five statistics/four comparisons, closed-window boundaries and one wrong scope/unit class. Assumes normalized requests, authentic policy decisions and atomic SQL. Does not prove Go/SQLite/HTTP/XML/IAM/decimal/float/clock refinement, numeric quotas/cursors, arbitrary concurrency, background scheduling, AWS extended lookback, delivery, browser, or entire CloudWatch coverage."
+        },
+        {
+          "id": "CloudWatchLogsLifecycle",
+          "properties": [
+            "NoOrphans",
+            "OnlyAcceptedWrites",
+            "TokenAuthority"
+          ],
+          "limits": "Finite safety only; no liveness or implementation refinement. Models transaction atomicity and database identity as abstract steps, not SQLite faults, HMAC cryptography or OS process isolation. Byte/time limits, sorting, page convergence, expiry and real IAM documents require native/SDK tests. Captured read receipts preserve the authorization context when later resource generations change. Shared source scope covers only the added Logs field/dispatch/construction seam; not all other service dispatch or server lifecycle/authentication. Stream deletion and later recreation are included: the abstract incarnation advances at deletion, while native code assigns a fresh random generation at recreation. Reads are disallowed while absent; native regressions verify cursor rejection and SQL failure rollback."
+        },
+        {
+          "id": "CloudWatchMetricTransaction",
+          "properties": [
+            "StagedInvisible",
+            "PeerPreserved",
+            "RepeatedObservationsCount",
+            "AtomicAccepted",
+            "RejectedUnchanged",
+            "ReadAndRestartPreserve",
+            "BoundedRows",
+            "ReadAggregates"
+          ],
+          "limits": "Finite normalized transaction/read contract only. Scope denotes trusted configured namespace/region isolation; one process/database is assumed. It does not prove HTTP/gzip/XML/SigV4 or IAM evaluation, input parsing/dimension canonicalization, real UTC rounding/retention durations, floating point accuracy, SQLite schema/SQL/locking/trigger behavior, actual quotas, cancellation timing, process recovery or Go refinement. Rational average comparisons model multiplicity weighting, not IEEE754. Read/restart cannot publish staged writes; independent expected aggregation uses committed oracle rows. Native SDK/database/fault tests remain required. Gateway dispatch, store initialization and server capability composition paths are mapped for integration evidence only; this model does not verify their concrete wiring."
+        },
+        {
+          "id": "CodeStarBranchNotificationDelivery",
+          "properties": [
+            "ListReadFrame",
+            "ListReadResult",
+            "RetryEligibility",
+            "GitAdmission",
+            "GitAtomicFailure",
+            "GitCommitExact",
+            "EventExact",
+            "WorkerDecision",
+            "AtMostOnce",
+            "PublicationAtomic",
+            "FailureHasNoPublication",
+            "TargetRetirement",
+            "PeerAndGitFrame",
+            "RestartExact",
+            "RuleChangeAtomic"
+          ],
+          "limits": "The model checks safety for one event and a finite set of single-condition observations per operation. One receipt per target represents one event identity. Matching and immutable identities abstract exact ARNs, repository UUIDs, subscription IDs, event JSON, Git objects and SQLite foreign keys. A captured publisher must use the same current rule-owner policy snapshot for both queues. Temporary denies defer a target; changed captured identities cannot publish it. A tick represents elapsed native retry time without a real clock or fairness guarantee. Local limits of 2,048 pending targets and 20 destinations are represented by capacity boundaries and two queues. Actual SDK, two team databases, concurrent SQLite writes, cancellation timing, cryptographic identities, rule request validation, full IAM and external delivery are outside this finite check. The read projection distinguishes service selection, store availability, ordinary actor, wildcard IAM List permission, region, matching filter and scoped cursor. A read preserves the actual modeled Git and publication frame even after denial, disabling or deletion. Native routing and request parsing, token HMAC/encoding and multi-page issuance, complete filter grammar and other rule API admission remain separate checks."
+        },
+        {
+          "id": "CognitoFederationNativeAdmission",
+          "properties": [
+            "ExactNativeAdmission",
+            "ProviderListRefusal",
+            "NativeProjection",
+            "CanonicalFrame",
+            "DormantCommit",
+            "UpdateCommit",
+            "ExactClientView",
+            "ExactResaveOutcome",
+            "ExactResaveView",
+            "HostedCaptureGate",
+            "HostedRevisionFence"
+          ],
+          "limits": "The one-slot allocation abstracts random client IDs and quotas. An explicit empty provider list saves a complete dormant profile and projects [] (not null). First same-client attachment uses a current registered provider from the same row, changing only the binding and fresh revision. A provider resave reads one authorized, existing registered provider with a current pin and identical effective issuer, redirect, certificate, metadata expiry and mapping; it projects only the stored supported view and preserves the entire row, revision and logical pending eligibility while that binding remains live. Fresh ordinals abstract distinct application revisions despite otherwise identical metadata. This is not proof of physical write absence, real time expiry, complete wire parsing, SigV4, IAM, cryptographic pins, SQL isolation, concurrency or Go refinement. Hosted eligibility is not proof of physical pending removal, launcher, authentication, SAML, ACS, PKCE, JWT or browser behavior."
+        },
+        {
+          "id": "CognitoParticipantConsole",
+          "properties": [
+            "IdentityView",
+            "HeldGrant",
+            "CurrentScope",
+            "CommandCounts",
+            "ReportedOutcome"
+          ],
+          "limits": "Finite UI intent and state publication only. Grant and read replies are normalized input events. Native cryptography, HTTP, simulator authentication, SQLite, origin resolution, reference decoding, browser storage and accessibility are independently exercised. The modeled GetUser mismatch represents a known conflicting identity; no cross-request atomicity, automatic revocation on discard, or token-based simulator login. Observed required-surface advertisement and unchanged authenticated selection are modeled admission inputs. The capability check and following request are separate physical HTTP operations."
+        },
+        {
+          "id": "CognitoPasswordFamilies",
+          "properties": [
+            "Reply",
+            "Publication",
+            "Frame",
+            "Abort",
+            "Commit"
+          ],
+          "limits": "Symbolic credential type, physical key purpose, closed expiry boundaries, current family and lifecycle only. No RSA/JWT cryptography, hash implementation, password complexity, IAM evaluation, SQLite concurrency, HTTP/SDK, DOM or SAML proof. Inputs are fixed histories, shared regions abstracted, token bytes persist for independent offline verification. Native tests and SDK cover precise protocol behavior."
+        },
+        {
+          "id": "CognitoUserPoolMetadata",
+          "properties": [
+            "AdmissionBeforeStorage",
+            "ScopedCRUD",
+            "ExactOrderedPage",
+            "ExactNextToken",
+            "RestartPersistsRows"
+          ],
+          "limits": "Finite metadata keys only; authorization proof, typed parsing and token integrity are symbolic conditions, not proofs of SigV4, IAM implementation, HMAC, key handling, SQLite atomicity, actual process isolation, parser/wire fidelity, concurrency or all sizes. Peer/malformed cursor variants independently probe guards, not obtainable tokens. Each accepted page uses the current table, not a historical snapshot. No users, login, app clients, roles issued, Entra, federation, Console, Scalar, CloudFormation, or Go refinement."
+        },
+        {
+          "id": "ConsoleHandoff",
+          "properties": [
+            "OperatorRefused",
+            "ParentLifetimeBound",
+            "OneTimeRedemption",
+            "AttemptConsumesCode",
+            "RedeemRequiresFreshParent",
+            "UseRequiresFreshAuthority",
+            "ExactDestination",
+            "TerminalRequiresRelay",
+            "LogoutRejectsReplay",
+            "UnrelatedSessionsPreserved",
+            "SDKAuthorityPreserved"
+          ],
+          "limits": "Finite abstract lifecycle only, not Go/HTTP/SQL/crypto/refinement or liveness proof. Assumes opaque unique credentials and coherent fresh role/policy observation at request authorization. No quotas, parser/cookie/CSRF/origin/header correctness, in-flight logout linearization, policy-update atomicity, arbitrary histories or GUI/SDK execution proof. Existing BrowserSessions and STSSessionLifecycle retain independent scopes."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "DlmScheduleEvaluation",
+          "properties": [
+            "StrictlyFuture",
+            "DisabledListsNothing",
+            "CompleteEvaluation",
+            "RefusedStoresNothing",
+            "DeleteLeavesNothing",
+            "StepExpansion"
+          ],
+          "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite."
+        },
+        {
+          "id": "DynamoDBAdmission",
+          "properties": [
+            "InitializedBeforeMutation",
+            "DeniedFrame",
+            "ValidKeysOnly",
+            "CanonicalKeys",
+            "SemanticBytes",
+            "CommittedBytes",
+            "CreateCommitted",
+            "AcknowledgedRemoval",
+            "ActiveTableRequired",
+            "TableBudget",
+            "ItemBudget",
+            "ItemCountBudget",
+            "StatisticsExact",
+            "PeerFrame",
+            "NoOrphans",
+            "RefusalFrame",
+            "AdmissionExact",
+            "TableAdmissionExact",
+            "RemovalAdmissionExact",
+            "StartupAdmission",
+            "StartupRefusedFrame"
+          ],
+          "limits": "Finite normalized admission, acknowledgement/row-effect, canonical-key and semantic-byte fixtures with independent literal oracle functions. Actual Go literal/SQL IGNORE tests are separate evidence. No full decimal grammar/UTF8/base64/JSON or 400KiB exhaustive arithmetic proof, SQL/driver/Go refinement/durability, arbitrary persisted-data import, live external writers, IAM/token/HTTP parsing, host or multi-process authentication proof. startupValid abstracts constructor success/orphan-refusal, not discovery/validation of arbitrary SQL. Scopes are fixed region/table namespaces inside one selected DB, not row tenants or two authenticated teams. Shared factory/dispatch/Gateway-field files are narrow call-contract seams for initialized-store and preflight denial only; their other routes/authority are not modeled. Lifecycle generations/conditional races are the separate unchanged DynamoDBLifecycle model. Targeted finite-model receipts are separate from exact-HEAD whole-registry merge checking and actual Go/native/integration execution."
+        },
+        {
+          "id": "EC2DetachedNetworkACLRules",
+          "properties": [
+            "ScopeFrame",
+            "OnlyEditablePersisted",
+            "AtomicGeneration",
+            "ExactNativeOperation",
+            "ExactReadProjection",
+            "VerifiedSelectedConsole"
+          ],
+          "limits": "Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof."
+        },
+        {
+          "id": "EC2DetachedNetworkConsole",
+          "properties": [
+            "AdmittedNativeOnly",
+            "OnlyCurrentScope",
+            "VerifiedWriteOnly",
+            "ScopeChangeFenced",
+            "SiblingLeasePreserved",
+            "LeaseUntilReadback"
+          ],
+          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+        },
+        {
+          "id": "EC2DetachedSecurityGroupRules",
+          "properties": [
+            "OwnershipFrame",
+            "DirectionBounds",
+            "ExactTransition"
+          ],
+          "limits": "Abstracts XML/Query/SQLite/React mechanics, physical IP networks, timing and API edge parsing. Describes only the native group projection, not the distinct CloudFormation read protocol, no actual NIC/traffic, and no implementation refinement."
+        },
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "SingleMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch",
+            "NoGuestLivenessClaim"
+          ],
+          "limits": "Finite three UX generations with one reply in flight, actor roles and a configuration observation. An admission sample does not exclude expiry between discovery and CreateStack. This models only the workflow and no replay/retarget acknowledgment, not actual token/HTTP bounds, runtime health, SQLite rollback, live guest launch or cleanup, React or browser refinement."
+        },
+        {
+          "id": "EC2InternetGatewayInventoryPages",
+          "properties": [
+            "PageAuthorized",
+            "PageBounded",
+            "PageFenced",
+            "ContinuationBound",
+            "CompletePublication"
+          ],
+          "limits": "Symbolic paging and selection consistency, not cryptography, overflow/serializer math, real SQL/concurrency, transport or React refinement."
+        },
+        {
+          "id": "EC2InternetGatewayLifecycle",
+          "properties": [
+            "Authorized",
+            "TaggedCreation",
+            "NativeOwnership",
+            "DependentRowsPreserved",
+            "DurableMutation",
+            "FaithfulRead",
+            "ExactConfirmation",
+            "ConfirmedNotice"
+          ],
+          "limits": "Detached allocation and cleanup; excludes actual SQL, wire serialization, cryptography, React, attachment mutation, routing and guest behavior. No implementation refinement proof."
+        },
+        {
+          "id": "EC2NativeDefaultRouteLifecycle",
+          "properties": [
+            "OwnedGraph",
+            "GrantAndScope",
+            "AtomicEffect",
+            "ExactReadback",
+            "VerifiedNotice"
+          ],
+          "limits": "Finite native default-route configuration, dependency and console readback abstraction. No implementation refinement, real IAM evaluation, XML, SQLite, React, concurrency proof, subnet routing, or packets. The native VPC/IGW pairing is abstracted in DefaultGateway and attachments; actor/region are summarized in one scoped admission and a browser epoch."
+        },
+        {
+          "id": "EC2NativeIPv4RouteSet",
+          "properties": [
+            "OwnedCanonical",
+            "PerTableLimit",
+            "AtomicClass",
+            "ExactRouteEffect",
+            "CompleteReadback",
+            "ConfirmedNotice"
+          ],
+          "limits": "Finite shared-destination map, same-native-witness abstraction and exact current-readback state only. Real limit is 16. No IP arithmetic proof, actual SQLite/JSON/Query/IAM/React refinement, actor concurrency or network forwarding."
+        },
+        {
+          "id": "EC2NativeRouteAssociationReplacement",
+          "properties": [
+            "ExactOutcome",
+            "NoEffectOnRefusal",
+            "OneExplicit",
+            "ExactMove",
+            "OtherStateUnchanged",
+            "ConfirmedNotice",
+            "RetiredRetryNeverApplies"
+          ],
+          "limits": "Finite association graph, normalized permission/transaction outcomes and UI acknowledgment ordering only. No cryptographic ID or lasting tombstone guarantee; actual Go, SQLite concurrency/storage quota, XML, native pagination, React, guest isolation and packet routing require separate evidence."
+        },
+        {
+          "id": "EC2NativeSubnetLifecycle",
+          "properties": [
+            "StackUnchanged",
+            "AuthorizedWrites",
+            "NativeParent",
+            "Nonoverlap",
+            "Bounded",
+            "ExactDelete",
+            "ExactRead"
+          ],
+          "limits": "Finite atomic store choices and regional read evidence only; no YAML/XML/parser/HTTP implementation, CIDR arithmetic, Windows/browser, exact timing, AWS runtime, or code-refinement proof."
+        },
+        {
+          "id": "EC2NativeSubnetPublicIPv4",
+          "properties": [
+            "ExactAdmission",
+            "RefusalNoEffect",
+            "ExactPreference",
+            "SameFrame",
+            "CurrentConfirmedNotice",
+            "NoReplay"
+          ],
+          "limits": "Bounded normalized authorization, atomic configuration and acknowledgement only. Does not prove Go, request parser, SQL, IAM parity, Cloudscape/browser, durability or liveness; no public IP allocation, guest, reachability or forwarding behavior."
+        },
+        {
+          "id": "EC2NativeSubnetTags",
+          "properties": [
+            "SubnetAndParentFences",
+            "SingleDocumentCommit",
+            "UnchangedNetworkFrame",
+            "ExactNativeTagProjection",
+            "ExactSelectedSubnetRequest",
+            "ExactSelectedSubnetConfirmation",
+            "NoUnconfirmedUndo"
+          ],
+          "limits": "Additive local subnet tag metadata, independent native inventory and exact selected-row receipts only. Shared API parsing and quotas remain in EC2NativeVPCTags. Input normalization, finite ownership/main/DNS/CIDR/AZ witnesses, exact document re-read and total changed row count are abstractions, not raw SQL/parser/IAM proofs. No full regional inventory validation, filter/pagination, schedule exhaustiveness, rollback from UI, browser routing/refetch timing/capacity diagnostics, cloud parity, packet behavior or Go/JavaScript refinement."
+        },
+        {
+          "id": "EC2NativeVPCChildren",
+          "properties": [
+            "GrantAtomic",
+            "RejectOtherOwner",
+            "ParentDependency",
+            "SiblingFrame",
+            "ReadScoped",
+            "ReplayNoRecreate",
+            "ReceiptTracksLiveACL"
+          ],
+          "limits": "Child creation/deletion, parent guards, exact grant aggregation and retired ACL replay are bounded atomic abstractions. No XML, SQL/error timing, packet enforcement, SG name/tag rules, credentials, UI, restart or implementation refinement proof."
+        },
+        {
+          "id": "EC2NativeVPCTags",
+          "properties": [
+            "ExactNativeAdmission",
+            "ExactTagEffect",
+            "AtomicTagCommit",
+            "NonTagFrame",
+            "ExactConsoleRequest",
+            "VerifiedConsoleOutcome",
+            "NoConfirmationRollback"
+          ],
+          "limits": "Local one-VPC, one-tag metadata and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback."
+        },
+        {
+          "id": "EC2ReadDiscovery",
+          "properties": [
+            "AuthorizedRead",
+            "RegionBound",
+            "OwnedRead"
+          ],
+          "limits": "Atomic read admission and returned identity only; not SQL snapshot implementation, HTTP/XML, IAM parsing, VM liveness, quotas or a Go refinement proof. Tests must independently establish these implementation properties."
+        },
+        {
+          "id": "EC2RouteTableConsoleEpoch",
+          "properties": [
+            "EligibleRead",
+            "FixedRead",
+            "CurrentIdentity",
+            "CurrentRegion",
+            "CurrentTarget",
+            "CurrentRevision",
+            "CurrentGate",
+            "StatusIsEvidence",
+            "DefaultIsRecorded",
+            "AssociationIsExplicit",
+            "NoImplicitMain",
+            "CurrentSubnet",
+            "ValidSubnetRequest"
+          ],
+          "limits": "Readout projection only. A change may keep identity, region, VPC, revision or availability constant, independently exercising stale responses. Bounded labels are not arbitrary refresh/ABA interleavings. Does not prove React scheduling, authentication, IAM/SQL/HTTP/XML, packet reachability, route edits, completeness or runtime refinement. Subnets and exact-match flags are symbolic. It does not prove the input parser or correlation of real transport callbacks."
+        },
+        {
+          "id": "EC2SecurityGroupConsoleEpoch",
+          "properties": [
+            "EligibleRequest",
+            "ReadOnlyOperation",
+            "OnlyCurrentScope",
+            "OnlySelectedVPC",
+            "FailuresNeverEmpty"
+          ],
+          "limits": "Finite presentation projection only. Region and identity transitions share the epoch label with VPC selection. Does not prove Access or EC2 IAM, request/abort signal implementation, XML validation, DOM, packet filtering, network liveness, SQL or Go/React refinement."
+        },
+        {
+          "id": "EC2VPCOwnership",
+          "properties": [
+            "NoAdoption",
+            "FailureRollsBack",
+            "NativeNeverDeletesStackVPC",
+            "NativeDeleteExact",
+            "NativeCreateOwned",
+            "StackDeleteSparesNative",
+            "QuotaBound",
+            "DescribeExact"
+          ],
+          "limits": "Atomic store-level ownership, authorization order, quota and DescribeVpcs owner labels only; not SQL transactions, HTTP/XML parsing, IAM policy evaluation, CIDR or tag validation, random ID collision, console rendering or a Go refinement proof. Native Go tests, the boto3 lifecycle and the browser end-to-end flow establish those implementation properties."
+        },
+        {
+          "id": "ECRTagMutabilitySetting",
+          "properties": [
+            "DarkHostRemainsDark",
+            "OnlyPlainSelection",
+            "RequestAllowed",
+            "CurrentExactVersion",
+            "AtomicWriteOnlyOneSetting",
+            "NoWritesOnRefusal",
+            "StaleDiscardsDraft",
+            "PrivateReceiptIsFresh",
+            "VerifiedNeedsPrivateAndNative",
+            "CurrentViewOnly"
+          ],
+          "limits": "Symbolic standalone admission, request-time IAM, opaque selected revision equality and atomic setting update; native readback confirms observable identity and mode, not post-commit row generation. No cryptography, actual HTTP/SQLite/React refinement, arbitrary concurrent histories, liveness or transparent relay attestation."
+        },
+        {
+          "id": "ELBTargetLifecycle",
+          "properties": [
+            "ListenerReferencesExist",
+            "TargetNeedsGroup",
+            "HealthCurrent",
+            "ReportedHealthInUse",
+            "OnlyAuthorizedChanges",
+            "OtherTeamUnchanged"
+          ],
+          "limits": "Reference/cascade, authorization-before-persistence, team frame and epoch-guarded health-result abstraction only; consecutive thresholds, matcher codes, timeouts, pagination, idempotent replay, quotas, resource-policy evaluation, Lambda execution, SQL/Go refinement, crashes and liveness are not modeled. Native, server and SDK tests cover them independently."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "GCPErrorReporting",
+          "properties": [
+            "ProjectAuthority",
+            "SourceReceipt",
+            "OccurrenceReceipt",
+            "RecurrenceState",
+            "CleanupPreservesOriginal",
+            "RefusalFrame",
+            "RestartFrame",
+            "BoundedStorage"
+          ],
+          "limits": "Report, original log and derived occurrence are atomic steps. The model abstracts grouping keys, timestamps, payload and page parsing, UI navigation, SQLite scheduling, expiry and SDK behavior. Implementation and SDK/browser tests cover those boundaries."
+        },
+        {
+          "id": "IAMInstanceProfiles",
+          "properties": [
+            "AuthorizationRequired",
+            "PassRoleRequired",
+            "ProfileGenerationGuard",
+            "RoleGenerationGuard",
+            "FailureFrame",
+            "SingleRole",
+            "AttachmentAuthority",
+            "FreshProfileIdentity",
+            "PeerFrame",
+            "RemovalExact"
+          ],
+          "limits": "Finite lifecycle and admission abstraction only. Not Go/SQLite refinement, IAM parsing or concrete ARN/permission evaluation, HTTP concurrency, random ID uniqueness, pagination, disk/VM isolation, EC2 execution, IMDS credentials, Session Manager, liveness or unbounded history."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
+            "PeerFrame",
+            "ImmutableVersions"
+          ],
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
+        },
+        {
+          "id": "KMSProtocolAdmission",
+          "properties": [
+            "NoCrossServiceFallback",
+            "InfraNotDeny",
+            "MissingIdentityDenied",
+            "NoSuccessWithoutKMSTarget",
+            "NoAuthorityFromWireMetadata"
+          ],
+          "limits": "Normalized protocol/identity-policy admission abstraction after trusted outer exercise identity selection; not raw HTTP/SigV4 parsing or signature authentication, local token/Access or tenant-isolation proof, full IAM semantics, byte bodies/AES, real DB faults/transactions, Go refinement, timing/concurrency/crash proof or other-service authorization. Other route is only handoff, not modeled S3 success. Body-read-barrier native tests and nine actual Gateway metadata cases independently exercise the intended bridge; new tests and this model are initially UNRUN. Shared Gateway/server/SSM applicability is ONLY the new configured KMS route/module declaration, not unchanged AWS branches, nil-module/constructor behavior or whole provider wiring. Native tests are separate and initially unrun."
+        },
+        {
+          "id": "LambdaLogTailDisclosure",
+          "properties": [
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
+          ],
+          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
+        },
+        {
+          "id": "LandingAccessAdmission",
+          "properties": [
+            "ExternalBoundary",
+            "PublicResponse",
+            "TokenBoundary",
+            "UnknownNeverStatic"
+          ],
+          "limits": "Original finite admission contract only. Host/origin and authentication results are trusted inputs from existing middleware; no token, browser session, DNS, URL decoding, HTTP parser, ServeMux canonicalization, filesystem, SQLite, rendering, JavaScript, or Chrome feature proof. Exact HTTP composition and negative path cases are separate Go tests. Only fixed static product assets are public; no service credentials or exercise state are represented."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "NotificationRuleConsole",
+          "properties": [
+            "ReadFrame",
+            "CanceledRead",
+            "ScopeReset",
+            "LateWriteFrame",
+            "WriteLock",
+            "AckState",
+            "SavedState",
+            "RecoveryState",
+            "ExactReplay"
+          ],
+          "limits": "Read and mutation trials separately check the shared component control rules; they do not enumerate concurrent browser tasks. Unknown Create can use only explicit replay with the original inputs in the same mount. An exact refresh of a known ARN resolves current state without proving the original write committed. Current denial on a list continuation clears both the previously visible page and its continuation. A retryable failure may retain the acknowledged page; a retired request cannot clear current state. A known-ARN read or definitive response unlocks a new user command; a new Create uses a fresh symbolic token. Accepted response shapes and matching fields represent the native client decoder and Describe readback; a native Update acknowledgement is empty and retains the submitted ARN. Tokens and ARNs are symbolic: no proof of token generation, idempotent server storage, exact HTTP/React execution, CSS/keyboard accessibility, SDK interoperability, native queue delivery or wall-clock behavior. Navigation/capability and embedded bundle bindings cover only entry into and retirement of a scoped view."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "ParticipantSessionLifecycle",
+          "properties": [
+            "PreparedEvidence",
+            "PreparationOptIn",
+            "PackageEvidence",
+            "BoundAdmission",
+            "CurrentAdmission",
+            "ChannelTokenBinding",
+            "HandoffExpiry",
+            "SingleUse",
+            "HelloEvidence",
+            "ReadyEvidence",
+            "NoPostRevokeOutput",
+            "ResumeKeepsDriver",
+            "NoResurrection",
+            "GuestDrainEvidence",
+            "TerminalEvidence",
+            "FreshEvidence",
+            "RevokeIsNotExit"
+          ],
+          "limits": "Bounded authority/lifecycle composition only; assumes trusted immutable auth/policy decisions, atomic DB CAS/one-use claims, authentic correlated protocol evidence, reliable owned runtime witnesses, bundle hash validation and exclusive packaging filesystem inputs. Does not prove Go/SQL/JSON/WebSocket/cryptography/OS/PTY/systemd refinement or real process cleanup, full ConsoleHandoff/BrowserSessions subcontracts, numeric timeout/quotas or liveness."
+        },
+        {
+          "id": "ProjectAuthority",
+          "properties": [
+            "FixedHostConfiguration",
+            "OwnerBindingFrozen",
+            "ConstructorRefusalFrame",
+            "NoUnboundAdoption",
+            "InitializationBindsConfigured",
+            "DeniedFrame",
+            "FinitePermissions",
+            "ActorUsesPersistedProject",
+            "OnlyActualOwnerAuthorized"
+          ],
+          "limits": "GCP owner-only factory and actual-bucket-project authorization abstraction after a trusted subject extractor; not Google IAM/OAuth, credential validation/extraction, operator/control roles, Azure authorization, HTTP/path/generation semantics, SQLite/Go refinement, concurrency/crash proof, byte budgets, project-number parsing, growing configured project roster or actual SDK execution. One bucket stands for an existing resource; policy Allowed is not an HTTP success for every permission. Root source binding is limited to NewWithCloudStorage calling registerCloudStorage and the fixed GCP Environment/Project/Number/Owner argument construction for NewProjectHandler. This is an abstract constructor/admission contract, not a proof of core DB opening, registration rollback across providers, server dispatch order, capabilities metadata, HTTP or constructor SQL atomicity. CLI binding covers only trusted fixed GCP owner configuration and constructor refusal correspondence; argument grammar, startup I/O, Azure initialization, tokens and absence of AWS policy grants are checked natively, not proved by this model."
+        },
+        {
+          "id": "RDSOwnedOperatorComposition",
+          "properties": [
+            "MixedRefusesBeforeEffects",
+            "OwnedAdmissionRequiresPreflight",
+            "DefaultRemainsMetadata",
+            "IndependentClosersAttempted",
+            "ObservedJoinBeforeReturn",
+            "DebtKeepsSQLite",
+            "CleanAttemptsSQLiteClose",
+            "ReportsCloseCauses"
+          ],
+          "limits": "Finite composition checks for startup effects and recorded close attempts, not Go refinement, IAM, actual config/ELF/path/SQLite proof, child/VM execution, Battle teardown, synchronization liveness, PostgreSQL readiness, crash recovery or guest SQL. A store-close attempt does not assert a successful close."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RegionalLicenseManager",
+          "properties": [
+            "RejectedAtomic",
+            "AcceptedResource",
+            "AcceptedOperation",
+            "DoneSnapshot",
+            "ForgottenHandle",
+            "PrivateRead",
+            "LocalRead",
+            "CalendarCount",
+            "PeerFrame"
+          ],
+          "limits": "Abstracts one in-flight operation and isolated peer. Real UUID replay, protobuf serialization, named pagination, browser behavior and SQLite failures are checked through the provider, SDK and browser. No vendor charge or VM activation is modeled."
+        },
+        {
+          "id": "RegionalLicenseView",
+          "properties": [
+            "SwitchClears",
+            "RejectedFrame",
+            "ConfirmedRead",
+            "OwnScopeOnly"
+          ],
+          "limits": "Models the provenance of a delivered response and scope changes. DOM, native SQL, transport and actual browser timing are separately tested."
+        },
+        {
+          "id": "Route53AtomicBatch",
+          "properties": [
+            "AtomicPair",
+            "PreserveSentinel",
+            "OnlyAuthorizedValid",
+            "OtherTeamUnchanged",
+            "PendingInvisible"
+          ],
+          "limits": "Atomic batch/authority/team frame abstraction only; no Go/SQL/XML/DNS, receipt retention, quota, pagination, crash or liveness proof. Native and SDK tests independently cover implementation boundaries."
+        },
+        {
+          "id": "S3MultipartState",
+          "properties": [
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
+          ],
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "SNSAdmission",
+          "properties": [
+            "NoUnauthorizedEffect",
+            "NoFIFOPublish",
+            "NoRegionMismatch",
+            "NoSuccessOnRefusal",
+            "NoRejectedMutation"
+          ],
+          "limits": "Boolean admission witnesses abstract actual Go parsing/attributes/Subject/UTF-8/body sizes/signature syntax, IAM matching and region/resource lookup. Validated dispatch permits metadata writes; no initialization, credential, SQL, real SDK or Go refinement proof. Shared Gateway/server file bindings cover SNS registration/admission only, preserving all other providers/services. Actual malformed Query and immutable-state/region/SDK/SQL regressions remain separate evidence."
+        },
+        {
+          "id": "SNSLifecycle",
+          "properties": [
+            "NoOrphans",
+            "MessageCountBounded",
+            "ByteBudgetBounded",
+            "DeliveryBudgetBounded",
+            "DurableAck",
+            "PublishRecipientsExact",
+            "PeerFrame",
+            "NoDanglingDeliveredMessage",
+            "DeleteAckEmpty",
+            "DeleteRetryAcknowledged"
+          ],
+          "limits": "Atomic state transitions assume transaction rollback and model validated existing state. Captured post-operation ACK and frozen-delete ownership, globally bounded count/abstract byte/delivery budgets and target/peer frames only. Not SQL/driver/crash/Go refinement, UUID allocation, schema migration, UTF-8 byte calculation, quotas at real cardinality, IAM or outbound delivery. Delivery audit may outlive Unsubscribe, but not its stored message or topic. Ignored/vanishing/late-reinsert native SQLite faults and two-host SDK checks are separate executable obligations."
+        },
+        {
+          "id": "SNSQueueFanout",
+          "properties": [
+            "Authorized",
+            "ParentPresent",
+            "DestinationsExist",
+            "CountBounded",
+            "BytesBounded",
+            "DurableAck",
+            "AuditExact",
+            "RecipientsExact",
+            "RefusalUnchanged"
+          ],
+          "limits": "Single-request abstraction of atomic SNS audit and native SQS fanout. Assumes one fixed subscription set, one immutable authorization snapshot and one SQLite transaction. Does not prove Go/SQL refinement, actual policy reads, queue generation, parser/ARN validation, UTF-8/envelope sizing, retention time, random IDs, network delivery or AWS service-trust policies. Native fault injection and real SDK restart/isolation checks remain independent obligations."
+        },
+        {
+          "id": "SQSLifecycle",
+          "properties": [
+            "NoOrphans",
+            "AuthorizedMutations",
+            "ScopedMutation",
+            "FailedMutationAtomic",
+            "IdempotentCreateUnchanged",
+            "ReceiveOnlyEligible",
+            "FreshReceipt",
+            "ReceiptMutationCurrent",
+            "ChangeOnlyInflight"
+          ],
+          "limits": "Atomic transition abstraction after the native parent/expiry/rollback repair. Scopes abstract separately configured database/region/queue targets, not selected IAM principals. Receipt freshness assumes collision-free opaque IDs. No SQL/Go refinement, cryptographic proof, restart/file durability, wall-clock or long-poll liveness, batch/multiple-message atomicity, FIFO/exactly-once/distributed replica behavior, Unicode/size/checksum correctness or full URL validation. Queue name reuse beyond one lifetime is outside the bound; native regression tests separately cover actual storage failures and persistence."
+        },
+        {
+          "id": "SSMDocumentState",
+          "properties": [
+            "DeniedPreserves",
+            "RefusalPreserves",
+            "AddressIsolation",
+            "HistoryImmutable",
+            "DefaultPreserved",
+            "DeleteCleanup",
+            "LatestPrecondition",
+            "CreateOnlyAbsent"
+          ],
+          "limits": "Definition management only. Atomic abstract transitions assume transaction commit/rollback; no SQL refinement, parser, IAM evaluation, byte quota, wire, persistence, concurrency or execution proof."
+        },
+        {
+          "id": "SakuraStartupAdmission",
+          "properties": [
+            "NoEffectsOnRefusal",
+            "ValidationPrecedesEffects",
+            "AcceptedConfigExact",
+            "ValidAdmissionAvailable",
+            "DisabledNoSakura",
+            "EnabledOnlyAuthenticated",
+            "SchemaRequiresDatabase",
+            "RegistrationRequiresSchema",
+            "TokenOnlyAuthenticated",
+            "StartupComplete"
+          ],
+          "limits": "Bounded parsed-flag Sakura admission and pre-effect order only. Default-disabled Server mode adds no new startup constraint. Enabled Server opt-in requires valid enabled Sakura scope, unsafe and allow-remote off, and parsed numeric loopback. Generic listener rules and other providers are outside this model. Later startup stages assume success. Does not prove real authentication, token handling/cryptography, IP parsing or socket binding, proxy or tunnel exposure, constructor atomicity, syscall failures/cleanup, SDK/HTTP/browser behavior, or Go refinement. Shared server.go scope covers only Sakura provider construction and configuration."
+        },
+        {
+          "id": "ScalingPlanConsole",
+          "properties": [
+            "OnlyCurrentReplyPublishes",
+            "SuccessRequiresAck",
+            "RetryRequiresNamedRefresh"
+          ],
+          "limits": "Finite UI request ownership and publication within one mounted scope. A refresh is an explicit exact-name read. Does not model concurrent plan replacement, React/DOM, JavaScript or Go refinement, IAM, HTTP or storage. AutoScalingPlanTargets independently models native capacity effects."
+        },
+        {
+          "id": "SecretsVersionLifecycle",
+          "properties": [
+            "ImmutableVersions",
+            "NoOrphans",
+            "UniqueLabels",
+            "SeparateCurrentPrevious",
+            "ActiveHasCurrent",
+            "AuthorizedVersions",
+            "AuthorizedDisclosure"
+          ],
+          "limits": "Finite lifecycle/authority abstraction, not SQL transaction, cryptography, OS authentication, formatter redaction or Go implementation refinement. A team models one secret name and two never-reused ARN incarnations; process/token isolation and cursor bindings require actual native SDK tests. History contains abstract dummy values solely to detect an attempted immutable-version overwrite; runtime force deletion does not retain secret values. IAM is represented by a pure Boolean decision for the resolved resource; policy loading/error ordering and actual IAM rules require concrete Go tests. Shared Gateway/dispatch/server paths bind only Secrets composition into the native SQLite/immutable-policy authority path, not unrelated S3/SSM behavior or a proof of HTTP routing. Cursor signatures, quotas and restart persistence require concrete tests."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SimpleDBConsoleEpoch",
+          "properties": [
+            "VisibleRequiresCapability",
+            "OnlyCurrentScopeVisible",
+            "SingleCurrentChain",
+            "ReadbackOnlyAfterAck",
+            "WriteNoticeRequiresAck"
+          ],
+          "limits": "Symbolic local capability, React view ownership, native acknowledgements and publication only. No Go/JavaScript refinement, DOM focus, CSS/reflow, XML parsing or HTTP decoding, native IAM, transaction/SQLite proof, actual cancellation of server writes, or complete SimpleDB semantics."
+        },
+        {
+          "id": "SimpleDBSelectPage",
+          "properties": [
+            "AdmissionBeforeRead",
+            "CursorScopeBound",
+            "ExactCurrentPage",
+            "ExactConsumedCursor"
+          ],
+          "limits": "Three symbolic item names and a single committed change between two pages; a query identity represents exact expression bytes (including spelling, domain and order). The scan overapproximates matches in either order; checks scan and result count, not XML/raw byte budgets, timeouts, parser completeness, ACLs, cryptography, byte collation, physical SQL transactions, CLI, Console or Scalar. Not a Go refinement."
+        },
+        {
+          "id": "SupportCaseLifecycle",
+          "properties": [
+            "PeerFrame",
+            "StageContract",
+            "SubmissionContract",
+            "ResolutionContract",
+            "ReadProjection",
+            "RestartAndClock"
+          ],
+          "limits": "Checks observable atomic writes, denial and cancellation frames, original set deadline, copying files into durable messages, resolved visibility, refusal of a resolved-case reply and monotone time/restart. Attachment reads select the last ordinal of either saved communication. Native tests check actual arbitrary file names and bytes. The model assumes the gateway selects the Support operation and the server supplies its team database and authenticated actor. Native route tests verify this wiring, authorization headers and the served capability. Inputs abstract request validation, storage failures and the local clock. Repeated generated case IDs, multiple sets per team, content encoding, byte quotas, long-term retention, pagination, concurrency, SQLite implementation, wire shapes and UI require native tests. It models no external responder, email, response time or AWS support plan."
+        },
+        {
+          "id": "VpcOriginReferenceLifecycle",
+          "properties": [
+            "PrivateALBRequired",
+            "RejectStaleMutation",
+            "FailureRollsBack",
+            "GenerationAdvances",
+            "DeleteExact"
+          ],
+          "limits": "Models linearizable metadata and rollback, with one ALB and one logical origin. It does not simulate CloudFront traffic, network reachability, HTTP parsing, ALB changes or cryptographic ETag generation."
+        },
+        {
+          "id": "WAFRequestEvaluation",
+          "properties": [
+            "NoAssociationOrphans",
+            "CountContinues",
+            "FirstTerminatingRuleWins",
+            "UnassociatedAllows"
+          ],
+          "limits": "Abstract ordered evaluation and atomic association guards only; not SQLi detection, byte transforms, IAM parsing, SQL concurrency, browser behavior or implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "365955e23f28495acf23b0ea0dc4c14b005a2749f3d4bc1b2a2b9c799fdfd297",
+      "disposition": "modeled",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Generated console bundle containing the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "ALBConsoleWorkflow",
@@ -3280,6 +4814,20 @@
           "limits": "Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "SimpleDBConsoleEpoch",
           "properties": [
             "TypeOK",
@@ -3389,17 +4937,114 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1234967bd9222af483fab8c234ef87d7a01c6783cbfd95a0616ea96580e141a5",
+      "sha256": "d349e1768515d0799b9b91eb4d37f18156b962147fe36d489868a5020886ef9a",
       "disposition": "formal-infrastructure",
-      "reason": "Formal gate registration for the new model. Registers PollyLexicons invariants, mutants and source scope. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
+      "reason": "Formal gate registration for the new model. Registers PollyLexicons invariants, mutants and source scope. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Registers the ShieldProtectionGroups invariants, mutants and source scope. Integration: requires ChangedOnlyWhileActive and the three term-ended mutants for ShieldProtectionGroups.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7331713234047cbcd7d521ba2d0734996fbe3269049ff52516ea90041b2c0178",
+      "sha256": "880f004b8ccd72710e48141cd4452d6971a813905159ba280b30952008b8b2b9",
       "disposition": "formal-infrastructure",
-      "reason": "Formal gate registration for the new model. Adds PollyLexicons to the expected registry ids. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
+      "reason": "Formal gate registration for the new model. Adds PollyLexicons to the expected registry ids. Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened. Adds ShieldProtectionGroups to the registry id assertion.",
       "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "1eec0a6b8f006e5efd78aeaab4839c6dc5b29c07ce58022ec9394bb2b70d788b",
+      "disposition": "modeled",
+      "reason": "Fixture driver: a fixture may exempt single operations that cannot succeed in a real-time run, each with a reason (#271). Integration: the module docstring describes not_exercised.",
+      "models": [
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        }
+      ]
     },
     {
       "path": "test/e2e/catalog_fixtures/polly.json",
@@ -3407,6 +5052,28 @@
       "disposition": "test-support",
       "reason": "Fixture checks derived attributes and the refused synthesis operations.",
       "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/shield.json",
+      "sha256": "bc05dc24629ff05c77c654496024b715db9f0f765f011d0af30c271dc0300bf1",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "test/e2e/catalog_fixtures/ssm-incidents.json",
@@ -3446,6 +5113,28 @@
       "models": []
     },
     {
+      "path": "test/e2e/shield_subscription.py",
+      "sha256": "5db61a75980f205cf0772bdfd8bb3fbd776e42591a59ecf0a88d88a72c612eba",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/verifiedpermissions_authorization.py",
       "sha256": "db46105328cf6444496a8b3d7f5ab591fb7d006f66aceaf25f60f7634d7f62b7",
       "disposition": "test-support",
@@ -3454,9 +5143,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e4fc2415bf967f4a067f1ebff6d087f09cbab9ae9607255ae850a4325b7ab519",
+      "sha256": "1439de95d7614b3687338825c1e6f2c1700094897a044868464f18c38aaa7956",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle digests for the Polly panel build. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle digests for the Polly panel build. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -3701,6 +5390,20 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
           "id": "StandaloneAccountProfile",
@@ -3768,9 +5471,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "3b58f83acdbddf74eb78633b5804c5df3049f605b50dd88dc9d8d4fd2e0a5725",
+      "sha256": "c9ceaae95454d87779f98ffadf5806d8d5900e37aac37bfb733585fc62f43cbd",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle inputs including the Polly panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Bundle inputs including the Polly panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -4017,6 +5720,20 @@
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "TypeOK",
@@ -4082,9 +5799,9 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ada783b48051cb74530211955f335905f7a0586aa0980f9576cd38073e50da33",
+      "sha256": "836a8fd44df0480c7562b45121a1f6f249637d824c0a5650a06a536000ce875d",
       "disposition": "modeled",
-      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Registers the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "reason": "Implements the bounded Cedar evaluator, schema subset and policy storage for Amazon Verified Permissions (#272); the model checks the decision algorithm and refusal frame. Registers the Polly lexicon panel. Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords. Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
       "models": [
         {
           "id": "ApplicationScalingWorker",
@@ -4417,6 +6134,20 @@
           "limits": "Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "TypeOK",
@@ -4571,6 +6302,50 @@
       ]
     },
     {
+      "path": "tools/console/src/shield-subscription.jsx",
+      "sha256": "3a3459ee5c615c6c98d38cb6f0252891f8ce071a64a660cc33f6d566b6d8056d",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/shield-subscription.mjs",
+      "sha256": "e0a031326bd6e75b3345910b94b74b88ec0f7dd761b2fbd6a3b315ca04b7df62",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
+    },
+    {
       "path": "tools/console/src/verified-permissions.jsx",
       "sha256": "f37ac53635e07dbe48fe0ff97a488a6ef88e1e6daa43a0c5538dce0bb73c0656",
       "disposition": "modeled",
@@ -4645,6 +6420,28 @@
       "disposition": "presentation",
       "reason": "Unit test of the lexicon panel helpers.",
       "models": []
+    },
+    {
+      "path": "tools/console/test/shield-subscription.test.mjs",
+      "sha256": "0071e04a16bb96f857c3e5b13602e70f9b1a815f6df56d0b99c541dbd978d04e",
+      "disposition": "modeled",
+      "reason": "Shield subscription, protection, group, attack and settings handlers, composition hook, specification, generated artifacts, console panel, or their tests and SDK checks (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/test/verified-permissions.test.mjs",
