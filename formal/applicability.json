@@ -138,7 +138,7 @@
     },
     {
       "path": "internal/aws/catalog/datapipeline_test.go",
-      "sha256": "f36bf7bb111d1529f31efeeb9f46b34b71eabba234327dff2d86377d9f6c3b54",
+      "sha256": "7a9dc05fb0d0f4326a5aae54a2007ce610954de0851739f5d2195dbc82653bcd",
       "disposition": "modeled",
       "reason": "#66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests.",
       "models": [

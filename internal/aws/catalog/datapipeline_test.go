@@ -678,3 +678,140 @@ func TestDataPipelineStructureHelpers(t *testing.T) {
 		t.Fatal("empty field accepted")
 	}
 }
+
+// dpOn serves the Data Pipeline engine over a given database and clock and
+// reports a storage failure (HTTP 500) as an error, as the fault sweeps need.
+func dpOn(t *testing.T, db *sql.DB, now *time.Time) func(op string, input any) (reply, error) {
+	t.Helper()
+	bridge := &dpBridge{roles: map[string]string{"PipelineRole": "role-1"}}
+	pol := &policy{deny: map[string]bool{}}
+	engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+		Authorize: pol.authorize, Now: func() time.Time { return *now }, DataPipelineRole: bridge.role, DataPipelineCopy: bridge.copy}, []*Service{dataPipeline})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, db: db, engine: engine, policy: pol}
+	d := &dpHarness{harness: h, bridge: bridge}
+	return func(op string, input any) (reply, error) {
+		r := d.call(op, input)
+		if r.status >= 500 {
+			return r, fmt.Errorf("%s: %d %s", op, r.status, r.raw)
+		}
+		if r.status != 200 {
+			t.Fatalf("%s: unexpected %d %s", op, r.status, r.raw)
+		}
+		return r, nil
+	}
+}
+
+func TestDataPipelineStorageFailuresAreReportedAndAtomic(t *testing.T) {
+	prepare := func(activate bool) func(t *testing.T, db *sql.DB) (func(string, any) (reply, error), string, *time.Time) {
+		return func(t *testing.T, db *sql.DB) (func(string, any) (reply, error), string, *time.Time) {
+			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+			call := dpOn(t, db, &now)
+			r, err := call("CreatePipeline", map[string]any{"name": "p", "uniqueId": "u"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := r.body["pipelineId"].(string)
+			if _, err = call("PutPipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects()}); err != nil {
+				t.Fatal(err)
+			}
+			if activate {
+				if _, err = call("ActivatePipeline", map[string]any{"pipelineId": id}); err != nil {
+					t.Fatal(err)
+				}
+				now = now.Add(time.Minute)
+			}
+			return call, id, &now
+		}
+	}
+	cases := map[string]struct {
+		activate bool
+		run      func(call func(string, any) (reply, error), id string) error
+	}{
+		"create": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("CreatePipeline", map[string]any{"name": "q", "uniqueId": "v"})
+			return err
+		}},
+		"put": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("PutPipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects()})
+			return err
+		}},
+		"validate": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("ValidatePipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": goodObjects()})
+			return err
+		}},
+		"get": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("GetPipelineDefinition", map[string]any{"pipelineId": id})
+			return err
+		}},
+		"list": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("ListPipelines", map[string]any{})
+			return err
+		}},
+		"activate": {false, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("ActivatePipeline", map[string]any{"pipelineId": id})
+			return err
+		}},
+		"deactivate": {true, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("DeactivatePipeline", map[string]any{"pipelineId": id})
+			return err
+		}},
+		"delete": {true, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("DeletePipeline", map[string]any{"pipelineId": id})
+			return err
+		}},
+		"describe pipelines settles the due run": {true, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("DescribePipelines", map[string]any{"pipelineIds": []any{id}})
+			return err
+		}},
+		"query settles the due run": {true, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("QueryObjects", map[string]any{"pipelineId": id, "sphere": "ATTEMPT"})
+			return err
+		}},
+		"describe objects settles the due run": {true, func(c func(string, any) (reply, error), id string) error {
+			_, err := c("DescribeObjects", map[string]any{"pipelineId": id, "objectIds": []any{"Copy", "@Copy_run1"}})
+			return err
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				call, id, _ := prepare(tc.activate)(t, db)
+				return func(context.Context) error { return tc.run(call, id) }
+			})
+		})
+	}
+}
+
+func TestDataPipelineDamagedStoredRowsAreReportedNotGuessed(t *testing.T) {
+	for name, statement := range map[string]string{
+		"latest definition": "UPDATE aws_dp_pipelines SET latest='not json'",
+		"active definition": "UPDATE aws_dp_pipelines SET active='not json'",
+		"run definition":    "UPDATE aws_dp_runs SET definition='not json'",
+		"invalid run":       "UPDATE aws_dp_runs SET definition='[]'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDPHarness(t)
+			id := d.active("damaged")
+			inject(t, d.db, statement)
+			before := d.dump()
+			d.now = d.now.Add(time.Minute)
+			r := d.call("DescribeObjects", map[string]any{"pipelineId": id, "objectIds": []any{"Copy"}})
+			if r.status != 500 {
+				t.Fatalf("status %d: %s", r.status, r.raw)
+			}
+			if d.dump() != before {
+				t.Fatal("a damaged row was changed")
+			}
+		})
+	}
+}
+
+func TestDataPipelineProblemReadsAsItsMessage(t *testing.T) {
+	var err error = &DataPipelineProblem{Message: "reason"}
+	if err.Error() != "reason" {
+		t.Fatal(err)
+	}
+}
