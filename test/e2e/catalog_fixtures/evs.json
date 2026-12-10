@@ -1,0 +1,377 @@
+{
+ "client": "evs",
+ "steps": [
+  {
+   "op": "list_environments",
+   "args": {},
+   "expect": {
+    "environmentSummaries#count": 0
+   }
+  },
+  {
+   "op": "create_environment",
+   "args": {
+    "environmentName": "lab",
+    "vpcId": "vpc-0123456789abcdef0",
+    "serviceAccessSubnetId": "subnet-0123456789abcdef0",
+    "vcfVersion": "VCF-5.2.1",
+    "termsAccepted": true,
+    "licenseInfo": [
+     {
+      "solutionKey": "${solution_key}",
+      "vsanKey": "${vsan_key}"
+     }
+    ],
+    "initialVlans": {
+     "vmkManagement": {
+      "cidr": "10.10.0.0/24"
+     },
+     "vmManagement": {
+      "cidr": "10.10.1.0/24"
+     },
+     "vMotion": {
+      "cidr": "10.10.2.0/24"
+     },
+     "vSan": {
+      "cidr": "10.10.3.0/24"
+     },
+     "vTep": {
+      "cidr": "10.10.4.0/24"
+     },
+     "edgeVTep": {
+      "cidr": "10.10.5.0/24"
+     },
+     "nsxUplink": {
+      "cidr": "10.10.6.0/24"
+     },
+     "hcx": {
+      "cidr": "10.10.7.0/24"
+     },
+     "expansionVlan1": {
+      "cidr": "10.10.8.0/24"
+     },
+     "expansionVlan2": {
+      "cidr": "10.10.9.0/24"
+     }
+    },
+    "hosts": [
+     {
+      "hostName": "lab-esx1",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx2",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx3",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx4",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     }
+    ],
+    "connectivityInfo": {
+     "privateRouteServerPeerings": [
+      "rsp-0a1",
+      "rsp-0b2"
+     ]
+    },
+    "vcfHostnames": {
+     "vCenter": "lab-vcenter",
+     "nsx": "lab-nsx",
+     "nsxManager1": "lab-nsxmanager1",
+     "nsxManager2": "lab-nsxmanager2",
+     "nsxManager3": "lab-nsxmanager3",
+     "nsxEdge1": "lab-nsxedge1",
+     "nsxEdge2": "lab-nsxedge2",
+     "sddcManager": "lab-sddcmanager",
+     "cloudBuilder": "lab-cloudbuilder"
+    },
+    "siteId": "site-1",
+    "tags": {
+     "team": "vmware"
+    }
+   },
+   "save": {
+    "env": "environment.environmentId",
+    "arn": "environment.environmentArn",
+    "created": "environment.createdAt"
+   },
+   "expect": {
+    "environment.environmentState": "CREATING",
+    "environment.environmentName": "lab",
+    "environment.vcfVersion": "VCF-5.2.1"
+   }
+  },
+  {
+   "op": "create_environment",
+   "args": {
+    "environmentName": "overlap",
+    "vpcId": "vpc-0123456789abcdef0",
+    "serviceAccessSubnetId": "subnet-0123456789abcdef0",
+    "vcfVersion": "VCF-5.2.1",
+    "termsAccepted": true,
+    "licenseInfo": [
+     {
+      "solutionKey": "${solution_key}",
+      "vsanKey": "${vsan_key}"
+     }
+    ],
+    "initialVlans": {
+     "vmkManagement": {
+      "cidr": "10.10.0.0/24"
+     },
+     "vmManagement": {
+      "cidr": "10.10.1.0/24"
+     },
+     "vMotion": {
+      "cidr": "10.10.2.0/24"
+     },
+     "vSan": {
+      "cidr": "10.10.0.16/28"
+     },
+     "vTep": {
+      "cidr": "10.10.4.0/24"
+     },
+     "edgeVTep": {
+      "cidr": "10.10.5.0/24"
+     },
+     "nsxUplink": {
+      "cidr": "10.10.6.0/24"
+     },
+     "hcx": {
+      "cidr": "10.10.7.0/24"
+     },
+     "expansionVlan1": {
+      "cidr": "10.10.8.0/24"
+     },
+     "expansionVlan2": {
+      "cidr": "10.10.9.0/24"
+     }
+    },
+    "hosts": [
+     {
+      "hostName": "lab-esx1",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx2",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx3",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     },
+     {
+      "hostName": "lab-esx4",
+      "keyName": "ops-key",
+      "instanceType": "i4i.metal"
+     }
+    ],
+    "connectivityInfo": {
+     "privateRouteServerPeerings": [
+      "rsp-0a1",
+      "rsp-0b2"
+     ]
+    },
+    "vcfHostnames": {
+     "vCenter": "lab-vcenter",
+     "nsx": "lab-nsx",
+     "nsxManager1": "lab-nsxmanager1",
+     "nsxManager2": "lab-nsxmanager2",
+     "nsxManager3": "lab-nsxmanager3",
+     "nsxEdge1": "lab-nsxedge1",
+     "nsxEdge2": "lab-nsxedge2",
+     "sddcManager": "lab-sddcmanager",
+     "cloudBuilder": "lab-cloudbuilder"
+    },
+    "siteId": "site-1",
+    "tags": {
+     "team": "vmware"
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "get_environment",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "expect": {
+    "environment.environmentArn": "${arn}",
+    "environment.environmentState": "CREATING",
+    "environment.createdAt": "${created}"
+   }
+  },
+  {
+   "op": "list_environments",
+   "args": {
+    "state": [
+     "CREATING"
+    ]
+   },
+   "expect": {
+    "environmentSummaries#count": 1,
+    "environmentSummaries[0].environmentId": "${env}"
+   }
+  },
+  {
+   "op": "list_environments",
+   "args": {
+    "state": [
+     "CREATED"
+    ]
+   },
+   "expect": {
+    "environmentSummaries#count": 0
+   }
+  },
+  {
+   "op": "list_environment_hosts",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "list_environment_vlans",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_environment_host",
+   "args": {
+    "environmentId": "${env}",
+    "host": {
+     "hostName": "lab-esx5",
+     "keyName": "ops-key",
+     "instanceType": "i4i.metal"
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "delete_environment_host",
+   "args": {
+    "environmentId": "${env}",
+    "hostName": "lab-esx1"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "associate_eip_to_vlan",
+   "args": {
+    "environmentId": "${env}",
+    "vlanName": "hcx",
+    "allocationId": "eipalloc-0123456789"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "resourceArn": "${arn}",
+    "tags": {
+     "stage": "dev"
+    }
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${arn}"
+   },
+   "expect": {
+    "tags.team": "vmware",
+    "tags.stage": "dev"
+   }
+  },
+  {
+   "op": "untag_resource",
+   "args": {
+    "resourceArn": "${arn}",
+    "tagKeys": [
+     "stage"
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${arn}"
+   },
+   "expect": {
+    "tags.team": "vmware"
+   }
+  }
+ ],
+ "not_exercised": {
+  "ListEnvironmentHosts": "An environment never leaves CREATING, and the API reference documents ValidationException for a list on an environment that is still initializing.",
+  "ListEnvironmentVlans": "An environment never leaves CREATING, and the API reference documents ValidationException for a list on an environment that is still initializing.",
+  "CreateEnvironmentHost": "A host can only be added after the environment is deployed, and the simulator never deploys VMware Cloud Foundation."
+ },
+ "isolation": [
+  {
+   "op": "list_environments",
+   "args": {},
+   "expect": {
+    "environmentSummaries#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "get_environment",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "expect": {
+    "environment.environmentState": "CREATING",
+    "environment.createdAt": "${created}"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "op": "delete_environment",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "expect": {
+    "environment.environmentState": "DELETED"
+   }
+  },
+  {
+   "op": "get_environment",
+   "args": {
+    "environmentId": "${env}"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 400
+  },
+  {
+   "op": "list_environments",
+   "args": {},
+   "expect": {
+    "environmentSummaries#count": 0
+   }
+  }
+ ]
+}

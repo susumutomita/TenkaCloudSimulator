@@ -1,0 +1,107 @@
+// Native Amazon Elastic VMware Service calls. The simulator stores environment
+// requests only: nothing is deployed, so every environment stays CREATING and
+// hosts and VLANs cannot be listed or changed. Environments are created with
+// an SDK because the request needs four hosts, ten VLAN CIDR blocks, licence
+// keys and nine appliance hostnames.
+export const evsTarget = 'AmazonElasticVMwareService';
+export const evsOperations = ['ListEnvironments', 'GetEnvironment', 'DeleteEnvironment', 'ListEnvironmentHosts'];
+const maxPages = 200;
+
+// Whether the selected service is the one this panel drives.
+export function evsPanel(service) {
+  return service?.model === 'evs' && evsOperations.every(operation => service.operations?.includes(operation));
+}
+
+// An empty body is a valid answer (HTTP 200 without content or 204). A body
+// that is not JSON is marked so the caller reports the status, not a parser error.
+export function readBody(text) {
+  if (!text || !text.trim()) return {};
+  try {
+    const body = JSON.parse(text);
+    return body && typeof body === 'object' && !Array.isArray(body) ? body : {unreadable: true};
+  } catch {
+    return {unreadable: true};
+  }
+}
+
+export function errorMessage(status, body) {
+  const message = body && !body.unreadable && (body.message || body.Message);
+  const code = body && !body.unreadable && String(body.__type || '').split('#').pop();
+  return message ? (code ? code + ': ' + message : message) : 'HTTP ' + status;
+}
+
+// One operation, returning its decoded output.
+export async function evsCall(request, region, operation, input, signal) {
+  const response = await request('/', {method: 'POST', signal, redirect: 'error', body: JSON.stringify(input ?? {}),
+    headers: {'Content-Type': 'application/x-amz-json-1.0', 'X-Amz-Target': evsTarget + '.' + operation, 'X-Simulator-Service': 'evs', 'X-Simulator-Region': region}});
+  const body = readBody(await response.text());
+  if (!response.ok || body.unreadable) throw Error(errorMessage(response.status, body));
+  return body;
+}
+
+// Follows nextToken until the list ends, so the console shows what the API
+// lists. The first request carries no token; each later one carries the token
+// the previous page returned.
+export async function listEnvironments(request, region, signal) {
+  const items = [];
+  let token;
+  for (let page = 0; page < maxPages; page++) {
+    const output = await evsCall(request, region, 'ListEnvironments', token ? {nextToken: token} : {}, signal);
+    if (!Array.isArray(output.environmentSummaries)) throw Error('Unexpected ListEnvironments response.');
+    items.push(...output.environmentSummaries);
+    token = output.nextToken;
+    if (!token) return items;
+  }
+  throw Error('ListEnvironments did not finish within ' + maxPages + ' pages.');
+}
+
+export function formatTime(seconds) {
+  return typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : '';
+}
+
+// The rows of the detail view, in a fixed order; absent members are left out.
+export function detailRows(environment) {
+  if (!environment) return [];
+  const rows = [
+    ['ID', environment.environmentId], ['ARN', environment.environmentArn], ['Name', environment.environmentName],
+    ['State', environment.environmentState], ['State details', environment.stateDetails], ['VCF version', environment.vcfVersion],
+    ['VPC', environment.vpcId], ['Service access subnet', environment.serviceAccessSubnetId],
+    ['Security groups', environment.serviceAccessSecurityGroups?.securityGroups?.join(', ')],
+    ['Route server peers', environment.connectivityInfo?.privateRouteServerPeerings?.join(', ')],
+    ['KMS key', environment.kmsKeyId], ['Broadcom site ID', environment.siteId],
+    ['vCenter', environment.vcfHostnames?.vCenter], ['SDDC Manager', environment.vcfHostnames?.sddcManager],
+    ['Created', formatTime(environment.createdAt)], ['Modified', formatTime(environment.modifiedAt)],
+  ];
+  return rows.filter(([, value]) => value !== undefined && value !== '').map(([label, value]) => ({label, value: String(value)}));
+}
+
+// Loads the detail of the selected environment. Selecting another environment
+// aborts the earlier load, and an answer for an environment that is no longer
+// selected is dropped, so a detail is never shown under another selection.
+export function detailLoader(request) {
+  let current = null;
+  return {
+    select(region, id) {
+      current?.controller.abort();
+      if (!id) {current = null; return Promise.resolve(null);}
+      const mine = {id, controller: new AbortController()};
+      current = mine;
+      return evsCall(request, region, 'GetEnvironment', {environmentId: id}, mine.controller.signal).then(
+        output => current === mine ? {id, environment: output.environment} : null,
+        error => {if (current !== mine) return null; throw error;});
+    },
+    cancel() {current?.controller.abort(); current = null;},
+  };
+}
+
+// The documented ValidationException for a list on an environment that is
+// still initializing; the panel shows it instead of an empty host list.
+export async function hostsAnswer(request, region, id, signal) {
+  try {
+    const output = await evsCall(request, region, 'ListEnvironmentHosts', {environmentId: id}, signal);
+    return {hosts: output.environmentHosts || []};
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    return {refused: error.message};
+  }
+}

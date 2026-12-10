@@ -54606,6 +54606,190 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "EVSEnvironments",
+      "model": "formal/EVSEnvironments.tla",
+      "config": "formal/EVSEnvironments.cfg",
+      "bounds": "Two Regions, three environment IDs, three host names, a quota of 2 standing for the documented 3, two clock steps, independent decisions for the create and tag actions, a validation and a storage outcome, get and host-list reads.",
+      "properties": [
+        "TypeOK",
+        "RegionQuota",
+        "UniqueHostNames",
+        "HostOwnership",
+        "RefusedFrame",
+        "AuthorizedDisclosure",
+        "RegionIsolation",
+        "NeverDeployed"
+      ],
+      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. It abstracts the HTTP wire, the official shapes, pagination tokens, tags beyond the create decision, SQLite and the console, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/evs.go",
+        "internal/aws/catalog/evs_test.go",
+        "internal/aws/catalog/models/evs.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "formal/EVSEnvironments.tla",
+        "formal/EVSEnvironments.cfg",
+        "test/e2e/catalog_fixtures/evs.json",
+        "test/e2e/evs_environment.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/evs-environments.jsx",
+        "tools/console/src/evs-environments.mjs",
+        "tools/console/test/evs-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ (~tagged",
+              "new": "ok == TRUE /\\ (~tagged",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CreateTagsWithoutTagResource",
+          "edits": [
+            {
+              "old": "(~tagged \\/ tagAllow) /\\ valid",
+              "new": "TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "tagAllow) /\\ valid /\\ durable /\\ fresh",
+              "new": "tagAllow) /\\ TRUE /\\ durable /\\ fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "valid /\\ durable /\\ fresh /\\ underQuota /\\ hostFree\n  IN",
+              "new": "valid /\\ TRUE /\\ fresh /\\ underQuota /\\ hostFree\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteWithoutPermission",
+          "edits": [
+            {
+              "old": "done == allow /\\ durable",
+              "new": "done == TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ExceedRegionQuota",
+          "edits": [
+            {
+              "old": "underQuota == Cardinality(Live(r)) < Quota",
+              "new": "underQuota == Cardinality(Live(r)) <= Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionQuota"
+        },
+        {
+          "id": "ShareHostName",
+          "edits": [
+            {
+              "old": "hostFree == Owner(r, h) = {}",
+              "new": "hostFree == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueHostNames"
+        },
+        {
+          "id": "KeepHostNameOnDelete",
+          "edits": [
+            {
+              "old": "IF done THEN [hostOf EXCEPT ![i] = None] ELSE hostOf",
+              "new": "hostOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostOwnership"
+        },
+        {
+          "id": "DiscloseBeforeAuthorization",
+          "edits": [
+            {
+              "old": "IF ~allow THEN \"denied\" ELSE IF region[i] # r THEN \"notfound\"",
+              "new": "IF region[i] # r THEN \"notfound\" ELSE IF ~allow THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDisclosure"
+        },
+        {
+          "id": "ReadAcrossRegions",
+          "edits": [
+            {
+              "old": "ELSE IF region[i] # r THEN \"notfound\"",
+              "new": "ELSE IF region[i] = None THEN \"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "DeployAfterTime",
+          "edits": [
+            {
+              "old": "ELSE IF hosts THEN \"initializing\" ELSE \"CREATING\"",
+              "new": "ELSE IF hosts THEN \"initializing\" ELSE IF clock > 0 THEN \"CREATED\" ELSE \"CREATING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverDeployed"
+        },
+        {
+          "id": "ListHostsAfterTime",
+          "edits": [
+            {
+              "old": "ELSE IF hosts THEN \"initializing\"",
+              "new": "ELSE IF hosts THEN IF clock > 0 THEN \"hosts\" ELSE \"initializing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverDeployed"
+        },
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < MaxTime /\\ clock' = clock + 1",
+              "new": "Tick == /\\ clock' = clock + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

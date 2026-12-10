@@ -504,6 +504,13 @@
   "title": "Amazon EventBridge"
  },
  {
+  "model": "evs",
+  "official": 13,
+  "operations": 10,
+  "protocol": "json",
+  "title": "Amazon Elastic VMware Service"
+ },
+ {
   "model": "firehose",
   "official": 12,
   "operations": 8,

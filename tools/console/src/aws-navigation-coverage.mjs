@@ -130,6 +130,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/application-discovery/latest/userguide/view-servers.html
   product('migration-hub', 'AWS Migration Hub', 'migration', model('mgh', 'ListProgressUpdateStreams', 'catalog-panel'),
     model('discovery', 'DescribeImportTasks', 'catalog-panel')),
+  // The AWS documentation home page lists Amazon EVS under Migration and Transfer
+  // (https://docs.aws.amazon.com/evs/?icmpid=docs_homepage_migration).
+  product('evs', 'Amazon Elastic VMware Service', 'migration', model('evs', 'ListEnvironments', 'catalog-panel')),
 
   product('apigateway', 'Amazon API Gateway', 'networking', route('apigateway')),
   product('cloudfront', 'Amazon CloudFront', 'networking', route('cloudfront')),
