@@ -1,0 +1,957 @@
+{
+ "components": {
+  "schemas": {
+   "AffectedEntity": {
+    "additionalProperties": false,
+    "properties": {
+     "awsAccountId": {
+      "maxLength": 12,
+      "type": "string"
+     },
+     "entityArn": {
+      "maxLength": 1600,
+      "type": "string"
+     },
+     "entityMetadata": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "entityUrl": {
+      "type": "string"
+     },
+     "entityValue": {
+      "maxLength": 1224,
+      "type": "string"
+     },
+     "eventArn": {
+      "maxLength": 1600,
+      "type": "string"
+     },
+     "lastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "statusCode": {
+      "enum": [
+       "IMPAIRED",
+       "UNIMPAIRED",
+       "UNKNOWN",
+       "PENDING",
+       "RESOLVED"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 255,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "DateTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "from": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "to": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DescribeAffectedEntitiesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "$ref": "#/components/schemas/EntityFilter"
+     },
+     "locale": {
+      "maxLength": 256,
+      "minLength": 2,
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "required": [
+     "filter"
+    ],
+    "type": "object"
+   },
+   "DescribeAffectedEntitiesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "entities": {
+      "items": {
+       "$ref": "#/components/schemas/AffectedEntity"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEntityAggregatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "eventArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEntityAggregatesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "entityAggregates": {
+      "items": {
+       "$ref": "#/components/schemas/EntityAggregate"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventAggregatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregateField": {
+      "enum": [
+       "eventTypeCategory"
+      ],
+      "type": "string"
+     },
+     "filter": {
+      "$ref": "#/components/schemas/EventFilter"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "required": [
+     "aggregateField"
+    ],
+    "type": "object"
+   },
+   "DescribeEventAggregatesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "eventAggregates": {
+      "items": {
+       "$ref": "#/components/schemas/EventAggregate"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventDetailsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "eventArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "locale": {
+      "maxLength": 256,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "eventArns"
+    ],
+    "type": "object"
+   },
+   "DescribeEventDetailsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "failedSet": {
+      "items": {
+       "$ref": "#/components/schemas/EventDetailsErrorItem"
+      },
+      "type": "array"
+     },
+     "successfulSet": {
+      "items": {
+       "$ref": "#/components/schemas/EventDetails"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventTypesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "$ref": "#/components/schemas/EventTypeFilter"
+     },
+     "locale": {
+      "maxLength": 256,
+      "minLength": 2,
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventTypesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "eventTypes": {
+      "items": {
+       "$ref": "#/components/schemas/EventType"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "$ref": "#/components/schemas/EventFilter"
+     },
+     "locale": {
+      "maxLength": 256,
+      "minLength": 2,
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEventsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/Event"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 10000,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EntityAggregate": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "eventArn": {
+      "maxLength": 1600,
+      "type": "string"
+     },
+     "statuses": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "EntityFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "entityArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 99,
+      "minItems": 1,
+      "type": "array"
+     },
+     "entityValues": {
+      "items": {
+       "maxLength": 1224,
+       "type": "string"
+      },
+      "maxItems": 99,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "lastUpdatedTimes": {
+      "items": {
+       "$ref": "#/components/schemas/DateTimeRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "statusCodes": {
+      "items": {
+       "enum": [
+        "IMPAIRED",
+        "UNIMPAIRED",
+        "UNKNOWN",
+        "PENDING",
+        "RESOLVED"
+       ],
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "additionalProperties": {
+        "maxLength": 255,
+        "type": "string"
+       },
+       "maxProperties": 50,
+       "type": "object"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "required": [
+     "eventArns"
+    ],
+    "type": "object"
+   },
+   "Event": {
+    "additionalProperties": false,
+    "properties": {
+     "actionability": {
+      "enum": [
+       "ACTION_REQUIRED",
+       "ACTION_MAY_BE_REQUIRED",
+       "INFORMATIONAL"
+      ],
+      "type": "string"
+     },
+     "arn": {
+      "maxLength": 1600,
+      "type": "string"
+     },
+     "availabilityZone": {
+      "maxLength": 18,
+      "minLength": 6,
+      "type": "string"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eventScopeCode": {
+      "enum": [
+       "PUBLIC",
+       "ACCOUNT_SPECIFIC",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "eventTypeCategory": {
+      "enum": [
+       "issue",
+       "accountNotification",
+       "scheduledChange",
+       "investigation"
+      ],
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "eventTypeCode": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "lastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "personas": {
+      "items": {
+       "enum": [
+        "OPERATIONS",
+        "SECURITY",
+        "BILLING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "region": {
+      "maxLength": 25,
+      "minLength": 2,
+      "type": "string"
+     },
+     "service": {
+      "maxLength": 30,
+      "minLength": 2,
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "statusCode": {
+      "enum": [
+       "open",
+       "closed",
+       "upcoming"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventAggregate": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregateValue": {
+      "type": "string"
+     },
+     "count": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "EventDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "latestDescription": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "event": {
+      "$ref": "#/components/schemas/Event"
+     },
+     "eventDescription": {
+      "$ref": "#/components/schemas/EventDescription"
+     },
+     "eventMetadata": {
+      "additionalProperties": {
+       "maxLength": 32766,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "EventDetailsErrorItem": {
+    "additionalProperties": false,
+    "properties": {
+     "errorMessage": {
+      "type": "string"
+     },
+     "errorName": {
+      "type": "string"
+     },
+     "eventArn": {
+      "maxLength": 1600,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "actionabilities": {
+      "items": {
+       "enum": [
+        "ACTION_REQUIRED",
+        "ACTION_MAY_BE_REQUIRED",
+        "INFORMATIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "availabilityZones": {
+      "items": {
+       "maxLength": 18,
+       "minLength": 6,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "endTimes": {
+      "items": {
+       "$ref": "#/components/schemas/DateTimeRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "entityArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 99,
+      "minItems": 1,
+      "type": "array"
+     },
+     "entityValues": {
+      "items": {
+       "maxLength": 1224,
+       "type": "string"
+      },
+      "maxItems": 99,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventArns": {
+      "items": {
+       "maxLength": 1600,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventStatusCodes": {
+      "items": {
+       "enum": [
+        "open",
+        "closed",
+        "upcoming"
+       ],
+       "type": "string"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventTypeCategories": {
+      "items": {
+       "enum": [
+        "issue",
+        "accountNotification",
+        "scheduledChange",
+        "investigation"
+       ],
+       "maxLength": 255,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventTypeCodes": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "lastUpdatedTimes": {
+      "items": {
+       "$ref": "#/components/schemas/DateTimeRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "personas": {
+      "items": {
+       "enum": [
+        "OPERATIONS",
+        "SECURITY",
+        "BILLING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "regions": {
+      "items": {
+       "maxLength": 25,
+       "minLength": 2,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "services": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "startTimes": {
+      "items": {
+       "$ref": "#/components/schemas/DateTimeRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "additionalProperties": {
+        "maxLength": 255,
+        "type": "string"
+       },
+       "maxProperties": 50,
+       "type": "object"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EventType": {
+    "additionalProperties": false,
+    "properties": {
+     "actionability": {
+      "enum": [
+       "ACTION_REQUIRED",
+       "ACTION_MAY_BE_REQUIRED",
+       "INFORMATIONAL"
+      ],
+      "type": "string"
+     },
+     "category": {
+      "enum": [
+       "issue",
+       "accountNotification",
+       "scheduledChange",
+       "investigation"
+      ],
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "code": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "personas": {
+      "items": {
+       "enum": [
+        "OPERATIONS",
+        "SECURITY",
+        "BILLING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "service": {
+      "maxLength": 30,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventTypeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "actionabilities": {
+      "items": {
+       "enum": [
+        "ACTION_REQUIRED",
+        "ACTION_MAY_BE_REQUIRED",
+        "INFORMATIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventTypeCategories": {
+      "items": {
+       "enum": [
+        "issue",
+        "accountNotification",
+        "scheduledChange",
+        "investigation"
+       ],
+       "maxLength": 255,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "eventTypeCodes": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "personas": {
+      "items": {
+       "enum": [
+        "OPERATIONS",
+        "SECURITY",
+        "BILLING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "services": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Health APIs and Notifications API (2016-08-04). Every other official operation returns HTTP 501 UnknownOperationException. AWS Health events, event types and affected entities are AWS-owned data that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --health-events-file, and every event in it is operator-supplied synthetic data, not an AWS event. The file is validated whole at start-up (a bad file stops the start), is read once and cannot be changed while the process runs; nothing is written to the team database. Without the file every list is empty, DescribeEventDetails reports each ARN in failedSet and DescribeEntityAggregates returns no aggregate. No Support plan is modeled, so SubscriptionRequiredException is never returned. Visibility is evaluated on every read against the simulator account and the engine clock, with no background process: a PUBLIC event is visible to the account, an ACCOUNT_SPECIFIC event only when the account is one of its affectedAccounts, and an affected entity only when its awsAccountId is the simulator account. An event whose Region is not a Region the simulator serves stops the start. statusCode is derived by the simulator from the clock (upcoming before startTime, closed from endTime, otherwise open), lastUpdatedTime is the latest of the file's lastUpdatedTime and the startTime and endTime the clock has reached, and a closed event is no longer reported 90 days after its endTime (the user guide's 90-day viewing period, applied from endTime by the simulator). Entity status, entity lastUpdatedTime and descriptions do not change. entityArn is derived as arn:aws:health:\u003cevent Region\u003e:\u003caccount\u003e:entity/\u003c32 hex digits of a digest of event ARN, account and entity value\u003e. DescribeEvents is sorted by lastUpdatedTime, most recent first, then by ARN. The members of a filter combine with AND and the values of one member with OR; a time range matches inclusively and needs from or to. entityArns and entityValues match only events that have such a visible entity (AWS may also return public events). tags filters are refused with ValidationException because the model documents that tags are not supported, and filters on the category investigation match nothing. maxResults is 10 to 100; DescribeEventTypes defaults to 30 as documented and the other lists to 100 (a simulator choice). A nextToken is bound to its operation, its other input members and the loaded file, and an unknown one answers InvalidPaginationToken; page boundaries follow the order evaluated at each request. locale accepts only en, as documented; any other value answers UnsupportedLocale. DescribeEventDetails reports an ARN that is not visible to the account in failedSet with errorName ResourceNotFoundException (an errorName the simulator chose; AWS examples are not documented). DescribeAffectedEntities lists the visible entities of the visible named events in the order of the named ARNs and of the file, and filters by entityArns, entityValues, lastUpdatedTimes and statusCodes. DescribeEntityAggregates counts the visible entities of each named visible event, or of every visible event when eventArns is omitted, with the count per entity status; an ARN that is not visible is left out. DescribeEventAggregates counts the matching events per eventTypeCategory and leaves out categories with no event. DescribeEventTypes lists the event types of the file in file order. The service is global and is served for requests signed for us-east-1, the documented active endpoint; a request signed for us-east-2, the documented passive endpoint, returns the same data only when the simulator serves that Region (the shipped Region list does not include it), and a request signed for any other Region answers HTTP 400 ValidationException. IAM actions follow the service authorization reference: health:DescribeEventDetails and health:DescribeAffectedEntities are checked on each named event ARN before any lookup, and a denial of any refuses the whole request; the other operations are checked on *. Condition keys (health:eventTypeCode, health:service, aws:RequestTag, aws:TagKeys) are not evaluated. A denial answers AccessDeniedException with HTTP 403 and an input error ValidationException with HTTP 400; the Health Common Errors page lists NotAuthorized (401) and ValidationError (400) instead, and the codes AWS returns are not verified. The organizational view (EnableHealthServiceAccessForOrganization, DisableHealthServiceAccessForOrganization, DescribeHealthServiceStatusForOrganization and every operation ending in ForOrganization) answers HTTP 501 UnknownOperationException.",
+  "title": "AWS Health (simulator catalog)",
+  "version": "2016-08-04"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "healthJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AWSHealth_20160804.DescribeAffectedEntities",
+        "AWSHealth_20160804.DescribeEntityAggregates",
+        "AWSHealth_20160804.DescribeEventAggregates",
+        "AWSHealth_20160804.DescribeEventDetails",
+        "AWSHealth_20160804.DescribeEventTypes",
+        "AWSHealth_20160804.DescribeEvents"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "DescribeAffectedEntities": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeAffectedEntities",
+         "value": {}
+        },
+        "DescribeEntityAggregates": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeEntityAggregates",
+         "value": {}
+        },
+        "DescribeEventAggregates": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeEventAggregates",
+         "value": {}
+        },
+        "DescribeEventDetails": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeEventDetails",
+         "value": {}
+        },
+        "DescribeEventTypes": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeEventTypes",
+         "value": {}
+        },
+        "DescribeEvents": {
+         "summary": "X-Amz-Target: AWSHealth_20160804.DescribeEvents",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Health JSON 1.1 operations",
+    "tags": [
+     "AWS Health"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Health APIs and Notifications API (2016-08-04). Every other official operation returns HTTP 501 UnknownOperationException. AWS Health events, event types and affected entities are AWS-owned data that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --health-events-file, and every event in it is operator-supplied synthetic data, not an AWS event. The file is validated whole at start-up (a bad file stops the start), is read once and cannot be changed while the process runs; nothing is written to the team database. Without the file every list is empty, DescribeEventDetails reports each ARN in failedSet and DescribeEntityAggregates returns no aggregate. No Support plan is modeled, so SubscriptionRequiredException is never returned. Visibility is evaluated on every read against the simulator account and the engine clock, with no background process: a PUBLIC event is visible to the account, an ACCOUNT_SPECIFIC event only when the account is one of its affectedAccounts, and an affected entity only when its awsAccountId is the simulator account. An event whose Region is not a Region the simulator serves stops the start. statusCode is derived by the simulator from the clock (upcoming before startTime, closed from endTime, otherwise open), lastUpdatedTime is the latest of the file's lastUpdatedTime and the startTime and endTime the clock has reached, and a closed event is no longer reported 90 days after its endTime (the user guide's 90-day viewing period, applied from endTime by the simulator). Entity status, entity lastUpdatedTime and descriptions do not change. entityArn is derived as arn:aws:health:\u003cevent Region\u003e:\u003caccount\u003e:entity/\u003c32 hex digits of a digest of event ARN, account and entity value\u003e. DescribeEvents is sorted by lastUpdatedTime, most recent first, then by ARN. The members of a filter combine with AND and the values of one member with OR; a time range matches inclusively and needs from or to. entityArns and entityValues match only events that have such a visible entity (AWS may also return public events). tags filters are refused with ValidationException because the model documents that tags are not supported, and filters on the category investigation match nothing. maxResults is 10 to 100; DescribeEventTypes defaults to 30 as documented and the other lists to 100 (a simulator choice). A nextToken is bound to its operation, its other input members and the loaded file, and an unknown one answers InvalidPaginationToken; page boundaries follow the order evaluated at each request. locale accepts only en, as documented; any other value answers UnsupportedLocale. DescribeEventDetails reports an ARN that is not visible to the account in failedSet with errorName ResourceNotFoundException (an errorName the simulator chose; AWS examples are not documented). DescribeAffectedEntities lists the visible entities of the visible named events in the order of the named ARNs and of the file, and filters by entityArns, entityValues, lastUpdatedTimes and statusCodes. DescribeEntityAggregates counts the visible entities of each named visible event, or of every visible event when eventArns is omitted, with the count per entity status; an ARN that is not visible is left out. DescribeEventAggregates counts the matching events per eventTypeCategory and leaves out categories with no event. DescribeEventTypes lists the event types of the file in file order. The service is global and is served for requests signed for us-east-1, the documented active endpoint; a request signed for us-east-2, the documented passive endpoint, returns the same data only when the simulator serves that Region (the shipped Region list does not include it), and a request signed for any other Region answers HTTP 400 ValidationException. IAM actions follow the service authorization reference: health:DescribeEventDetails and health:DescribeAffectedEntities are checked on each named event ARN before any lookup, and a denial of any refuses the whole request; the other operations are checked on *. Condition keys (health:eventTypeCode, health:service, aws:RequestTag, aws:TagKeys) are not evaluated. A denial answers AccessDeniedException with HTTP 403 and an input error ValidationException with HTTP 400; the Health Common Errors page lists NotAuthorized (401) and ValidationError (400) instead, and the codes AWS returns are not verified. The organizational view (EnableHealthServiceAccessForOrganization, DisableHealthServiceAccessForOrganization, DescribeHealthServiceStatusForOrganization and every operation ending in ForOrganization) answers HTTP 501 UnknownOperationException.",
+   "name": "AWS Health"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/health/2016-08-04/service-2.json",
+  "sha256": "47a829f4f9d75b2ac45f716c56f445286d9377a3b3880f23e370d0d82329ff48",
+  "license": "Apache-2.0"
+ }
+}

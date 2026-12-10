@@ -1342,6 +1342,14 @@
     "UpdateDetector",
     "UpdateFilter"
   ],
+  "health": [
+    "DescribeAffectedEntities",
+    "DescribeEntityAggregates",
+    "DescribeEventAggregates",
+    "DescribeEventDetails",
+    "DescribeEventTypes",
+    "DescribeEvents"
+  ],
   "healthlake": [
     "CreateFHIRDatastore",
     "DeleteFHIRDatastore",

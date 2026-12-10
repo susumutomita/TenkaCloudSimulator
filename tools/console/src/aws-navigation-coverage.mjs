@@ -112,6 +112,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
+  product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),

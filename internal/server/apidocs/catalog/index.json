@@ -609,6 +609,13 @@
   "title": "Amazon GuardDuty"
  },
  {
+  "model": "health",
+  "official": 14,
+  "operations": 6,
+  "protocol": "json",
+  "title": "AWS Health"
+ },
+ {
   "model": "healthlake",
   "official": 13,
   "operations": 7,

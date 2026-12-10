@@ -21,6 +21,9 @@ type ProviderConfig struct {
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
 
+	// HealthEvents is the validated operator-supplied synthetic AWS Health events file; nil means none.
+	HealthEvents *catalog.HealthEventsCatalog
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error
