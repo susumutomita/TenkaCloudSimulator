@@ -17,6 +17,9 @@
     ],
     "type": "object"
    },
+   "Document": {
+    "description": "Arbitrary JSON document"
+   },
    "IncludedProperty": {
     "additionalProperties": false,
     "properties": {
@@ -50,6 +53,71 @@
     },
     "type": "object"
    },
+   "Resource": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "LastReportedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "OwningAccountId": {
+      "type": "string"
+     },
+     "Properties": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceProperty"
+      },
+      "type": "array"
+     },
+     "Region": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "type": "string"
+     },
+     "Service": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceCount": {
+    "additionalProperties": false,
+    "properties": {
+     "Complete": {
+      "type": "boolean"
+     },
+     "TotalResources": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceProperty": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "$ref": "#/components/schemas/Document"
+     },
+     "LastReportedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SearchFilter": {
     "additionalProperties": false,
     "properties": {
@@ -62,6 +130,18 @@
     "required": [
      "FilterString"
     ],
+    "type": "object"
+   },
+   "SupportedResourceType": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceType": {
+      "type": "string"
+     },
+     "Service": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "View": {
@@ -98,12 +178,80 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Resource Explorer API (2022-07-28). Every other official operation returns HTTP 501 UnknownOperationException. Indexes and views are stored metadata: no resource is discovered, indexed or replicated, and Search, ListResources and ListSupportedResourceTypes return UnknownOperationException with HTTP 501, so no AWS resource inventory is reported. Each Region holds at most one index, ACTIVE immediately; a second CreateIndex is refused with ValidationException, an aggregator index replicates nothing, ListIndexes lists only the requested Region and its Regions member is refused, and DeleteIndex removes the index at once. Views need no index, filter strings are stored without parsing and every view has the account scope, so Scope is refused. GetIndex, default views, managed views, service views and indexes, organization setup and member listings return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Resource Explorer API (2022-07-28). Every other official operation returns HTTP 501 UnknownOperationException. Search and ListResources answer from the stored resources of this team at request time: no indexer runs and nothing is invented, so a resource appears exactly when its row exists in the read transaction. The inventory is every stored resource of a catalog service bound in this process whose ARN template has a fixed service and resource type; the resource type is the ARN service and the first ARN resource segment (for example ssm-incidents:response-plan) and ListSupportedResourceTypes returns only those types, not AWS's own list. Resources of native services outside the catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores and are not indexed. Results come in creation order, not by relevance; LastReportedAt is the time of the request; at most 1,000 results are reachable and Count.Complete is false beyond that; a default page holds 100 results. A Region answers only with an index: a local index covers its own Region, an aggregator index covers every Region that has an index, global resources come with any index, and a Region without an index fails with ResourceNotFoundException (the error for that case is unverified). GetIndex derives ReplicatingFrom and ReplicatingTo from the stored indexes, an index is ACTIVE immediately, only one aggregator index may exist (the 24 hour wait after demotion is not enforced) and replication is instant because nothing is copied. The query subset is whitespace-separated terms of the form [-]filter:value[,value] with the filters accountid, id, region, resourcetype, service, tag (key=value, all, none), tag.key and tag.value; terms are ANDed, the values of a term ORed, a leading - negates, a value may be double-quoted or end in one * for a prefix match, and a backslash escapes one of space * \" - : = \\ and comma. Matching ignores case. Free-form keywords, quoted phrases, any other filter (application:, resourcetype.supports:), a * elsewhere and malformed text fail with ValidationException; an unsupported query never returns an empty or partial result. The view filter is ANDed with the query, and tag filters, like the tags property of a result, need a view whose IncludedProperties name tags, the only property supported. Search needs resource-explorer-2:Search on the view and ListResources uses the same action, as the service authorization reference lists. Without a ViewArn the Region's default view is used, and a Region with no default view, a deleted default view or a denied principal all answer UnauthorizedException (HTTP 401). AssociateDefaultView, GetDefaultView, DisassociateDefaultView, GetIndex and ListSupportedResourceTypes need no resource ARN; GetDefaultView and DisassociateDefaultView refuse a Region without a default view with ResourceNotFoundException (unverified), and DeleteView clears a default association. A NextToken is bound to the operation, Region, view generation and query text. Views need no index to be created, every view has the account scope so Scope is refused, view filters are parsed when stored and refused outside the query subset, and an included property other than tags is refused. GetManagedView, ListManagedViews, service views and indexes, organization setup and member listings return UnknownOperationException with HTTP 501. ListIndexes lists only the requested Region and its Regions member is refused.",
   "title": "AWS Resource Explorer (simulator catalog)",
   "version": "2022-07-28"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/AssociateDefaultView": {
+   "post": {
+    "operationId": "resource-explorer-2AssociateDefaultView",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ViewArn": {
+          "maxLength": 1011,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ViewArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ViewArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateDefaultView",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
   "/BatchGetView": {
    "post": {
     "operationId": "resource-explorer-2BatchGetView",
@@ -509,6 +657,190 @@
     ]
    }
   },
+  "/DisassociateDefaultView": {
+   "post": {
+    "operationId": "resource-explorer-2DisassociateDefaultView",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateDefaultView",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
+  "/GetDefaultView": {
+   "post": {
+    "operationId": "resource-explorer-2GetDefaultView",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ViewArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetDefaultView",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
+  "/GetIndex": {
+   "post": {
+    "operationId": "resource-explorer-2GetIndex",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Arn": {
+           "type": "string"
+          },
+          "CreatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "LastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "ReplicatingFrom": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "ReplicatingTo": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "State": {
+           "enum": [
+            "CREATING",
+            "ACTIVE",
+            "DELETING",
+            "DELETED",
+            "UPDATING"
+           ],
+           "type": "string"
+          },
+          "Tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "Type": {
+           "enum": [
+            "LOCAL",
+            "AGGREGATOR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetIndex",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
   "/GetView": {
    "post": {
     "operationId": "resource-explorer-2GetView",
@@ -674,6 +1006,171 @@
     ]
    }
   },
+  "/ListResources": {
+   "post": {
+    "operationId": "resource-explorer-2ListResources",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Filters": {
+          "$ref": "#/components/schemas/SearchFilter"
+         },
+         "MaxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ViewArn": {
+          "maxLength": 1000,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Resources": {
+           "items": {
+            "$ref": "#/components/schemas/Resource"
+           },
+           "type": "array"
+          },
+          "ViewArn": {
+           "maxLength": 1011,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListResources",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
+  "/ListSupportedResourceTypes": {
+   "post": {
+    "operationId": "resource-explorer-2ListSupportedResourceTypes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "ResourceTypes": {
+           "items": {
+            "$ref": "#/components/schemas/SupportedResourceType"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSupportedResourceTypes",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
   "/ListViews": {
    "post": {
     "operationId": "resource-explorer-2ListViews",
@@ -743,6 +1240,105 @@
      }
     },
     "summary": "ListViews",
+    "tags": [
+     "AWS Resource Explorer"
+    ]
+   }
+  },
+  "/Search": {
+   "post": {
+    "operationId": "resource-explorer-2Search",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "resource-explorer-2"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "QueryString": {
+          "maxLength": 1280,
+          "minLength": 0,
+          "type": "string"
+         },
+         "ViewArn": {
+          "maxLength": 1000,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "QueryString"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Count": {
+           "$ref": "#/components/schemas/ResourceCount"
+          },
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Resources": {
+           "items": {
+            "$ref": "#/components/schemas/Resource"
+           },
+           "type": "array"
+          },
+          "ViewArn": {
+           "maxLength": 1011,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "Search",
     "tags": [
      "AWS Resource Explorer"
     ]
@@ -1121,7 +1717,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Resource Explorer API (2022-07-28). Every other official operation returns HTTP 501 UnknownOperationException. Indexes and views are stored metadata: no resource is discovered, indexed or replicated, and Search, ListResources and ListSupportedResourceTypes return UnknownOperationException with HTTP 501, so no AWS resource inventory is reported. Each Region holds at most one index, ACTIVE immediately; a second CreateIndex is refused with ValidationException, an aggregator index replicates nothing, ListIndexes lists only the requested Region and its Regions member is refused, and DeleteIndex removes the index at once. Views need no index, filter strings are stored without parsing and every view has the account scope, so Scope is refused. GetIndex, default views, managed views, service views and indexes, organization setup and member listings return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Resource Explorer API (2022-07-28). Every other official operation returns HTTP 501 UnknownOperationException. Search and ListResources answer from the stored resources of this team at request time: no indexer runs and nothing is invented, so a resource appears exactly when its row exists in the read transaction. The inventory is every stored resource of a catalog service bound in this process whose ARN template has a fixed service and resource type; the resource type is the ARN service and the first ARN resource segment (for example ssm-incidents:response-plan) and ListSupportedResourceTypes returns only those types, not AWS's own list. Resources of native services outside the catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores and are not indexed. Results come in creation order, not by relevance; LastReportedAt is the time of the request; at most 1,000 results are reachable and Count.Complete is false beyond that; a default page holds 100 results. A Region answers only with an index: a local index covers its own Region, an aggregator index covers every Region that has an index, global resources come with any index, and a Region without an index fails with ResourceNotFoundException (the error for that case is unverified). GetIndex derives ReplicatingFrom and ReplicatingTo from the stored indexes, an index is ACTIVE immediately, only one aggregator index may exist (the 24 hour wait after demotion is not enforced) and replication is instant because nothing is copied. The query subset is whitespace-separated terms of the form [-]filter:value[,value] with the filters accountid, id, region, resourcetype, service, tag (key=value, all, none), tag.key and tag.value; terms are ANDed, the values of a term ORed, a leading - negates, a value may be double-quoted or end in one * for a prefix match, and a backslash escapes one of space * \" - : = \\ and comma. Matching ignores case. Free-form keywords, quoted phrases, any other filter (application:, resourcetype.supports:), a * elsewhere and malformed text fail with ValidationException; an unsupported query never returns an empty or partial result. The view filter is ANDed with the query, and tag filters, like the tags property of a result, need a view whose IncludedProperties name tags, the only property supported. Search needs resource-explorer-2:Search on the view and ListResources uses the same action, as the service authorization reference lists. Without a ViewArn the Region's default view is used, and a Region with no default view, a deleted default view or a denied principal all answer UnauthorizedException (HTTP 401). AssociateDefaultView, GetDefaultView, DisassociateDefaultView, GetIndex and ListSupportedResourceTypes need no resource ARN; GetDefaultView and DisassociateDefaultView refuse a Region without a default view with ResourceNotFoundException (unverified), and DeleteView clears a default association. A NextToken is bound to the operation, Region, view generation and query text. Views need no index to be created, every view has the account scope so Scope is refused, view filters are parsed when stored and refused outside the query subset, and an included property other than tags is refused. GetManagedView, ListManagedViews, service views and indexes, organization setup and member listings return UnknownOperationException with HTTP 501. ListIndexes lists only the requested Region and its Regions member is refused.",
    "name": "AWS Resource Explorer"
   }
  ],

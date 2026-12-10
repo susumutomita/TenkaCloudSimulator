@@ -1248,6 +1248,11 @@ func (q *request) update() (map[string]any, error) {
 				}
 			}
 		}
+		if r.Service == reModel && q.op.Name == "UpdateIndexType" {
+			if err := reSingleAggregator(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "budgets" && q.op.Name == "UpdateBudget" {
 			if err := q.evaluateBudget(tx, &r); err != nil {
 				return err
@@ -1415,6 +1420,12 @@ func (q *request) remove() (map[string]any, error) {
 		}
 		if r.Service == "billingconductor" {
 			if err := q.checkConductorDelete(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == reModel && r.Kind == "view" {
+			// A view that is gone cannot stay the Region's default view.
+			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
 				return err
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -78,6 +79,11 @@ type Engine struct {
 	cePageKey        [32]byte
 	waPageKey        [32]byte
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
+	// reOnce guards the Resource Explorer inventory description derived from
+	// the bound specifications.
+	reOnce  sync.Once
+	reKinds map[[2]string]string
+	reTypes []reTypeEntry
 }
 
 // New validates every reviewed specification against its embedded official
@@ -135,6 +141,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "cloud9" {
 			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == reModel {
+			if _, err := db.Exec(reDefaultsSchema); err != nil {
 				return nil, err
 			}
 		}
