@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "9fd60c1feff270a83cd3507a5fd3fbd318be1515024c0b658e958fe095e347a0",
+      "sha256": "eb97d74735ce6a513808ec9d4bf35d09bf1a0ab0e9a0b66e90dba5fe774a9eed",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new SWF row and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-swf.md",
-      "sha256": "8040a7690aef5033791f5ae875101ea5591d8057c75309778178291837f4ba5e",
+      "sha256": "b0ced0ef6d8c3b1e028f431157c215ca51afbf17267736cdd994f71c0e2f9cc6",
       "disposition": "documentation",
       "reason": "New page: operations, lifecycle, timeouts, errors, authorization, limits and unsourced decisions.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c6511b47534076b76886016f88426b9129ccb4072268f47302b5481d1f03d72e",
+      "sha256": "5b7ab9acc9486eb6e0ab122948c40dbb57cd31c9f81c4ad01383265333e80398",
       "disposition": "documentation",
       "reason": "One Japanese paragraph for the SWF design.",
       "models": []
@@ -84,7 +84,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "0fb6a43a3582eb5a8703c29aaa9c0a0a440ae52157961c82e70593fbaa275cef",
+      "sha256": "99e3cedf2d7afdbba128237ed2895c437a2c2c9cbe09529097fbada397f943ec",
       "disposition": "modeled",
       "reason": "Registers the SWF service, creates its tables at start-up and lists its operations (#82); the other bound models are unaffected because only the SWF branches are new.",
       "models": [
@@ -1355,7 +1355,7 @@
     },
     {
       "path": "internal/aws/catalog/swf.go",
-      "sha256": "ef4ae7cbc37d3962f390a682953bcfd122c61669952a9802a1b2cde54f860d38",
+      "sha256": "c838a5a7c75212029478cfba2612aa4ab6f08492bc536cd392aefa78014a6842",
       "disposition": "modeled",
       "reason": "Amazon Simple Workflow Service native domains, types, executions, decision and activity tasks, timeouts and tests (#82); the open-execution, held-event and task-token rules are checked by SimpleWorkflowExecution, the rest by native tests and the SDK fixture.",
       "models": [
@@ -1431,7 +1431,7 @@
     },
     {
       "path": "internal/aws/catalog/swf_tasks.go",
-      "sha256": "a59c2a4d9ab182c4120b2c84ae496d0bdd77eb93dede5c4d47049456cfc8e45c",
+      "sha256": "b5a110eaf85812d8d0c5606fc3e9170eaf551314ef30305c99f573e27139e61e",
       "disposition": "modeled",
       "reason": "Amazon Simple Workflow Service native domains, types, executions, decision and activity tasks, timeouts and tests (#82); the open-execution, held-event and task-token rules are checked by SimpleWorkflowExecution, the rest by native tests and the SDK fixture.",
       "models": [
@@ -1450,7 +1450,7 @@
     },
     {
       "path": "internal/aws/catalog/swf_test.go",
-      "sha256": "383da6a61c39f5585a428a48225c4a969f48bb3c25709578d1165dbdb9cd416a",
+      "sha256": "34789a3d6ac0395bbde6abf1f34b2d1467536fe5da4a2eb94c80200295a3acf8",
       "disposition": "modeled",
       "reason": "Amazon Simple Workflow Service native domains, types, executions, decision and activity tasks, timeouts and tests (#82); the open-execution, held-event and task-token rules are checked by SimpleWorkflowExecution, the rest by native tests and the SDK fixture.",
       "models": [
@@ -1720,7 +1720,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/swf.json",
-      "sha256": "214ff79b605f4d97fe2b119b4ace52457e7ab27448c6e7b756131f465a5b9dd9",
+      "sha256": "1dd751f818910743656e30376d2b93b902a4419e296dae6a21d6d64f622fa2fb",
       "disposition": "presentation",
       "reason": "Generated API reference for the SWF operations.",
       "models": []
