@@ -974,3 +974,20 @@ func TestDSQLStorageFailureRollsTheChangeBack(t *testing.T) {
 		t.Fatalf("a removal that cannot drop the policy keeps the cluster: %d %s", got.status, got.raw)
 	}
 }
+
+func TestDSQLClusterThatOnlyNamesAPeerIsDeletedWithoutWaitingForIt(t *testing.T) {
+	d := newDSQLTest(t)
+	_, partnerARN := d.create("us-east-1", dsqlRegions("us-west-2"))
+	named, _ := d.create("ap-northeast-1", unprotected(dsqlRegions("us-west-2", partnerARN)))
+	d.wait(time.Hour)
+	if got := d.status("ap-northeast-1", named); got != "PENDING_SETUP" {
+		t.Fatalf("a cluster whose named peer does not name it back is %s", got)
+	}
+	deleted := d.call("ap-northeast-1", "DELETE", "/cluster/"+named, nil)
+	expect(t, deleted, 200, "")
+	if deleted.body["status"] != "DELETING" {
+		t.Fatalf("an unpaired cluster must not wait for a peer that never deletes it, got %v", deleted.body["status"])
+	}
+	d.wait(2 * dsqlSecond)
+	expect(t, d.get("ap-northeast-1", named), 404, "ResourceNotFoundException")
+}

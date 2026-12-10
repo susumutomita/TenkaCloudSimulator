@@ -37538,7 +37538,7 @@
       "format": "esm"
     },
     "src/dsql-cluster.mjs": {
-      "bytes": 4791,
+      "bytes": 4976,
       "imports": [],
       "format": "esm"
     },
@@ -40498,7 +40498,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 79659,
+      "bytes": 79758,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -42792,7 +42792,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60423
+          "bytesInOutput": 60501
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -44442,7 +44442,7 @@
           "bytesInOutput": 9439
         },
         "src/dsql-cluster.mjs": {
-          "bytesInOutput": 2380
+          "bytesInOutput": 2407
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12272
@@ -44664,7 +44664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3474713
+      "bytes": 3474818
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

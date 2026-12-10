@@ -68,14 +68,16 @@ export async function dsqlPanelCall(request, region, operation, identifier, inpu
   return {policy: output.policy, version};
 }
 
-// readClusterPolicy reads the attached policy. ResourceNotFoundException after
-// a successful GetCluster means that no policy is attached; the service's own
-// message is kept for display. Every other failure is thrown.
+// readClusterPolicy reads the attached policy. ResourceNotFoundException for
+// the resource type "policy" after a successful GetCluster means that no policy
+// is attached; the service's own message is kept for display. Every other
+// failure is thrown, including a ResourceNotFoundException for the cluster
+// itself, which may have been deleted between the two reads.
 export async function readClusterPolicy(request, region, identifier, signal) {
   try {
     return {...await dsqlPanelCall(request, region, 'GetClusterPolicy', identifier, {}, signal), attached: true};
   } catch (error) {
-    if (error?.code !== 'ResourceNotFoundException') throw error;
+    if (error?.code !== 'ResourceNotFoundException' || error.resourceType !== 'policy') throw error;
     return {attached: false, policy: '', version: '', message: error.message};
   }
 }

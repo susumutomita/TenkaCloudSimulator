@@ -124,11 +124,18 @@ test('a policy response without a version or without a document is rejected', as
 });
 
 test('ResourceNotFoundException from the policy read means no attached policy and keeps the service message', async () => {
-  const missing = refusal('ResourceNotFoundException', '404: The cluster ' + id + ' has no resource-based policy.');
+  const missing = Object.assign(refusal('ResourceNotFoundException', '404: The cluster ' + id + ' has no resource-based policy.'), {resourceType: 'policy'});
   assert.deepEqual(await readClusterPolicy(answering(missing).request, 'us-east-1', id),
     {attached: false, policy: '', version: '', message: missing.message});
   assert.deepEqual(await readClusterPolicy(answering({policy: document, policyVersion: '2'}).request, 'us-east-1', id),
     {attached: true, policy: document, version: '2'});
+});
+
+test('a ResourceNotFoundException for the cluster itself is thrown and not read as an absent policy', async () => {
+  for (const resourceType of ['cluster', undefined]) {
+    const gone = Object.assign(refusal('ResourceNotFoundException', '404: The cluster ' + id + ' does not exist.'), {resourceType});
+    await assert.rejects(readClusterPolicy(answering(gone).request, 'us-east-1', id), gone);
+  }
 });
 
 test('a denied or failed policy read is thrown and never read as an absent policy', async () => {
