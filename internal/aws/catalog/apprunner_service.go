@@ -119,15 +119,6 @@ func appRunnerCheckInstance(instance map[string]any) error {
 	return err
 }
 
-func appRunnerCheckHealth(health map[string]any) error {
-	if _, ok := health["Path"]; ok {
-		if protocol, _ := health["Protocol"].(string); protocol != "HTTP" {
-			return arInvalid("HealthCheckConfiguration.Path applies only when Protocol is HTTP.")
-		}
-	}
-	return nil
-}
-
 func appRunnerCheckNetwork(network map[string]any) error {
 	egress := arObject(network["EgressConfiguration"])
 	_, hasConnector := egress["VpcConnectorArn"]
@@ -154,7 +145,7 @@ func appRunnerCheckConfiguration(input map[string]any) error {
 	checks := []struct {
 		member string
 		check  func(map[string]any) error
-	}{{"SourceConfiguration", appRunnerCheckSource}, {"InstanceConfiguration", appRunnerCheckInstance}, {"HealthCheckConfiguration", appRunnerCheckHealth},
+	}{{"SourceConfiguration", appRunnerCheckSource}, {"InstanceConfiguration", appRunnerCheckInstance},
 		{"NetworkConfiguration", appRunnerCheckNetwork}, {"ObservabilityConfiguration", appRunnerCheckObservability}}
 	for _, c := range checks {
 		if value, ok := input[c.member].(map[string]any); ok {
@@ -173,12 +164,18 @@ func appRunnerCheckCreate(input map[string]any) error {
 	if err := appRunnerCheckConfiguration(input); err != nil {
 		return err
 	}
+	return appRunnerCheckTags(input)
+}
+
+// appRunnerCheckTags applies the model's tag key rule (1 or more characters, not
+// starting with aws:) and refuses a repeated key rather than keeping one silently.
+func appRunnerCheckTags(input map[string]any) error {
 	tags, _ := input["Tags"].([]any)
 	seen := map[string]bool{}
 	for _, item := range tags {
 		key, _ := arObject(item)["Key"].(string)
-		if strings.HasPrefix(key, "aws:") || seen[key] {
-			return arInvalid("Tag keys must be unique and must not start with aws:.")
+		if key == "" || strings.HasPrefix(key, "aws:") || seen[key] {
+			return arInvalid("Tag keys must be unique, not empty and must not start with aws:.")
 		}
 		seen[key] = true
 	}
@@ -433,7 +430,11 @@ func (q *request) appRunnerApply(db querier, document map[string]any, input map[
 		}
 		document["ObservabilityConfiguration"] = observability
 	}
-	if arn, ok := input["AutoScalingConfigurationArn"].(string); ok {
+	if arn, ok := input["AutoScalingConfigurationArn"].(string); ok && q.appRunnerIsDefault(arn) {
+		// The built-in default is served from code and is never stored.
+		delete(document, "AutoScalingConfigurationArn")
+		delete(document, "AutoScalingConfigurationSummary")
+	} else if ok {
 		configuration, err := q.appRunnerResolve(db, "autoScalingConfiguration", arn)
 		if err != nil {
 			return err
@@ -453,6 +454,14 @@ func (q *request) appRunnerDefaultScaling() map[string]any {
 	sum := sha256.Sum256([]byte("apprunner-default-scaling\x00" + q.region + "\x00" + q.e.cfg.Account))
 	arn := "arn:aws:apprunner:" + q.region + ":" + q.e.cfg.Account + ":autoscalingconfiguration/" + appRunnerDefaultScaling + "/1/" + hex.EncodeToString(sum[:16])
 	return map[string]any{"AutoScalingConfigurationArn": arn, "AutoScalingConfigurationName": appRunnerDefaultScaling, "AutoScalingConfigurationRevision": 1, "IsDefault": true}
+}
+
+// appRunnerIsDefault reports whether an ARN names the built-in DefaultConfiguration,
+// by name, name and revision 1, or full ARN.
+func (q *request) appRunnerIsDefault(arn string) bool {
+	full := q.appRunnerDefaultScaling()["AutoScalingConfigurationArn"].(string)
+	base := strings.SplitN(full, "/1/", 2)[0]
+	return arn == full || arn == base || arn == base+"/1"
 }
 
 // ---- views ---------------------------------------------------------------

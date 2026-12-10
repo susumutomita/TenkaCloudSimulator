@@ -50898,7 +50898,7 @@
       "id": "AppRunnerServiceLifecycle",
       "model": "formal/AppRunnerServiceLifecycle.tla",
       "config": "formal/AppRunnerServiceLifecycle.cfg",
-      "bounds": "One App Runner service with its creation operation, a peer service in another Region, five operations from every status, a clock of four ticks with a one-tick operation window, and one configuration the service may use.",
+      "bounds": "One App Runner service with its creation operation, a same-named peer service in another Region with up to two further operations, five operations from every status, a clock of four ticks with a one-tick operation window, and one configuration the service may use.",
       "properties": [
         "TypeOK",
         "RefusedFrame",
@@ -50908,7 +50908,7 @@
         "ConfigInUseProtected",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
       "source_scope": [
         "internal/aws/catalog/apprunner_service.go",
         "internal/aws/catalog/apprunner_service_test.go",
@@ -50995,7 +50995,7 @@
           "edits": [
             {
               "old": "/\\ UNCHANGED <<clock,usesCfg,cfgGone,peer>>",
-              "new": "/\\ UNCHANGED <<clock,usesCfg,cfgGone>> /\\ peer' = <<>>",
+              "new": "/\\ UNCHANGED <<clock,usesCfg,cfgGone>> /\\ peer' = Append(peer, [type |-> \"update\", start |-> clock])",
               "count": 1
             }
           ],

@@ -284,11 +284,11 @@ func TestAppRunnerRefusesInvalidRequestsWithoutSideEffects(t *testing.T) {
 		"port out of range":        {"SourceConfiguration": map[string]any{"ImageRepository": map[string]any{"ImageIdentifier": arImage, "ImageRepositoryType": "ECR_PUBLIC", "ImageConfiguration": map[string]any{"Port": "70000"}}}},
 		"unsupported size":         {"InstanceConfiguration": map[string]any{"Cpu": "256", "Memory": "4096"}},
 		"cpu without memory":       {"InstanceConfiguration": map[string]any{"Cpu": "2 vCPU"}},
-		"health path with tcp":     {"HealthCheckConfiguration": map[string]any{"Path": "/h"}},
 		"vpc without connector":    {"NetworkConfiguration": map[string]any{"EgressConfiguration": map[string]any{"EgressType": "VPC"}}},
 		"connector without vpc":    {"NetworkConfiguration": map[string]any{"EgressConfiguration": map[string]any{"EgressType": "DEFAULT", "VpcConnectorArn": "arn:aws:apprunner:us-east-1:000000000000:vpcconnector/v/1/" + strings.Repeat("a", 32)}}},
 		"observability mismatch":   {"ObservabilityConfiguration": map[string]any{"ObservabilityEnabled": true}},
 		"observability arn only":   {"ObservabilityConfiguration": map[string]any{"ObservabilityEnabled": false, "ObservabilityConfigurationArn": "arn:aws:apprunner:us-east-1:000000000000:observabilityconfiguration/o"}},
+		"empty tag key":            {"Tags": []any{map[string]any{"Value": "v"}}},
 		"missing scaling":          {"AutoScalingConfigurationArn": "arn:aws:apprunner:us-east-1:000000000000:autoscalingconfiguration/nope"},
 		"scaling in other region":  {"AutoScalingConfigurationArn": "arn:aws:apprunner:ap-northeast-1:000000000000:autoscalingconfiguration/nope"},
 		"scaling of other account": {"AutoScalingConfigurationArn": "arn:aws:apprunner:us-east-1:111111111111:autoscalingconfiguration/nope"},
@@ -695,4 +695,63 @@ func TestAppRunnerCreationIsAtomicUnderStorageFaults(t *testing.T) {
 	}
 	t.Run("all writes survive failure", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
 	t.Run("explicit retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
+}
+
+func TestAppRunnerHealthCheckRoundTripsAndDefaultsAreReferenceable(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	arn, _ := h.service("roundtrip")
+	h.settle()
+	described := h.must(h.call("DescribeService", map[string]any{"ServiceArn": arn}))["Service"].(map[string]any)
+	health := described["HealthCheckConfiguration"].(map[string]any)
+	if health["Protocol"] != "TCP" || health["Path"] != "/" {
+		t.Fatalf("defaults: %v", health)
+	}
+	// What DescribeService returns is accepted back, on update and on create.
+	h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn, "HealthCheckConfiguration": health}))
+	h.settle()
+	h.must(h.create("roundtrip-two", map[string]any{"HealthCheckConfiguration": map[string]any{"Protocol": "TCP", "Path": "/"}}))
+	// The built-in default configuration that DescribeService reports can be named again.
+	scaling := described["AutoScalingConfigurationSummary"].(map[string]any)["AutoScalingConfigurationArn"]
+	for _, ref := range []any{scaling, strings.Join(strings.Split(str(scaling), "/")[:2], "/"), strings.Join(strings.Split(str(scaling), "/")[:3], "/")} {
+		created := h.must(h.create(fmt.Sprint("default-", len(str(ref))), map[string]any{"AutoScalingConfigurationArn": ref}))["Service"].(map[string]any)
+		if got := created["AutoScalingConfigurationSummary"].(map[string]any); got["IsDefault"] != true || got["AutoScalingConfigurationArn"] != scaling {
+			t.Fatalf("default scaling: %v", got)
+		}
+	}
+	h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn, "AutoScalingConfigurationArn": scaling}))
+}
+
+func TestAppRunnerTagKeysFollowTheModel(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	arn, _ := h.service("tagged")
+	before := h.rows()
+	for _, tags := range [][]any{{map[string]any{"Key": "aws:x", "Value": "v"}}, {map[string]any{"Key": "", "Value": "v"}}, {map[string]any{"Value": "v"}}} {
+		r := h.call("TagResource", map[string]any{"ResourceArn": arn, "Tags": tags})
+		if r.status != 400 {
+			t.Fatalf("tags %v: %d %s", tags, r.status, r.raw)
+		}
+	}
+	if h.rows() != before {
+		t.Fatal("refused tags changed the service")
+	}
+}
+
+func TestAppRunnerReferencesStayInTheirRegionAndTheWindowEndsExactly(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	scaling := str(h.must(h.call("CreateAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationName": "same-name"}))["AutoScalingConfiguration"].(map[string]any)["AutoScalingConfigurationArn"])
+	other := strings.Replace(strings.Join(strings.Split(scaling, "/")[:2], "/"), "us-east-1", "ap-northeast-1", 1)
+	before := h.rows()
+	expect(t, h.create("cross-region", map[string]any{"AutoScalingConfigurationArn": other}), 400, "InvalidRequestException")
+	if h.rows() != before {
+		t.Fatal("a refused reference changed state")
+	}
+	arn, _ := h.service("window")
+	h.now = h.now.Add(appRunnerWindow - time.Millisecond)
+	if h.status(arn) != "OPERATION_IN_PROGRESS" {
+		t.Fatal("one millisecond before the end the operation is still running")
+	}
+	h.now = h.now.Add(time.Millisecond)
+	if h.status(arn) != "RUNNING" {
+		t.Fatal("at exactly the end of the window the operation has succeeded")
+	}
 }

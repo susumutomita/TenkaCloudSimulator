@@ -12,6 +12,10 @@ Operations are served on the AppRunner JSON 1.0 API (`X-Amz-Target: AppRunner.<O
 | ListOperations | Newest first, with `MaxResults` 1 to 20 and `NextToken`. The simulator keeps the newest 100 operations per service. |
 | TagResource, UntagResource, ListTagsForResource | The generic catalog tag operations; a deleted service is not found. |
 
+Deleted services and their operation records (up to 100 each) are never removed, so repeated create and delete grows the SQLite file until the metadata budget refuses new writes.
+
+AWS has closed App Runner to new customers ([availability change](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html)); existing customers keep using it. The simulator implements the API as documented and makes no claim about availability in any account or Region.
+
 Everything else (custom domains, VPC ingress connections, `ListServicesForAutoScalingConfiguration`, `UpdateDefaultAutoScalingConfiguration`) returns `UnknownOperationException` with HTTP 501.
 
 ## State model
@@ -22,10 +26,10 @@ Each operation (`CREATE_SERVICE`, `UPDATE_SERVICE`, `PAUSE_SERVICE`, `RESUME_SER
 
 * Only `ImageRepository` sources are accepted. `CodeRepository` is refused with `InvalidRequestException` because it would need a Git fetch and a build. `ConnectionArn` is therefore refused as well.
 * The image identifier is checked against the official pattern and must match `ImageRepositoryType` (`public.ecr.aws/` for `ECR_PUBLIC`, `<account>.dkr.ecr.<region>.amazonaws.com/` for `ECR`). It is never resolved. `AccessRoleArn` is required for `ECR`, as the model documents. Role, KMS key and secret ARNs are stored, not checked or used.
-* `AutoDeploymentsEnabled` defaults as documented: true for an ECR repository of the service's own account, false otherwise. `ImageConfiguration.Port` defaults to `8080` and must be 1 to 65535 (the simulator's check).
+* `AutoDeploymentsEnabled` defaults as documented: true for an ECR repository of the service's own account, false otherwise. `ImageConfiguration.Port` defaults to `8080` only when an `ImageConfiguration` is sent, and and must be 1 to 65535 (the simulator's check).
 * `InstanceConfiguration` defaults to `1 vCPU` and `2 GB` and must be one of the eleven combinations of the [architecture page](https://docs.aws.amazon.com/apprunner/latest/dg/architecture.html); both numeric and `vCPU`/`GB` notations are accepted.
-* `HealthCheckConfiguration` defaults to TCP, path `/`, interval 5, timeout 2, healthy threshold 1, unhealthy threshold 5; `Path` is refused unless the protocol is HTTP. `NetworkConfiguration` defaults to `DEFAULT` egress, public ingress and `IPV4`; `EgressType` `VPC` needs `VpcConnectorArn` and `DEFAULT` refuses it; `ObservabilityConfigurationArn` is required exactly when `ObservabilityEnabled` is true.
-* `AutoScalingConfigurationArn`, the VPC connector and the observability configuration must name an active configuration of this account and Region, by name, name and revision, or full ARN. Without an auto scaling ARN the summary of the built-in `DefaultConfiguration` is served from code. The official delete operations refuse a configuration a live service uses (`InvalidRequestException`), and `HasAssociatedService` reports that use.
+* `HealthCheckConfiguration` defaults to TCP, path `/`, interval 5, timeout 2, healthy threshold 1, unhealthy threshold 5; `Path` is accepted with any protocol, stored and echoed, and used only for HTTP checks (a describe-then-update round trip works). `NetworkConfiguration` defaults to `DEFAULT` egress, public ingress and `IPV4`; `EgressType` `VPC` needs `VpcConnectorArn` and `DEFAULT` refuses it; `ObservabilityConfigurationArn` is required exactly when `ObservabilityEnabled` is true.
+* `AutoScalingConfigurationArn`, the VPC connector and the observability configuration must name an active configuration of this account and Region, by name, name and revision, or full ARN. Without an auto scaling ARN, or with the ARN of the built-in `DefaultConfiguration` that DescribeService reports (by name, name and revision, or full ARN), the summary of that default is served from code; the default itself is not stored, so DescribeAutoScalingConfiguration does not return it. The official delete operations refuse a configuration a live service uses (`InvalidRequestException`), and `HasAssociatedService` reports that use.
 * UpdateService replaces each configuration member it supplies as a whole and refuses a request that changes nothing. Both rules, and delete while an operation is in progress being refused, are the simulator's and are not verified against AWS. The name and the encryption configuration cannot be changed.
 
 ## Authorization
