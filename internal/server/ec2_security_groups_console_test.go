@@ -57,6 +57,9 @@ func TestEC2SecurityGroupsConsoleCapability(t *testing.T) {
 				want["internetGatewayPageLimit"] = 100
 				want["subnetLifecycle"] = []string{"DescribeSubnets", "CreateSubnet", "DeleteSubnet", "ModifySubnetAttribute"}
 				want["subnetTagMutationProfile"] = "single-native-subnet"
+				want["internetGatewayTagMutationProfile"] = "single-native-internet-gateway"
+				want["routeTableTagMutationProfile"] = "single-native-custom-route-table"
+				want["securityGroupTagMutationProfile"] = "single-native-security-group"
 				want["routeTableLifecycle"] = []string{"DescribeRouteTables", "CreateRouteTable", "DeleteRouteTable"}
 				want["routeTableAssociationLifecycle"] = []string{"DescribeRouteTables", "DescribeSubnets", "AssociateRouteTable", "DisassociateRouteTable"}
 				want["routeTableAssociationReplacement"] = "ReplaceRouteTableAssociation"

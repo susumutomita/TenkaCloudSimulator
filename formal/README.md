@@ -672,6 +672,19 @@ console notice. The existing gateway inventory and allocation models retain the
 empty-page, authorization and dependency controls. These finite witnesses do
 not prove SQL/Go/UI refinement, VPC routing or packet forwarding.
 
+The console VPC deletion model
+[`EC2NativeVPCDeleteReview`](EC2NativeVPCDeleteReview.tla) bounds one VPC with
+one route, subnet association, custom route table, internet gateway and subnet,
+a second subnet another session may add, one load balancer that may be placed
+in the subnet, and one component of another VPC. It checks that the console
+writes only after a clean review that still matches at confirmation, deletes
+only reviewed components of the selected VPC in dependency order, stops on a
+changed kind or refused write with an exact deleted/remaining report, reports
+done only after the server removed the VPC, and that `DeleteVpc` never
+cascades. Seven mutations remove each of these controls. Security groups and
+network ACLs are abstracted into the subnet kind. It does not prove SQL/Go/UI
+refinement, pagination or the load balancer placement query.
+
 
 ## Opt-in EC2 instance stack console
 

@@ -12,8 +12,10 @@ export function internetGatewayPageOperations(capabilities, authenticationRequir
   const read=authenticationRequired===true&&!capabilities?.consoleScope&&ec2?.console===true&&
     ec2.internetGatewayPageLimit===100&&supports('DescribeInternetGateways');
   const vpcs=read&&operations.includes('DescribeVpcs');
+  const tags=read&&ec2.internetGatewayTagMutationProfile==='single-native-internet-gateway'&&
+    ['CreateTags','DeleteTags'].every(id=>operations.includes(id));
   return Object.freeze({read,vpcs,create:read&&supports('CreateInternetGateway'),delete:read&&supports('DeleteInternetGateway'),
-    attach:vpcs&&supports('AttachInternetGateway'),detach:vpcs&&supports('DetachInternetGateway')});
+    attach:vpcs&&supports('AttachInternetGateway'),detach:vpcs&&supports('DetachInternetGateway'),tags});
 }
 
 export async function loadInternetGatewayVPCs(request,region,{signal,parse=parseXML}={}) {
@@ -65,4 +67,20 @@ export function internetGatewayActions(row,inventory,vpcs) {
     detach:!!row.vpc&&vpcs.some(vpc=>vpc.id===row.vpc&&vpc.managedBy==='ec2'),
     delete:!row.vpc,
   };
+}
+
+// The Actions menu for the selected gateway, in the AWS console's order. An
+// item the page cannot offer carries the reason it shows. A gateway that a
+// stack manages offers nothing here.
+export function internetGatewayMenu(target,{operations,writable,actions,vpcReadError}) {
+  const native=target?.managedBy==='ec2';
+  return [
+    operations?.attach&&{id:'attach',disabled:!writable||!actions.attachTargets.length,
+      reason:!native?'stack':target.vpc?'attached':vpcReadError?'vpc-list':!actions.attachTargets.length?'no-vpc':undefined},
+    operations?.detach&&{id:'detach',disabled:!writable||!actions.detach,
+      reason:!native?'stack':!target.vpc?'not-attached':!actions.detach?'foreign-vpc':undefined},
+    operations?.tags&&{id:'tags',disabled:!native,reason:!native?'stack':undefined},
+    operations?.delete&&{id:'delete',disabled:!writable||!actions.delete,
+      reason:!native?'stack':target.vpc?'detach-first':undefined},
+  ].filter(Boolean);
 }

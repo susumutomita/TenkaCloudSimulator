@@ -130,8 +130,11 @@ console, CloudFormation adapter or Challenge integration.
 
 - **Storage and data:** [S3](docs/s3.md) ([multipart](docs/s3-multipart.md)),
   [DynamoDB](docs/dynamodb.md), [Parameter Store](docs/ssm-parameters.md).
-  S3 treats one explicit `x-amz-storage-class: STANDARD` as omission only for
-  `PutObject` and `CreateMultipartUpload`; archive classes and restore remain unsupported.
+  S3 saves a bucket default storage class (`STANDARD` or `INTELLIGENT_TIERING`)
+  that later `PutObject` and `CreateMultipartUpload` writes without
+  `x-amz-storage-class` inherit; an explicit class of either kind wins. The class
+  is a saved label: lifecycle, access tiers and pricing are not simulated, and
+  archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
 - Manage customer pricing plans, group real local Organizations accounts, and read synthetic monthly costs through [AWS Billing Conductor](docs/billing-conductor-pricing.md).
@@ -159,14 +162,17 @@ console, CloudFormation adapter or Challenge integration.
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
   [VPC DNS settings through the EC2 Query API and console](docs/ec2-vpc-dns-attributes.md),
   [read-only Resource map for a selected VPC](docs/ec2-vpc-console.md#read-only-resource-map),
-  [local internet gateway allocation and VPC attachment in SDK and Console](docs/ec2-internet-gateways.md),
+  [local internet gateway allocation, VPC attachment and tags in SDK and Console](docs/ec2-internet-gateways.md),
   [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),
+  [tags on EC2-managed custom route tables in SDK and Console](docs/ec2-read-discovery.md#native-route-table-tag-editing),
   [native IPv4 route configuration](docs/ec2-native-default-route.md),
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),
+  [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
   [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
+  [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),
   [Elastic Load Balancing](docs/elb.md) (Console placement, listener and Lambda target health views, editable health check paths, and 13 Query presets),
   [CloudFront VPC origins](docs/cloudfront-vpc-origin.md),
   [CloudFront distributions, Console saved-content downloads and invalidation](docs/cloudfront-local-content.md),

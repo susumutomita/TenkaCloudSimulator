@@ -215,7 +215,7 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		u, e := g.S3.CreateUpload(r.Context(), bucket, key, ct)
+		u, e := g.S3.CreateUploadClass(r.Context(), bucket, key, ct, r.Header.Get("X-Amz-Storage-Class"))
 		if e != nil {
 			fromError(w, r, e)
 			return
@@ -292,7 +292,7 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			fromError(w, r, e)
 			return
 		}
-		parts, e := g.S3.Parts(r.Context(), bucket, key, id)
+		upload, parts, e := g.S3.UploadParts(r.Context(), bucket, key, id)
 		if e != nil {
 			fromError(w, r, e)
 			return
@@ -321,8 +321,9 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			NextPartNumberMarker  int `xml:",omitempty"`
 			MaxParts              int
 			IsTruncated           bool
+			StorageClass          string
 			Parts                 []S3Part `xml:"Part"`
-		}{XMLNS: ns, Bucket: bucket, Key: key, UploadId: id, PartNumberMarker: marker, NextPartNumberMarker: next, MaxParts: limit, IsTruncated: truncated, Parts: page})
+		}{XMLNS: ns, Bucket: bucket, Key: key, UploadId: id, PartNumberMarker: marker, NextPartNumberMarker: next, MaxParts: limit, IsTruncated: truncated, StorageClass: upload.StorageClass, Parts: page})
 	case "list":
 		limit, e := mpInteger(q, "max-uploads", 1000, 1000)
 		if e != nil {

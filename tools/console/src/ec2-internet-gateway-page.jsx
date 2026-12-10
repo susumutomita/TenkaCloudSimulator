@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Form from '@cloudscape-design/components/form';
@@ -19,7 +20,8 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import {changeInternetGatewayAttachment,createInternetGateway,deleteInternetGateway,describeInternetGateways,
   internetGatewayError,validInternetGatewayName} from './ec2-internet-gateways.mjs';
-import {filterInternetGateways,internetGatewayActions,loadInternetGatewayVPCs} from './ec2-internet-gateway-console.mjs';
+import {filterInternetGateways,internetGatewayActions,internetGatewayMenu,loadInternetGatewayVPCs} from './ec2-internet-gateway-console.mjs';
+import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
 
 const pageSize=20, emptyRows=Object.freeze([]);
 const idText=value=><span className="resource-identifier">{value}</span>;
@@ -36,11 +38,15 @@ function vpcDisplay(id,vpcs,onOpenVpc,locked) {
   return onOpenVpc&&vpc?<Button variant="link" disabled={locked} onClick={()=>onOpenVpc(id)}>{label}</Button>:label;
 }
 
-export function InternetGatewayInventory({rows,vpcs,filter,setFilter,page,setPage,open,busy,unavailable,actions}) {
+export function InternetGatewayInventory({rows,vpcs,filter,setFilter,page,setPage,open,busy,unavailable,actions,selected,onSelect}) {
   const {t}=useLocale();
   const filtered=filterInternetGateways(rows,vpcs,filter,{attached:t('Attached','接続済み'),detached:t('Detached','未接続')});
   const pages=Math.max(1,Math.ceil(filtered.length/pageSize)),currentPage=Math.min(page,pages);
-  return <Table trackBy="id" ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ')}}
+  const selection=onSelect?{selectionType:'single',selectedItems:selected?[selected]:[],
+    onSelectionChange:({detail})=>{if(!busy)onSelect(detail.selectedItems[0]??null);}}:{};
+  return <Table trackBy="id" {...selection} ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ'),
+    selectionGroupLabel:t('Select an internet gateway','インターネットゲートウェイを選択'),
+    itemSelectionLabel:(_,item)=>t('Select gateway ','ゲートウェイを選択: ')+item.id}}
     items={filtered.slice((currentPage-1)*pageSize,currentPage*pageSize)} loading={busy}
     loadingText={t('Reading saved internet gateway configuration','保存済みゲートウェイ設定を読み込み中')}
     header={<Header variant="h2" counter={'('+filtered.length+(filtered.length!==rows.length?'/'+rows.length:'')+')'} actions={actions}>
@@ -91,16 +97,19 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
   const {t}=useLocale();
   const vpcRead=operations?.vpcs===true, read=operations?.read===true;
   const scope=useMemo(()=>({request,region,vpcRead,read}),[request,region,vpcRead,read]);
-  const operation=useRef(null), heading=useRef(null), focusNext=useRef(false);
-  const [saved,setSaved]=useState(null),[draft,setDraft]=useState(null);
+  const operation=useRef(null), heading=useRef(null), tagsHeading=useRef(null), focusNext=useRef(null);
+  const [saved,setSaved]=useState(null),[draft,setDraft]=useState(null),[picked,setPicked]=useState(null),[tagWrite,setTagWrite]=useState(false);
   const [localId,setLocalId]=useState(null),[filter,setFilter]=useState(''),[page,setPage]=useState(1);
   const view=saved?.scope===scope?saved:null, modal=draft?.scope===scope?draft:null;
   const rows=view?.rows??emptyRows,vpcs=view?.vpcs??emptyRows;
   const visibleId=gatewayId??(localId?.scope===scope?localId.id:'');
   const row=rows.find(item=>item.id===visibleId);
+  // The list and the details view act on one saved row: the selected list
+  // row, or the gateway whose details are open.
+  const target=visibleId?row:picked?.scope===scope?rows.find(item=>item.id===picked.id):undefined;
   const loading=!view||view.status==='loading',writing=view?.status==='writing',ready=view?.status==='ready';
-  const writable=ready&&!writeBlocked&&typeof acquireWrite==='function';
-  const actions=internetGatewayActions(row,rows,vpcs);
+  const writable=ready&&!writeBlocked&&!tagWrite&&typeof acquireWrite==='function';
+  const actions=internetGatewayActions(target,rows,vpcs);
   const names={
     create:t('Create internet gateway','インターネットゲートウェイを作成'),
     attach:t('Attach to VPC','VPC に接続'),
@@ -137,21 +146,34 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
       setSaved({scope,status:'error',rows,vpcs:networksRead,vpcReadError,error:internetGatewayError(gateways.reason)});
     }
   }
-  useEffect(()=>{setFilter('');setPage(1);void refresh();return retire;},[scope]);
-  useEffect(()=>{if(focusNext.current){heading.current?.focus();focusNext.current=false;}},[visibleId]);
+  useEffect(()=>{setFilter('');setPage(1);setPicked(null);void refresh();return retire;},[scope]);
+  useEffect(()=>{
+    const focus=focusNext.current;
+    focusNext.current=null;
+    (focus==='tags'&&tagsHeading.current||focus&&heading.current)?.focus();
+  },[visibleId]);
 
-  function navigate(id) {
-    if (operation.current?.release) return;
-    focusNext.current=true;
+  function navigate(id,focus='heading') {
+    if (operation.current?.release||tagWrite) return;
+    focusNext.current=focus;
     setLocalId({scope,id});setDraft(null);onNavigateGateway?.(id);
   }
   function openAction(kind) {
     if (!writable||operations[kind]!==true) return;
-    setDraft({scope,kind,value:'',row:kind==='create'?null:row});
+    setDraft({scope,kind,value:'',row:kind==='create'?null:target});
+  }
+  // A tag write holds the same view-wide lease as the gateway writes, and the
+  // page refuses its own writes and navigation until that write settles.
+  function acquireTagWrite() {
+    const release=typeof acquireWrite==='function'?acquireWrite():null;
+    if (typeof release!=='function') return null;
+    let held=true;
+    setTagWrite(true);
+    return ()=>{if(held){held=false;setTagWrite(false);release();}};
   }
   const validDraft=modal?.kind==='create'?validInternetGatewayName(modal.value):
-    !!row&&modal?.row===row&&(modal.kind==='attach'?actions.attachTargets.some(vpc=>vpc.id===modal.value):
-      modal.kind==='detach'?actions.detach:modal.kind==='delete'&&actions.delete&&modal.value===row.id);
+    !!target&&modal?.row===target&&(modal.kind==='attach'?actions.attachTargets.some(vpc=>vpc.id===modal.value):
+      modal.kind==='detach'?actions.detach:modal.kind==='delete'&&actions.delete&&modal.value===target.id);
   async function submit(event) {
     event.preventDefault();
     if (!writable||!validDraft||operation.current||operations[modal.kind]!==true) return;
@@ -196,12 +218,32 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
     detach:t('Removed the VPC attachment: ','VPC との接続設定を削除しました: '),
     delete:t('Deleted internet gateway: ','インターネットゲートウェイを削除しました: '),
   };
-  const refreshButton=<Button iconName="refresh" loading={loading} disabled={writing} onClick={refresh}>{t('Refresh','更新')}</Button>;
+  // A refresh replaces the rows a tag write is checking, so it waits for that write.
+  const refreshButton=<Button iconName="refresh" loading={loading} disabled={writing||tagWrite} onClick={refresh}>{t('Refresh','更新')}</Button>;
   const updateValue=value=>setDraft(old=>old?.scope===scope?{...old,value}:old);
+  const stackOwned=t('CloudFormation manages this gateway. Change it through its stack.','このゲートウェイは CloudFormation が管理しています。スタックから変更してください。');
+  const detachFirst=t('Detach this gateway from its VPC before deleting it.','削除する前に、このゲートウェイを VPC から切断してください。');
+  // Mirrors the AWS console Actions menu. Each item states why it is
+  // unavailable; the server still decides ownership, IAM and dependencies.
+  const reasons={
+    stack:stackOwned,'detach-first':detachFirst,
+    attached:t('This gateway is already attached to a VPC.','このゲートウェイはすでに VPC に接続されています。'),
+    'vpc-list':t('The VPC list could not be verified. Refresh first.','VPC 一覧を確認できませんでした。先に更新してください。'),
+    'no-vpc':t('No detached EC2-managed VPC is available.','接続できる未接続の EC2 管理 VPC がありません。'),
+    'not-attached':t('This gateway is not attached to a VPC.','このゲートウェイは VPC に接続されていません。'),
+    'foreign-vpc':t('The attached VPC is not a verified EC2-managed VPC.','接続先は確認済みの EC2 管理 VPC ではありません。'),
+  };
+  const menu=internetGatewayMenu(target,{operations,writable,actions,vpcReadError:!!view?.vpcReadError}).map(({id,disabled,reason})=>(
+    {id,text:id==='tags'?t('Manage tags','タグを管理'):names[id],disabled,disabledReason:reasons[reason]}));
+  function choose(id) {
+    if (!target) return;
+    if (id==='tags') navigate(target.id,'tags');
+    else openAction(id);
+  }
 
   return <ContentLayout header={<div ref={heading} tabIndex={-1}><Header variant="h1" description={region}
     actions={visibleId?<SpaceBetween direction="horizontal" size="xs">
-      <Button disabled={writing} onClick={()=>navigate('')}>{t('Back to internet gateways','インターネットゲートウェイ一覧に戻る')}</Button>{refreshButton}
+      <Button disabled={writing||tagWrite} onClick={()=>navigate('')}>{t('Back to internet gateways','インターネットゲートウェイ一覧に戻る')}</Button>{refreshButton}
     </SpaceBetween>:undefined}>{visibleId&&row?idText(row.id):title}</Header></div>}>
     <SpaceBetween size="l">
       <Alert type="info">{t('This simulator manages saved attachment settings only. Attaching a gateway does not enable routing or internet access.',
@@ -212,21 +254,31 @@ export default function InternetGatewaysPage({request,region,gatewayId,onNavigat
         {messages[notice.kind]}{idText(notice.id)}{notice.vpc&&<> / {idText(notice.vpc)}</>}</Alert>}
       {view?.vpcReadError&&<Alert type="warning">{t('The VPC list could not be verified. Attach and detach are unavailable until it can be refreshed.',
         'VPC 一覧を確認できませんでした。一覧を更新できるまで接続と切断はできません。')}</Alert>}
-      {!visibleId?<InternetGatewayInventory rows={rows} vpcs={vpcs} filter={filter} setFilter={setFilter} page={page} setPage={setPage}
-        open={navigate} busy={loading||writing} unavailable={view?.status==='error'} actions={<SpaceBetween direction="horizontal" size="xs">
-          {refreshButton}{operations?.create&&<Button variant="primary" disabled={!writable} onClick={()=>openAction('create')}>{names.create}</Button>}
+      {!visibleId?<InternetGatewayInventory rows={rows} vpcs={vpcs} filter={filter} setFilter={value=>{setFilter(value);setPicked(null);}}
+        page={page} setPage={value=>{setPage(value);setPicked(null);}} open={id=>navigate(id)} busy={loading||writing} unavailable={view?.status==='error'}
+        selected={target} onSelect={item=>setPicked(item?{scope,id:item.id}:null)} actions={<SpaceBetween direction="horizontal" size="xs">
+          {refreshButton}
+          {menu.length>0&&<ButtonDropdown items={menu} disabled={!target||loading||writing}
+            disabledReason={!target?t('Select an internet gateway first.','先にインターネットゲートウェイを選択してください。'):undefined}
+            onItemClick={({detail})=>choose(detail.id)}>{t('Actions','アクション')}</ButtonDropdown>}
+          {operations?.create&&<Button variant="primary" disabled={!writable} onClick={()=>openAction('create')}>{names.create}</Button>}
         </SpaceBetween>}/>
         :row?<SpaceBetween size="m">
           {row.managedBy!=='ec2'&&<Alert type="info">{t('CloudFormation manages this gateway. Change or remove it through its stack.',
             'このゲートウェイは CloudFormation が管理しています。変更や削除はスタックから行ってください。')}</Alert>}
           {ready&&operations?.attach&&row.managedBy==='ec2'&&!row.vpc&&!actions.attachTargets.length&&!view.vpcReadError&&
             <Alert type="info">{t('No detached EC2-managed VPC is available for attachment.','接続できる未接続の EC2 管理 VPC がありません。')}</Alert>}
+          {operations?.delete&&row.managedBy==='ec2'&&row.vpc&&<Alert type="info">{detachFirst}</Alert>}
           <InternetGatewayDetails row={row} vpcs={vpcs} onOpenVpc={onOpenVpc} locked={writing} actions={row.managedBy==='ec2'?
             <SpaceBetween direction="horizontal" size="xs">
               {!row.vpc?<>{operations?.attach&&<Button variant="primary" disabled={!writable||!actions.attachTargets.length} onClick={()=>openAction('attach')}>{names.attach}</Button>}
                 {operations?.delete&&<Button disabled={!writable||!actions.delete} onClick={()=>openAction('delete')}>{names.delete}</Button>}</>:
                 operations?.detach&&<Button disabled={!writable||!actions.detach} onClick={()=>openAction('detach')}>{names.detach}</Button>}
             </SpaceBetween>:undefined}/>
+          {operations?.tags&&<Container><div ref={tagsHeading} tabIndex={-1}>
+            <VpcTagsPanel key={'tags|'+region+'|'+row.id} internetGateway={row} region={region} request={request}
+              writeBlocked={writeBlocked||!ready} acquireWrite={acquireTagWrite} onConfirmed={()=>{void refresh();}}/>
+          </div></Container>}
         </SpaceBetween>:<Box role="status">{loading?t('Loading internet gateway details','インターネットゲートウェイの詳細を読み込み中'):
           ready?t('This internet gateway was not found in this region.','このリージョンにインターネットゲートウェイはありません。'):
             t('Gateway details are unavailable. Use Refresh to try again.','ゲートウェイの詳細を取得できません。更新してください。')}</Box>}

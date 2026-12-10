@@ -10,6 +10,12 @@ import (
 	"strings"
 )
 
+type s3DefaultStorageClassConfiguration struct {
+	XMLName             xml.Name `xml:"DefaultStorageClassConfiguration"`
+	XMLNS               string   `xml:"xmlns,attr"`
+	DefaultStorageClass string
+}
+
 type publicAccessBlock struct {
 	XMLName               xml.Name `xml:"PublicAccessBlockConfiguration" json:"-"`
 	XMLNS                 string   `xml:"xmlns,attr,omitempty" json:"-"`
@@ -95,7 +101,7 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 	}
 	// Read/validate bounded input before taking the shared write transaction. A
 	// slow configuration client must not hold the sole state connection hostage.
-	status, publicJSON := "", ""
+	status, publicJSON, defaultClass := "", "", ""
 	if r.Method == "PUT" {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 		if err != nil {
@@ -106,7 +112,25 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 			fail(w, r, "BadDigest", err.Error())
 			return
 		}
-		if kind == "versioning" {
+		if kind == "default-storage-class" {
+			// AWS marks PutBucketDefaultStorageClass requestChecksumRequired;
+			// SDKs always send one, so an unsummed body is refused here too.
+			if !s3HasChecksum(r) {
+				fail(w, r, "InvalidRequest", "Provide a supported checksum for the default storage class configuration.")
+				return
+			}
+			fields, e := s3XMLFields(body, "DefaultStorageClassConfiguration", map[string]bool{"DefaultStorageClass": true})
+			class, present := fields["DefaultStorageClass"]
+			if e != nil || !present {
+				fail(w, r, "MalformedXML", "Expected a DefaultStorageClassConfiguration with one DefaultStorageClass.")
+				return
+			}
+			if !s3SavedStorageClass(class) {
+				fail(w, r, "InvalidStorageClass", "DefaultStorageClass must be STANDARD or INTELLIGENT_TIERING.")
+				return
+			}
+			defaultClass = class
+		} else if kind == "versioning" {
 			fields, e := s3XMLFields(body, "VersioningConfiguration", map[string]bool{"Status": true, "MfaDelete": true})
 			if e != nil {
 				fail(w, r, "MalformedXML", "Expected a supported VersioningConfiguration.")
@@ -152,6 +176,15 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 		return
 	}
 	if r.Method == "GET" {
+		if kind == "default-storage-class" {
+			class, e := s3BucketDefaultStorageClass(tx, bucket)
+			if e != nil {
+				fromError(w, r, e)
+				return
+			}
+			writeXML(w, 200, s3DefaultStorageClassConfiguration{XMLNS: ns, DefaultStorageClass: class})
+			return
+		}
 		if kind == "versioning" {
 			writeXML(w, 200, struct {
 				XMLName xml.Name `xml:"VersioningConfiguration"`
@@ -181,6 +214,10 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 	}
 	if r.Method == "DELETE" {
 		_, err = tx.Exec("UPDATE aws_s3_config SET public_access=NULL WHERE bucket=?", bucket)
+	} else if kind == "default-storage-class" {
+		// Only later omitted-class writes read this value; saved versions and
+		// initiated multipart uploads keep the class resolved when they began.
+		_, err = tx.Exec("INSERT INTO aws_s3_config(bucket,status,default_storage_class) VALUES(?,'',?) ON CONFLICT(bucket) DO UPDATE SET default_storage_class=excluded.default_storage_class", bucket, defaultClass)
 	} else if kind == "versioning" {
 		_, err = tx.Exec("INSERT INTO aws_s3_config(bucket,status) VALUES(?,?) ON CONFLICT(bucket) DO UPDATE SET status=excluded.status", bucket, status)
 	} else {

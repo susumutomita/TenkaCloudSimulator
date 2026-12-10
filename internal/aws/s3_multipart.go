@@ -40,10 +40,13 @@ func multipartBucket(tx s3Query, ctx context.Context, bucket string) error {
 }
 
 type S3Upload struct {
-	Key         string
-	ID          string `xml:"UploadId"`
-	Initiated   string
-	ContentType string `xml:"-"`
+	Key       string
+	ID        string `xml:"UploadId"`
+	Initiated string
+	// StorageClass was resolved at initiation and is the completed object's
+	// class even if the bucket default changes before completion.
+	StorageClass string
+	ContentType  string `xml:"-"`
 }
 type S3Part struct {
 	Number   int `xml:"PartNumber"`
@@ -65,7 +68,15 @@ func mpWrite(tx s3Query, query string, args ...any) error {
 	return err
 }
 func validS3Key(key string) bool { return key != "" && len(key) <= 1024 && validText(key) }
+
+// CreateUpload initiates an upload with the bucket default storage class.
 func (s *S3Store) CreateUpload(ctx context.Context, bucket, key, contentType string) (S3Upload, error) {
+	return s.CreateUploadClass(ctx, bucket, key, contentType, "")
+}
+
+// CreateUploadClass initiates an upload with an explicit storage class, or the
+// bucket default read in the same transaction when class is empty.
+func (s *S3Store) CreateUploadClass(ctx context.Context, bucket, key, contentType, class string) (S3Upload, error) {
 	u := S3Upload{Key: key, ContentType: contentType, Initiated: time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")}
 	if !validS3Key(key) || len(contentType) > 1024 || !validText(contentType) {
 		return u, core.Fail("InvalidArgument", "Invalid multipart key or Content-Type.")
@@ -76,6 +87,9 @@ func (s *S3Store) CreateUpload(ctx context.Context, bucket, key, contentType str
 	}
 	defer tx.Rollback()
 	if err = multipartBucket(tx, ctx, bucket); err != nil {
+		return u, err
+	}
+	if u.StorageClass, err = s3WriteStorageClass(tx, bucket, class); err != nil {
 		return u, err
 	}
 	var count int
@@ -89,14 +103,14 @@ func (s *S3Store) CreateUpload(ctx context.Context, bucket, key, contentType str
 	if err != nil {
 		return u, err
 	}
-	if err = mpWrite(tx, "INSERT INTO aws_s3_uploads(id,bucket,key,content_type,initiated) VALUES(?,?,?,?,?)", u.ID, bucket, key, contentType, u.Initiated); err == nil {
+	if err = mpWrite(tx, "INSERT INTO aws_s3_uploads(id,bucket,key,content_type,initiated,storage_class) VALUES(?,?,?,?,?,?)", u.ID, bucket, key, contentType, u.Initiated, u.StorageClass); err == nil {
 		err = tx.Commit()
 	}
 	return u, err
 }
 func mpUpload(tx s3Query, bucket, key, id string) (S3Upload, error) {
 	var u S3Upload
-	err := tx.QueryRow("SELECT key,id,initiated,content_type FROM aws_s3_uploads WHERE bucket=? AND key=? AND id=?", bucket, key, id).Scan(&u.Key, &u.ID, &u.Initiated, &u.ContentType)
+	err := tx.QueryRow("SELECT key,id,initiated,content_type,storage_class FROM aws_s3_uploads WHERE bucket=? AND key=? AND id=?", bucket, key, id).Scan(&u.Key, &u.ID, &u.Initiated, &u.ContentType, &u.StorageClass)
 	if err == sql.ErrNoRows {
 		return u, core.Fail("NoSuchUpload", "The specified multipart upload does not exist.")
 	}
@@ -162,14 +176,14 @@ func (s *S3Store) Uploads(ctx context.Context, bucket string) ([]S3Upload, error
 	if err = multipartBucket(tx, ctx, bucket); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT key,id,initiated FROM aws_s3_uploads WHERE bucket=? ORDER BY key,initiated,id", bucket)
+	rows, err := tx.QueryContext(ctx, "SELECT key,id,initiated,storage_class FROM aws_s3_uploads WHERE bucket=? ORDER BY key,initiated,id", bucket)
 	if err != nil {
 		return nil, err
 	}
 	result := []S3Upload{}
 	for rows.Next() {
 		var u S3Upload
-		if err = rows.Scan(&u.Key, &u.ID, &u.Initiated); err == nil {
+		if err = rows.Scan(&u.Key, &u.ID, &u.Initiated, &u.StorageClass); err == nil {
 			_, err = time.Parse(time.RFC3339Nano, u.Initiated)
 		}
 		if err != nil {
@@ -187,8 +201,16 @@ func (s *S3Store) Uploads(ctx context.Context, bucket string) ([]S3Upload, error
 	return result, err
 }
 func (s *S3Store) Parts(ctx context.Context, bucket, key, id string) ([]S3Part, error) {
+	_, parts, err := s.UploadParts(ctx, bucket, key, id)
+	return parts, err
+}
+
+// UploadParts reads an upload and its parts in one transaction.
+func (s *S3Store) UploadParts(ctx context.Context, bucket, key, id string) (S3Upload, []S3Part, error) {
 	result := []S3Part{}
-	err := s.withUpload(ctx, bucket, key, id, func(tx *s3RequestTx, _ S3Upload) error {
+	var upload S3Upload
+	err := s.withUpload(ctx, bucket, key, id, func(tx *s3RequestTx, u S3Upload) error {
+		upload = u
 		rows, err := tx.QueryContext(ctx, "SELECT number,etag,modified,length(data) FROM aws_s3_parts WHERE upload=? ORDER BY number", id)
 		if err != nil {
 			return err
@@ -206,7 +228,7 @@ func (s *S3Store) Parts(ctx context.Context, bucket, key, id string) ([]S3Part, 
 		}
 		return rows.Err()
 	})
-	return result, err
+	return upload, result, err
 }
 func (s *S3Store) CompleteUpload(ctx context.Context, bucket, key, id string, parts []S3Part) (S3Version, error) {
 	var v S3Version
@@ -255,7 +277,7 @@ func (s *S3Store) CompleteUpload(ctx context.Context, bucket, key, id string, pa
 			return err
 		}
 		var err error
-		v, err = s3PutTx(tx, bucket, key, u.ContentType, data.Bytes(), "", "", etag)
+		v, err = s3PutClassTx(tx, bucket, key, u.ContentType, data.Bytes(), "", "", etag, u.StorageClass)
 		return err
 	})
 	return v, err

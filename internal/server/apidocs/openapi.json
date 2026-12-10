@@ -2862,7 +2862,7 @@
       "put": {
         "operationId": "CreateBucket",
         "summary": "Create a bucket or replace a bucket setting",
-        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:CreateBucket on the bucket ARN. Empty body creates in us-east-1. Other supported regions require LocationConstraint. Bucket subresources: use ?versioning for Get/PutBucketVersioning; ?publicAccessBlock for Get/Put/DeletePublicAccessBlock; ?versions for GET ListObjectVersions. Do not combine subresources or send list-type with them. Versioning Status is Enabled/Suspended; MFA Delete is unsupported. Public access block stores the four bucket-level booleans; public ACLs/policies remain unsupported. Bucket tags use ?tagging. GET requires s3:GetBucketTagging; PUT/DELETE require s3:PutBucketTagging. User-defined metadata only, no ABAC/billing/system tags. An empty replacement removes the set; an absent set returns NoSuchTagSet.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
+        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:CreateBucket on the bucket ARN. Empty body creates in us-east-1. Other supported regions require LocationConstraint. Bucket subresources: use ?versioning for Get/PutBucketVersioning; ?publicAccessBlock for Get/Put/DeletePublicAccessBlock; ?versions for GET ListObjectVersions. Do not combine subresources or send list-type with them. Versioning Status is Enabled/Suspended; MFA Delete is unsupported. Public access block stores the four bucket-level booleans; public ACLs/policies remain unsupported. Bucket tags use ?tagging. GET requires s3:GetBucketTagging; PUT/DELETE require s3:PutBucketTagging. User-defined metadata only, no ABAC/billing/system tags. An empty replacement removes the set; an absent set returns NoSuchTagSet. The bucket default storage class uses ?default-storage-class: GET requires s3:GetBucketDefaultStorageClass, PUT requires s3:PutBucketDefaultStorageClass and a supported body checksum. Values are STANDARD or INTELLIGENT_TIERING; there is no delete. The change applies only to later writes that omit x-amz-storage-class.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.",
         "tags": [
           "S3 basic object storage"
         ],
@@ -2904,13 +2904,22 @@
             "description": "Empty selector for Get/Put/DeleteBucketTagging. Remove other selectors. PUT requires supported checksum + complete replacement XML; GET without a tag set returns NoSuchTagSet."
           },
           {
+            "name": "default-storage-class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selector for GetBucketDefaultStorageClass (GET) or PutBucketDefaultStorageClass (PUT). Remove other selectors. PUT requires a supported checksum; there is no delete operation."
+          },
+          {
             "name": "Content-MD5",
             "in": "header",
             "required": false,
             "schema": {
               "type": "string"
             },
-            "description": "For PUT ?tagging, provide a supported checksum. This header is base64(MD5(exact XML body bytes)), including whitespace. Other supported x-amz-checksum headers can be used instead. Leave unset for ordinary creation unless supplying a matching checksum."
+            "description": "For PUT ?tagging or ?default-storage-class, provide a supported checksum. This header is base64(MD5(exact XML body bytes)), including whitespace. Other supported x-amz-checksum headers can be used instead. Leave unset for ordinary creation unless supplying a matching checksum."
           },
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -2918,7 +2927,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Live success has an empty body. Without a query selector, the bucket was created (Location and x-amz-bucket-region headers). With ?versioning, ?publicAccessBlock or ?tagging, that setting was replaced; no new bucket was created.",
+            "description": "Live success has an empty body. Without a query selector, the bucket was created (Location and x-amz-bucket-region headers). With ?versioning, ?publicAccessBlock, ?tagging or ?default-storage-class, that setting was replaced; no new bucket was created.",
             "headers": {
               "Location": {
                 "description": "Path of the newly created bucket; absent for a setting update.",
@@ -2977,6 +2986,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/S3Tagging"
+                  },
+                  {
+                    "$ref": "#/components/schemas/S3DefaultStorageClassConfiguration"
                   }
                 ]
               },
@@ -2997,17 +3009,22 @@
                   "value": "<Tagging><TagSet><Tag><Key>Environment</Key><Value>practice</Value></Tag></TagSet></Tagging>",
                   "summary": "STATIC request template \u2014 choose the matching query selector before Send",
                   "description": "For this exact minified XML template use ?tagging and Content-MD5: tIgFdZ9IMEXsF8MypLdCYQ==. Recompute if any body byte changes. This is a static request template, not an executed update."
+                },
+                "defaultStorageClass": {
+                  "value": "<DefaultStorageClassConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><DefaultStorageClass>INTELLIGENT_TIERING</DefaultStorageClass></DefaultStorageClassConfiguration>",
+                  "summary": "STATIC request template \u2014 choose the matching query selector before Send",
+                  "description": "For this exact minified XML template use ?default-storage-class and Content-MD5: czQXrQn/mcnqqdadLi/6xQ==. Recompute if any body byte changes. This is a static request template, not an executed update."
                 }
               }
             }
           },
-          "description": "Select the XML template matching the query mode. No selector means create a bucket. ?versioning, ?publicAccessBlock and ?tagging modify an existing bucket. Tagging additionally requires a checksum of the exact body bytes."
+          "description": "Select the XML template matching the query mode. No selector means create a bucket. ?versioning, ?publicAccessBlock, ?tagging and ?default-storage-class modify an existing bucket. Tagging and the default storage class additionally require a checksum of the exact body bytes."
         }
       },
       "get": {
         "operationId": "ListObjectsV2OrGetBucketLocation",
         "summary": "List objects, versions or bucket settings",
-        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Choose **one** query mode. Do not combine selectors.\n\n| Goal | Query | XML root / what it means |\n| --- | --- | --- |\n| Current objects | `?list-type=2` (default) | `ListBucketResult`: `Contents/Key` is an object key, `Size` is bytes, `KeyCount` is this page's entries. |\n| Retained versions | `?versions` | `ListVersionsResult`: `Version` contains saved bodies; `DeleteMarker` hides a key without erasing old versions. |\n| Bucket region | `?location` | `LocationConstraint`: empty text means `us-east-1`. |\n| Versioning setting | `?versioning` | `VersioningConfiguration`: missing `Status` means never enabled. |\n| Public-access settings | `?publicAccessBlock` | `PublicAccessBlockConfiguration`: four saved booleans. |\n| User tags | `?tagging` | `Tagging/TagSet/Tag`: `Key` and `Value` pairs. |\n\nFor any setting/history mode, **remove `list-type=2`** and unrelated query fields in the request editor before Send. A 404 setting/tag error means that configuration is absent, not necessarily that the bucket is absent. Requires the corresponding S3 read action; this simulator rejects unsupported selectors, combined selectors and nonempty selector values. `ListBucketResult` is not a bucket list.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.\n\nAfter a live S3 metadata request, use the **Live S3 result \u00b7 Read fields** button or **Alt+Shift+R** for a bounded field explanation. The API client keeps the original XML. The explanation is not available for arbitrary object bodies.",
+        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Choose **one** query mode. Do not combine selectors.\n\n| Goal | Query | XML root / what it means |\n| --- | --- | --- |\n| Current objects | `?list-type=2` (default) | `ListBucketResult`: `Contents/Key` is an object key, `Size` is bytes, `KeyCount` is this page's entries. |\n| Retained versions | `?versions` | `ListVersionsResult`: `Version` contains saved bodies; `DeleteMarker` hides a key without erasing old versions. |\n| Bucket region | `?location` | `LocationConstraint`: empty text means `us-east-1`. |\n| Versioning setting | `?versioning` | `VersioningConfiguration`: missing `Status` means never enabled. |\n| Public-access settings | `?publicAccessBlock` | `PublicAccessBlockConfiguration`: four saved booleans. |\n| User tags | `?tagging` | `Tagging/TagSet/Tag`: `Key` and `Value` pairs. |\n| Default storage class | `?default-storage-class` | `DefaultStorageClassConfiguration`: the class later writes without `x-amz-storage-class` use; never set reads `STANDARD`. |\n\nFor any setting/history mode, **remove `list-type=2`** and unrelated query fields in the request editor before Send. A 404 setting/tag error means that configuration is absent, not necessarily that the bucket is absent. Requires the corresponding S3 read action; this simulator rejects unsupported selectors, combined selectors and nonempty selector values. `ListBucketResult` is not a bucket list.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.\n\nAfter a live S3 metadata request, use the **Live S3 result \u00b7 Read fields** button or **Alt+Shift+R** for a bounded field explanation. The API client keeps the original XML. The explanation is not available for arbitrary object bodies.",
         "tags": [
           "S3 basic object storage"
         ],
@@ -3143,6 +3160,15 @@
             "description": "Empty selector for Get/Put/DeleteBucketTagging. Remove other selectors. PUT requires supported checksum + complete replacement XML; GET without a tag set returns NoSuchTagSet."
           },
           {
+            "name": "default-storage-class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selector for GetBucketDefaultStorageClass (GET) or PutBucketDefaultStorageClass (PUT). Remove other selectors. PUT requires a supported checksum; there is no delete operation."
+          },
+          {
             "$ref": "#/components/parameters/SimulatorToken"
           },
           {
@@ -3213,6 +3239,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/S3Tagging"
+                    },
+                    {
+                      "$ref": "#/components/schemas/S3DefaultStorageClassConfiguration"
                     }
                   ]
                 },
@@ -3240,6 +3269,10 @@
                   "tags": {
                     "summary": "STATIC: ?tagging \u2014 one user tag",
                     "value": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\n  <TagSet>\n    <Tag>\n      <Key>Environment</Key>\n      <Value>practice</Value>\n    </Tag>\n  </TagSet>\n</Tagging>\n"
+                  },
+                  "defaultStorageClass": {
+                    "summary": "STATIC: ?default-storage-class \u2014 saved default",
+                    "value": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DefaultStorageClassConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\n  <DefaultStorageClass>INTELLIGENT_TIERING</DefaultStorageClass>\n</DefaultStorageClassConfiguration>\n"
                   }
                 }
               }
@@ -3440,7 +3473,7 @@
       "put": {
         "operationId": "PutObject",
         "summary": "Upload or replace an object",
-        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:PutObject on arn:aws:s3:::bucket/key. Maximum 8 MiB; atomic replacement. Multipart parts use uploadId and partNumber; no multipart copy, ACLs, encryption configuration or custom metadata.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission. Multipart subset: uploadId selects UploadPart with partNumber.",
+        "description": "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:PutObject on arn:aws:s3:::bucket/key. Maximum 8 MiB; atomic replacement. Multipart parts use uploadId and partNumber; no multipart copy, ACLs, encryption configuration or custom metadata. Optional x-amz-storage-class is STANDARD or INTELLIGENT_TIERING; omitted, the bucket default storage class is saved. Other classes return NotImplemented. GET and HEAD return x-amz-storage-class only for classes other than STANDARD.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission. Multipart subset: uploadId selects UploadPart with partNumber.",
         "tags": [
           "S3 basic object storage"
         ],
@@ -3981,7 +4014,7 @@
           "S3 basic object storage"
         ],
         "summary": "Start or complete a bounded multipart upload",
-        "description": "POST with ?uploads and an empty body starts an upload. POST with ?uploadId=actual-id and CompleteMultipartUpload XML combines stored parts atomically. Object limit 8 MiB; nonfinal parts at least 5 MiB. Unsupported encryption/checksum/conditional extensions fail explicitly. See docs/s3-multipart.md.",
+        "description": "POST with ?uploads and an empty body starts an upload. POST with ?uploadId=actual-id and CompleteMultipartUpload XML combines stored parts atomically. Object limit 8 MiB; nonfinal parts at least 5 MiB. The upload keeps the x-amz-storage-class given at start (STANDARD or INTELLIGENT_TIERING), or the bucket default at that time, for the completed object. Unsupported encryption/checksum/conditional extensions fail explicitly. See docs/s3-multipart.md.",
         "parameters": [
           {
             "name": "uploads",
@@ -15359,9 +15392,10 @@
           },
           "StorageClass": {
             "type": "string",
-            "description": "The simulator returns STANDARD; other storage classes are unsupported.",
+            "description": "The class saved with the current version: the class requested on write, otherwise the bucket default at that time. A saved label only; lifecycle, access tiers and pricing are not simulated.",
             "enum": [
-              "STANDARD"
+              "STANDARD",
+              "INTELLIGENT_TIERING"
             ]
           }
         },
@@ -15622,9 +15656,10 @@
           },
           "StorageClass": {
             "type": "string",
-            "description": "STANDARD; only on object versions.",
+            "description": "The class saved with this object version; only on object versions.",
             "enum": [
-              "STANDARD"
+              "STANDARD",
+              "INTELLIGENT_TIERING"
             ]
           }
         },
@@ -20298,6 +20333,28 @@
             "type": "string"
           }
         }
+      },
+      "S3DefaultStorageClassConfiguration": {
+        "type": "object",
+        "title": "DefaultStorageClassConfiguration",
+        "description": "Bucket default storage class. Later PutObject and CreateMultipartUpload writes without x-amz-storage-class use it; existing objects and started uploads keep their class. A bucket that was never set reads STANDARD.",
+        "xml": {
+          "name": "DefaultStorageClassConfiguration",
+          "namespace": "http://s3.amazonaws.com/doc/2006-03-01/"
+        },
+        "properties": {
+          "DefaultStorageClass": {
+            "type": "string",
+            "description": "STANDARD or INTELLIGENT_TIERING. Other classes return InvalidStorageClass.",
+            "enum": [
+              "STANDARD",
+              "INTELLIGENT_TIERING"
+            ]
+          }
+        },
+        "required": [
+          "DefaultStorageClass"
+        ]
       }
     },
     "responses": {

@@ -49,21 +49,33 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 				return q, ec2Invalid("UnsupportedOperation", "Only DryRun=false is supported for local native tags.")
 			}
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC or subnet and one tag per request are supported.")
+			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC, subnet, internet gateway, custom route table or security group and one tag per request are supported.")
 		}
 	}
 	if q.nativeTag.id == "" || len(fields["Tag.1.Key"]) == 0 || action == ec2CreateVPCTag && !q.nativeTag.hasValue {
-		return q, ec2Invalid("MissingParameter", "Supply one VPC or subnet ID and one tag key; CreateTags also requires an explicit value.")
+		return q, ec2Invalid("MissingParameter", "Supply one VPC, subnet, internet gateway, route table or security group ID and one tag key; CreateTags also requires an explicit value.")
 	}
 	switch {
 	case ec2VPCIDPattern.MatchString(q.nativeTag.id):
 		q.nativeTag.resourceType = "vpc"
 	case ec2SubnetIDPattern.MatchString(q.nativeTag.id):
 		q.nativeTag.resourceType = "subnet"
+	case ec2InternetGatewayID.MatchString(q.nativeTag.id):
+		q.nativeTag.resourceType = ec2InternetGatewayARNKind
+	case ec2NativeRouteTableID.MatchString(q.nativeTag.id):
+		q.nativeTag.resourceType = ec2RouteTableTagKind
+	case ec2NativeSecurityGroupID.MatchString(q.nativeTag.id):
+		q.nativeTag.resourceType = ec2SecurityGroupTagKind
 	case strings.HasPrefix(q.nativeTag.id, "subnet-"):
 		return q, ec2Invalid("InvalidSubnetID.Malformed", "ResourceId.1 is not a valid subnet ID.")
+	case strings.HasPrefix(q.nativeTag.id, "igw-"):
+		return q, ec2Invalid("InvalidInternetGatewayID.Malformed", "ResourceId.1 is not a valid internet gateway ID.")
+	case strings.HasPrefix(q.nativeTag.id, "rtb-"):
+		return q, ec2Invalid("InvalidRouteTableID.Malformed", "ResourceId.1 is not a valid route table ID.")
+	case strings.HasPrefix(q.nativeTag.id, "sg-"):
+		return q, ec2Invalid("InvalidGroupId.Malformed", "ResourceId.1 is not a valid security group ID.")
 	default:
-		return q, ec2Invalid("InvalidVpcID.Malformed", "Only a single VPC or subnet ID is supported for local tag changes.")
+		return q, ec2Invalid("InvalidVpcID.Malformed", "Only a single VPC, subnet, internet gateway, route table or security group ID is supported for local tag changes.")
 	}
 	if !validNativeEC2Tags(map[string]string{q.nativeTag.key: q.nativeTag.value}) {
 		return q, ec2Invalid("InvalidParameterValue", "Tags must be valid XML text; keys are 1–128 UTF-8 bytes, values are at most 256 bytes, and aws: keys are reserved.")
@@ -108,6 +120,60 @@ func readNativeVPCTagTarget(ctx context.Context, tx *sql.Tx, region, id string) 
 	return exactNativeTagDocument(ctx, tx, vpc)
 }
 
+// ec2RouteTableTagKind is also the IAM ARN resource type of a route table.
+const ec2RouteTableTagKind = "route-table"
+
+// readNativeRouteTableTagTarget admits a tag change only for a saved custom
+// route table of an EC2-managed VPC whose exact stored document still decodes.
+// The main route table keeps no tags in this simulator. The update rewrites
+// that one row; routes and subnet associations are separate rows.
+func readNativeRouteTableTagTarget(ctx context.Context, tx *sql.Tx, region, id string) (EC2NetworkResource, string, error) {
+	row, err := networkRead(ctx, tx, region, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Kind != ec2RT {
+		return row, "", ec2Invalid("InvalidRouteTableID.NotFound", "The route table does not exist in this region.")
+	}
+	if err != nil {
+		return row, "", err
+	}
+	if row.StackID != ec2NativeOwner {
+		return row, "", ec2Invalid("UnsupportedOperation", "Native tag operations cannot change a CloudFormation-owned route table.")
+	}
+	if nativeMainTableID(region, row.VPCID) == row.ID {
+		return row, "", ec2Invalid("UnsupportedOperation", "Tags on a VPC's main route table are not supported in this simulator.")
+	}
+	// The native reader also refuses saved tags outside the CreateTags rules.
+	row, err = readNativeRouteTable(ctx, tx, region, id)
+	if errors.Is(err, errEC2NativeRouteTableState) {
+		return row, "", errNativeEC2TagState
+	}
+	if err != nil {
+		return row, "", err
+	}
+	return exactNativeTagDocument(ctx, tx, row)
+}
+
+// ec2SecurityGroupTagKind is also the IAM ARN resource type of a security group.
+const ec2SecurityGroupTagKind = "security-group"
+
+// readNativeSecurityGroupTagTarget admits a tag change only for a saved
+// EC2-managed security group that the native group reader accepts; that
+// reader already refuses saved tags outside the CreateTags rules. Its name and
+// rules are separate rows, so the tag update rewrites the group row only.
+func readNativeSecurityGroupTagTarget(ctx context.Context, tx *sql.Tx, region, id string) (EC2NetworkResource, string, error) {
+	group, err := readEC2NativeSecurityGroup(ctx, tx, region, id)
+	if errors.Is(err, errEC2NativeSecurityGroupState) {
+		return group.EC2NetworkResource, "", errNativeEC2TagState
+	}
+	var f *ec2Failure
+	if errors.As(err, &f) && f.code == "UnsupportedOperation" {
+		return group.EC2NetworkResource, "", ec2Invalid("UnsupportedOperation", "Native tag operations cannot change a CloudFormation-owned security group.")
+	}
+	if err != nil {
+		return group.EC2NetworkResource, "", err
+	}
+	return exactNativeTagDocument(ctx, tx, group.EC2NetworkResource)
+}
+
 // Refuse unknown fields, duplicate fields, or other byte formats that a
 // metadata-only rewrite would otherwise normalize or silently discard.
 func exactNativeTagDocument(ctx context.Context, tx *sql.Tx, row EC2NetworkResource) (EC2NetworkResource, string, error) {
@@ -131,8 +197,14 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	case "vpc":
 	case "subnet":
 		load = readNativeSubnetTagTarget
+	case ec2InternetGatewayARNKind:
+		load = readNativeInternetGatewayTagTarget
+	case ec2RouteTableTagKind:
+		load = readNativeRouteTableTagTarget
+	case ec2SecurityGroupTagKind:
+		load = readNativeSecurityGroupTagTarget
 	default:
-		return ec2Invalid("UnsupportedOperation", "Only native VPC and subnet tag changes are supported.")
+		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table and security group tag changes are supported.")
 	}
 	// core.New takes an immediate SQLite lock before either reading or writing.
 	// DNS uses the same transaction boundary; the offline route repair instead
@@ -166,7 +238,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 		}
 		delete(row.Tags, q.key)
 	default:
-		return ec2Invalid("UnsupportedOperation", "Only native VPC and subnet tag changes are supported.")
+		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table and security group tag changes are supported.")
 	}
 	next, err := json.Marshal(row)
 	if err != nil {
@@ -176,7 +248,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	// blob as well as the generation and exact native resource identity. No
 	// sibling row, parent link, generation, ownership or other tag is rewritten.
 	var changedBefore int64
-	if q.resourceType == "subnet" {
+	if q.resourceType != "vpc" {
 		// Reject extra writes, including unexpected trigger effects on the
 		// VPC, siblings or routes, without changing the prepared document.
 		if err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&changedBefore); err != nil {
@@ -192,7 +264,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return errNativeEC2TagState
 	}
-	if q.resourceType == "subnet" {
+	if q.resourceType != "vpc" {
 		var changedAfter int64
 		if err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&changedAfter); err != nil || changedAfter-changedBefore != 1 {
 			return errNativeEC2TagState

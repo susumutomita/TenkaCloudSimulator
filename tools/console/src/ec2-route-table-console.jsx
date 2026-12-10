@@ -18,6 +18,8 @@ import Tabs from '@cloudscape-design/components/tabs';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import VPCNativeRouteTables from './ec2-vpc-native-route-tables.jsx';
+import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
+import {routeTableTagTarget,routeTableTagsAvailable} from './ec2-route-table-tags.mjs';
 import {
   createVpcNativeRouteTable, nativeRouteTableFailure, validNativeRouteTableName,
   vpcNativeIPv4RoutesLimit, vpcNativeRouteTablesAvailable, vpcNativeRouteTableAssociationsAvailable,
@@ -48,7 +50,7 @@ function MainLabel({status}) {
     t('Not reported', '記録なし');
 }
 
-function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference, tab, onTab, onClose, busy}) {
+function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference, tab, onTab, onClose, busy, tagsPanel}) {
   const {t} = useLocale();
   const routes = table.localRoute ? [{...table.localRoute, local: true}, ...table.routes] : table.routes;
   const managed = owner?.managedBy === 'ec2' ? 'EC2' : owner?.managedBy === 'cloudformation' ? 'CloudFormation' : t('Unconfirmed', '未確認');
@@ -102,6 +104,7 @@ function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference
               cell: () => reference('route-table', subnets.mainId, table.vpc)},
           ]} empty={t('Every known subnet has an explicit association.', '確認できたすべてのサブネットには明示的な関連付けがあります。')}/>}
       </SpaceBetween>},
+      ...(tagsPanel ? [{id: 'tags', label: t('Tags', 'タグ'), content: tagsPanel}] : []),
     ]}/>
   </SpaceBetween>;
 }
@@ -132,8 +135,12 @@ export default function EC2RouteTableConsole({
   const tables = current?.rows ?? empty;
   const selected = selection?.key === viewKey ? selection.id : routeTableId;
   const detail = validRouteTableConsoleID(selected) ? tables.find(row => row.id === selected && (!vpcId || row.vpc === vpcId)) : null;
-  const tab = tabChoice?.key === viewKey && tabChoice.id === selected ? tabChoice.tab : 'overview';
   const owner = detail && contexts?.rows?.find(vpc => vpc.id === detail.vpc);
+  // Only a custom table of a confirmed EC2-managed VPC gets the tag editor.
+  const tagTarget = detail && current?.status === 'ready' && routeTableTagsAvailable(capabilities, authenticationRequired) ?
+    routeTableTagTarget(detail, owner, routeTableMainStatus(tables, detail)) : null;
+  const chosenTab = tabChoice?.key === viewKey && tabChoice.id === selected ? tabChoice.tab : 'overview';
+  const tab = chosenTab === 'tags' && !tagTarget ? 'overview' : chosenTab;
 
   function acquireWrite() {
     if (write.current || current?.status !== 'ready') return null;
@@ -316,7 +323,10 @@ export default function EC2RouteTableConsole({
       <RouteTableDetails table={detail} owner={owner} main={routeTableMainStatus(tables, detail)}
         tab={tab} onTab={next => {if (!write.current) setTabChoice({key: viewKey, id: detail.id, tab: next});}}
         onClose={() => select('')} reference={reference} busy={busy} subnets={confirmedSubnets?.value}
-        subnetStatus={subnetScope ? confirmedSubnets?.status ?? 'loading' : 'unreported'}/>
+        subnetStatus={subnetScope ? confirmedSubnets?.status ?? 'loading' : 'unreported'}
+        tagsPanel={tagTarget && <VpcTagsPanel key={'route-table-tags|' + region + '|' + tagTarget.id} routeTable={tagTarget}
+          region={region} request={request} writeBlocked={busy} acquireWrite={acquireWrite}
+          onConfirmed={() => mutation({kind: 'tags', id: tagTarget.id, confirmed: true})}/>}/>
       {canShowEditor && <VPCNativeRouteTables vpc={owner} request={request} region={region} acquireWrite={acquireWrite}
         focusedTableId={detail.id} actionView={tab} onMutation={mutation}
         associations={associations} replacement={replacement} routeLimit={routeLimit}/>}

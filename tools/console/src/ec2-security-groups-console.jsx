@@ -10,11 +10,13 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import {useLocale} from './i18n.jsx';
 import VPCSecurityGroups from './ec2-vpc-security-groups.jsx';
 import {securityGroupInventoryAvailable, securityGroupInventoryVPCs, securityGroupVPCProfile} from './ec2-security-group-inventory.mjs';
+import {securityGroupTagsAvailable} from './ec2-security-group-tags.mjs';
 
 /** Mount with the existing region/principal/navigation key and scoped request callback. */
 export default function SecurityGroupsConsole({request, region, capabilities, authenticationRequired, onSaving, vpcId='', groupId='', onSelectResource}) {
   const {t} = useLocale();
   const available = securityGroupInventoryAvailable(capabilities, authenticationRequired);
+  const tagsAvailable = securityGroupTagsAvailable(capabilities, authenticationRequired);
   const [refresh, setRefresh] = useState(0), [read, setRead] = useState(null);
   const [choice, setChoice] = useState(null), [writing, setWriting] = useState(false);
   const lease = useRef(null);
@@ -84,7 +86,8 @@ export default function SecurityGroupsConsole({request, region, capabilities, au
           'このリージョンでは、この VPC のセキュリティグループを確認できません。')}</Alert>}
         {selected && <VPCSecurityGroups key={selected.vpc.id + '|' + selected.profile} vpc={selected.vpc}
           region={region} request={request} inventory nativeLifecycle={selected.profile !== 'stack-read-only'}
-          nativeRules={selected.profile === 'native-rules'} acquireWrite={acquireWrite} groupId={groupId}
+          nativeRules={selected.profile === 'native-rules'} nativeTags={tagsAvailable && selected.profile !== 'stack-read-only'}
+          acquireWrite={acquireWrite} groupId={groupId}
           onOpenGroup={onSelectResource ? (id,replace)=>onSelectResource(id,selected.vpc.id,replace) : undefined}/>}
       </>}
     </SpaceBetween>

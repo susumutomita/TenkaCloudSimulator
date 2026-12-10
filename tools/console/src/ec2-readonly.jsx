@@ -34,6 +34,9 @@ import {nativeRouteTableTarget} from './ec2-native-route-tables.mjs';
 
 import {parseEC2Document,parseCreateVpc,parseDeleteVpc,parseEC2Error,createVpcParameters} from './ec2-response.mjs';
 import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
+import VpcDeleteReview from './ec2-vpc-delete-review.jsx';
+import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,VpcDeletionStopped} from './ec2-vpc-delete.mjs';
+import {elbAvailable} from './elb.mjs';
 import {vpcTagEditingAvailable} from './ec2-vpc-tags.mjs';
 
 const idCell=value=><span className="resource-identifier">{value||'—'}</span>;
@@ -73,6 +76,13 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
   const [selected,setSelected]=useState([]),[filter,setFilter]=useState(''),[page,setPage]=useState(1);
   const [view,setView]=useState(initialVpcCreate?'create':'list'),[form,setForm]=useState(blankVpc),[busy,setBusy]=useState(false),[formError,setFormError]=useState(''),[notice,setNotice]=useState('');
   const [deleting,setDeleting]=useState(null),[confirmation,setConfirmation]=useState(''),[deleteError,setDeleteError]=useState('');
+  const [review,setReview]=useState(null),[progress,setProgress]=useState(null),[stopped,setStopped]=useState(null);
+  const reviewRun=useRef(null);
+  const deleteAccess=useMemo(()=>vpcDeleteAccess({subnets:vpcNativeSubnets,publicIPv4:vpcNativeSubnetPublicIPv4,groups:vpcNativeSecurityGroups,
+    groupRules:vpcNativeSecurityGroupRules,acls:vpcNetworkACLs,routeTables:vpcNativeRouteTables,associations:vpcNativeRouteAssociations,
+    routeLimit:vpcNativeIPv4RouteLimit,gateways:vpcInternetGateways,loadBalancers:elbAvailable(vpcDetailsCapabilities)}),
+    [vpcNativeSubnets,vpcNativeSubnetPublicIPv4,vpcNativeSecurityGroups,vpcNativeSecurityGroupRules,vpcNetworkACLs,vpcNativeRouteTables,
+      vpcNativeRouteAssociations,vpcNativeIPv4RouteLimit,vpcInternetGateways,vpcDetailsCapabilities]);
   const [writeLeases,setWriteLeases]=useState(()=>new Set());
   const pendingWrites=useRef(writeLeases);
   // Stable per-pane leases aggregate on the host. A readback completion or
@@ -99,7 +109,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
   const paired=form.mode==='vpc-subnet';
   function changeView(next){focusNext.current=true;setView(next);onVpcCreateView(next==='create');}
   useEffect(()=>{if(focusNext.current){heading.current?.focus();focusNext.current=false;}},[view]);
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;epoch.current++;topology.current?.abort();onSaving(false);};},[]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;epoch.current++;topology.current?.abort();reviewRun.current?.abort();onSaving(false);};},[]);
   useEffect(()=>{onSaving(saving);},[saving,onSaving]);
   const headers={'Content-Type':'application/x-www-form-urlencoded','X-Simulator-Service':'ec2','X-Simulator-Region':region};
   async function load(select){
@@ -145,17 +155,47 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
       if(alive.current)setFormError(paired?t('Check the CloudFormation stack before retrying. ','再試行前に CloudFormation のスタックを確認してください。 ')+e.message:e.message);
     }finally{topology.current=null;submitting.current=false;if(alive.current)setBusy(false);}
   }
+  // The review lists what the console removes with the VPC and what must be
+  // removed first. A fresh review supersedes an older one for the same dialog.
+  function startReview(vpc){
+    reviewRun.current?.abort();
+    if(!deleteAccess.cascade){setReview(null);return;}
+    const handle=new AbortController();reviewRun.current=handle;
+    setReview({status:'loading'});
+    planVpcDeletion(request,region,vpc,deleteAccess,{signal:handle.signal})
+      .then(plan=>{if(alive.current&&!handle.signal.aborted)setReview({status:'ready',plan});})
+      .catch(error=>{if(alive.current&&!handle.signal.aborted)setReview({status:'error',error});});
+  }
+  function openDelete(vpc){setConfirmation('');setDeleteError('');setStopped(null);setProgress(null);setDeleting(vpc);startReview(vpc);}
+  function closeDelete(){if(busy)return;reviewRun.current?.abort();reviewRun.current=null;setDeleting(null);setReview(null);setStopped(null);}
+  const deleteVpc=async id=>parseDeleteVpc(await mutate(new URLSearchParams({Action:'DeleteVpc',Version:'2016-11-15',VpcId:id})));
   async function remove(event){
     event.preventDefault();if(selectionLocked()||!deleting)return;
     if(confirmation!=='delete'){setDeleteError(t('Type delete to confirm.','確認のため delete と入力してください。'));return;}
-    setBusy(true);setDeleteError('');
+    const cascade=deleteAccess.cascade;
+    if(cascade&&!vpcDeleteReady(review?.plan))return;
+    const target=deleting;
+    setBusy(true);setDeleteError('');setStopped(null);
+    const handle=new AbortController();
+    if(cascade){reviewRun.current?.abort();reviewRun.current=handle;}
     try {
-      parseDeleteVpc(await mutate(new URLSearchParams({Action:'DeleteVpc',Version:'2016-11-15',VpcId:deleting.id})));
+      let related=0;
+      if(cascade){
+        const result=await executeVpcDeletion(request,region,review.plan,deleteAccess,{signal:handle.signal,
+          deleteVpc:()=>deleteVpc(target.id),onStep:step=>{if(alive.current)setProgress(step);}});
+        related=result.deleted.length;
+      }else await deleteVpc(target.id);
       if(!alive.current)return;
-      setNotice(t('Deleted ','VPC を削除しました: ')+deleting.id);setDeleting(null);
+      setNotice(related?t('Deleted '+target.id+' and '+related+' related '+(related===1?'resource.':'resources.'),
+        'VPC '+target.id+' と関連リソース '+related+' 件を削除しました。'):t('Deleted ','VPC を削除しました: ')+target.id);
+      setDeleting(null);setReview(null);
       await load();
-    }catch(e){if(alive.current)setDeleteError(e.message);}
-    finally{if(alive.current)setBusy(false);}
+    }catch(e){
+      if(!alive.current)return;
+      if(e instanceof VpcDeletionStopped){setStopped(e);setConfirmation('');startReview(target);}
+      else setDeleteError(e.message);
+    }
+    finally{if(alive.current){setProgress(null);setBusy(false);}}
   }
   const managedLabel=value=>value==='ec2'?'EC2':value==='cloudformation'?'CloudFormation':t('Unconfirmed','未確認');
   const fields=instance?[['id','Instance ID','インスタンスID'],['name','Name','名前'],['state','Recorded runtime state','記録されたランタイム状態'],['type','Instance type','インスタンスタイプ'],['vpc','VPC ID','VPC ID'],['subnet','Subnet ID','サブネットID'],['image','Image ID','イメージID']]:[['id','VPC ID','VPC ID'],['name','Name','名前'],['cidr','IPv4 CIDR','IPv4 CIDR'],['managedBy','Managed by','管理元']];
@@ -187,7 +227,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
           disabledReason={!instanceStackLaunchAllowed?t('Configure the local VM runtime first.','ローカル VM 実行環境を先に設定してください。'):undefined}
           onClick={()=>setLaunchOpen(true)}>{t('Create instance stack','インスタンスのスタックを作成')}</Button>}
         {instance&&!sessionInstance&&<Button disabled={saving} onClick={()=>setPreview(true)}>{t('Preview CloudFormation template','CloudFormation テンプレートをプレビュー')}</Button>}
-        {manage&&<Button disabled={!deletable||saving||loading} disabledReason={detail&&!deletable?t('Delete CloudFormation-managed VPCs by deleting their stack.','CloudFormation で管理される VPC は、スタックを削除して削除してください。'):undefined} onClick={()=>{setConfirmation('');setDeleteError('');setDeleting(detail);}}>{t('Delete VPC','VPC を削除')}</Button>}
+        {manage&&<Button disabled={!deletable||saving||loading} disabledReason={detail&&!deletable?t('Delete CloudFormation-managed VPCs by deleting their stack.','CloudFormation で管理される VPC は、スタックを削除して削除してください。'):undefined} onClick={()=>openDelete(detail)}>{t('Delete VPC','VPC を削除')}</Button>}
         {manage&&<Button variant="primary" disabled={saving} onClick={()=>{setForm(blankVpc);setFormError('');setNotice('');changeView('create');}}>{t('Create VPC','VPC を作成')}</Button>}</SpaceBetween>}>{instance?t('Instances','インスタンス'):t('VPCs','VPC 一覧')}</Header>}
       filter={<TextFilter filteringText={filter} disabled={saving} onChange={({detail})=>{if(!selectionLocked()){setFilter(detail.filteringText);setPage(1);setSelected([]);}}} filteringAriaLabel={t('Filter resources','リソースを絞り込む')} filteringPlaceholder={t('Find resources','リソースを検索')}/>}
       pagination={<Pagination currentPageIndex={page} pagesCount={Math.max(1,Math.ceil(filtered.length/20))} onChange={({detail})=>{if(!selectionLocked())setPage(detail.currentPageIndex);}} ariaLabels={{nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>String(n)}}/>}
@@ -229,10 +269,12 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
     {instance&&!sessionInstance&&instanceStackLaunchAllowed&&launchOpen&&<EC2InstanceStackLaunch
       region={region} request={request} onSaving={setBusy} onDismiss={()=>setLaunchOpen(false)} onConfirmed={id=>{setFilter('');void load(id);}}/>}
     {instance&&!sessionInstance&&preview&&<EC2TemplatePreview region={region} request={request} onDismiss={()=>setPreview(false)}/>}
-    {manage&&<Modal visible={!!deleting} onDismiss={()=>{if(!busy)setDeleting(null);}} header={t('Delete VPC','VPC を削除')} closeAriaLabel={t('Close dialog','ダイアログを閉じる')}>
-      <form onSubmit={remove}><Form errorText={deleteError} actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" disabled={busy} onClick={()=>setDeleting(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy} disabled={confirmation!=='delete'||writeLeases.size>0}>{t('Delete','削除')}</Button></SpaceBetween>}>
+    {manage&&<Modal visible={!!deleting} size={deleteAccess.cascade?'medium':undefined} onDismiss={closeDelete} header={t('Delete VPC','VPC を削除')} closeAriaLabel={t('Close dialog','ダイアログを閉じる')}>
+      <form onSubmit={remove}><Form errorText={deleteError} actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" disabled={busy} onClick={closeDelete}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy} disabled={confirmation!=='delete'||writeLeases.size>0||deleteAccess.cascade&&!vpcDeleteReady(review?.plan)}>{t('Delete','削除')}</Button></SpaceBetween>}>
         <SpaceBetween size="m"><Box>{t('Delete this VPC? This cannot be undone.','この VPC を削除しますか? この操作は元に戻せません。')}</Box><Box>{idCell(deleting?.id)}{deleting?.name?' ('+deleting.name+')':''}</Box>
-          <FormField label={t('To confirm deletion, type delete in the field.','削除を確認するには、フィールドに delete と入力してください。')}><Input value={confirmation} placeholder="delete" disabled={busy} onChange={({detail})=>setConfirmation(detail.value)}/></FormField></SpaceBetween>
+          {deleting&&<VpcDeleteReview access={deleteAccess} review={review} progress={progress} stopped={stopped} busy={busy}
+            onRetry={()=>{if(!busy){setStopped(null);startReview(deleting);}}}/>}
+          <FormField label={t('To confirm deletion, type delete in the field.','削除を確認するには、フィールドに delete と入力してください。')}><Input value={confirmation} placeholder="delete" disabled={busy||deleteAccess.cascade&&!vpcDeleteReady(review?.plan)} onChange={({detail})=>setConfirmation(detail.value)}/></FormField></SpaceBetween>
       </Form></form></Modal>}
   </SpaceBetween></ContentLayout>;
 }

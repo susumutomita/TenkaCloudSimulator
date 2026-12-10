@@ -49004,6 +49004,112 @@
           "expect_invariant": "NativeWrite"
         }
       ]
+    },
+    {
+      "id": "EC2NativeVPCDeleteReview",
+      "model": "formal/EC2NativeVPCDeleteReview.tla",
+      "config": "formal/EC2NativeVPCDeleteReview.cfg",
+      "bounds": "One EC2-managed VPC with one route, subnet association, custom route table, attached gateway and subnet; one subnet another session may add, one load balancer placement and one component of another VPC; readable or unreadable reviews, granted or refused writes.",
+      "properties": [
+        "TypeOK",
+        "OtherFrame",
+        "ReviewedOnly",
+        "CleanStart",
+        "DoneMeansGone",
+        "StopReport",
+        "NonCascadingAPI",
+        "VpcDependency"
+      ],
+      "limits": "Console review/confirmation order and server dependency refusals only. Security groups and network ACLs are folded into the subnet kind; IAM, Query/XML, pagination, per-resource readback, React scheduling and real concurrency are not modeled. Not one transaction: a stop can leave reviewed components deleted. No Go/JavaScript refinement.",
+      "source_scope": [
+        "tools/console/src/ec2-vpc-delete.mjs",
+        "tools/console/src/ec2-vpc-delete-review.jsx",
+        "tools/console/src/ec2-readonly.jsx",
+        "internal/aws/ec2_vpc.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-inputs.json",
+        "tools/console/bundle-digests.json",
+        "test/console/ec2_vpc_delete_browser.cjs"
+      ],
+      "mutants": [
+        {
+          "id": "SkipReadyCheck",
+          "edits": [
+            {
+              "old": "/\\ phase = \"reviewed\" /\\ ~reviewBlocked /\\ reviewReadable",
+              "new": "/\\ phase = \"reviewed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanStart"
+        },
+        {
+          "id": "SkipStartRecheck",
+          "edits": [
+            {
+              "old": "IF InVpc(live) = reviewed /\\ lb = reviewBlocked /\\ readable = reviewReadable",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanStart"
+        },
+        {
+          "id": "DeleteFromFreshRead",
+          "edits": [
+            {
+              "old": "IF Fresh(k) # Expected(k)",
+              "new": "IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReviewedOnly"
+        },
+        {
+          "id": "ReviewOtherVpc",
+          "edits": [
+            {
+              "old": "InVpc(S) == S \\cap Target",
+              "new": "InVpc(S) == S",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OtherFrame"
+        },
+        {
+          "id": "DoneWithoutServerCheck",
+          "edits": [
+            {
+              "old": "IF g /\\ live \\cap Target = {} /\\ ~lb",
+              "new": "IF g",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DoneMeansGone"
+        },
+        {
+          "id": "CascadingDeleteVpc",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED live\n",
+              "new": "/\\ live' = live \\ Target\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NonCascadingAPI"
+        },
+        {
+          "id": "ReportRefusedAsDeleted",
+          "edits": [
+            {
+              "old": "failed' = c /\\ UNCHANGED <<live, pending, deleted>>",
+              "new": "failed' = c /\\ deleted' = deleted \\cup {c} /\\ pending' = pending \\ {c} /\\ UNCHANGED live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopReport"
+        }
+      ]
     }
   ]
 }

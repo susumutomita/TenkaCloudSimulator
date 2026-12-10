@@ -69,7 +69,7 @@ at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
 XML text, reserved case-insensitive `aws:` keys, additional tags or resource
 IDs and `DryRun=true` are refused. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag target is an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing). There is no general `DescribeTags` or bulk tag editing.
+The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing) and an [existing EC2-managed security group](#native-security-group-tag-editing). There is no general `DescribeTags` or bulk tag editing.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot
@@ -208,8 +208,10 @@ When the bounded rule profile is advertised, the Console also lists both
 directions, supports separate **Add inbound rule** and **Add outbound rule**
 controls, and removes a selected tuple in its own confirmation dialog.
 The Console reports changes only after a scoped read verifies the result.
-After an unclear response, refresh the list before retrying. This pane does
-not offer default groups, tag edits, attachment, or traffic effects.
+After an unclear response, refresh the list before retrying. Tags of an
+EC2-managed group are edited as described in
+[Native security group tag editing](#native-security-group-tag-editing).
+This pane does not offer default groups, attachment, or traffic effects.
 An instance-scoped Console handoff does not receive these controls. API
 permissions still apply to the selected identity. A refusal or incomplete
 reply is not an empty list.
@@ -225,6 +227,38 @@ layout/Chromium or network enforcement.
 [CreateSecurityGroup](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateSecurityGroup.html),
 [DescribeSecurityGroups](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroups.html),
 [DeleteSecurityGroup](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteSecurityGroup.html).
+
+### Native security group tag editing
+
+`CreateTags` and `DeleteTags` also change one tag on one existing EC2-managed
+security group (`sg-…`) in the caller's region. They follow the
+[native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
+explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
+tags per group, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
+valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
+resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`ec2:DeleteTags` on the exact local security group ARN.
+
+- A missing group, or a group in another region, returns
+  `InvalidGroup.NotFound`; an invalid `sg-` ID returns
+  `InvalidGroupId.Malformed`.
+- A CloudFormation-owned group returns `UnsupportedOperation`: change its tags
+  through its stack.
+
+The tags are stored in the group's own row, together with its description;
+the group name and the saved rules are separate rows. A tag change rewrites
+only the tags and keeps the description, name and rules, also after a restart.
+Read the result with `DescribeSecurityGroups`; if an acknowledged write cannot
+be confirmed, read again instead of repeating the write. Deleting the group
+removes its tags.
+
+On the signed-in **VPC → Security groups** page, select an EC2-managed group
+and use **Tags** to add, edit or delete one tag at a time. The page reads the
+group's VPC before and after one native request, deletes only the value
+currently shown, and reports a change only after the readback also shows the
+same name, description and rules. While a tag change is in progress, the
+group's other controls are unavailable. CloudFormation-owned groups, and the
+**Resource details → Security groups** pane, show tags without an editor.
 
 ### Detached network ACL discovery and metadata
 
@@ -345,6 +379,39 @@ with no explicit associations or saved gateway routes; the `local` route
 does not count toward the [16 saved IPv4 destinations](ec2-native-default-route.md).
 Propagation and forwarding are not provided.
 
+### Native route table tag editing
+
+`CreateTags` and `DeleteTags` also change one tag on one existing
+EC2-managed custom route table (`rtb-…`) in the caller's region. They follow
+the [native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
+explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
+tags per table, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
+valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
+resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`ec2:DeleteTags` on the exact local route table ARN.
+
+- A missing table, or a table in another region, returns
+  `InvalidRouteTableID.NotFound`; an invalid `rtb-` ID returns
+  `InvalidRouteTableID.Malformed`.
+- A VPC's main route table returns `UnsupportedOperation`. In this simulator
+  the main table has no tags, and the native API does not add any.
+- A CloudFormation-owned table returns `UnsupportedOperation`: change its tags
+  through its stack.
+
+The tags are stored in the table's own row. A tag change keeps the table's
+routes, explicit subnet associations, VPC and ownership, also after a restart.
+Read the result with the exact-ID `DescribeRouteTables`; if an acknowledged
+write cannot be confirmed, read again instead of repeating the write.
+Deleting the table still requires removing its subnet associations first, and
+it removes its tags.
+
+In the signed-in **VPC → Route tables** page, select an EC2-managed custom
+table and open **Tags** to add, edit or delete one tag at a time. The console
+reads the table by exact ID before and after one native request, deletes only
+the value currently shown, and reports a change only after readback. Changing
+`Name` updates the displayed name. The main table and CloudFormation-owned
+tables have no **Tags** editor.
+
 ### Native subnet route table associations
 
 Use the same authenticated local EC2 Query `POST /`, with `Version=2016-11-15`,
@@ -446,8 +513,15 @@ Detached security groups, network ACLs and route tables also use the existing
 EC2-owned VPC and shared 1,000-resource bound. Deletion of a native VPC is refused
 while any native subnet, group, ACL, custom table, or saved route still depends on it. Remove the
 children through their own APIs, including [native gateways](ec2-internet-gateways.md) and [native IPv4 routes](ec2-native-default-route.md).
+`DeleteVpc` never cascades. The console's **Delete VPC** dialog reviews these children and
+[deletes them one by one before the VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components).
 [Local DNS settings](ec2-vpc-dns-attributes.md) are available through
-`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints and tag edits are not implemented.
+`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints are not implemented.
+Tags can be edited on [native VPCs](#native-vpc-tag-editing),
+[subnets](ec2-native-subnet.md#native-subnet-tag-editing),
+[internet gateways](ec2-internet-gateways.md#gateway-tags),
+[custom route tables](#native-route-table-tag-editing) and
+[security groups](#native-security-group-tag-editing).
 
 As in the [AWS main and local route model](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html),
 new native VPCs have one main route table and a `local` route in each table.

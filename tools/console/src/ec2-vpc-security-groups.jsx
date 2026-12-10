@@ -15,6 +15,8 @@ import {useLocale} from './i18n.jsx';
 import {loadVpcSecurityGroups, vpcSecurityGroupsFailure} from './ec2-security-groups.mjs';
 import {changeVpcNativeSecurityGroupRule, createVpcNativeSecurityGroup, deleteVpcNativeSecurityGroup, loadVpcNativeSecurityGroups,
   nativeSGFailure, nativeSGName, nativeSGRule, nativeSGTarget, validNativeSGDescription} from './ec2-native-security-groups.mjs';
+import {securityGroupTagTarget} from './ec2-security-group-tags.mjs';
+import VpcTagsPanel from './ec2-vpc-tags-panel.jsx';
 
 const loading = {status:'loading', groups:[]};
 const wrap = text => <span className="resource-identifier">{text}</span>;
@@ -129,18 +131,22 @@ function NativeRuleList({rows,direction,onAdd,onRemove}) {
   </SpaceBetween>;
 }
 
-function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, inventory=false, writeBlocked=false, acquireWrite, onSaving = noop, groupId='', onOpenGroup}) {
+function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, nativeTags=false, inventory=false, writeBlocked:outerBlocked=false, acquireWrite, onSaving = noop, groupId='', onOpenGroup}) {
   const {t} = useLocale(), {id, managedBy, cidr} = vpc;
   const scope = useMemo(()=>({region,request,vpc:{id,managedBy,cidr},rulesEnabled:nativeRules}),[region,request,id,managedBy,cidr,nativeRules]);
   const active = useRef(null);
   const [snapshot,setSnapshot] = useState(null), [modal,setModal] = useState(null);
   const [selection,setSelection] = useState(null), [notice,setNotice] = useState(null);
+  // A tag write holds the same lease as the group's own writes and blocks them.
+  const [tagBusy,setTagBusy] = useState(false);
+  const writeBlocked = outerBlocked||tagBusy;
   const current = snapshot?.scope===scope ? snapshot : null;
   const dialog = modal?.scope===scope ? modal : null;
   const ready = current?.status==='ready', writing = current?.status==='writing';
   const rows = current?.rows??[];
   const group = rows.find(g=>g.id===(onOpenGroup?groupId:selection?.scope===scope&&selection.id)) ?? (inventory ? undefined : rows[0]);
   const options = rows.map(g=>({value:g.id,label:g.name,description:g.id}));
+  const tagTarget = nativeTags&&ready&&group ? securityGroupTagTarget(group,scope.vpc,scope.rulesEnabled) : null;
 
   function cancel() {
     const operation = active.current;
@@ -157,12 +163,22 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, inven
     active.current = operation;
     return operation;
   }
+  function tagLease() {
+    if (active.current?.writing||writeBlocked) return null;
+    const release=acquireWrite?acquireWrite():(onSaving(true),()=>onSaving(false));
+    if (!release) return null;
+    setTagBusy(true);
+    let held=true;
+    return ()=>{if (!held) return; held=false; setTagBusy(false); release();};
+  }
   function complete(operation) {
     if (active.current!==operation) return false;
     active.current = null;
     operation.release?.();
     return !operation.controller.signal.aborted;
   }
+  // The refresh button is disabled during a tag write. A scope change still
+  // loads: it removes the tag editor, which releases its lease.
   async function refresh() {
     const operation = begin(false);
     if (!operation) return;
@@ -241,7 +257,7 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, inven
   }
   return <SpaceBetween size="m">
     <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
-      <Button iconName="refresh" ariaLabel={refreshLabel} disabled={writing} loading={!current||current.status==='loading'} onClick={refresh}/>
+      <Button iconName="refresh" ariaLabel={refreshLabel} disabled={writing||tagBusy} loading={!current||current.status==='loading'} onClick={refresh}/>
       <Button disabled={!ready} onClick={()=>setModal({scope,kind:'create',name:'',description:''})}>{createLabel}</Button>
     </SpaceBetween>}>{t('Security groups','セキュリティグループ')}</Header>
     <Alert type="info">{scope.rulesEnabled
@@ -268,7 +284,8 @@ function VPCNativeSecurityGroups({vpc, region, request, nativeRules=false, inven
       </FormField>}
       <div><Box variant="h4">{t('Group ID','グループ ID')}</Box>{wrap(group.id)}</div>
       <div><Box variant="h4">{t('Description','説明')}</Box>{wrap(group.description)}</div>
-      <SecurityGroupTags tags={group.tags}/>
+      {tagTarget?<VpcTagsPanel key={region+'|'+tagTarget.id} securityGroup={tagTarget} region={region} request={request}
+        acquireWrite={tagLease} writeBlocked={outerBlocked||writing} onConfirmed={noop}/>:<SecurityGroupTags tags={group.tags}/>}
       {scope.rulesEnabled&&<>
         <NativeRuleList rows={group.ingress} direction="ingress" onAdd={()=>editRule('ingress')} onRemove={rule=>editRule('ingress',rule)}/>
         <NativeRuleList rows={group.egress} direction="egress" onAdd={()=>editRule('egress')} onRemove={rule=>editRule('egress',rule)}/>

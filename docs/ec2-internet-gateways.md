@@ -22,6 +22,7 @@ dummy SDK signing credentials are not authentication.
 | [AttachInternetGateway][attach] | An exact `InternetGatewayId` and `VpcId`. | Both exact local endpoint ARNs require `ec2:AttachInternetGateway`. Creates one canonical native link and returns `return=true` only after durable readback. Both endpoints must be native and free; an occupied endpoint returns `Resource.AlreadyAssociated`. |
 | [DetachInternetGateway][detach] | The exact attached `InternetGatewayId` and `VpcId`. | Both exact local endpoint ARNs require `ec2:DetachInternetGateway`. Removes only that native link in one transaction, preserving both parents. A detached gateway or wrong existing VPC returns `Gateway.NotAttached`; a referenced or inconsistent link is not cleared. |
 | [DeleteInternetGateway][delete] | Exactly one `InternetGatewayId`. | Requires `ec2:DeleteInternetGateway` on the exact local gateway ARN. Deletes only a detached EC2-owned row; ownership, live references and row removal are checked in the same transaction. A stack-owned gateway must be removed through its stack, even while detached. |
+| [CreateTags][create-tags] / [DeleteTags][delete-tags] | One `ResourceId.1` with an exact `igw-…` ID and one explicit `Tag.1.Key`. `CreateTags` needs `Tag.1.Value` (an explicit empty value is allowed). `DeleteTags` without a value removes the key; with a value, even empty, only an exact match. | Requires `ec2:CreateTags` or `ec2:DeleteTags` on the exact local gateway ARN. Changes one tag of one EC2-owned gateway, attached or detached, and returns `return=true`. Read the result with the exact-ID `DescribeInternetGateways`. See [Gateway tags](#gateway-tags). |
 
 The regional read uses the typed stack claims, declarations and committed network
 graph to verify CloudFormation and EC2-managed gateways and their links. There
@@ -59,20 +60,51 @@ snapshots.
 `DryRun=true` on Attach or Detach is a permission check only: it returns
 `DryRunOperation` if both exact IAM grants pass, otherwise `UnauthorizedOperation`;
 it does not read or change the attachment. Other operations still support only
-`DryRun=false`. Arbitrary filters and standalone tag updates are unsupported.
+`DryRun=false`. Arbitrary filters are unsupported.
 The shared 1,000 network-row bound includes attachment records and is not an AWS quota.
 See [IAM action and resource scope][iam] and [AWS error names][errors] for the
 source contract; the local policy subset does not implement AWS condition keys.
 A stack's gateway and attachments are unchanged by native mutations.
 
+## Gateway tags
+
+`CreateTags` and `DeleteTags` follow the [native VPC tag](ec2-read-discovery.md#native-vpc-tag-editing)
+and [native subnet tag](ec2-native-subnet.md#native-subnet-tag-editing) rules:
+`Name` is an ordinary case-sensitive key, the local limit is 50 tags per
+gateway, keys are 1–128 UTF-8 bytes and values at most 256 bytes of valid XML
+text, and reserved case-insensitive `aws:` keys, additional tags or resource
+IDs, and `DryRun=true` are refused. A missing or malformed ID returns
+`InvalidInternetGatewayID.NotFound` or `InvalidInternetGatewayID.Malformed`; a
+gateway in another region is not found. A CloudFormation-owned gateway
+returns `UnsupportedOperation`: change its tags through its stack.
+
+The tags live in the saved gateway row. A tag change does not touch the
+attachment row, its VPC, routes, or the gateway's revision, and the gateway
+keeps its attachment and ownership after a restart. Deleting the gateway
+removes its tags after the usual detach and dependency checks. If an
+acknowledged write cannot be confirmed, read the exact ID again instead of
+repeating the write.
+
 ## Console and reference
 
-In an ordinary signed-in **VPC** console, see **Internet gateways** below the VPC
-panel. Create a detached gateway with an optional Name tag. Select an
-EC2-managed row and enter an EC2 VPC ID from **Your VPCs** to attach.
-To detach, confirm the displayed VPC ID; to delete a detached gateway,
-confirm its gateway ID. CloudFormation rows are read-only and the pane does
-not appear in an instance-scoped handoff. It
+In an ordinary signed-in **VPC** console, open **Internet gateways** in the
+navigation. As in the [AWS console][aws-delete], select a gateway in the list
+and choose **Actions**: **Attach to VPC**, **Detach from VPC**, **Manage tags**
+or **Delete internet gateway**. An unavailable action states why, for example
+that an attached gateway must be detached before it is deleted. **Manage tags**
+opens the gateway's details, where **Tags** adds, edits or deletes one tag at a
+time. Like the VPC tag editor, it checks the exact gateway and its attachment
+before and after each native request, deletes only the value shown, and reports
+a change only after readback. The gateway list is then read again, so a new
+`Name` appears in it. The gateway ID never changes. The details page offers
+the same attach, detach and delete steps and, for an attached gateway, the
+reminder to detach before deleting. CloudFormation rows are read-only.
+
+The older **Internet gateways** pane below the VPC panel remains: create a
+detached gateway with an optional Name tag, select an EC2-managed row and enter
+an EC2 VPC ID from **Your VPCs** to attach, confirm the displayed VPC ID to
+detach, or confirm a detached gateway's ID to delete it. Neither view appears
+in an instance-scoped handoff. Each view
 uses the active region and exercise identity and assembles all bounded pages
 before showing the regional list. The maximum encoded 100-row page stays
 below the unchanged 16 MiB per-response console bound, including XML escaping
@@ -95,12 +127,18 @@ SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator" JSDOM_MODULE=/path/to/jsdom \
   python3 test/console/ec2_internet_gateway_sdk.py --console
 SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator" JSDOM_MODULE=/path/to/jsdom \
   python3 test/console/ec2_internet_gateway_sdk.py --paged-console
+SIMULATOR_BINARY="$PWD/dist/tenkacloud-simulator" PLAYWRIGHT_MODULE=playwright \
+  node test/console/ec2_internet_gateway_actions_browser.cjs
 ```
 
-This proves a local configuration lifecycle and its readback, not a real cloud,
-guest, packet path or Chromium layout.
+The last command drives the **Actions** menu and the tag editor in Chromium at
+1440 and 390 pixels wide, in English and Japanese. Together they prove a local
+configuration lifecycle and its readback, not a real cloud, guest or packet path.
 
 [aws-console]: https://docs.aws.amazon.com/vpc/latest/userguide/working-with-igw.html
+[aws-delete]: https://docs.aws.amazon.com/vpc/latest/userguide/delete-igw.html
+[create-tags]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html
+[delete-tags]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html
 [create]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateInternetGateway.html
 [describe]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeInternetGateways.html
 [attach]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AttachInternetGateway.html

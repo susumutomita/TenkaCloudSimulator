@@ -7649,6 +7649,38 @@ REQUIRED_SOURCE_SCOPES['WellArchitectedReviewView'] = {
 }
 
 
+# Console VPC deletion review, confirmation re-read and non-cascading DeleteVpc.
+BASE_MODELS.add('EC2NativeVPCDeleteReview')
+BASE_INVARIANTS['EC2NativeVPCDeleteReview'] = {
+    'TypeOK',
+    'OtherFrame',
+    'ReviewedOnly',
+    'CleanStart',
+    'DoneMeansGone',
+    'StopReport',
+    'NonCascadingAPI',
+    'VpcDependency',
+}
+REQUIRED_MUTANTS['EC2NativeVPCDeleteReview'] = {
+    'SkipReadyCheck',
+    'SkipStartRecheck',
+    'DeleteFromFreshRead',
+    'ReviewOtherVpc',
+    'DoneWithoutServerCheck',
+    'CascadingDeleteVpc',
+    'ReportRefusedAsDeleted',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
+    'tools/console/src/ec2-vpc-delete.mjs',
+    'tools/console/src/ec2-vpc-delete-review.jsx',
+    'tools/console/src/ec2-readonly.jsx',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/web/app.js',
+    'tools/console/bundle-inputs.json',
+    'tools/console/bundle-digests.json',
+    'test/console/ec2_vpc_delete_browser.cjs',
+}
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
