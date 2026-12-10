@@ -66,6 +66,7 @@ def main():
             assert ca.describe_package(**BASE)['package']['name'] == 'tool'
             described = ca.describe_package_version(**BASE, packageVersion='1.0.0')['packageVersion']
             assert described['status'] == 'Published' and described['revision'] == first['versionRevision'], described
+            assert described['publishedTime'].year >= 2026, described
             domain = ca.describe_domain(domain=DOMAIN)['domain']
             assert domain['assetSizeBytes'] == len(binary) + 12 and domain['repositoryCount'] == 1, domain
 
@@ -85,9 +86,14 @@ def main():
                               lambda: ca.get_authorization_token(domain=DOMAIN)):
                 refused('UnknownOperationException', operation, 501)
 
-            archived = ca.update_package_versions_status(**BASE, versions=['1.0.0', 'missing'], targetStatus='Archived')
+            skipped = ca.update_package_versions_status(**BASE, versions=['1.0.0', 'missing'], targetStatus='Archived')
+            assert skipped['successfulVersions'] == {}, skipped
+            assert skipped['failedVersions']['missing']['errorCode'] == 'NOT_FOUND', skipped
+            assert skipped['failedVersions']['1.0.0']['errorCode'] == 'SKIPPED', skipped
+            assert download(ca, '1.0.0', 'tool.bin')[1] == binary, 'a refused batch changed a version'
+            archived = ca.update_package_versions_status(**BASE, versions=['1.0.0'], targetStatus='Archived')
             assert archived['successfulVersions']['1.0.0']['status'] == 'Archived', archived
-            assert archived['failedVersions']['missing']['errorCode'] == 'NOT_FOUND', archived
+            assert archived['successfulVersions']['1.0.0']['revision'] == first['versionRevision'], archived
             refused('ConflictException', lambda: download(ca, '1.0.0', 'tool.bin'), 409)
 
             team.stop()
