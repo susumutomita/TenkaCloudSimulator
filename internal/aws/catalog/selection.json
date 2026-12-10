@@ -2025,6 +2025,7 @@
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateCluster",
     "UpdateComputeNodeGroup",
     "UpdateQueue"
   ],

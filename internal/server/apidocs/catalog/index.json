@@ -926,7 +926,7 @@
  {
   "model": "pcs",
   "official": 19,
-  "operations": 17,
+  "operations": 18,
   "protocol": "json",
   "title": "AWS Parallel Computing Service"
  },

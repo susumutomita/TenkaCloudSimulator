@@ -8445,6 +8445,62 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('PCSClusterLifecycle')
+BASE_INVARIANTS['PCSClusterLifecycle'] = {
+    'TypeOK',
+    'OneCreating',
+    'ChildNeedsCluster',
+    'CapRespected',
+    'AdmittedIntoActive',
+    'UpdatedSettled',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
+    'SecondCreatingCluster',
+    'AdmitIntoCreatingCluster',
+    'CreateBeyondNodeCount',
+    'UpdateBeyondNodeCount',
+    'UpdateClusterWhileChildCreating',
+    'DeleteClusterWithGroup',
+    'RefusedFrameNotKept',
+}
+REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
+    'internal/aws/catalog/pcs_lifecycle.go',
+    'internal/aws/catalog/pcs_lifecycle_helpers_test.go',
+    'internal/aws/catalog/pcs_references_test.go',
+    'internal/aws/catalog/pcs_availability.go',
+    'internal/aws/catalog/pcs_availability_test.go',
+    'internal/aws/catalog/pcs_authorization_test.go',
+    'internal/aws/catalog/pcs_queue_contract_test.go',
+    'internal/aws/catalog/pcs_queue_references_test.go',
+    'internal/aws/catalog/pcs_saved_identity_refusal_test.go',
+    'internal/aws/catalog/pcs_transaction_context_test.go',
+    'internal/aws/catalog/pcs_legacy_fixture_test.go',
+    'internal/aws/catalog/engine_test.go',
+    'internal/aws/catalog/services_compute3.go',
+    'internal/aws/catalog/services_compute3_test.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/pcs.json',
+    'internal/aws/pcs_references.go',
+    'internal/aws/pcs_references_test.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/pcs.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/pcs.json',
+    'tools/console/src/pcs-cluster.jsx',
+    'tools/console/src/pcs-cluster.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/pcs-cluster.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/pcs_queue_associations.py',
+}
+
 BASE_MODELS.add('ARCSafetyRules')
 BASE_INVARIANTS['ARCSafetyRules'] = {
     'TypeOK',

@@ -40,7 +40,7 @@ PY=<virtualenv>/bin/python                                                      
 - Shared rows live in `aws_catalog_resources` through `insertRow`, `updateRow`, `deleteRow`, `findARN`, `list`, `nextSeq`, `nameTaken`. Generic tag operations work on any such row by ARN. Stored numbers come back as `json.Number`.
 - Own tables: a schema constant in the service file with `CREATE TABLE IF NOT EXISTS`, executed in `engine.go` `New()` inside `for _, spec := range services` under `if spec.Model == "<model>"`.
 - The store uses one SQLite connection with `foreign_keys(ON)`: `ON DELETE CASCADE` works, and `INSERT ... ON CONFLICT ... RETURNING` works.
-- Start-up must store no row. Three catalog tests and `test/e2e/pcs_queue_associations.py` require a fresh store to hold zero rows in `aws_catalog_resources` and the sequence `(1, 1)`.
+- Start-up must store no row. Three catalog tests require a fresh store to hold zero rows in `aws_catalog_resources` and the sequence `(1, 1)`.
 
 ## 3. Regeneration, in this order
 

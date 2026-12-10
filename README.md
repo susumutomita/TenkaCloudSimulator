@@ -246,12 +246,13 @@ console, CloudFormation adapter or Challenge integration.
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
-  [PCS queue associations](docs/pcs-queue-associations.md) validate local group IDs
-  within their stored cluster and protect referenced group deletion. New child
-  ARNs follow the official hierarchy; old saved rows retain their identities
-  while IAM uses canonical targets. Native child admission refuses the unavailable
-  scheduler with `ConflictException`; saved queues remain readable, detachable
-  and deletable. No PCS provisioning or Slurm execution is supplied.
+  AWS Parallel Computing Service stores clusters, compute node groups and queues
+  with a lifecycle on the engine clock, validates subnets, security groups and
+  instance profiles against the native EC2 and IAM stores, and keeps the
+  documented Slurm settings and size limits readable and mergeable with
+  `UpdateCluster`. No Slurm scheduler runs, no instance is launched and no node
+  or job exists. [Lifecycle, limits and references](docs/aws-pcs.md);
+  [queue associations and IAM](docs/pcs-queue-associations.md).
   Google Compute stores empty Cross-Site networks with a name and description.
   [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision

@@ -52240,6 +52240,136 @@
           "expect_invariant": "FailedNeverDelivered"
         }
       ]
+    },
+    {
+      "id": "PCSClusterLifecycle",
+      "model": "formal/PCSClusterLifecycle.tla",
+      "config": "formal/PCSClusterLifecycle.cfg",
+      "bounds": "Two cluster slots of one Region, two compute node group slots of the first cluster, node counts up to a node limit of two, one rule decision for every request and the clock step that ends every creation at once.",
+      "properties": [
+        "TypeOK",
+        "OneCreating",
+        "ChildNeedsCluster",
+        "CapRespected",
+        "AdmittedIntoActive",
+        "UpdatedSettled",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage.",
+      "source_scope": [
+        "internal/aws/catalog/pcs_lifecycle.go",
+        "internal/aws/catalog/pcs_lifecycle_helpers_test.go",
+        "internal/aws/catalog/pcs_references_test.go",
+        "internal/aws/catalog/pcs_availability.go",
+        "internal/aws/catalog/pcs_availability_test.go",
+        "internal/aws/catalog/pcs_authorization_test.go",
+        "internal/aws/catalog/pcs_queue_contract_test.go",
+        "internal/aws/catalog/pcs_queue_references_test.go",
+        "internal/aws/catalog/pcs_saved_identity_refusal_test.go",
+        "internal/aws/catalog/pcs_transaction_context_test.go",
+        "internal/aws/catalog/pcs_legacy_fixture_test.go",
+        "internal/aws/catalog/engine_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/pcs.json",
+        "internal/aws/pcs_references.go",
+        "internal/aws/pcs_references_test.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/pcs.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/pcs_queue_associations.py",
+        "test/e2e/catalog_fixtures/pcs.json",
+        "tools/console/src/pcs-cluster.jsx",
+        "tools/console/src/pcs-cluster.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/pcs-cluster.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SecondCreatingCluster",
+          "edits": [
+            {
+              "old": " /\\ Creating={}",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCreating"
+        },
+        {
+          "id": "AdmitIntoCreatingCluster",
+          "edits": [
+            {
+              "old": "valid == cl[1]=\"ACTIVE\" /\\ grp[g].status=\"absent\"",
+              "new": "valid == cl[1] # \"absent\" /\\ grp[g].status=\"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedIntoActive"
+        },
+        {
+          "id": "CreateBeyondNodeCount",
+          "edits": [
+            {
+              "old": " /\\ Total(grp)+m <= Cap",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapRespected"
+        },
+        {
+          "id": "UpdateBeyondNodeCount",
+          "edits": [
+            {
+              "old": " /\\ Total(grp)-grp[g].max+m <= Cap",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapRespected"
+        },
+        {
+          "id": "UpdateClusterWhileChildCreating",
+          "edits": [
+            {
+              "old": "LET valid == Settled",
+              "new": "LET valid == cl[1]=\"ACTIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdatedSettled"
+        },
+        {
+          "id": "DeleteClusterWithGroup",
+          "edits": [
+            {
+              "old": " /\\ (k=1 => \\A g \\in Groups : grp[g].status=\"absent\")",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildNeedsCluster"
+        },
+        {
+          "id": "RefusedFrameNotKept",
+          "edits": [
+            {
+              "old": "/\\ prior'=Frame /\\ ok'=valid",
+              "new": "/\\ prior'=[cl |-> nextCl, grp |-> nextGrp, upd |-> nextUpd] /\\ ok'=valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
     }
   ]
 }
