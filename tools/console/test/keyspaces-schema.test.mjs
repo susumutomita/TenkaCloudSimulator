@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addColumnInput, collectPages, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from '../src/keyspaces-schema.mjs';
+import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from '../src/keyspaces-schema.mjs';
 
 test('the signed JSON target names the KeyspacesService operation', () => {
   assert.equal(targetFor('ListKeyspaces'), 'KeyspacesService.ListKeyspaces');
@@ -118,4 +118,13 @@ test('clearing the selection aborts the load, shows nothing and ignores the late
   const failing = selectionLoader(() => { throw new Error('offline'); }, state => published.push(state));
   await failing('orders');
   assert.deepEqual(published.at(-1), {key: 'orders', loading: false, data: null, error: 'offline'});
+});
+
+test('a later success in one form leaves the earlier failure of another form on screen', () => {
+  const failed = nextFeedback({}, 'column', {type: 'error', message: 'The user-defined type nothing does not exist'});
+  const both = nextFeedback(failed, 'keyspace', {type: 'success', message: 'Keyspace created'});
+  assert.deepEqual(both, {column: {type: 'error', message: 'The user-defined type nothing does not exist'}, keyspace: {type: 'success', message: 'Keyspace created'}});
+  assert.deepEqual(nextFeedback(both, 'keyspace', null), failed);
+  assert.deepEqual(nextFeedback(both, 'column', {type: 'success', message: 'Column added'}).column.type, 'success');
+  assert.deepEqual(failed, {column: {type: 'error', message: 'The user-defined type nothing does not exist'}});
 });

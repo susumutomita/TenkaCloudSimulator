@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {addColumnInput, collectPages, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from './keyspaces-schema.mjs';
+import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from './keyspaces-schema.mjs';
 
 const idle = {key:'', loading:false, data:null, error:''};
 
@@ -31,7 +31,7 @@ export default function KeyspacesSchema({region,request,onPending}) {
   const [type,setType] = useState('');
   const [name,setName] = useState('');
   const [column,setColumn] = useState({name:'',type:''});
-  const [feedback,setFeedback] = useState(null);
+  const [feedback,setFeedback] = useState({});
   const [busy,setBusy] = useState(false);
   const call = useCallback(async (operation,input,signal)=>{
     const response = await request('/',{method:'POST',signal,redirect:'error',
@@ -49,17 +49,18 @@ export default function KeyspacesSchema({region,request,onPending}) {
   const [typeDetail,loadType] = useSelection((key,signal)=>{const [keyspaceName,typeName]=key.split('/');return call('GetType',{keyspaceName,typeName},signal);});
   useEffect(()=>{loadKeyspaces('all');},[loadKeyspaces,call]);
   function chooseKeyspace(next) {
-    setKeyspace(next);setTable('');setType('');setColumn({name:'',type:''});
+    setKeyspace(next);setTable('');setType('');setColumn({name:'',type:''});setFeedback(current=>nextFeedback(current,'column',null));
     loadTables(next);loadTypes(next);loadTable('');loadType('');
   }
-  function chooseTable(next) {setTable(next);setColumn({name:'',type:''});loadTable(next?keyspace+'/'+next:'');}
+  function chooseTable(next) {setTable(next);setColumn({name:'',type:''});setFeedback(current=>nextFeedback(current,'column',null));loadTable(next?keyspace+'/'+next:'');}
   function chooseType(next) {setType(next);loadType(next?keyspace+'/'+next:'');}
   useEffect(()=>{chooseKeyspace('');},[region]);
-  async function run(label,action) {
+  // Each form reports its own outcome: a later success elsewhere leaves an earlier failure on screen.
+  async function run(form,label,action) {
     if(busy) return;
-    setBusy(true);onPending(true);setFeedback(null);
-    try {await action();setFeedback({type:'success',message:label});}
-    catch(error) {setFeedback({type:'error',message:error.message});}
+    setBusy(true);onPending(true);setFeedback(current=>nextFeedback(current,form,null));
+    try {await action();setFeedback(current=>nextFeedback(current,form,{type:'success',message:label}));}
+    catch(error) {setFeedback(current=>nextFeedback(current,form,{type:'error',message:error.message}));}
     finally {setBusy(false);onPending(false);}
   }
   const keyspaceItems = keyspaces.data?.items||[];
@@ -81,9 +82,10 @@ export default function KeyspacesSchema({region,request,onPending}) {
           {id:'arn',header:'ARN',cell:k=>k.resourceArn,minWidth:320}]}/>
       <SpaceBetween direction="horizontal" size="s">
         <FormField label={t('New keyspace name','新しいキースペース名')}><Input value={name} disabled={busy} onChange={({detail})=>setName(detail.value)}/></FormField>
-        <Button variant="primary" disabled={busy||!validName(name)} onClick={()=>run(t('Keyspace created','キースペースを作成しました'),async()=>{
-          await call('CreateKeyspace',{keyspaceName:name});setName('');chooseKeyspace('');await loadKeyspaces('all');})}>{t('Create keyspace','キースペースを作成')}</Button>
+        <Button variant="primary" disabled={busy||!validName(name)} onClick={()=>run('keyspace',t('Keyspace created','キースペースを作成しました'),async()=>{
+          await call('CreateKeyspace',{keyspaceName:name});setName('');await loadKeyspaces('all');})}>{t('Create single-Region keyspace','単一リージョンのキースペースを作成')}</Button>
       </SpaceBetween>
+      {feedback.keyspace&&<Alert type={feedback.keyspace.type}>{feedback.keyspace.message}</Alert>}
       {keyspace&&<>
         {failure(tables)}{truncated(tables)}
         <Table variant="embedded" loading={tables.loading} loadingText={t('Loading','読み込み中')} items={tableItems} trackBy="tableName"
@@ -99,9 +101,10 @@ export default function KeyspacesSchema({region,request,onPending}) {
         {target&&<SpaceBetween direction="horizontal" size="s">
           <FormField label={t('New column name','新しい列名')}><Input value={column.name} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,name:detail.value}))}/></FormField>
           <FormField label={t('CQL type','CQL 型')}><Input value={column.type} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,type:detail.value}))}/></FormField>
-          <Button disabled={busy||!addition} onClick={()=>run(t('Column added','列を追加しました'),async()=>{
+          <Button disabled={busy||!addition} onClick={()=>run('column',t('Column added','列を追加しました'),async()=>{
             await call('UpdateTable',addition);setColumn({name:'',type:''});await loadTable(addition.keyspaceName+'/'+addition.tableName);})}>{t('Add column','列を追加')}</Button>
         </SpaceBetween>}
+        {feedback.column&&<Alert type={feedback.column.type}>{feedback.column.message}</Alert>}
         {failure(types)}{truncated(types)}
         <Table variant="embedded" loading={types.loading} loadingText={t('Loading','読み込み中')} items={typeItems} trackBy="typeName"
           selectionType="single" selectedItems={typeItems.filter(i=>i.typeName===type)} onSelectionChange={({detail})=>chooseType(detail.selectedItems[0]?.typeName||'')}
@@ -114,7 +117,6 @@ export default function KeyspacesSchema({region,request,onPending}) {
             description={t('Used by tables: ','使用しているテーブル: ')+((typeDetail.data.directReferringTables||[]).join(', ')||'-')+' / '+t('types: ','型: ')+((typeDetail.data.directParentTypes||[]).join(', ')||'-')}>{t('Fields of ','フィールド: ')}{typeDetail.data.typeName}</Header>}
           columnDefinitions={[{id:'name',header:t('Field','フィールド'),cell:f=>f.name,minWidth:160},{id:'type',header:t('Type','型'),cell:f=>f.type,minWidth:200}]}/>}
       </>}
-      {feedback&&<Alert type={feedback.type}>{feedback.message}</Alert>}
     </SpaceBetween>
   </Container>;
 }

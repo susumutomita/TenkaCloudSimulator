@@ -91,3 +91,11 @@ export function selectionLoader(load, publish) {
       error => { if (controller === own) publish({key, loading: false, data: null, error: String(error?.message || error)}); });
   };
 }
+
+// The outcome of one form replaces only that form's earlier outcome; null clears it.
+export function nextFeedback(current, form, outcome) {
+  const next = {...current};
+  if (outcome) next[form] = outcome;
+  else delete next[form];
+  return next;
+}

@@ -2217,7 +2217,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "21820fd928c083a631b2895e4bdbbac9c5f3a7c66dfd2e656480c40df0ce155e",
+      "sha256": "826d0e40ac3e4bad3764ba0789fe728dd3a8f595bab125a03b515be5db5e4429",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle with the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -3546,7 +3546,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "094dc93d8003a6a8b8646be2e3478a7b83fa17396a93bb9298498f12e1c6a04e",
+      "sha256": "abf342da4830b1a33e9d2ac3ff1d95c17c1282fca85715c589e0ef805e7a89a1",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle digests for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -4086,7 +4086,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "4e0421082ab5fa3a1edff3d26f14567e51d8728c37d70747277362ff07b56003",
+      "sha256": "8f14a3948edec99045f224961d57197f0d712142b1b5f21dac6663f22786a871",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle inputs for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -5252,21 +5252,21 @@
     },
     {
       "path": "tools/console/src/keyspaces-schema.jsx",
-      "sha256": "ead0d9c4245f08de76e809295cd70dcdc09b89bb13144f1d46e0cbf8e5c9fc65",
+      "sha256": "fb0138a5851512e17b495e7c9eb5113a070987d786a478a54d7e09316ebe8553",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): New Keyspaces console panel: keyspaces, tables and types of the selected keyspace, columns and fields, create keyspace and add column through the native API.",
       "models": []
     },
     {
       "path": "tools/console/src/keyspaces-schema.mjs",
-      "sha256": "ec5dad8adf84ce4fb92d89796492aad6ed314c69db1fd7166b2b84bd0b3eb3a7",
+      "sha256": "6a199a2c2247f6a183a212cf43e710923d058ffe20333f4bf68818f094125718",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): Pure helpers of the Keyspaces panel: paging over nextToken, column roles, and a loader that aborts and drops the previous selection's request.",
       "models": []
     },
     {
       "path": "tools/console/test/keyspaces-schema.test.mjs",
-      "sha256": "a84d27549f8216a505347439fdbe0924b578389449ab3f98de997604e0892c3b",
+      "sha256": "e4aed34da89d81e506d1e162e3afb10bee1bf2816e105f7f495568fde5fd8d20",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): Unit tests of the Keyspaces panel helpers, including a late response of the previous selection.",
       "models": []

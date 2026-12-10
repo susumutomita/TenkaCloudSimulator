@@ -38998,12 +38998,12 @@
       "format": "esm"
     },
     "src/keyspaces-schema.mjs": {
-      "bytes": 3884,
+      "bytes": 4135,
       "imports": [],
       "format": "esm"
     },
     "src/keyspaces-schema.jsx": {
-      "bytes": 10301,
+      "bytes": 10807,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45232,7 +45232,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60339
+          "bytesInOutput": 60340
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46999,10 +46999,10 @@
           "bytesInOutput": 1588
         },
         "src/keyspaces-schema.jsx": {
-          "bytesInOutput": 7924
+          "bytesInOutput": 8191
         },
         "src/keyspaces-schema.mjs": {
-          "bytesInOutput": 1575
+          "bytesInOutput": 1637
         },
         "src/sagemaker-studio.jsx": {
           "bytesInOutput": 3908
@@ -47281,7 +47281,7 @@
           "bytesInOutput": 14854
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8546
+          "bytesInOutput": 8547
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18927
@@ -47296,7 +47296,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3706938
+      "bytes": 3707269
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
