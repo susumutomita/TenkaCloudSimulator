@@ -581,6 +581,9 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 			if err := q.authorize(q.formatARN(ancestorRes, ancestorIdentifier, ancestorIdentifier, nil)); err != nil {
 				return nil, err
 			}
+			if err := q.authorizeMissingChain(res, parentRes, chainID(ancestorIdentifier), true); err != nil {
+				return nil, err
+			}
 			return nil, q.missingResource(ancestorRes.Kind, ancestorIdentifier, fmt.Sprintf("The %s %s does not exist.", ancestorRes.Kind, ancestorIdentifier))
 		}
 		if err != nil {
@@ -601,12 +604,54 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, q.ancestorRow)); err != nil {
 			return nil, err
 		}
+		if err := q.authorizeMissingChain(res, parentRes, ancestorID, false); err != nil {
+			return nil, err
+		}
 		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &found, nil
+}
+
+// authorizeMissingChain authorizes, for an AuthorizeChain operation whose
+// ancestor or parent is missing, the ARNs the request names below it, built
+// from the identifiers in the request: the parent when the ancestor is
+// missing, and the target when the operation names one. A policy then refuses
+// a missing chain with the same patterns as an existing one before the
+// not-found answer. Other operations keep authorizing only the missing row.
+func (q *request) authorizeMissingChain(res, parentRes *Resource, ancestorID string, ancestorMissing bool) error {
+	if !q.op.AuthorizeChain {
+		return nil
+	}
+	identifier, _ := q.input[q.op.Parent].(string)
+	if ancestorMissing {
+		parent := identifier
+		if !strings.HasPrefix(parent, "arn:") {
+			parent = q.formatARN(parentRes, identifier, identifier, &row{ID: ancestorID})
+		}
+		if err := q.authorize(parent); err != nil {
+			return err
+		}
+	}
+	if q.op.AuthorizeParent || q.op.Lookup == "" {
+		// The parent is the operation's target.
+		return nil
+	}
+	target := q.identifier()
+	if !strings.HasPrefix(target, "arn:") {
+		target = q.formatARN(res, target, target, &row{ID: chainID(identifier), Parent: ancestorID})
+	}
+	return q.authorize(target)
+}
+
+// chainID is an identifier's own ID: the last path segment of an ARN.
+func chainID(identifier string) string {
+	if strings.HasPrefix(identifier, "arn:") {
+		return identifier[strings.LastIndex(identifier, "/")+1:]
+	}
+	return identifier
 }
 
 func parentID(parent *row) string {

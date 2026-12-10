@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 const afAccount = "000000000000"
@@ -800,4 +802,96 @@ func TestAppFabricQuotaCountsTheRegionAcrossBundles(t *testing.T) {
 	expect(t, r, 402, "ServiceQuotaExceededException")
 	// Another Region has its own count.
 	expect(t, afCall(h, "ap-northeast-1", "POST", "/appbundles", map[string]any{}), 201, "")
+}
+
+// A deny on a child resource type refuses a request whether or not its parent
+// exists: with the bundle or the ingestion missing, the ARNs that the request
+// names below it (the ingestion and the target, built from the identifiers in
+// the path) are authorized before the not-found answer, as for an existing chain.
+func TestAppFabricMissingParentIsAuthorizedOnTheNamedChildARNs(t *testing.T) {
+	h := newHarness(t, appFabric)
+	bundleID := afID(afBundle(h))
+	authID := afID(str(afAuthorization(h, bundleID, "SLACK", "T1")["appAuthorizationArn"]))
+	ingestionID := afID(str(afIngestion(h, bundleID, "SLACK", "T2")["arn"]))
+	destinations := "/appbundles/" + bundleID + "/ingestions/" + ingestionID + "/ingestiondestinations"
+	created := afRest(h, "POST", destinations, afDestinationInput("bucket"))
+	expect(t, created, 201, "")
+	destID := afID(str(afMap(created.body["ingestionDestination"])["arn"]))
+	missing := "33333333-3333-4333-8333-333333333333"
+	before := afRows(t, h)
+	authorize := func(deny string) {
+		statements := []any{map[string]any{"Effect": "Allow", "Action": "appfabric:*", "Resource": "*"}}
+		if deny != "" {
+			statements = append(statements, map[string]any{"Effect": "Deny", "Action": "appfabric:*", "Resource": "arn:aws:appfabric:*:*:appbundle/*/" + deny + "/*"})
+		}
+		document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+		policy, err := core.ParsePolicy(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine.cfg.Authorize = func(_ context.Context, _, action, target string) (string, error) {
+			return core.Evaluate(policy, action, target), nil
+		}
+	}
+	type call struct {
+		action, method string
+		body           any
+		path           func(bundle, ingestion string) string
+	}
+	destConfig := map[string]any{"destinationConfiguration": afDestinationInput("bucket")["destinationConfiguration"]}
+	authorization := func(b, _ string) string { return "/appbundles/" + b + "/appauthorizations/" + authID }
+	ingestion := func(b, _ string) string { return "/appbundles/" + b + "/ingestions/" + ingestionID }
+	destination := func(b, i string) string {
+		return "/appbundles/" + b + "/ingestions/" + i + "/ingestiondestinations/" + destID
+	}
+	destinationList := func(b, i string) string { return "/appbundles/" + b + "/ingestions/" + i + "/ingestiondestinations" }
+	for _, scope := range []struct {
+		deny  string
+		calls []call
+	}{
+		{"appauthorization", []call{
+			{"GetAppAuthorization", "GET", nil, authorization},
+			{"UpdateAppAuthorization", "PATCH", map[string]any{"credential": afAPIKey}, authorization},
+			{"DeleteAppAuthorization", "DELETE", nil, authorization},
+		}},
+		{"ingestion", []call{
+			{"GetIngestion", "GET", nil, ingestion},
+			{"DeleteIngestion", "DELETE", nil, ingestion},
+			{"ListIngestionDestinations", "GET", nil, destinationList},
+			{"CreateIngestionDestination", "POST", afDestinationInput("other-bucket"), destinationList},
+			{"GetIngestionDestination", "GET", nil, destination},
+		}},
+		{"ingestiondestination", []call{
+			{"GetIngestionDestination", "GET", nil, destination},
+			{"UpdateIngestionDestination", "PATCH", destConfig, destination},
+			{"DeleteIngestionDestination", "DELETE", nil, destination},
+		}},
+	} {
+		for _, c := range scope.calls {
+			paths := map[string]string{"existing": c.path(bundleID, ingestionID), "missing bundle": c.path(missing, ingestionID)}
+			if strings.Contains(c.action, "Destination") {
+				paths["missing ingestion"] = c.path(bundleID, missing)
+			}
+			for name, path := range paths {
+				authorize(scope.deny)
+				if r := afRest(h, c.method, path, c.body); r.status != 403 || r.code() != "AccessDeniedException" {
+					t.Fatalf("%s (%s) with a deny on %s/*: %d %s", c.action, name, scope.deny, r.status, r.raw)
+				}
+				if afRows(t, h) != before {
+					t.Fatalf("%s (%s) changed state", c.action, name)
+				}
+				if name == "existing" {
+					continue
+				}
+				// Without the deny the same request is answered as not found
+				// (CreateIngestionDestination declares no ResourceNotFoundException).
+				authorize("")
+				if c.action == "CreateIngestionDestination" {
+					expect(t, afRest(h, c.method, path, c.body), 400, "ValidationException")
+				} else {
+					expect(t, afRest(h, c.method, path, c.body), 404, "ResourceNotFoundException")
+				}
+			}
+		}
+	}
 }
