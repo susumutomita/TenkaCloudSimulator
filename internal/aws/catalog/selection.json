@@ -638,14 +638,20 @@
     "UpdateRepository"
   ],
   "codebuild": [
+    "BatchDeleteBuilds",
+    "BatchGetBuilds",
     "BatchGetProjects",
     "BatchGetReportGroups",
     "CreateProject",
     "CreateReportGroup",
     "DeleteProject",
     "DeleteReportGroup",
+    "ListBuilds",
+    "ListBuildsForProject",
     "ListProjects",
     "ListReportGroups",
+    "StartBuild",
+    "StopBuild",
     "UpdateProject",
     "UpdateReportGroup"
   ],

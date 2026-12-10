@@ -54606,6 +54606,125 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "CodeBuildBuildLifecycle",
+      "model": "formal/CodeBuildBuildLifecycle.tla",
+      "config": "formal/CodeBuildBuildLifecycle.cfg",
+      "bounds": "Two builds of one project with concurrentBuildLimit 1, a clock of three steps, a timeout of two steps, build lengths of one to three steps, at most one failing phase among install, pre_build and build, and the actions start, clock step, stop, read and delete.",
+      "properties": [
+        "TypeOK",
+        "LimitHolds",
+        "TimeoutEnds",
+        "TimedOutOnlyWhenLonger",
+        "TerminalIsFinal",
+        "StopOnlyWhileRunning",
+        "DeletedWasComplete",
+        "NumbersNeverReused",
+        "PostBuildAfterFailedBuild"
+      ],
+      "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from the clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes, that a stop is recorded only for a running build, that only a finished build is deleted, that a build number is never reused after a delete, and which buildspec phases run after a failed phase. It abstracts the HTTP wire, SQLite, the buildspec parser, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/codebuild_builds.go",
+        "internal/aws/catalog/codebuild_buildspec.go",
+        "internal/aws/catalog/codebuild_builds_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/codebuild.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/codebuild.json",
+        "test/e2e/codebuild_builds.py"
+      ],
+      "mutants": [
+        {
+          "id": "StartBeyondLimit",
+          "edits": [
+            {
+              "old": "/\\ st[b]=\"none\" /\\ Cardinality(Running) < Limit",
+              "new": "/\\ st[b]=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LimitHolds"
+        },
+        {
+          "id": "RunPastTimeout",
+          "edits": [
+            {
+              "old": "EndAt(b) == start[b] + (IF dur[b] > Timeout THEN Timeout ELSE dur[b])",
+              "new": "EndAt(b) == start[b] + dur[b]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TimeoutEnds"
+        },
+        {
+          "id": "TimeOutAtExactLength",
+          "edits": [
+            {
+              "old": "Outcome(b) == IF dur[b] > Timeout THEN",
+              "new": "Outcome(b) == IF dur[b] >= Timeout THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TimedOutOnlyWhenLonger"
+        },
+        {
+          "id": "StoppedBuildResumes",
+          "edits": [
+            {
+              "old": "Status(b) == IF stop[b] # None THEN",
+              "new": "Status(b) == IF stop[b] # None /\\ clock < EndAt(b) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalIsFinal"
+        },
+        {
+          "id": "StopFinishedBuild",
+          "edits": [
+            {
+              "old": "stop'=IF Status(b)=\"IN_PROGRESS\" THEN",
+              "new": "stop'=IF TRUE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyWhileRunning"
+        },
+        {
+          "id": "DeleteRunningBuild",
+          "edits": [
+            {
+              "old": "/\\ st[b]=\"live\" /\\ Status(b) # \"IN_PROGRESS\"",
+              "new": "/\\ st[b]=\"live\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedWasComplete"
+        },
+        {
+          "id": "ReuseNumberAfterDelete",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,start,dur,fail,stop,seen,num,next>>",
+              "new": "/\\ next'=next-1 /\\ UNCHANGED <<clock,start,dur,fail,stop,seen,num>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NumbersNeverReused"
+        },
+        {
+          "id": "SkipPostBuildAfterFailedBuild",
+          "edits": [
+            {
+              "old": "ELSE IF f=\"pre_build\" THEN {\"INSTALL\",\"PRE_BUILD\"}",
+              "new": "ELSE IF f=\"pre_build\" THEN {\"INSTALL\",\"PRE_BUILD\"} ELSE IF f=\"build\" THEN {\"INSTALL\",\"PRE_BUILD\",\"BUILD\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PostBuildAfterFailedBuild"
+        }
+      ]
     }
   ]
 }
