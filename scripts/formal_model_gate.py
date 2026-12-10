@@ -9531,6 +9531,7 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'SkipVersionNumber',
     'CommitRefusedRequest',
     'RecreateExistingApplication',
+    'CreateStartsAtTwo',
     'DeleteWithoutMatchingStamp',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {

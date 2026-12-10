@@ -8,7 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, validApplicationName, validRole} from './flink-applications.mjs';
+import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, validApplicationName, validRole} from './flink-applications.mjs';
 
 // Applications, their versions and the execution role of one application.
 // The list follows every NextToken the API returns.
@@ -42,12 +42,12 @@ export default function FlinkApplications({region, request, t}) {
     setApplications(items);
     const current = keep && items.find(item => item.ApplicationName === keep);
     setSelected(current ? current.ApplicationName : null);
-    setVersions(current ? await flinkPages(request, region, 'ListApplicationVersions', {ApplicationName: keep}, 'ApplicationVersionSummaries', signal) : []);
+    setVersions(current ? await applicationVersions(request, region, current, signal) : []);
   }, [request, region]);
   useEffect(() => {run(signal => refresh(signal, null));}, [run, refresh]);
   const choose = item => run(async signal => {
     setSelected(item.ApplicationName);
-    setVersions(await flinkPages(request, region, 'ListApplicationVersions', {ApplicationName: item.ApplicationName}, 'ApplicationVersionSummaries', signal));
+    setVersions(await applicationVersions(request, region, item, signal));
   });
   const current = applications?.find(item => item.ApplicationName === selected);
   return <SpaceBetween size="l">

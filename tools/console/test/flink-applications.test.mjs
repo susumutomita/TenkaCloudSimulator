@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, readBody, updateRole, validApplicationName, validRole} from '../src/flink-applications.mjs';
 
 // A fake request that records calls and answers from a script.
@@ -89,4 +92,115 @@ test('delete sends the create timestamp that describe reported and update sends 
   const odd = fake({DescribeApplication: () => ({body: {ApplicationDetail: {}}})});
   await assert.rejects(deleteApplication(odd.request, 'us-east-1', 'a'), /Invalid application detail/);
   await assert.rejects(updateRole(odd.request, 'us-east-1', 'a', 'arn:x'), /Invalid application detail/);
+});
+
+// The panel is compiled from its JSX and driven through a small hooks stub that
+// keeps state between renders, runs each effect once after the first render and
+// turns elements into plain trees, so selections, input changes and clicks run
+// the panel's own handlers. It is not a browser test.
+async function panel(request) {
+  const {transformSync} = createRequire(import.meta.url)('esbuild');
+  const source = readFileSync(fileURLToPath(new URL('../src/flink-applications.jsx', import.meta.url)), 'utf8');
+  const code = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
+  const helpers = await import('../src/flink-applications.mjs');
+  const slots = [];
+  const effects = [];
+  let slot = 0;
+  const react = {
+    createElement: (type, props, ...children) => ({type, props: {...props, children: children.flat()}}),
+    Fragment: 'fragment',
+    useState(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = initial;
+      return [slots[at], next => { slots[at] = typeof next === 'function' ? next(slots[at]) : next; }];
+    },
+    useRef(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = {current: initial};
+      return slots[at];
+    },
+    useCallback: callback => callback,
+    useEffect(effect) {
+      const at = slot++;
+      if (!(at in slots)) { slots[at] = true; effects.push(effect); }
+    },
+  };
+  const module = {exports: {}};
+  Function('require', 'module', 'exports', code)(name => {
+    if (name === 'react') return react;
+    if (name === './flink-applications.mjs') return helpers;
+    assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
+    return {__esModule: true, default: name.split('/').pop()};
+  }, module, module.exports);
+  const render = () => { slot = 0; return module.exports.default({region: 'us-east-1', request, t: english => english}); };
+  const find = (node, match, out = []) => {
+    if (Array.isArray(node)) node.forEach(item => find(item, match, out));
+    else if (node && typeof node === 'object') {
+      if (match(node)) out.push(node);
+      for (const key of ['children', 'header', 'empty']) find(node.props?.[key], match, out);
+    }
+    return out;
+  };
+  const label = node => node.props.children.filter(item => typeof item === 'string').join('');
+  const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+  render();
+  effects.splice(0).forEach(effect => effect());
+  await settle();
+  return {
+    alerts: () => find(render(), node => node.type === 'alert').map(node => ({type: node.props.type, message: label(node)})),
+    versions: () => find(render(), node => node.type === 'div').map(label).find(text => text.startsWith('Versions of ')),
+    async select(name) {
+      const table = find(render(), node => node.type === 'table')[0];
+      table.props.onSelectionChange({detail: {selectedItems: [table.props.items.find(item => item.ApplicationName === name)]}});
+      await settle();
+    },
+    async type(fieldLabel, value) {
+      const field = find(render(), node => node.type === 'form-field' && node.props.label === fieldLabel)[0];
+      find(field, node => node.type === 'input')[0].props.onChange({detail: {value}});
+      await settle();
+    },
+    async click(name) {
+      const button = find(render(), node => node.type === 'button').find(node => label(node) === name);
+      assert.ok(button && !button.props.disabled, name);
+      button.props.onClick();
+      await settle();
+    },
+  };
+}
+
+test('a stored SQL application shows no versions and no error alert, also after its role is updated', async () => {
+  const sent = [];
+  const applications = [
+    {ApplicationName: 'legacy', RuntimeEnvironment: 'SQL-1_0', ApplicationStatus: 'READY', ApplicationVersionId: 1},
+    {ApplicationName: 'stream', RuntimeEnvironment: 'FLINK-1_20', ApplicationStatus: 'READY', ApplicationVersionId: 1},
+  ];
+  const request = async (_path, init) => {
+    const operation = init.headers['X-Amz-Target'].split('.')[1];
+    const input = JSON.parse(init.body);
+    sent.push(operation + ' ' + (input.ApplicationName ?? ''));
+    const answer = {
+      ListApplications: () => ({body: {ApplicationSummaries: applications}}),
+      // What the simulator answers for a SQL application.
+      ListApplicationVersions: () => input.ApplicationName === 'legacy'
+        ? {status: 400, body: {__type: 'UnsupportedOperationException', message: 'Application versions are supported only for Managed Service for Apache Flink, not for the SQL runtime SQL-1_0.'}}
+        : {body: {ApplicationVersionSummaries: [{ApplicationVersionId: 1, ApplicationStatus: 'READY'}]}},
+      DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationVersionId: 1, CreateTimestamp: 1}}}),
+      UpdateApplication: () => ({body: {ApplicationDetail: {ApplicationVersionId: 2}}}),
+    }[operation]();
+    return {ok: (answer.status ?? 200) < 400, status: answer.status ?? 200, text: async () => JSON.stringify(answer.body)};
+  };
+  const ui = await panel(request);
+  assert.deepEqual(sent.splice(0), ['ListApplications ']);
+  await ui.select('legacy');
+  assert.deepEqual(ui.alerts(), []);
+  assert.equal(ui.versions(), 'Versions of legacy: -');
+  await ui.type('New execution role ARN (creates a new version)', 'arn:aws:iam::000000000000:role/new');
+  await ui.click('Update role');
+  assert.deepEqual(ui.alerts(), [{type: 'success', message: 'Version created'}]);
+  assert.equal(ui.versions(), 'Versions of legacy: -');
+  assert.deepEqual(sent.splice(0), ['DescribeApplication legacy', 'UpdateApplication legacy', 'ListApplications ']);
+  await ui.select('stream');
+  assert.deepEqual(ui.alerts(), []);
+  assert.equal(ui.versions(), 'Versions of stream: 1');
+  assert.deepEqual(sent.splice(0), ['ListApplicationVersions stream']);
 });

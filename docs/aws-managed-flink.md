@@ -37,7 +37,7 @@ Limits: 100 applications per Region in an account is documented on the quotas pa
 
 ## Not verified
 
-- The state table of `StartApplication`, `StopApplication` and updates of a running application, the legacy snapshot quota and an applications-per-Region quota were not found in the pages read (the API reference, the developer guide on snapshots, and the quotas page), so none is modeled or invented.
+- The state table of `StartApplication`, `StopApplication` and updates of a running application and the legacy snapshot quota were not found in the pages read (the API reference, the developer guide on snapshots, and the quotas page), so neither is modeled or invented. The applications-per-Region quota is on the quotas page (see Limits above); only the exception for exceeding it is unverified.
 - The Flink runtime upgrade paths, the runtime and mode pairing, and the order of the two list operations.
 - The wording and the exact exception of several refusals (see the table).
 - Whether an `UpdateApplication` that changes nothing (only `CurrentApplicationVersionId`, or a `RuntimeEnvironmentUpdate` equal to the stored runtime) creates a version. The API reference says each update creates one, so the simulator creates it; the no-change case is not documented.

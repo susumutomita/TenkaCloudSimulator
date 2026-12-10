@@ -616,6 +616,29 @@ func TestFlinkRetainsTheSimulatorLimits(t *testing.T) {
 	expect(t, f.send("ap-northeast-1", "UpdateApplication", map[string]any{"ApplicationName": "versions", "CurrentApplicationVersionId": flinkMaxVersions}), 400, "LimitExceededException")
 }
 
+// The quotas page documents 100 applications per Region in an account. The
+// count is written out here, not taken from flinkMaxApplications, so a changed
+// constant fails this test.
+func TestFlinkAllowsExactlyTheDocumentedHundredApplicationsPerRegion(t *testing.T) {
+	f := newFlinkTest(t)
+	for i := 1; i <= 99; i++ {
+		expect(t, f.create(fmt.Sprintf("app%03d", i), nil), 200, "")
+	}
+	expect(t, f.create("app100", nil), 200, "")
+	before := f.dump()
+	refused := f.create("app101", nil)
+	expect(t, refused, 400, "LimitExceededException")
+	if !strings.Contains(refused.raw, "at most 100 Managed Service for Apache Flink applications per Region") {
+		t.Fatalf("the refusal must name the documented quota: %s", refused.raw)
+	}
+	if f.dump() != before {
+		t.Fatal("the refused 101st create changed state")
+	}
+	if n := f.count("aws_flink_applications"); n != 100 {
+		t.Fatalf("want 100 stored applications, found %d", n)
+	}
+}
+
 func TestFlinkDamagedRowsAreReportedAndLeftAlone(t *testing.T) {
 	f := newFlinkTest(t)
 	expect(t, f.create("fine", nil), 200, "")

@@ -54127,6 +54127,22 @@
           "expect_invariant": "CreateStartsAtOne"
         },
         {
+          "id": "CreateStartsAtTwo",
+          "edits": [
+            {
+              "old": "nextVer == CASE k=\"create\" -> 1 [] k=\"update\"",
+              "new": "nextVer == CASE k=\"create\" -> 2 [] k=\"update\"",
+              "count": 1
+            },
+            {
+              "old": "nextHist == CASE k=\"create\" -> {1} [] k=\"update\"",
+              "new": "nextHist == CASE k=\"create\" -> {1,2} [] k=\"update\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateStartsAtOne"
+        },
+        {
           "id": "DeleteWithoutMatchingStamp",
           "edits": [
             {

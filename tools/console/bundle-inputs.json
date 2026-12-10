@@ -38988,12 +38988,12 @@
       "format": "esm"
     },
     "src/flink-applications.mjs": {
-      "bytes": 4740,
+      "bytes": 5353,
       "imports": [],
       "format": "esm"
     },
     "src/flink-applications.jsx": {
-      "bytes": 7734,
+      "bytes": 7606,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43328,7 +43328,7 @@
       "cssBundle": "../../internal/server/web/app.css",
       "inputs": {
         "node_modules/react/cjs/react.production.js": {
-          "bytesInOutput": 8055
+          "bytesInOutput": 8058
         },
         "node_modules/react/index.js": {
           "bytesInOutput": 54
@@ -46847,10 +46847,10 @@
           "bytesInOutput": 711
         },
         "src/flink-applications.jsx": {
-          "bytesInOutput": 5842
+          "bytesInOutput": 5678
         },
         "src/flink-applications.mjs": {
-          "bytesInOutput": 2425
+          "bytesInOutput": 2647
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -47132,7 +47132,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3686629
+      "bytes": 3686690
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

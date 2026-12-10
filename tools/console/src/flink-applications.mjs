@@ -62,6 +62,18 @@ export async function flinkPages(request, region, operation, input, member, sign
   throw Error(operation + ' did not finish within ' + maxPages + ' pages.');
 }
 
+// The API refuses the version operations for a stored SQL application (the
+// model serves them for Managed Service for Apache Flink only), so such an
+// application shows no versions instead of an error.
+export function listsVersions(application) {
+  return !String(application?.RuntimeEnvironment ?? '').startsWith('SQL-');
+}
+
+export async function applicationVersions(request, region, application, signal) {
+  if (!listsVersions(application)) return [];
+  return flinkPages(request, region, 'ListApplicationVersions', {ApplicationName: application.ApplicationName}, 'ApplicationVersionSummaries', signal);
+}
+
 export function createInput(name, runtime, role) {
   if (!validApplicationName(name)) throw Error('Invalid application name.');
   if (!flinkRuntimes.includes(runtime)) throw Error('Unknown runtime.');

@@ -302,7 +302,7 @@ func (q *request) flinkCreate() (map[string]any, error) {
 			return err
 		}
 		if count >= flinkMaxApplications {
-			return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("The simulator holds at most %d applications per Region.", flinkMaxApplications)}
+			return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("An account can have at most %d Managed Service for Apache Flink applications per Region (the documented quota).", flinkMaxApplications)}
 		}
 		seq, err := nextSeq(tx)
 		if err != nil {
