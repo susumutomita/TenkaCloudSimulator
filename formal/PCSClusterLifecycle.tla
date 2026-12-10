@@ -22,7 +22,10 @@ Request(valid,nextCl,nextGrp,nextUpd) ==
   /\ grp'=IF valid THEN nextGrp ELSE grp
   /\ upd'=IF valid THEN nextUpd ELSE upd
 
-\* Only one cluster of a Region can be CREATING.
+\* Only one cluster of a Region can be CREATING. The clusters here are rows of
+\* the current release; rows an earlier release stored are not modeled. Such a
+\* row reads CREATING, admits nothing and does not count, so it can coexist with
+\* a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation).
 CreateCluster(k) ==
   Request(cl[k]="absent" /\ Creating={}, [cl EXCEPT ![k]="CREATING"], grp, upd)
 
