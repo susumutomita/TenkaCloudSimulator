@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -247,15 +248,135 @@ func TestServerlessRepositoryVersionsAuthorizationRestartAndCleanup(t *testing.T
 	if got["semanticVersion"] != "1.0.0" || got["creationTime"] != "2026-11-06T12:00:00Z" {
 		t.Fatalf("after restart %v", got)
 	}
-	// A second Region holds its own application of the same name.
-	b := h.binding("serverlessrepo")
-	_ = b
+	// A second Region holds its own application of the same name, and its
+	// page token is refused in the first Region.
+	tokyo := "/applications/" + compute3EscapeARN("arn:aws:serverlessrepo:ap-northeast-1:000000000000:applications/versioned")
+	expect(t, h.in("ap-northeast-1", "serverlessrepo", "POST", "/applications", map[string]any{"name": "versioned", "author": "a", "description": "d", "semanticVersion": "1.0.0", "templateBody": ok["templateBody"]}), 201, "")
+	expect(t, h.in("ap-northeast-1", "serverlessrepo", "PUT", tokyo+"/versions/1.1.0", ok), 201, "")
+	page := h.in("ap-northeast-1", "serverlessrepo", "GET", tokyo+"/versions?maxItems=1", nil)
+	expect(t, page, 200, "")
+	token := str(page.body["nextToken"])
+	if token == "" {
+		t.Fatalf("first page %v", page.body)
+	}
+	expect(t, h.rest("serverlessrepo", "GET", sarPath("/versions?nextToken="+token), nil), 400, "BadRequestException")
 	expect(t, h.rest("serverlessrepo", "DELETE", sarPath(""), nil), 204, "")
-	_ = h.db.QueryRow("SELECT count(*) FROM aws_sar_versions").Scan(&n)
+	_ = h.db.QueryRow("SELECT count(*) FROM aws_sar_versions WHERE application=?", sarApp).Scan(&n)
 	if n != 0 {
 		t.Fatalf("deleting the application left %d versions", n)
 	}
 	expect(t, h.rest("serverlessrepo", "GET", sarPath("/versions"), nil), 404, "NotFoundException")
+	kept := h.in("ap-northeast-1", "serverlessrepo", "GET", tokyo+"/versions?nextToken="+token, nil)
+	expect(t, kept, 200, "")
+	if got := kept.body["versions"].([]any); len(got) != 1 || got[0].(map[string]any)["semanticVersion"] != "1.1.0" {
+		t.Fatalf("the other Region's versions after the delete: %v", kept.body)
+	}
+}
+
+func TestServerlessRepositoryVersionOfAnApplicationDeletedMeanwhileIsRefused(t *testing.T) {
+	h := sarHarness(t)
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "serverlessrepo:CreateApplicationVersion" {
+			// A DeleteApplication commits after the lookup found the application.
+			if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE arn=?", sarApp); err != nil {
+				return "", err
+			}
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	r := h.rest("serverlessrepo", "PUT", sarPath("/versions/2.0.0"), map[string]any{"templateBody": `{"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`})
+	expect(t, r, 400, "BadRequestException")
+	if !strings.Contains(r.raw, "does not exist") {
+		t.Fatalf("refusal %s", r.raw)
+	}
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_sar_versions").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("versions after the delete: %d %v", n, err)
+	}
+}
+
+func TestServerlessRepositoryParameterBoundsAre32BitIntegers(t *testing.T) {
+	h := sarHarness(t)
+	template := func(bounds string) map[string]any {
+		return map[string]any{"templateBody": `{"Parameters":{"P":{"Type":"Number",` + bounds + `}},"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`}
+	}
+	for _, bounds := range []string{`"MaxValue":9007199254740993`, `"MaxValue":2147483648`, `"MinValue":-2147483649`, `"MaxLength":"4294967296"`} {
+		expect(t, h.rest("serverlessrepo", "PUT", sarPath("/versions/7.0.0"), template(bounds)), 400, "BadRequestException")
+	}
+	check := func(stage string, version map[string]any) {
+		p := version["parameterDefinitions"].([]any)[0].(map[string]any)
+		if fmt.Sprint(p["minValue"]) != "-2147483648" || fmt.Sprint(p["maxValue"]) != "2147483647" {
+			t.Fatalf("%s: %v", stage, p)
+		}
+	}
+	created := h.rest("serverlessrepo", "PUT", sarPath("/versions/7.0.0"), template(`"MinValue":-2147483648,"MaxValue":2147483647`))
+	expect(t, created, 201, "")
+	check("created", created.body)
+	got := h.rest("serverlessrepo", "GET", sarPath("?semanticVersion=7.0.0"), nil)
+	expect(t, got, 200, "")
+	check("read", got.body["version"].(map[string]any))
+}
+
+func TestServerlessRepositoryLengthsCountCharacters(t *testing.T) {
+	h := sarHarness(t)
+	ok := `{"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`
+	// 24 ASCII characters and 1,000 two-byte characters: 1,024 characters in 2,024 bytes.
+	url := "https://example.invalid/" + strings.Repeat("é", 1000)
+	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/versions/8.0.0"), map[string]any{"templateBody": ok, "sourceCodeUrl": url + "é"}), 400, "BadRequestException")
+	created := h.rest("serverlessrepo", "PUT", sarPath("/versions/8.0.0"), map[string]any{"templateBody": ok, "sourceCodeUrl": url})
+	expect(t, created, 201, "")
+	if created.body["sourceCodeUrl"] != url {
+		t.Fatalf("source code URL %v", created.body["sourceCodeUrl"])
+	}
+	described := func(description string) map[string]any {
+		return map[string]any{"templateBody": `{"Parameters":{"P":{"Type":"String","Description":"` + description + `"}},"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`}
+	}
+	// 4,000 three-byte characters are 12,000 bytes.
+	text := strings.Repeat("あ", 4000)
+	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/versions/9.0.0"), described(text+"あ")), 400, "BadRequestException")
+	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/versions/9.0.0"), described(text)), 201, "")
+	got := h.rest("serverlessrepo", "GET", sarPath("?semanticVersion=9.0.0"), nil).body["version"].(map[string]any)
+	if got["parameterDefinitions"].([]any)[0].(map[string]any)["description"] != text {
+		t.Fatalf("description not kept: %v", got["parameterDefinitions"])
+	}
+}
+
+func TestServerlessRepositoryVersionStorageFaults(t *testing.T) {
+	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+	ok := `{"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`
+	calls := map[string]func(h *harness) reply{
+		"CreateApplicationVersion": func(h *harness) reply {
+			return h.rest("serverlessrepo", "PUT", sarPath("/versions/2.0.0"), map[string]any{"templateBody": ok, "sourceCodeUrl": "https://example.invalid/s"})
+		},
+		"CreateApplication": func(h *harness) reply {
+			return h.rest("serverlessrepo", "POST", "/applications", map[string]any{"name": "second", "author": "a", "description": "d", "semanticVersion": "1.0.0", "templateBody": ok})
+		},
+	}
+	for name, call := range calls {
+		for label, mode := range map[string]faultMode{"atomic": faultAtomic, "recover": faultRecover} {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				sweepFaultsMode(t, mode, func(t *testing.T, db *sql.DB) func(context.Context) error {
+					h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: now}
+					engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{serverlessRepo})
+					if err != nil {
+						t.Fatal(err)
+					}
+					h.engine = engine
+					expect(t, h.rest("serverlessrepo", "POST", "/applications", map[string]any{"name": "versioned", "author": "a", "description": "d", "semanticVersion": "1.0.0", "templateBody": ok}), 201, "")
+					return func(context.Context) error {
+						r := call(h)
+						if r.status == 201 {
+							return nil
+						}
+						if r.status != 500 {
+							t.Fatalf("storage fault misreported: %d %s", r.status, r.raw)
+						}
+						return fmt.Errorf("%s: %s", name, r.raw)
+					}
+				})
+			})
+		}
+	}
 }
 
 func TestServerlessRepositoryUnboundOperationsStay501(t *testing.T) {

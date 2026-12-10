@@ -39,7 +39,7 @@ const (
 	sarMaxParameters          = 200
 	sarMaxResources           = 500
 	sarMaxDepth               = 64
-	sarSourceURLBytes         = 1024
+	sarSourceURLChars         = 1024
 	sarSemverBytes            = 255
 )
 
@@ -91,8 +91,8 @@ func sarPackaged(input map[string]any, versionMember bool) (*sarTemplate, error)
 	if len(version) > sarSemverBytes || !sarSemver.MatchString(version) {
 		return nil, invalid("SemanticVersion must be a semantic version (major.minor.patch with an optional pre-release) of at most %d characters; build metadata is not supported.", sarSemverBytes)
 	}
-	if url, sent := input["SourceCodeUrl"].(string); sent && (url == "" || len(url) > sarSourceURLBytes || !utf8.ValidString(url)) {
-		return nil, invalid("SourceCodeUrl must be 1 to %d characters.", sarSourceURLBytes)
+	if url, sent := input["SourceCodeUrl"].(string); sent && (url == "" || !utf8.ValidString(url) || utf8.RuneCountInString(url) > sarSourceURLChars) {
+		return nil, invalid("SourceCodeUrl must be 1 to %d characters.", sarSourceURLChars)
 	}
 	return sarParseTemplate(body)
 }
@@ -247,8 +247,8 @@ func sarParameter(name string, node *yaml.Node) (map[string]any, error) {
 			return "", false, nil
 		}
 		value, ok := sarScalar(entry)
-		if !ok || len(value) > max {
-			return "", false, invalid("%s of parameter %s must be text of at most %d bytes.", key, name, max)
+		if !ok || utf8.RuneCountInString(value) > max {
+			return "", false, invalid("%s of parameter %s must be text of at most %d characters.", key, name, max)
 		}
 		return value, true, nil
 	}
@@ -257,10 +257,11 @@ func sarParameter(name string, node *yaml.Node) (map[string]any, error) {
 		if !sent {
 			return 0, false, nil
 		}
+		// The model's __integer is 32 bits; a wider value could not be read back.
 		value, ok := sarScalar(entry)
-		n, err := strconv.ParseInt(value, 10, 64)
+		n, err := strconv.ParseInt(value, 10, 32)
 		if !ok || err != nil {
-			return 0, false, invalid("%s of parameter %s must be a whole number.", key, name)
+			return 0, false, invalid("%s of parameter %s must be a whole number from -2147483648 to 2147483647.", key, name)
 		}
 		return n, true, nil
 	}
@@ -557,6 +558,15 @@ func sarCreateVersion(q *request) (map[string]any, error) {
 	}
 	var v sarVersion
 	if err := q.commit(func(tx *sql.Tx) error {
+		// A DeleteApplication that committed after the lookup leaves nothing to
+		// attach the version to: answer as for an unknown application.
+		var present int
+		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_resources WHERE arn=?", r.ARN).Scan(&present); err != nil {
+			return err
+		}
+		if present == 0 {
+			return q.missingResource("application", r.ARN, "The application "+r.ARN+" does not exist.")
+		}
 		var inserted error
 		v, inserted = q.sarInsert(tx, r.ARN, t)
 		return inserted
@@ -576,9 +586,6 @@ func sarListVersions(q *request) (map[string]any, error) {
 	}
 	limit := 100
 	if n, sent := q.input["MaxItems"].(int64); sent {
-		if n < 1 || n > 100 {
-			return nil, invalid("MaxItems must be 1 to 100.")
-		}
 		limit = int(n)
 	}
 	after := int64(0)
