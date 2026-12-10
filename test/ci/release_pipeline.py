@@ -151,19 +151,75 @@ class TagTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_go_security_patch_pin_is_consistent(self):
-        for name, count in [('ci.yml', 9), ('release.yml', 1)]:
+        for name, count in [('ci.yml', 10), ('release.yml', 1)]:
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
             self.assertEqual(pins, ["go-version: '1.26.11'"] * count)
 
-    def test_ssm_browser_remains_an_independent_required_sandbox_gate(self):
+    FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
+    HEAVY_JOBS = ('console-acceptance', 'go-test', 'platform-audit', 'ssm-documents-browser')
+    QUICK_JOBS = ('checks', 'go-static')
+
+    def gate_script(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        step = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1]
+        body = step.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+        return '\n'.join(line[10:] for line in body.splitlines())
+
+    def gate(self, full, **results):
+        env = {'PATH': os.environ['PATH'], 'FULL_RUN': full}
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            env[job.upper().replace('-', '_')] = results.get(job.replace('-', '_'), 'success')
+        return subprocess.run(['bash', '-e', '-c', self.gate_script()], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).returncode
+
+    def test_pull_requests_and_main_run_only_the_quick_jobs(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        for name in self.HEAVY_JOBS + ('e2e',):
+            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
+            self.assertEqual([line for line in head.splitlines() if line.startswith('    if:')],
+                             ['    if: ' + self.FULL_RUN], name)
+        for name in self.QUICK_JOBS:
+            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
+            self.assertNotIn('if:', head, name)
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        self.assertIn('    needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]\n'
+                      '    if: always()\n', final)
+        self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', final)
+
+    def test_gate_requires_the_quick_jobs_and_skipped_heavy_jobs_outside_full_runs(self):
+        skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
+        self.assertEqual(self.gate('false', **skipped), 0)
+        for job in self.QUICK_JOBS:
+            for result in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
+        for job in self.HEAVY_JOBS:
+            for result in ('failure', 'cancelled', 'success', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
+
+    def test_gate_requires_every_job_in_a_full_run(self):
+        self.assertEqual(self.gate('true'), 0)
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            for result in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('true', **{job.replace('-', '_'): result}), 0)
+        skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
+        for full in ('', 'True', '1'):
+            with self.subTest(full=full):
+                self.assertNotEqual(self.gate(full), 0)
+                self.assertNotEqual(self.gate(full, **skipped), 0)
+
+    def test_ssm_browser_remains_an_independent_sandbox_gate_of_full_runs(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         job = workflow.split('\n  ssm-documents-browser:\n', 1)[1].split('\n  ci:\n', 1)[0]
         final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
         fixture = (ROOT / 'test/e2e/ssm_documents_console.py').read_text()
         self.assertIn('    runs-on: ubuntu-22.04\n', job)
-        self.assertNotIn('    if:', job)
+        self.assertEqual([line for line in job.splitlines() if 'if:' in line], ['    if: ' + self.FULL_RUN])
         self.assertNotIn('continue-on-error:', job)
         self.assertNotIn('sysctl', job)
         self.assertNotIn('apparmor', job)
@@ -172,9 +228,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count('test/e2e/ssm_documents_console.py'), 1)
         self.assertIn('chromium_sandbox=True', fixture)
         self.assertNotIn('--no-sandbox', fixture)
-        self.assertIn('needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]', final)
         self.assertIn('SSM_DOCUMENTS_BROWSER: ${{ needs.ssm-documents-browser.result }}', final)
-        self.assertIn('test "$SSM_DOCUMENTS_BROWSER" = success', final)
+        self.assertIn('require ssm-documents-browser "$SSM_DOCUMENTS_BROWSER" "$heavy"', final)
 
     def test_release_publication_retains_all_gates_and_draft_first(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
