@@ -38360,6 +38360,62 @@
       ],
       "format": "esm"
     },
+    "src/security-ir-cases.mjs": {
+      "bytes": 2256,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/security-ir-cases.jsx": {
+      "bytes": 4653,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "src/security-ir-cases.mjs",
+          "kind": "import-statement",
+          "original": "./security-ir-cases.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/glacier-jobs.mjs": {
       "bytes": 6752,
       "imports": [],
@@ -39164,7 +39220,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 75707,
+      "bytes": 76415,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39280,6 +39336,16 @@
           "path": "src/cloud9-memberships.jsx",
           "kind": "import-statement",
           "original": "./cloud9-memberships.jsx"
+        },
+        {
+          "path": "src/security-ir-cases.jsx",
+          "kind": "import-statement",
+          "original": "./security-ir-cases.jsx"
+        },
+        {
+          "path": "src/security-ir-cases.mjs",
+          "kind": "import-statement",
+          "original": "./security-ir-cases.mjs"
         },
         {
           "path": "src/glacier-jobs.jsx",
@@ -41161,7 +41227,7 @@
           "bytesInOutput": 4568
         },
         "node_modules/@cloudscape-design/components/alert/index.js": {
-          "bytesInOutput": 167
+          "bytesInOutput": 170
         },
         "node_modules/@cloudscape-design/components/alert/internal-do-not-use-core.js": {
           "bytesInOutput": 1999
@@ -41683,7 +41749,7 @@
           "bytesInOutput": 316
         },
         "node_modules/@cloudscape-design/components/box/internal.js": {
-          "bytesInOutput": 1117
+          "bytesInOutput": 1122
         },
         "node_modules/@cloudscape-design/components/box/styles.scoped.css": {
           "bytesInOutput": 0
@@ -44488,7 +44554,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 52813
+          "bytesInOutput": 53185
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44573,6 +44639,12 @@
         },
         "src/cloud9-memberships.mjs": {
           "bytesInOutput": 1076
+        },
+        "src/security-ir-cases.jsx": {
+          "bytesInOutput": 3577
+        },
+        "src/security-ir-cases.mjs": {
+          "bytesInOutput": 1434
         },
         "src/glacier-jobs.jsx": {
           "bytesInOutput": 6224
@@ -44746,7 +44818,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3482691
+      "bytes": 3488082
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
