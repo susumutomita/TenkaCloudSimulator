@@ -9,9 +9,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {STORAGE_CLASSES, active, call, executionInput, executionRow, listAll, locationBody, storeToken, taskBody} from './datasync-transfers.mjs';
-
-const PAGE = 10;
+import {STORAGE_CLASSES, acceptPage, active, call, emptyView, executionRow, listAll, locationBody, pageRequest, switchTask, taskBody} from './datasync-transfers.mjs';
 
 // S3 locations, tasks and task executions on the native DataSync API. Every
 // list is read from the API (the generic catalog view leaves native lists
@@ -20,10 +18,11 @@ export default function DataSyncTransfers({region, request, onPending}) {
   const {t} = useLocale();
   const [locations, setLocations] = useState([]);
   const [tasks, setTasks] = useState([]);
-  const [task, setTask] = useState('');
-  const [executions, setExecutions] = useState([]);
-  const [tokens, setTokens] = useState([undefined]);
-  const [page, setPage] = useState(0);
+  // The open task, its execution rows and page tokens change together.
+  const [view, setView] = useState(emptyView);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const {task, rows: executions, tokens, page} = view;
   const [selected, setSelected] = useState([]);
   const [location, setLocation] = useState({bucket: '', subdirectory: '', role: '', storageClass: 'STANDARD'});
   const [draft, setDraft] = useState({source: '', destination: '', name: '', excludes: ''});
@@ -54,14 +53,22 @@ export default function DataSyncTransfers({region, request, onPending}) {
     setTasks(await listAll(request, region, 'ListTasks', 'Tasks', signal));
   }, [request, region]);
 
-  const loadExecutions = useCallback(async (taskArn, index, known, signal) => {
-    const body = await call(request, region, 'ListTaskExecutions', executionInput(taskArn, known, index, PAGE), signal);
+  // Loads one page for the given view; the result is dropped if the open
+  // task changed meanwhile.
+  const loadPage = useCallback(async (target, index, signal) => {
+    const pending = pageRequest(target, index);
+    const body = await call(request, region, 'ListTaskExecutions', pending.input, signal);
     const rows = [];
     for (const entry of body.TaskExecutions || []) {
       rows.push(executionRow(entry.TaskExecutionArn, await call(request, region, 'DescribeTaskExecution', {TaskExecutionArn: entry.TaskExecutionArn}, signal)));
     }
-    setTokens(storeToken(known, index, body.NextToken)); setPage(index); setExecutions(rows); setSelected([]);
+    setView(v => acceptPage(v, pending, body.NextToken, rows)); setSelected([]);
   }, [request, region]);
+  const open = useCallback((arn, signal) => {
+    const next = switchTask(viewRef.current, arn);
+    viewRef.current = next; setView(next); setSelected([]);
+    return arn ? loadPage(next, 0, signal) : Promise.resolve();
+  }, [loadPage]);
 
   useEffect(() => { work(loadLists); }, [work, loadLists]);
 
@@ -88,25 +95,24 @@ export default function DataSyncTransfers({region, request, onPending}) {
     work(async signal => {
       const out = await call(request, region, 'CreateTask', parsed.body, signal);
       await loadLists(signal);
-      setTask(out.TaskArn);
-      await loadExecutions(out.TaskArn, 0, [undefined], signal);
+      await open(out.TaskArn, signal);
       setFeedback({type: 'success', message: t('Created task ', 'タスクを作成しました: ') + out.TaskArn});
     });
   };
-  const openTask = arn => work(async signal => { setTask(arn); await loadExecutions(arn, 0, [undefined], signal); });
+  const openTask = arn => work(signal => open(arn, signal));
   const startExecution = () => work(async signal => {
     const out = await call(request, region, 'StartTaskExecution', {TaskArn: task}, signal);
-    await loadExecutions(task, 0, [undefined], signal);
+    await loadPage(viewRef.current, 0, signal);
     await loadLists(signal);
     setFeedback({type: 'success', message: t('Started ', '開始しました: ') + out.TaskExecutionArn});
   });
   const cancelExecution = arn => work(async signal => {
     await call(request, region, 'CancelTaskExecution', {TaskExecutionArn: arn}, signal);
-    await loadExecutions(task, page, tokens, signal);
+    await loadPage(viewRef.current, viewRef.current.page, signal);
   });
   const deleteTask = () => work(async signal => {
     await call(request, region, 'DeleteTask', {TaskArn: task}, signal);
-    setTask(''); setExecutions([]); setTokens([undefined]); setPage(0);
+    await open('', signal);
     await loadLists(signal);
   });
 
@@ -151,11 +157,11 @@ export default function DataSyncTransfers({region, request, onPending}) {
         header={<Header variant="h3" description={<code style={{overflowWrap: 'anywhere'}}>{task}</code>} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button variant="primary" disabled={busy} onClick={startExecution}>{t('Start execution', '実行を開始')}</Button>
           <Button disabled={busy || !selected[0] || !active(selected[0].status)} onClick={() => cancelExecution(selected[0].arn)}>{t('Cancel execution', '実行をキャンセル')}</Button>
-          <Button disabled={busy} onClick={() => work(signal => loadExecutions(task, page, tokens, signal))}>{t('Reload', '再読み込み')}</Button>
+          <Button disabled={busy} onClick={() => work(signal => loadPage(viewRef.current, viewRef.current.page, signal))}>{t('Reload', '再読み込み')}</Button>
           <Button disabled={busy} onClick={deleteTask}>{t('Delete task', 'タスクを削除')}</Button></SpaceBetween>}>{t('Task executions', 'タスク実行')}</Header>}
         footer={<SpaceBetween direction="horizontal" size="xs">
-          <Button disabled={busy || page === 0} onClick={() => work(signal => loadExecutions(task, page - 1, tokens, signal))}>{t('Previous page', '前のページ')}</Button>
-          <Button disabled={busy || !tokens[page + 1]} onClick={() => work(signal => loadExecutions(task, page + 1, tokens, signal))}>{t('Next page', '次のページ')}</Button></SpaceBetween>}
+          <Button disabled={busy || page === 0} onClick={() => work(signal => loadPage(viewRef.current, viewRef.current.page - 1, signal))}>{t('Previous page', '前のページ')}</Button>
+          <Button disabled={busy || !tokens[page + 1]} onClick={() => work(signal => loadPage(viewRef.current, viewRef.current.page + 1, signal))}>{t('Next page', '次のページ')}</Button></SpaceBetween>}
         columnDefinitions={[
           {id: 'id', header: t('Execution', '実行'), minWidth: 190, cell: r => <code>{r.arn.split('/').pop()}</code>},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 110, cell: r => r.status},

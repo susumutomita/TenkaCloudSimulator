@@ -72,6 +72,28 @@ export function storeToken(tokens, index, next) {
   return out;
 }
 
+// The open task and its execution pages. epoch grows on every task change,
+// so a response requested for another task (or before a change) is dropped.
+export const EXECUTION_PAGE = 10;
+export const emptyView = Object.freeze({task: '', rows: [], tokens: [undefined], page: 0, epoch: 0});
+
+// Opening, creating or deleting a task drops the previous task's rows and
+// page tokens at once; nothing of it can be shown or sent with the new task.
+export function switchTask(view, task) {
+  return {task, rows: [], tokens: [undefined], page: 0, epoch: view.epoch + 1};
+}
+
+// The request for one page of the view's task, bound to the view's epoch.
+export function pageRequest(view, index) {
+  return {task: view.task, epoch: view.epoch, index, input: executionInput(view.task, view.tokens, index, EXECUTION_PAGE)};
+}
+
+// Applies a page response only to the view it was requested for.
+export function acceptPage(view, request, nextToken, rows) {
+  if (view.epoch !== request.epoch || view.task !== request.task) return view;
+  return {...view, rows, page: request.index, tokens: storeToken(view.tokens, request.index, nextToken)};
+}
+
 // Seconds since the epoch (JSON 1.1 timestamps) to an ISO string.
 export function when(seconds) {
   return typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : '';

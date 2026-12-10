@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1cdc9b84cd235fbb694b093d0a5d718d5a54a3418287e321d6484fcb36855524",
+      "sha256": "a1f79377eb5d303badc8a4485669540f1838921269e7a510534fcb645af61f2e",
       "disposition": "documentation",
       "reason": "Regenerated service table row for AWS DataSync from its reviewed specification and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-datasync.md",
-      "sha256": "234e03572a3152464360be561360e112e128c2a94ea68a18642725f31cf45971",
+      "sha256": "351c50e11b76e1c52868f9af10f28f41960bc4801c383be4d34e5668cf44116d",
       "disposition": "documentation",
       "reason": "New page: operations with official links and IAM checks, location, task, filter and execution rules, simulator choices, error codes, dependencies, discontinued features and how the tests run.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b748626b84714b48e3d9ad62cc662ff6228b58df90123452975e55c4306a667f",
+      "sha256": "7012f2c36581b6c563097851c760f6176c0b84c500eb6a21dc0289048609bdc1",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph describing the DataSync S3 transfer design and its limits.",
       "models": []
@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/datasync.go",
-      "sha256": "93a587746e7cb22edd9be5b66c8bfbe39ac6b8948fc0c314615786c878f835d6",
+      "sha256": "918224dc4c69f83143fefecec5c92b141346dc15e8bdd557bbff25c3315b7d38",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -112,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/datasync_task.go",
-      "sha256": "679974c31e148bea9c5d7da7d551859aa3aabe1f39eae994b2ab10188fab2d67",
+      "sha256": "931dc5bc3067ad0851e6b163d9485bfb9efc1f7aaebcf54ac1bb35a32e640972",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/datasync_test.go",
-      "sha256": "b63802648dfaa34ea2a06b710d43cdb739468a71577bd2162a4dc9a1201a8067",
+      "sha256": "83f44775734a2684ac3847d286518567160e73620a9ebdc5a7ea4c6dc91368ac",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -2686,7 +2686,7 @@
     },
     {
       "path": "internal/aws/datasync_s3.go",
-      "sha256": "7a3de7c81076d6bb94db9eb675c534ef6a9f4dfcfc9b9a719c3e0e119086fd4d",
+      "sha256": "5a735a66a25a1d1320126f035b781e3117426c084327cd88d13df1ca8bc469df",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -2708,7 +2708,7 @@
     },
     {
       "path": "internal/aws/datasync_s3_test.go",
-      "sha256": "af4ce954f95a1037b4fc3bdcfac1e4554a3dc2c4819602dadef36abb657ceda8",
+      "sha256": "3828aed2ba98071cf8923c2f6a6d7c1dee0a602ba54e881edfe13aef5cb2ea94",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -2730,7 +2730,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/datasync.json",
-      "sha256": "fa48a0d310814548842c25ed90075fca0cea50c180189e9d11d9f5bb404be499",
+      "sha256": "ba2281af80debaf7edf2435e494b8ed599e847d86f9d37cf4fa9e92cec5da900",
       "disposition": "presentation",
       "reason": "Generated local API reference for the bound DataSync operations.",
       "models": []
@@ -4371,7 +4371,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "bb3573e0115699e4c3b288651a3173f2380d3132b0be69e5b756e50b112f1c8f",
+      "sha256": "75b5367e47747f692e84a5d19bf29c8647e448b5e77e3756b056cda914673f22",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the DataSync panel and the catalog guard. Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -5668,7 +5668,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/datasync.json",
-      "sha256": "241bc6a71a0a0a9ee4298f58df35790920d6e389ed03de384a077566f6d2be9c",
+      "sha256": "ce65f9fcc0f1cf8c9ec69f753acd4132875c81cff06253acd645516cbff69077",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -5712,7 +5712,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "aa17c08606783b77e878754f4548bc26b6286b80dd2e1cbb0bec239860ceba8c",
+      "sha256": "f0cad6b590d79ddce328e3cfe149b96eedd1b98ed20506bc49cca2696d085a4b",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests. Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -6266,7 +6266,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "68d38455df9f68fb6d33c57f413dea187dc60cbb6ed48467d4629cf909b7eb6d",
+      "sha256": "936e0478ae149b7c9b81383a752ee108b759659f43058d43d036a230155ed5e3",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs including the DataSync panel sources. Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -6829,7 +6829,7 @@
       "path": "tools/console/src/catalog.jsx",
       "sha256": "5f57c22ae6081638f05c209b6067e82acfd944e48b2c06e4171668c6886c6a80",
       "disposition": "modeled",
-      "reason": "Registers the DataSync panel for the service, and guards the delete confirmation so a catalog service without generic resources (DataSync, Polly) no longer crashes when chosen from the service list. Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
+      "reason": "Registers the DataSync panel for the service. The delete-confirmation guard for services without generic resources was already on main (#765); this change only routes DataSync to its panel. Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
         {
           "id": "ACMCertificates",
@@ -7467,7 +7467,7 @@
     },
     {
       "path": "tools/console/src/datasync-transfers.jsx",
-      "sha256": "4083e12024df4b16bfc58b16adf6e81dd4322abf96b729a27d3f0a7f63f63ec6",
+      "sha256": "478a1ed65f1977278f3b5298698d100425ca2c68a8390ed23e0842d54d9b034a",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -7489,7 +7489,7 @@
     },
     {
       "path": "tools/console/src/datasync-transfers.mjs",
-      "sha256": "e61ded80632130c4bffcee54cf55ff14604fc90e674c2ffeca7ebce8ef51669c",
+      "sha256": "80e752427684768ad07d84e66f0268c207969041617e4bc5071623e08a4ecfb5",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
@@ -7511,7 +7511,7 @@
     },
     {
       "path": "tools/console/test/datasync-transfers.test.mjs",
-      "sha256": "53d8aed010548f3d3ad7b1bd00f168338d745ad44426c08a44e3164e2f757ec4",
+      "sha256": "52e4c4df12ca7ab62565f88a3e7a00487e17a2ce6105edbb1358e5cb93142de1",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [

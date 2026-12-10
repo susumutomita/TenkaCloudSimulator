@@ -37538,12 +37538,12 @@
       "format": "esm"
     },
     "src/datasync-transfers.mjs": {
-      "bytes": 4133,
+      "bytes": 5260,
       "imports": [],
       "format": "esm"
     },
     "src/datasync-transfers.jsx": {
-      "bytes": 12587,
+      "bytes": 12842,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46879,10 +46879,10 @@
           "bytesInOutput": 1376
         },
         "src/datasync-transfers.jsx": {
-          "bytesInOutput": 9504
+          "bytesInOutput": 9599
         },
         "src/datasync-transfers.mjs": {
-          "bytesInOutput": 2121
+          "bytesInOutput": 2497
         },
         "src/savings-plans.jsx": {
           "bytesInOutput": 7706
@@ -47296,7 +47296,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3709046
+      "bytes": 3709517
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

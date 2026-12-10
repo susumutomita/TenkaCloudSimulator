@@ -49,6 +49,7 @@ var LocalDataSyncS3 = &catalog.DataSyncObjects{
 		}
 		return func(action, resource string) bool { return core.Evaluate(policy, action, resource) == "allowed" }, nil
 	},
+	Bucket: dataSyncBucket,
 	List: func(ctx context.Context, tx *sql.Tx, bucket, prefix string, limit int) ([]catalog.DataSyncObject, error) {
 		if err := dataSyncBucket(ctx, tx, bucket); err != nil {
 			return nil, err

@@ -84,6 +84,8 @@ type DataSyncObjects struct {
 	// Role resolves an existing local IAM role that trusts
 	// datasync.amazonaws.com and returns its identity policy evaluator.
 	Role func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
+	// Bucket reports ErrDataSyncBucketMissing for a bucket the store lacks.
+	Bucket func(ctx context.Context, tx *sql.Tx, bucket string) error
 	// List returns up to limit+1 current objects under prefix, ordered by key.
 	List func(ctx context.Context, tx *sql.Tx, bucket, prefix string, limit int) ([]DataSyncObject, error)
 	// Read returns the current object, or found false.
@@ -114,11 +116,11 @@ var dataSync = &Service{
 		{Name: "ListTagsForResource", Kind: Native, Handle: dsTags},
 	},
 	Bounds: []string{
-		"Only Amazon S3 locations are served, on buckets of the local S3 store: CreateLocationS3, DescribeLocationS3, UpdateLocationS3, ListLocations and DeleteLocation. S3 access point and Outposts bucket ARNs, AgentArns, and storage classes other than STANDARD and INTELLIGENT_TIERING (the classes the local store keeps) are refused with InvalidRequestException. Agents, every other location type and UpdateTaskExecution return UnknownOperationException with HTTP 501. A location that a task uses cannot be deleted (InvalidRequestException, the simulator's choice). At most 1000 locations per Region (a simulator limit; no documented quota was found).",
-		"Tasks copy between two S3 locations of the caller's Region (at most 100 tasks per Region, the documented quota). Schedule, CloudWatchLogGroupArn, a non-empty ManifestConfig or TaskReportConfig, LogLevel other than OFF, PreserveDeletedFiles REMOVE and, for Basic tasks, BytesPerSecond other than -1 are refused with InvalidRequestException, because the simulator has no scheduler, log delivery, manifest, report, deletion pass or bandwidth throttle. Enhanced tasks refuse VerifyMode POINT_IN_TIME_CONSISTENT and Mtime NONE, and Basic tasks enforce the documented Atime and Mtime pairing and refuse a prefix containing //, /./ or /../. Atime, Mtime, Uid, Gid, PosixPermissions, PreserveDevices, SecurityDescriptorCopyFlags and ObjectTags are stored and echoed and have no effect: objects of the local S3 store carry no POSIX metadata, tags or user metadata, so an execution copies the bytes and the Content-Type only.",
-		"StartTaskExecution stores a LAUNCHING execution (QUEUED behind the task's active execution when TaskQueueing is ENABLED, at most 50 queued per task, the documented quota; refused with InvalidRequestException when DISABLED, the simulator's choice). An execution runs on the first DataSync task or execution request made at least 3 seconds (the simulator's choice) after it launched, against the engine clock with no background worker; until then the destination is unchanged even when read through S3. The run lists, filters, copies and verifies in one transaction and ends SUCCESS or ERROR, so PREPARING, TRANSFERRING, VERIFYING and CANCELLING are never observed. An execution that ends in ERROR leaves the destination exactly as it was (the simulator rolls back its writes; AWS can leave partial data). CancelTaskExecution ends a LAUNCHING or QUEUED execution in ERROR with nothing written (the documentation does not state the final status of a cancelled execution) and refuses a finished one.",
-		"Each location's BucketAccessRoleArn must name an existing local IAM role that trusts datasync.amazonaws.com; its identity policy is evaluated for s3:ListBucket on the source bucket, s3:GetObject on each source object, s3:ListBucket on the destination bucket and s3:PutObject on each written object when the execution runs. Bucket policies are not evaluated. ErrorCode values in execution results (SimulatorRoleUnusable, SimulatorAccessDenied, SimulatorBucketMissing, SimulatorLimitExceeded, SimulatorStorageFull, SimulatorVerificationFailed, SimulatorCancelled) are the simulator's own, not AWS codes. Per execution at most 1000 listed source objects and 32 MiB of written bytes (simulator limits; Basic mode's documented quota is 25 million objects between AWS storage services). Executions are kept 30 days after they end (the documented history retention) and are removed with their task; a task with a LAUNCHING or QUEUED execution cannot be deleted (InvalidRequestException, the simulator's choice).",
-		"Filters are SIMPLE_PATTERN strings with |-separated, case-sensitive patterns relative to the location prefix: * matches any characters including /, a pattern also matches every object below a matching folder, \\ escapes *, | and \\, includes allow * only as the last character, and an excluded object is never transferred even when an include matches (the documentation does not define the precedence). ListLocations filters LocationType and LocationUri and ListTasks filters LocationId with Equals, NotEquals and In (LocationUri also Contains, NotContains and BeginsWith); CreationTime filters are refused because their value format is not documented. List operations return at most MaxResults items (1-100, default 100, the simulator's choice) with a NextToken bound to the operation and filters.",
+		"Only Amazon S3 locations are served, on buckets of the local S3 store: CreateLocationS3, DescribeLocationS3, UpdateLocationS3, ListLocations and DeleteLocation. CreateLocationS3 and UpdateLocationS3 refuse with InvalidRequestException, storing nothing, a bucket that does not exist and a role that does not exist or does not trust datasync.amazonaws.com (the troubleshooting guide documents creation failing for permission problems); the role's S3 policy is evaluated only when an execution runs. S3 access point and Outposts bucket ARNs, AgentArns, and storage classes other than STANDARD and INTELLIGENT_TIERING (the classes the local store keeps) are refused with InvalidRequestException. Agents, every other location type and UpdateTaskExecution return UnknownOperationException with HTTP 501. A location that a task uses cannot be deleted (InvalidRequestException, the simulator's choice). At most 1000 locations per Region (a simulator limit; no documented quota was found).",
+		"Tasks copy between two S3 locations of the caller's Region (at most 100 tasks per Region, the documented quota). Schedule, CloudWatchLogGroupArn, a non-empty ManifestConfig or TaskReportConfig, LogLevel other than OFF, PreserveDeletedFiles REMOVE and, for Basic tasks, BytesPerSecond other than -1 are refused with InvalidRequestException, because the simulator has no scheduler, log delivery, manifest, report, deletion pass or bandwidth throttle. Enhanced tasks refuse VerifyMode POINT_IN_TIME_CONSISTENT and Mtime NONE, and Basic tasks enforce the documented Atime and Mtime pairing. The S3 location guide says Basic tasks can't transfer objects whose prefix begins with / or includes //, /./ or /../ without saying how AWS reports them; Basic tasks skip such source or destination keys and count them in FilesSkipped, Enhanced tasks copy them. Atime, Mtime, Uid, Gid, PosixPermissions, PreserveDevices, SecurityDescriptorCopyFlags and ObjectTags are stored and echoed and have no effect: objects of the local S3 store carry no POSIX metadata, tags or user metadata, so an execution copies the bytes and the Content-Type only.",
+		"StartTaskExecution stores a LAUNCHING execution (QUEUED behind the task's active execution when TaskQueueing is ENABLED, at most 50 queued per task, the documented quota). AWS documents queueing for additional executions with different filters or manifests; the simulator also queues one with the same filters, and refuses with InvalidRequestException when TaskQueueing is DISABLED (both the simulator's choice). An execution runs on the first DataSync task or execution request made at least 3 seconds (the simulator's choice) after it launched, against the engine clock with no background worker; until then the destination is unchanged even when read through S3. The run lists, filters, copies and verifies in one transaction and ends SUCCESS or ERROR, so PREPARING, TRANSFERRING, VERIFYING and CANCELLING are never observed. An execution that ends in ERROR leaves the destination exactly as it was (the simulator rolls back its writes; AWS can leave partial data). CancelTaskExecution ends a LAUNCHING or QUEUED execution in ERROR with nothing written (the documentation does not state the final status of a cancelled execution) and refuses a finished one.",
+		"Each location's BucketAccessRoleArn must name an existing local IAM role that trusts datasync.amazonaws.com; its identity policy is evaluated for s3:ListBucket on the source bucket, s3:GetObject on each source object, s3:ListBucket on the destination bucket and s3:PutObject on each written object when the execution runs. Bucket policies are not evaluated. Execution ErrorCode values use the troubleshooting guide's FsS3HeadBucketFailed (a missing bucket or a denied s3:ListBucket) and SrcLocHitAccess (an unusable source role or a denied s3:GetObject); the others (SimulatorRoleUnusable, SimulatorAccessDenied, SimulatorLimitExceeded, SimulatorStorageFull, SimulatorVerificationFailed, SimulatorCancelled) are the simulator's own, not AWS codes. Per execution at most 1000 listed source objects and 32 MiB of written bytes (simulator limits; Basic mode's documented quota is 25 million objects between AWS storage services). Executions are kept 30 days after they end (the documented history retention) and are removed with their task; a task with a LAUNCHING or QUEUED execution cannot be deleted (InvalidRequestException, the simulator's choice).",
+		"Every execution applies the documented default exclusions (any path ending with .snapshot, and the /.aws-datasync, /.awssync and /.zfs folders). Filters are SIMPLE_PATTERN strings with |-separated, case-sensitive patterns relative to the location prefix: * matches any characters including /, a pattern also matches every object below a matching folder, \\ escapes *, | and \\, includes allow * only as the last character, and an excluded object is never transferred even when an include matches (the documentation does not define the precedence). ListLocations filters LocationType and LocationUri, and ListTasks filters LocationId, with Equals, NotEquals, In, Contains, NotContains and BeginsWith (LocationType: Equals, NotEquals and In). CreationTime filters are refused: the guide documents yyyy-MM-dd:mm:ss but its example uses a different form. List operations return at most MaxResults items (1-100, default 100, the simulator's choice) with a NextToken bound to the operation and filters.",
 	},
 }
 
@@ -302,6 +304,28 @@ func dsPrefix(subdirectory string) string {
 
 func dsLocationURI(l dsLocation) string { return "s3://" + l.bucket + "/" + dsPrefix(l.subdirectory) }
 
+// dsCheckAccess refuses a location whose bucket does not exist or whose role
+// does not exist or does not trust datasync.amazonaws.com. The troubleshooting
+// guide documents that location creation fails with InvalidRequestException for
+// permission problems; the role's S3 policy is evaluated when an execution runs.
+func (q *request) dsCheckAccess(tx *sql.Tx, bucket, role string) error {
+	bridge := q.e.cfg.DataSyncS3
+	if bridge == nil {
+		return errors.New("DataSync local S3 bridge is not configured")
+	}
+	if err := bridge.Bucket(q.ctx, tx, bucket); errors.Is(err, ErrDataSyncBucketMissing) {
+		return invalid("S3 location creation failed: bucket %s does not exist.", bucket)
+	} else if err != nil {
+		return err
+	}
+	if _, err := bridge.Role(q.ctx, tx, role); errors.Is(err, ErrDataSyncRoleUnusable) {
+		return invalid("S3 location creation failed: role %s does not exist or does not trust datasync.amazonaws.com.", role)
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
 func dsCreateLocation(q *request) (map[string]any, error) {
 	bucket, err := dsBucket(q.input["S3BucketArn"].(string))
 	if err != nil {
@@ -335,6 +359,9 @@ func dsCreateLocation(q *request) (map[string]any, error) {
 	}
 	subdirectory, _ := q.input["Subdirectory"].(string)
 	err = q.commit(func(tx *sql.Tx) error {
+		if err := q.dsCheckAccess(tx, bucket, role); err != nil {
+			return err
+		}
 		var count int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_datasync_locations WHERE region=?", q.region).Scan(&count); err != nil {
 			return err
@@ -400,6 +427,9 @@ func dsUpdateLocation(q *request) (map[string]any, error) {
 		}
 		if role != "" {
 			l.role = role
+		}
+		if err := q.dsCheckAccess(tx, l.bucket, l.role); err != nil {
+			return err
 		}
 		return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_datasync_locations SET subdirectory=?,storage_class=?,role_arn=? WHERE seq=?", l.subdirectory, l.class, l.role, l.seq))
 	})

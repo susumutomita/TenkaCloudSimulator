@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_PAGES, active, call, executionInput, executionRow, listAll, locationBody, parseBody, storeToken, taskBody, when} from '../src/datasync-transfers.mjs';
+import {EXECUTION_PAGE, MAX_PAGES, acceptPage, active, call, emptyView, executionInput, executionRow, listAll, locationBody, pageRequest, parseBody, storeToken, switchTask, taskBody, when} from '../src/datasync-transfers.mjs';
 
 const role = 'arn:aws:iam::000000000000:role/ds';
 
@@ -99,4 +99,31 @@ test('the panel renders its sections without sending a request', async () => {
   const html = renderToStaticMarkup(createElement(module.exports.default, {region: 'us-east-1', request: assert.fail}));
   for (const label of ['DataSync transfers', 'S3 locations', 'Create S3 location', 'Tasks', 'Create task', 'Bucket access role ARN']) assert.ok(html.includes(label), label);
   assert.doesNotMatch(html, /Task executions/);
+});
+
+test('switching task clears the previous rows and page tokens at once and drops responses for the old task', () => {
+  let view = switchTask(emptyView, 'task-a');
+  const first = pageRequest(view, 0);
+  assert.deepEqual(first.input, {TaskArn: 'task-a', MaxResults: EXECUTION_PAGE});
+  view = acceptPage(view, first, 'a-p1', [{key: 'a-1'}]);
+  const second = pageRequest(view, 1);
+  assert.equal(second.input.NextToken, 'a-p1');
+  // Open task B while A's second page is still loading.
+  view = switchTask(view, 'task-b');
+  assert.deepEqual([view.task, view.rows, view.tokens, view.page], ['task-b', [], [undefined], 0]);
+  // B's first request never carries A's token.
+  const forB = pageRequest(view, 0);
+  assert.deepEqual(forB.input, {TaskArn: 'task-b', MaxResults: EXECUTION_PAGE});
+  // A's late page is dropped; B's page is applied.
+  assert.equal(acceptPage(view, second, 'a-p2', [{key: 'a-2'}]), view);
+  view = acceptPage(view, forB, undefined, [{key: 'b-1'}]);
+  assert.deepEqual(view.rows, [{key: 'b-1'}]);
+  assert.equal(view.tokens[1], undefined);
+  // Reopening the same task is a new epoch: an earlier response for it is dropped too.
+  const stale = pageRequest(view, 0);
+  view = switchTask(view, 'task-b');
+  assert.equal(acceptPage(view, stale, 'x', [{key: 'old'}]), view);
+  assert.deepEqual(view.rows, []);
+  // Deleting the task leaves an empty view.
+  assert.deepEqual(switchTask(view, '').task, '');
 });

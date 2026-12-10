@@ -24,7 +24,7 @@ Authorization runs before any lookup, so a denied caller learns nothing and chan
 
 ## Locations
 
-`S3BucketArn` must be a bucket ARN of the `aws` partition (`arn:aws:s3:::<bucket>`). Access point and Outposts ARNs, and `AgentArns` (which apply only to S3 on Outposts), are refused. `S3StorageClass` accepts `STANDARD` (the default) and `INTELLIGENT_TIERING`. Those are the classes the local S3 store keeps; the other six classes of the model are refused rather than stored and ignored. The bucket and the role are not checked when the location is created; an execution checks them when it runs.
+`S3BucketArn` must be a bucket ARN of the `aws` partition (`arn:aws:s3:::<bucket>`). Access point and Outposts ARNs, and `AgentArns` (which apply only to S3 on Outposts), are refused. `S3StorageClass` accepts `STANDARD` (the default) and `INTELLIGENT_TIERING`. Those are the classes the local S3 store keeps; the other six classes of the model are refused rather than stored and ignored. The troubleshooting guide documents that location creation fails with `S3 location creation failed with (InvalidRequestException) when calling the CreateLocationS3 operation` for IAM, bucket-policy and other permission problems ([troubleshooting](https://docs.aws.amazon.com/datasync/latest/userguide/troubleshooting-storage-issues.html)). The simulator checks two things when a location is created, and again on `UpdateLocationS3`: that the bucket exists in the local S3 store, and that the role exists in the simulator account and trusts `datasync.amazonaws.com`. Either failure is refused with `InvalidRequestException` and nothing is stored. The role's S3 permissions (its identity policy) are evaluated only when an execution runs; bucket policies are never evaluated.
 
 `LocationUri` is `s3://<bucket>/<prefix>`, where the prefix is the `Subdirectory` without one leading `/` and with a trailing `/` (`s3://bucket/photos/`). The user guide's CLI example passes a leading slash (`--subdirectory /prefix`), so one is accepted. How AWS stores it, and the exact `LocationUri` AWS returns, are **not documented** in the pages read; this rendering is the simulator's.
 
@@ -42,7 +42,6 @@ Rules taken from the documentation:
 
 * Enhanced tasks refuse `VerifyMode` `POINT_IN_TIME_CONSISTENT` and `Mtime` `NONE` ([Options](https://docs.aws.amazon.com/datasync/latest/userguide/API_Options.html)).
 * Basic tasks require `Atime` `BEST_EFFORT` with `Mtime` `PRESERVE`, or `NONE` with `NONE`.
-* Basic tasks refuse a location prefix containing `//`, `/./` or `/../` ([S3 locations](https://docs.aws.amazon.com/datasync/latest/userguide/create-s3-location.html)); Enhanced tasks may use one.
 
 `DescribeTask` returns the stored options with the defaults the Options documentation states filled in. `VerifyMode` defaults to `POINT_IN_TIME_CONSISTENT` for Basic tasks and `ONLY_FILES_TRANSFERRED` for Enhanced tasks. `LogLevel` and `BytesPerSecond`, which document no default, appear only when set.
 
@@ -52,13 +51,15 @@ Rules taken from the documentation:
 
 `Status` is `RUNNING` while an execution is `LAUNCHING`, otherwise `AVAILABLE`; `CREATING`, `QUEUED` and `UNAVAILABLE` (agent-related) are never reported. `CurrentTaskExecutionArn` is the most recent retained execution.
 
+**Object keys Basic mode can't transfer.** The [S3 location guide](https://docs.aws.amazon.com/datasync/latest/userguide/create-s3-location.html) warns: "DataSync Basic mode tasks can't transfer objects with a prefix that begins with a slash (`/`) or includes `//`, `/./`, or `/../` patterns. ... Enhanced mode tasks can transfer objects with these prefixes." It does not say whether AWS skips such an object or fails it. In a Basic task the simulator skips every object whose source key or destination key has such a prefix, counts it in `FilesSkipped`, and leaves it out of verification; Enhanced tasks copy them. A location whose `Subdirectory` itself contains `//` is therefore accepted, but a Basic task copies nothing from or to it.
+
 ## Filters
 
-`SIMPLE_PATTERN` only, as documented. Patterns are separated by `|`, are case sensitive and are relative to the location prefix (`/dir/file`). `*` matches any characters including `/`. A pattern also matches every object below a folder it matches (`/dir` and `/dir/` match `/dir/a`). `\` escapes `*`, `|` and `\`, and a backslash before any other character is ignored. Include patterns allow `*` only as the last character. An excluded object is never transferred even when an include matches; the documentation does not define this precedence, so it is the simulator's choice.
+`SIMPLE_PATTERN` only, as documented. The documented default exclusions apply to every execution, before any filter ([filtering](https://docs.aws.amazon.com/datasync/latest/userguide/filtering.html), "Data excluded by default"): any path ending with `.snapshot` (and everything below such a folder), and the `/.aws-datasync`, `/.awssync` and `/.zfs` folders at the location root. Patterns are separated by `|`, are case sensitive and are relative to the location prefix (`/dir/file`). `*` matches any characters including `/`. A pattern also matches every object below a folder it matches (`/dir` and `/dir/` match `/dir/a`). `\` escapes `*`, `|` and `\`, and a backslash before any other character is ignored. Include patterns allow `*` only as the last character. An excluded object is never transferred even when an include matches; the documentation does not define this precedence, so it is the simulator's choice.
 
 ## Executions
 
-`StartTaskExecution` merges `OverrideOptions` over the task's options, takes `Includes` and `Excludes` from the request when sent, and stores a `LAUNCHING` execution. If the task already has an active execution, the new one is `QUEUED` when `TaskQueueing` is `ENABLED`, at most 50 queued per task (the documented quota). It is refused when `TaskQueueing` is `DISABLED`. The documentation says only that queueing happens "in certain scenarios" and does not describe `DISABLED`, so this rule is the simulator's choice.
+`StartTaskExecution` merges `OverrideOptions` over the task's options, takes `Includes` and `Excludes` from the request when sent, and stores a `LAUNCHING` execution. If the task already has an active execution, the new one is `QUEUED` when `TaskQueueing` is `ENABLED`, at most 50 queued per task (the documented quota). It is refused when `TaskQueueing` is `DISABLED`. **Difference from AWS:** the [task guide](https://docs.aws.amazon.com/datasync/latest/userguide/run-task.html) says an execution queues when "a task execution is in progress and you start additional executions of the same task using different filters or manifests" (or when tasks share an agent). The simulator queues every additional start of a running task, including one with the same filters, because StartTaskExecution documents that a task runs one execution at a time. The behaviour with `DISABLED` is not documented; refusing is the simulator's choice.
 
 **Timing (simulator choice).** No background worker runs. An execution runs on the first DataSync task or execution request in its Region made at least **3 seconds** after it launched on the engine clock: `DescribeTask`, `ListTasks`, `StartTaskExecution`, `DescribeTaskExecution`, `ListTaskExecutions`, `CancelTaskExecution` or `DeleteTask`. Until then the destination is unchanged, even when read through S3. The run and the read that triggers it share one transaction, so a storage fault undoes both.
 
@@ -68,13 +69,14 @@ The run ends `SUCCESS` or `ERROR` in one transaction, so `PREPARING`, `TRANSFERR
 
 `CancelTaskExecution` ends a `LAUNCHING` or `QUEUED` execution in `ERROR` with zero counters and nothing written. A cancelled queued execution has no `LaunchTime`. A cancelled launching execution launches the oldest queued one immediately. A finished execution is refused. The documentation does not state the final status of a cancelled execution.
 
-**Error codes.** `Result.ErrorCode` values are the simulator's own, named so they are never mistaken for AWS codes:
+**Error codes.** Where the [troubleshooting](https://docs.aws.amazon.com/datasync/latest/userguide/troubleshooting-storage-issues.html) page names a code for the situation, `Result.ErrorCode` uses it: `FsS3HeadBucketFailed` ("DataSync can't access the S3 bucket that you're transferring to or from") and `SrcLocHitAccess` ("DataSync can't access your source location"). The other values start with `Simulator` and are the simulator's own, so they are never mistaken for AWS codes:
 
 | Code | Phase | Meaning |
 | --- | --- | --- |
-| `SimulatorRoleUnusable` | Prepare | The role does not exist or does not trust `datasync.amazonaws.com`. |
-| `SimulatorAccessDenied` | Prepare or Transfer | The role's identity policy does not allow `s3:ListBucket` on a bucket, `s3:GetObject` on a source object or `s3:PutObject` on a destination object. |
-| `SimulatorBucketMissing` | Prepare or Transfer | A bucket does not exist. |
+| `FsS3HeadBucketFailed` (AWS) | Prepare or Transfer | A bucket does not exist, or its location's role is not allowed `s3:ListBucket` on it. |
+| `SrcLocHitAccess` (AWS) | Prepare | The source location's role does not exist or does not trust `datasync.amazonaws.com`, or it is not allowed `s3:GetObject` on a source object. |
+| `SimulatorRoleUnusable` | Prepare | The destination location's role does not exist or does not trust `datasync.amazonaws.com`. |
+| `SimulatorAccessDenied` | Transfer | The destination role is not allowed `s3:PutObject` on a destination object. |
 | `SimulatorLimitExceeded` | Prepare | More than 1000 source objects or more than 32 MiB to write. |
 | `SimulatorStorageFull` | Transfer | The local S3 store refused a write. |
 | `SimulatorVerificationFailed` | Verify | A destination object does not match its source. |
@@ -86,7 +88,7 @@ Executions are kept 30 days after they end (the documented history retention). O
 
 `ListLocations`, `ListTasks`, `ListTaskExecutions` and `ListTagsForResource` return at most `MaxResults` items. The model allows 0 to 100; the simulator requires at least 1, because an empty page cannot advance. The default is 100 (simulator choice; no default is documented). Each list returns a `NextToken` bound to the operation, Region and filters, ordered by creation.
 
-`ListLocations` filters `LocationType` (only `S3` exists) and `LocationUri` with `Equals`, `NotEquals` and `In`; `LocationUri` also accepts `Contains`, `NotContains` and `BeginsWith`. `ListTasks` filters `LocationId` (source or destination) with `Equals`, `NotEquals` and `In`. `CreationTime` filters are refused, because their value format is not documented.
+`ListLocations` filters `LocationType` (only `S3` exists) and `LocationUri` with `Equals`, `NotEquals` and `In`; `LocationUri` also accepts `Contains`, `NotContains` and `BeginsWith`. `ListTasks` filters `LocationId` (source or destination) with `Equals`, `NotEquals`, `In`, `Contains`, `NotContains` and `BeginsWith`; the [filtering guide](https://docs.aws.amazon.com/datasync/latest/userguide/query-resources.html)'s ListTasks example uses `Contains` with a whole location ARN. `NotEquals` and `NotContains` must hold for both locations. `CreationTime` filters are refused (InvalidRequestException): the guide documents the input format as `yyyy-MM-dd:mm:ss` in UTC, but its own example uses `2019-12-15 17:15:20`, and the simulator does not choose between them.
 
 Tags are a list of key and value pairs, at most 50 per resource. `TagResource` replaces the value of a key it names, and a key named twice in one request is refused.
 

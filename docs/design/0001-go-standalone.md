@@ -385,7 +385,7 @@ AWS カタログは re:Post Private のスペースとチャンネルの行に�
 
 ### DataSync の S3 転送
 
-AWS DataSync は S3 ロケーション、タスク、タスク実行を 3 つの専用テーブルに保存し、ローカル S3 のバケット間でオブジェクトをコピーする。実行は開始時に `LAUNCHING`（同じタスクに実行中のものがあり TaskQueueing が ENABLED なら `QUEUED`、1 タスク 50 件まで）となり、エンジン時計で 3 秒経過後の最初の DataSync リクエストの中で、一覧、フィルター、コピー、検証を 1 トランザクションで行う。背景のワーカーは持たない。各ロケーションの BucketAccessRoleArn は datasync.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。`ERROR` で終わる実行と取り消された実行は転送先を変更しない。エージェント、S3 以外のロケーション、スケジュール、CloudWatch Logs、マニフェスト、タスクレポート、削除処理は拒否または HTTP 501 とする。ErrorCode は Simulator で始まる独自の値で、AWS のコードではない。有限モデル `formal/DataSyncExecutions.tla` は実装の証明ではない。詳細は [AWS DataSync](../aws-datasync.md) に記す。
+AWS DataSync は S3 ロケーション、タスク、タスク実行を 3 つの専用テーブルに保存し、ローカル S3 のバケット間でオブジェクトをコピーする。実行は開始時に `LAUNCHING`（同じタスクに実行中のものがあり TaskQueueing が ENABLED なら `QUEUED`、1 タスク 50 件まで）となり、エンジン時計で 3 秒経過後の最初の DataSync リクエストの中で、一覧、フィルター、コピー、検証を 1 トランザクションで行う。背景のワーカーは持たない。各ロケーションの BucketAccessRoleArn は datasync.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。`ERROR` で終わる実行と取り消された実行は転送先を変更しない。エージェント、S3 以外のロケーション、スケジュール、CloudWatch Logs、マニフェスト、タスクレポート、削除処理は拒否または HTTP 501 とする。ロケーションの作成と更新では、バケットの存在と、ロールの存在および datasync.amazonaws.com への信頼を確かめ、満たさなければ InvalidRequestException で拒否する。実行では、既定で除外されるパス（.snapshot で終わるパス、/.aws-datasync、/.awssync、/.zfs）を転送しない。Basic モードでは、ガイドが転送できないとするキー（/ で始まる、または //、/./、/../ を含むもの）を FilesSkipped として扱う。ErrorCode は、トラブルシューティングガイドが名前を挙げる状況では FsS3HeadBucketFailed と SrcLocHitAccess を使い、それ以外は Simulator で始まる独自の値で、AWS のコードではない。有限モデル `formal/DataSyncExecutions.tla` は実装の証明ではない。詳細は [AWS DataSync](../aws-datasync.md) に記す。
 
 ### B2B Data Interchange のトランスフォーマージョブ
 

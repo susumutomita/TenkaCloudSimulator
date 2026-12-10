@@ -102,10 +102,14 @@ func TestDataSyncBridgeListsReadsAndWritesNativeS3InOneTransaction(t *testing.T)
 	if _, found, err := b.Read(ctx, tx, "src", "data/gone"); err != nil || found {
 		t.Fatalf("deleted read %v %v", found, err)
 	}
+	if err := b.Bucket(ctx, tx, "src"); err != nil {
+		t.Fatalf("existing bucket: %v", err)
+	}
 	for name, call := range map[string]func() error{
-		"list":  func() error { _, err := b.List(ctx, tx, "absent", "", 1); return err },
-		"read":  func() error { _, _, err := b.Read(ctx, tx, "absent", "k"); return err },
-		"write": func() error { return b.Write(ctx, tx, "absent", "k", "text/plain", "STANDARD", []byte("x")) },
+		"bucket": func() error { return b.Bucket(ctx, tx, "absent") },
+		"list":   func() error { _, err := b.List(ctx, tx, "absent", "", 1); return err },
+		"read":   func() error { _, _, err := b.Read(ctx, tx, "absent", "k"); return err },
+		"write":  func() error { return b.Write(ctx, tx, "absent", "k", "text/plain", "STANDARD", []byte("x")) },
 	} {
 		if err := call(); !errors.Is(err, catalog.ErrDataSyncBucketMissing) {
 			t.Fatalf("%s on a missing bucket: %v", name, err)

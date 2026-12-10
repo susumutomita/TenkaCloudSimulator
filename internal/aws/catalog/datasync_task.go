@@ -148,16 +148,31 @@ func dsGlob(p dsPattern, s string) bool {
 	return true
 }
 
-// dsBasicPrefix refuses a prefix Basic mode cannot transfer.
-func dsBasicPrefix(l dsLocation) error {
-	p := "/" + dsPrefix(l.subdirectory)
+// dsBasicKey reports an object key Basic mode tasks can't transfer: the S3
+// location guide warns about prefixes that begin with / or include //, /./
+// or /../ (Enhanced mode tasks can transfer them).
+func dsBasicKey(key string) bool {
+	if strings.HasPrefix(key, "/") {
+		return true
+	}
 	for _, bad := range []string{"//", "/./", "/../"} {
-		if strings.Contains(p, bad) {
-			return invalid("Basic mode tasks can't use a location prefix containing %s (%s).", bad, l.arn)
+		if strings.Contains(key, bad) {
+			return true
 		}
 	}
-	return nil
+	return false
 }
+
+// dsDefaultExcludes are the paths DataSync excludes by default (filtering
+// guide, "Data excluded by default"): any path ending with .snapshot, and the
+// /.aws-datasync, /.awssync and /.zfs folders.
+var dsDefaultExcludes = func() []dsPattern {
+	p, _, err := dsParseFilters([]any{map[string]any{"FilterType": "SIMPLE_PATTERN", "Value": "*.snapshot|/.aws-datasync|/.awssync|/.zfs"}}, false)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}()
 
 // dsRefuseUnserved refuses task members the simulator would ignore. An empty
 // ManifestConfig or TaskReportConfig removes a configuration, which is a no-op.
@@ -217,14 +232,8 @@ func (q *request) dsLoadTask(db dsReader, arn string) (dsTask, error) {
 // dsCheckTask validates a task's stored form against its two locations.
 func (q *request) dsCheckTask(tx *sql.Tx, t dsTask) error {
 	for _, arn := range []string{t.source, t.destination} {
-		l, err := q.dsLoadLocation(tx, arn)
-		if err != nil {
+		if _, err := q.dsLoadLocation(tx, arn); err != nil {
 			return err
-		}
-		if t.mode == "BASIC" {
-			if err := dsBasicPrefix(l); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -344,7 +353,7 @@ func dsDescribeTask(q *request) (map[string]any, error) {
 }
 
 func dsListTasks(q *request) (map[string]any, error) {
-	filters, err := dsFilters(q.input, map[string][]string{"LocationId": {"Equals", "NotEquals", "In"}})
+	filters, err := dsFilters(q.input, map[string][]string{"LocationId": {"Equals", "NotEquals", "In", "Contains", "NotContains", "BeginsWith"}})
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +386,7 @@ func dsListTasks(q *request) (map[string]any, error) {
 			}
 			keep := true
 			for _, f := range filters {
-				if f.operator == "NotEquals" {
+				if f.operator == "NotEquals" || f.operator == "NotContains" {
 					keep = keep && f.matches(source) && f.matches(destination)
 				} else {
 					keep = keep && f.matches(source, destination)
@@ -848,7 +857,7 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 	}
 	srcRole, err := bridge.Role(q.ctx, tx, src.role)
 	if errors.Is(err, ErrDataSyncRoleUnusable) {
-		return fail("Prepare", "SimulatorRoleUnusable", "Role %s of the source location does not exist or does not trust datasync.amazonaws.com.", src.role)
+		return fail("Prepare", "SrcLocHitAccess", "DataSync can't access your source location: role %s does not exist or does not trust datasync.amazonaws.com.", src.role)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -865,13 +874,13 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		bucket string
 	}{{srcRole, src.bucket}, {dstRole, dst.bucket}} {
 		if !check.allow("s3:ListBucket", "arn:aws:s3:::"+check.bucket) {
-			return fail("Prepare", "SimulatorAccessDenied", "The bucket access role is not allowed s3:ListBucket on %s.", check.bucket)
+			return fail("Prepare", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: the bucket access role is not allowed s3:ListBucket.", check.bucket)
 		}
 	}
 	srcPrefix, dstPrefix := dsPrefix(src.subdirectory), dsPrefix(dst.subdirectory)
 	objects, err := bridge.List(q.ctx, tx, src.bucket, srcPrefix, dsMaxExecutionObjects)
 	if errors.Is(err, ErrDataSyncBucketMissing) {
-		return fail("Prepare", "SimulatorBucketMissing", "Source bucket %s does not exist.", src.bucket)
+		return fail("Prepare", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", src.bucket)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -886,20 +895,27 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		object DataSyncObject
 		key    string
 	}
-	var writes []plan
+	var writes, eligible []plan
 	total := 0
 	for _, o := range objects {
 		path := "/" + strings.TrimPrefix(o.Key, srcPrefix)
 		if !dsSelected(path, includes, excludes) {
 			continue
 		}
-		if !srcRole("s3:GetObject", "arn:aws:s3:::"+src.bucket+"/"+o.Key) {
-			return fail("Prepare", "SimulatorAccessDenied", "The source role is not allowed s3:GetObject on %s/%s.", src.bucket, o.Key)
-		}
 		key := dstPrefix + path[1:]
+		if task.mode == "BASIC" && (dsBasicKey(o.Key) || dsBasicKey(key)) {
+			// The guide says Basic tasks can't transfer such objects; the
+			// simulator skips them (it does not say how AWS reports them).
+			counters["FilesSkipped"] = counters["FilesSkipped"].(int) + 1
+			continue
+		}
+		if !srcRole("s3:GetObject", "arn:aws:s3:::"+src.bucket+"/"+o.Key) {
+			return fail("Prepare", "SrcLocHitAccess", "DataSync can't access your source location: the role is not allowed s3:GetObject on %s/%s.", src.bucket, o.Key)
+		}
+		eligible = append(eligible, plan{o, key})
 		existing, found, err := bridge.Read(q.ctx, tx, dst.bucket, key)
 		if errors.Is(err, ErrDataSyncBucketMissing) {
-			return fail("Prepare", "SimulatorBucketMissing", "Destination bucket %s does not exist.", dst.bucket)
+			return fail("Prepare", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", dst.bucket)
 		}
 		if err != nil {
 			return nil, nil, err
@@ -926,7 +942,7 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		err := bridge.Write(q.ctx, tx, dst.bucket, w.key, w.object.ContentType, dst.class, w.object.Data)
 		switch {
 		case errors.Is(err, ErrDataSyncBucketMissing):
-			return fail("Transfer", "SimulatorBucketMissing", "Destination bucket %s does not exist.", dst.bucket)
+			return fail("Transfer", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", dst.bucket)
 		case errors.Is(err, ErrDataSyncStorageFull):
 			return fail("Transfer", "SimulatorStorageFull", "The local S3 store refused %s/%s.", dst.bucket, w.key)
 		case err != nil:
@@ -947,12 +963,8 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 			verified++
 		}
 	case "POINT_IN_TIME_CONSISTENT":
-		for _, o := range objects {
-			path := "/" + strings.TrimPrefix(o.Key, srcPrefix)
-			if !dsSelected(path, includes, excludes) {
-				continue
-			}
-			if failure, err := q.dsVerify(tx, dst.bucket, dstPrefix+path[1:], o); failure != nil || err != nil {
+		for _, e := range eligible {
+			if failure, err := q.dsVerify(tx, dst.bucket, e.key, e.object); failure != nil || err != nil {
 				return counters, failure, err
 			}
 			verified++
@@ -974,8 +986,14 @@ func (q *request) dsVerify(tx *sql.Tx, bucket, key string, source DataSyncObject
 	return nil, nil
 }
 
-// dsSelected applies include filters (when any) and then exclude filters.
+// dsSelected applies the default exclusions, include filters (when any) and
+// then exclude filters.
 func dsSelected(path string, includes, excludes []dsPattern) bool {
+	for _, p := range dsDefaultExcludes {
+		if p.match(path) {
+			return false
+		}
+	}
 	if len(includes) > 0 {
 		hit := false
 		for _, p := range includes {

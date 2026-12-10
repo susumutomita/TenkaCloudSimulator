@@ -55,6 +55,12 @@ func (e *dsEnv) fake() *DataSyncObjects {
 				return !r.deny[action] && !r.deny[action+" "+resource]
 			}, nil
 		},
+		Bucket: func(ctx context.Context, tx *sql.Tx, bucket string) error {
+			if !e.hasBucket(ctx, tx, bucket) {
+				return ErrDataSyncBucketMissing
+			}
+			return nil
+		},
 		List: func(ctx context.Context, tx *sql.Tx, bucket, prefix string, limit int) ([]DataSyncObject, error) {
 			if !e.hasBucket(ctx, tx, bucket) {
 				return nil, ErrDataSyncBucketMissing
@@ -355,7 +361,6 @@ func TestDataSyncRefusesInputItWouldIgnoreWithoutStoring(t *testing.T) {
 		"include wildcard": with(map[string]any{"Includes": filter("*.txt")}),
 		"include middle":   with(map[string]any{"Includes": filter("/a*b")}),
 		"empty pattern":    with(map[string]any{"Excludes": filter("/a||/b")}),
-		"basic prefix":     with(map[string]any{"DestinationLocationArn": dst}),
 		"missing location": with(map[string]any{"SourceLocationArn": strings.Replace(src, "loc-", "loc-0", 1)[:len(src)]}),
 	} {
 		e.refused(e.call("CreateTask", in), 400, "InvalidRequestException")
@@ -513,12 +518,12 @@ func TestDataSyncFailedExecutionsLeaveDestinationUnchanged(t *testing.T) {
 		{"put denied midway", "Transfer", "SimulatorAccessDenied", func(e *dsEnv) {
 			e.roles[dsDstRole].deny["s3:PutObject arn:aws:s3:::dst/copy/b"] = true
 		}},
-		{"get denied", "Prepare", "SimulatorAccessDenied", func(e *dsEnv) { e.roles[dsSrcRole].deny["s3:GetObject"] = true }},
-		{"list denied", "Prepare", "SimulatorAccessDenied", func(e *dsEnv) { e.roles[dsDstRole].deny["s3:ListBucket"] = true }},
-		{"source role untrusted", "Prepare", "SimulatorRoleUnusable", func(e *dsEnv) { e.roles[dsSrcRole].trusted = false }},
+		{"get denied", "Prepare", "SrcLocHitAccess", func(e *dsEnv) { e.roles[dsSrcRole].deny["s3:GetObject"] = true }},
+		{"list denied", "Prepare", "FsS3HeadBucketFailed", func(e *dsEnv) { e.roles[dsDstRole].deny["s3:ListBucket"] = true }},
+		{"source role untrusted", "Prepare", "SrcLocHitAccess", func(e *dsEnv) { e.roles[dsSrcRole].trusted = false }},
 		{"destination role missing", "Prepare", "SimulatorRoleUnusable", func(e *dsEnv) { delete(e.roles, dsDstRole) }},
-		{"source bucket gone", "Prepare", "SimulatorBucketMissing", func(e *dsEnv) { inject(e.t, e.h.db, "DELETE FROM dstest_buckets WHERE name='src'") }},
-		{"destination bucket gone", "Prepare", "SimulatorBucketMissing", func(e *dsEnv) {
+		{"source bucket gone", "Prepare", "FsS3HeadBucketFailed", func(e *dsEnv) { inject(e.t, e.h.db, "DELETE FROM dstest_buckets WHERE name='src'") }},
+		{"destination bucket gone", "Prepare", "FsS3HeadBucketFailed", func(e *dsEnv) {
 			inject(e.t, e.h.db, "DELETE FROM dstest_buckets WHERE name='dst'")
 		}},
 		{"too many objects", "Prepare", "SimulatorLimitExceeded", func(e *dsEnv) {
@@ -1278,5 +1283,111 @@ func TestDataSyncStartRefusesWhatItWouldIgnoreAndHonoursOverrides(t *testing.T) 
 	}
 	if listed := e.ok("ListTasks", map[string]any{})["Tasks"].([]any); listed[0].(map[string]any)["Status"] != "AVAILABLE" {
 		t.Fatalf("ListTasks after the run %v", listed)
+	}
+}
+
+func TestDataSyncLocationsRefuseAMissingBucketOrUnusableRoleWithoutStoring(t *testing.T) {
+	e := newDS(t)
+	e.roles["arn:aws:iam::000000000000:role/untrusted"] = &dsFakeRole{trusted: false, deny: map[string]bool{}}
+	for name, in := range map[string]map[string]any{
+		"missing bucket":  {"S3BucketArn": "arn:aws:s3:::nosuchbucket", "S3Config": map[string]any{"BucketAccessRoleArn": dsSrcRole}},
+		"missing role":    {"S3BucketArn": "arn:aws:s3:::src", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/nosuchrole"}},
+		"untrusted role":  {"S3BucketArn": "arn:aws:s3:::src", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/untrusted"}},
+		"other account":   {"S3BucketArn": "arn:aws:s3:::src", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::111111111111:role/ds-src"}},
+		"bucket and role": {"S3BucketArn": "arn:aws:s3:::nosuchbucket", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/nosuchrole"}},
+	} {
+		e.refused(e.call("CreateLocationS3", in), 400, "InvalidRequestException")
+		if n := e.count("aws_datasync_locations"); n != 0 {
+			t.Fatalf("%s stored %d locations", name, n)
+		}
+	}
+	loc := e.location("src", "", dsSrcRole)
+	before := e.snapshotState()
+	e.refused(e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/untrusted"}}), 400, "InvalidRequestException")
+	inject(t, e.h.db, "DELETE FROM dstest_buckets WHERE name='src'")
+	e.refused(e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "Subdirectory": "moved"}), 400, "InvalidRequestException")
+	if after := e.snapshotState(); after != before {
+		t.Fatal("a refused update changed the location")
+	}
+}
+
+func TestDataSyncExcludesTheDefaultPathsWithoutFilters(t *testing.T) {
+	e := newDS(t)
+	for key, body := range map[string]string{
+		"data/a.txt": "kept", "data/snapshot.txt": "kept too", "data/sub/.aws-datasync/note": "not at the root",
+		"data/c.snapshot": "x", "data/vol.snapshot/inner": "x", "data/.aws-datasync/meta": "x", "data/.awssync/x": "x", "data/.zfs/y": "x",
+	} {
+		e.object("src", key, "text/plain", body)
+	}
+	got := e.runDue(e.start(e.task(nil), nil))
+	if got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 3 || dsNum(t, got["FilesVerified"]) != 3 {
+		t.Fatalf("%v", got)
+	}
+	want := map[string]string{"copy/a.txt": "text/plain|STANDARD|kept", "copy/snapshot.txt": "text/plain|STANDARD|kept too",
+		"copy/sub/.aws-datasync/note": "text/plain|STANDARD|not at the root"}
+	if objects := e.objects("dst"); mustJSON(t, objects) != mustJSON(t, want) {
+		t.Fatalf("default exclusions: %v", objects)
+	}
+}
+
+func TestDataSyncBasicTasksSkipKeysTheGuideSaysTheyCannotTransfer(t *testing.T) {
+	for _, mode := range []string{"BASIC", "ENHANCED"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newDS(t)
+			e.object("src", "data/ok.txt", "text/plain", "ok")
+			e.object("src", "data/d//e.txt", "text/plain", "double slash")
+			e.object("src", "data/f/./g.txt", "text/plain", "dot segment")
+			e.object("src", "data/h/../i.txt", "text/plain", "dot-dot segment")
+			task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "data", dsSrcRole), "DestinationLocationArn": e.location("dst", "copy", dsDstRole), "TaskMode": mode})["TaskArn"].(string)
+			got := e.runDue(e.start(task, nil))
+			objects := e.objects("dst")
+			if mode == "BASIC" {
+				if got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 1 || dsNum(t, got["FilesSkipped"]) != 3 || dsNum(t, got["FilesVerified"]) != 1 || len(objects) != 1 || objects["copy/ok.txt"] == "" {
+					t.Fatalf("basic %v %v", got, objects)
+				}
+				return
+			}
+			if got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 4 || objects["copy/d//e.txt"] == "" {
+				t.Fatalf("enhanced %v %v", got, objects)
+			}
+		})
+	}
+	// A destination prefix that makes every key unsupported skips every object in Basic mode.
+	e := newDS(t)
+	e.object("src", "data/a", "text/plain", "a")
+	task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "data", dsSrcRole), "DestinationLocationArn": e.location("dst", "out//", dsDstRole)})["TaskArn"].(string)
+	if got := e.runDue(e.start(task, nil)); got["Status"] != "SUCCESS" || dsNum(t, got["FilesSkipped"]) != 1 || len(e.objects("dst")) != 0 {
+		t.Fatalf("basic destination prefix %v %v", got, e.objects("dst"))
+	}
+	if !dsBasicKey("/lead") || dsBasicKey("a/b.c") || dsBasicKey("a/..b") {
+		t.Fatal("dsBasicKey")
+	}
+}
+
+func TestDataSyncListTasksAcceptsTheDocumentedStringOperatorsOnLocationId(t *testing.T) {
+	e := newDS(t)
+	src, dst, other := e.location("src", "", dsSrcRole), e.location("dst", "", dsDstRole), e.location("dst", "x", dsDstRole)
+	a := e.ok("CreateTask", map[string]any{"SourceLocationArn": src, "DestinationLocationArn": dst})["TaskArn"].(string)
+	b := e.ok("CreateTask", map[string]any{"SourceLocationArn": src, "DestinationLocationArn": other})["TaskArn"].(string)
+	list := func(op, value string) []string {
+		got := e.ok("ListTasks", map[string]any{"Filters": []any{map[string]any{"Name": "LocationId", "Operator": op, "Values": []any{value}}}})["Tasks"].([]any)
+		out := []string{}
+		for _, item := range got {
+			out = append(out, item.(map[string]any)["TaskArn"].(string))
+		}
+		return out
+	}
+	// The user guide's ListTasks example passes a whole location ARN with Contains.
+	if got := list("Contains", dst); len(got) != 1 || got[0] != a {
+		t.Fatalf("Contains %v", got)
+	}
+	if got := list("Contains", ":location/"); len(got) != 2 {
+		t.Fatalf("Contains fragment %v", got)
+	}
+	if got := list("NotContains", other); len(got) != 1 || got[0] != a {
+		t.Fatalf("NotContains %v", got)
+	}
+	if got := list("BeginsWith", other); len(got) != 1 || got[0] != b {
+		t.Fatalf("BeginsWith %v", got)
 	}
 }
