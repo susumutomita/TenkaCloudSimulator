@@ -358,14 +358,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b2968d888f8ab761621c4ac89f7a892e22203c742fa7819bde0c6f0ce7ae5c02",
+      "sha256": "ca151cd965f256be26f3a48dea751adfcf79154e6b218a79905a40a5ced3cb03",
       "disposition": "documentation",
       "reason": "Regenerated service table with the Launch Wizard row and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-launch-wizard.md",
-      "sha256": "341d5c0ac836a3097317b4b992d8415086a9d2c8b328ca2e6c921fed56ff0e56",
+      "sha256": "e00fbcbabc35689fac6db5ace8f7748cfeb843f2d1e6f70ac5cc0e90010c766a",
       "disposition": "documentation",
       "reason": "The Launch Wizard behaviour, limits, quotas, IAM and console page (#199).",
       "models": []
@@ -1301,7 +1301,7 @@
     },
     {
       "path": "internal/aws/catalog/launchwizard.go",
-      "sha256": "8206f5fad5483fdf1d14a354eee1830dd780435b263d3d04d5304aa613ce75be",
+      "sha256": "f58c0a5b6220694a47f0e39072786d391be870e9459b643e1385f3219575609a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated.",
       "models": [
@@ -1345,7 +1345,7 @@
     },
     {
       "path": "internal/aws/catalog/launchwizard_test.go",
-      "sha256": "9177a98bdfa73e693d5ade553e82c3168b5d92b6a8f54f26da7230a47e496960",
+      "sha256": "d6f5120f306a0407f2015832e7711f2eaa6fe8a52e4a765de1c68b9610b36079",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated.",
       "models": [
@@ -3287,7 +3287,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/launch-wizard.json",
-      "sha256": "9ad996f1cff52e68cbff275369861fe71060a26df92a75896b33e34db2944193",
+      "sha256": "6ccb92a13fba017bd4bfb7167896ff75bd12eedfbc360227d1a224233b95fdcd",
       "disposition": "presentation",
       "reason": "Generated local reference or console asset for AWS Launch Wizard (#199).",
       "models": []
@@ -4889,7 +4889,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f83b95d0bc401f54c12ef0a083c758063d8b2d8db7c86b72e733628681d33de8",
+      "sha256": "a2d0aab94988c4b402dc5eea1b67c81c79146377db399a73d6260e5455da39ed",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated. The shared change only adds Launch Wizard branches or registrations; the behaviour checked by SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric is unchanged.",
       "models": [
@@ -6422,7 +6422,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f23c8c8646c970d896b248132c151f15fdfc5288e75668a0eca053c0172041fb",
+      "sha256": "75a4cbd707f5f55dc47ae7545356b644d6e9eaadbf4efac22a2736fcc25d8fbc",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated. The shared change only adds Launch Wizard branches or registrations; the behaviour checked by CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric is unchanged.",
       "models": [
@@ -6976,7 +6976,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e795b50b57830a8e185763e539ddcce0e9d871e0b10198dcfea23682acbea146",
+      "sha256": "7959f5bc55a7b37cc731426aab75707a7e2be4fe07c61b88793778b764d4fe70",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated. The shared change only adds Launch Wizard branches or registrations; the behaviour checked by CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric is unchanged.",
       "models": [
@@ -8177,7 +8177,7 @@
     },
     {
       "path": "tools/console/src/launch-wizard.jsx",
-      "sha256": "de11bad75511712f409c25fa2380019ee7c4203ae254cbf566f0500c8b7fcea3",
+      "sha256": "861e69002f1a00aa98b6009a829445153888ef4def2b267569c86de54a496874",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated.",
       "models": [
@@ -8199,7 +8199,7 @@
     },
     {
       "path": "tools/console/src/launch-wizard.mjs",
-      "sha256": "255ae09b08ca4e85cbaa69d20a1a8db56d6917cee68190b7ff2cd994a59be4f6",
+      "sha256": "464cc0f5b39a30b14d13b1da1f205c49914ed17ad904b66ab7b276fea1d7cac0",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated.",
       "models": [
@@ -8221,7 +8221,7 @@
     },
     {
       "path": "tools/console/test/launch-wizard.test.mjs",
-      "sha256": "d5bea9c1e906750b4b28d2a3f165529802fc9cecd5a41eda6a5e0e66081cc9c2",
+      "sha256": "f80c62794c410e4480be4ac6fe3625ad9dbe1092e59626ea337ba3848468aa39",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Launch Wizard deployment workflow checked by LaunchWizardDeployments (#199): only allowed, valid, non-dry-run requests inside the active quota store a deployment, a stored deployment is FAILED with a failed provisioning event, delete removes it with its events, and Regions are isolated.",
       "models": [
