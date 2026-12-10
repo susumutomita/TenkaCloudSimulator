@@ -390,10 +390,8 @@ func (e *Engine) ampRules(ctx context.Context, arn, region, id string, alertsOnl
 	now := e.cfg.Now().UTC().Truncate(time.Millisecond).UnixMilli()
 	groups, alerts, warnings := []any{}, []any{}, []string{}
 	for _, ns := range namespaces {
+		// Every stored namespace has modifiedAt: the catalog generates it.
 		loaded, ok := ampStoredTime(ns.Document["modifiedAt"])
-		if !ok {
-			loaded, ok = ampStoredTime(ns.Document["createdAt"])
-		}
 		raw, _ := ns.Document["data"].(string)
 		data, decodeErr := base64.StdEncoding.DecodeString(raw)
 		parsed, err := ampParseRules(data)

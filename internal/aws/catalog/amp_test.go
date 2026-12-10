@@ -193,7 +193,7 @@ func TestManagedPrometheusAlertManagerDefinitionValidation(t *testing.T) {
 		"duplicate receivers": strings.Replace(ampAlertManagerFixture, "  receivers:\n", "  receivers:\n    - name: default\n", 1),
 		"unknown config key":  strings.Replace(ampAlertManagerFixture, "  route:\n", "  routes: []\n  route:\n", 1),
 		"two documents":       ampAlertManagerFixture + "---\nalertmanager_config: x\n",
-		"too large":           ampAlertManagerFixture + "# " + strings.Repeat("x", ampDefinitionBytes) + "\n",
+		"config not yaml":     "alertmanager_config: 'route: ['\n",
 		"not utf-8":           "alertmanager_config: \xff\n",
 	}
 	for name, data := range cases {
@@ -261,6 +261,7 @@ func TestManagedPrometheusRulesFileValidation(t *testing.T) {
 	}
 	invalid := map[string]string{
 		"no groups":          "rules: []\n",
+		"groups missing":     "{}\n",
 		"empty":              "",
 		"duplicate group":    "groups:\n  - name: g\n  - name: g\n",
 		"unnamed group":      "groups:\n  - rules: []\n",
@@ -288,8 +289,8 @@ func TestManagedPrometheusRulesFileValidation(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if err := prometheusRules(map[string]any{"data": []byte("groups: []\n# " + strings.Repeat("x", ampDefinitionBytes))}); err == nil {
-		t.Fatal("accepted an oversized rules file")
+	if err := prometheusRules(map[string]any{}); err != nil {
+		t.Fatal(err)
 	}
 	for text, want := range map[string]time.Duration{"1h30m": 90 * time.Minute, "1d": 24 * time.Hour, "1w": 7 * 24 * time.Hour, "1y": 365 * 24 * time.Hour, "250ms": 250 * time.Millisecond, "0": 0} {
 		if got, err := ampDuration(text); err != nil || got != want {
@@ -321,6 +322,11 @@ func TestManagedPrometheusIngestQueryAndAlerts(t *testing.T) {
 	h.now = time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 	id := ampWorkspaceID(t, h, "us-east-1")
 	expect(t, h.rest("amp", "POST", "/workspaces/"+id+"/rulegroupsnamespaces", map[string]any{"name": "ops", "data": ampB64(ampRulesFixture)}), 202, "")
+	// Before the first evaluation slot, the rule is listed but not evaluated.
+	early := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/rules", nil, nil)
+	if !strings.Contains(early.raw, `"lastEvaluation":"0001-01-01T00:00:00Z"`) || !strings.Contains(early.raw, `"state":"inactive"`) {
+		t.Fatal(early.raw)
+	}
 	start := h.now.UnixMilli()
 	// Two targets, one of which goes down at 12:01.
 	var points [][2]float64
@@ -562,6 +568,24 @@ func TestManagedPrometheusLegacyRuleNamespaceRowsAreReported(t *testing.T) {
 		t.Fatal(r.raw)
 	}
 	expect(t, h.rest("amp", "GET", "/workspaces/"+id+"/rulegroupsnamespaces/old", nil), 200, "")
+}
+
+func TestManagedPrometheusDataPlaneNeedsTheService(t *testing.T) {
+	h := newHarness(t, managedPrometheus)
+	other := newHarness(t, resourceGroups)
+	for _, engine := range []*Engine{h.engine, other.engine} {
+		req := httptest.NewRequest("GET", "/workspaces/ws-1/api/v1/rules", nil)
+		sign(req, "aps", "us-east-1")
+		recorder := httptest.NewRecorder()
+		served := engine.serveManagedPrometheus(recorder, req)
+		if served != (engine == h.engine) {
+			t.Fatal(served)
+		}
+	}
+	// A query body that cannot be read as a form is refused.
+	id := ampWorkspaceID(t, h, "us-east-1")
+	r := h.ampData("us-east-1", "POST", "/workspaces/"+id+"/api/v1/query", []byte("query=%zz"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	expect(t, r, 400, "")
 }
 
 func TestManagedPrometheusConcurrentRemoteWrites(t *testing.T) {

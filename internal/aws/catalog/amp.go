@@ -33,11 +33,10 @@ CREATE TABLE IF NOT EXISTS aws_amp_samples(
 CREATE INDEX IF NOT EXISTS aws_amp_samples_by_time ON aws_amp_samples(ts_ms);
 `
 
-// Documented quotas (AMP_quotas.html): rule groups namespace definition
-// files and alert manager definition files are at most 1,000,000 bytes, and
-// the minimum rule evaluation interval is 30 seconds.
+// The minimum rule evaluation interval is a documented quota
+// (AMP_quotas.html). The documented 1,000,000-byte file quotas need no check:
+// the catalog's 256 KiB request body bound refuses larger files first.
 const (
-	ampDefinitionBytes = 1_000_000
 	ampMinInterval     = 30 * time.Second
 	ampDefaultInterval = time.Minute
 )
@@ -197,9 +196,6 @@ func ampAlertManagerData(input map[string]any) error {
 	}
 	fail := func(format string, args ...any) error {
 		return Failure("ValidationException", "Invalid alert manager definition: "+fmt.Sprintf(format, args...))
-	}
-	if len(data) > ampDefinitionBytes {
-		return fail("the file exceeds %d bytes.", ampDefinitionBytes)
 	}
 	var file ampAlertManagerFile
 	if err := ampYAML(data, &file); err != nil {
@@ -385,9 +381,6 @@ func prometheusRules(input map[string]any) error {
 	data, ok := input["data"].([]byte)
 	if !ok {
 		return nil
-	}
-	if len(data) > ampDefinitionBytes {
-		return Failure("ValidationException", fmt.Sprintf("Invalid rules file: the file exceeds %d bytes.", ampDefinitionBytes))
 	}
 	if _, err := ampParseRules(data); err != nil {
 		return Failure("ValidationException", "Invalid rules file: "+err.Error()+".")
