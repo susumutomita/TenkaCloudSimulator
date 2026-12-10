@@ -1,6 +1,17 @@
 {
  "components": {
   "schemas": {
+   "AppSyncParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "GraphQLOperation": {
+      "maxLength": 1048576,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Archive": {
     "additionalProperties": false,
     "properties": {
@@ -47,6 +58,98 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "AwsVpcConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AssignPublicIp": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "SecurityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Subnets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Subnets"
+    ],
+    "type": "object"
+   },
+   "BatchArrayProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "Size": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "BatchParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "ArrayProperties": {
+      "$ref": "#/components/schemas/BatchArrayProperties"
+     },
+     "JobDefinition": {
+      "type": "string"
+     },
+     "JobName": {
+      "type": "string"
+     },
+     "RetryStrategy": {
+      "$ref": "#/components/schemas/BatchRetryStrategy"
+     }
+    },
+    "required": [
+     "JobDefinition",
+     "JobName"
+    ],
+    "type": "object"
+   },
+   "BatchRetryStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "Attempts": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CapacityProviderStrategyItem": {
+    "additionalProperties": false,
+    "properties": {
+     "base": {
+      "maximum": 100000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "capacityProvider": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "weight": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "capacityProvider"
+    ],
     "type": "object"
    },
    "Connection": {
@@ -1096,6 +1199,84 @@
     ],
     "type": "object"
    },
+   "EcsParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityProviderStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/CapacityProviderStrategyItem"
+      },
+      "maxItems": 6,
+      "type": "array"
+     },
+     "EnableECSManagedTags": {
+      "type": "boolean"
+     },
+     "EnableExecuteCommand": {
+      "type": "boolean"
+     },
+     "Group": {
+      "type": "string"
+     },
+     "LaunchType": {
+      "enum": [
+       "EC2",
+       "FARGATE",
+       "EXTERNAL"
+      ],
+      "type": "string"
+     },
+     "NetworkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "PlacementConstraints": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementConstraint"
+      },
+      "maxItems": 10,
+      "type": "array"
+     },
+     "PlacementStrategy": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementStrategy"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "PlatformVersion": {
+      "type": "string"
+     },
+     "PropagateTags": {
+      "enum": [
+       "TASK_DEFINITION"
+      ],
+      "type": "string"
+     },
+     "ReferenceId": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TaskCount": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "TaskDefinitionArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TaskDefinitionArn"
+    ],
+    "type": "object"
+   },
    "EnableRuleRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1146,6 +1327,67 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "HttpParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "HeaderParameters": {
+      "additionalProperties": {
+       "maxLength": 512,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "PathParameterValues": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "QueryStringParameters": {
+      "additionalProperties": {
+       "maxLength": 512,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "InputTransformer": {
+    "additionalProperties": false,
+    "properties": {
+     "InputPathsMap": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "type": "object"
+     },
+     "InputTemplate": {
+      "maxLength": 8192,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "InputTemplate"
+    ],
+    "type": "object"
+   },
+   "KinesisParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "PartitionKeyPath": {
+      "maxLength": 256,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PartitionKeyPath"
+    ],
     "type": "object"
    },
    "ListArchivesRequest": {
@@ -1292,6 +1534,54 @@
     },
     "type": "object"
    },
+   "ListRuleNamesByTargetRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EventBusName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Limit": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TargetArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TargetArn"
+    ],
+    "type": "object"
+   },
+   "ListRuleNamesByTargetResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RuleNames": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListRulesRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1361,6 +1651,54 @@
     },
     "type": "object"
    },
+   "ListTargetsByRuleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EventBusName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Limit": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Rule": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Rule"
+    ],
+    "type": "object"
+   },
+   "ListTargetsByRuleResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Targets": {
+      "items": {
+       "$ref": "#/components/schemas/Target"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "LogConfig": {
     "additionalProperties": false,
     "properties": {
@@ -1378,6 +1716,142 @@
        "INFO",
        "TRACE"
       ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "awsvpcConfiguration": {
+      "$ref": "#/components/schemas/AwsVpcConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "PlacementConstraint": {
+    "additionalProperties": false,
+    "properties": {
+     "expression": {
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "distinctInstance",
+       "memberOf"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PlacementStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "field": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "random",
+       "spread",
+       "binpack"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PutEventsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointId": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Entries": {
+      "items": {
+       "$ref": "#/components/schemas/PutEventsRequestEntry"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Entries"
+    ],
+    "type": "object"
+   },
+   "PutEventsRequestEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Detail": {
+      "type": "string"
+     },
+     "DetailType": {
+      "type": "string"
+     },
+     "EventBusName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Resources": {
+      "items": {
+       "maxLength": 2048,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Source": {
+      "type": "string"
+     },
+     "Time": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TraceHeader": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PutEventsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Entries": {
+      "items": {
+       "$ref": "#/components/schemas/PutEventsResultEntry"
+      },
+      "type": "array"
+     },
+     "FailedEntryCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PutEventsResultEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "EventId": {
+      "maxLength": 64,
       "type": "string"
      }
     },
@@ -1444,6 +1918,194 @@
     },
     "type": "object"
    },
+   "PutTargetsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EventBusName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Rule": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Targets": {
+      "items": {
+       "$ref": "#/components/schemas/Target"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Rule",
+     "Targets"
+    ],
+    "type": "object"
+   },
+   "PutTargetsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedEntries": {
+      "items": {
+       "$ref": "#/components/schemas/PutTargetsResultEntry"
+      },
+      "type": "array"
+     },
+     "FailedEntryCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PutTargetsResultEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RedshiftDataParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "Database": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DbUser": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SecretManagerArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Sql": {
+      "maxLength": 100000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Sqls": {
+      "items": {
+       "maxLength": 100000,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 40,
+      "minItems": 0,
+      "type": "array"
+     },
+     "StatementName": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WithEvent": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Database"
+    ],
+    "type": "object"
+   },
+   "RemoveTargetsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EventBusName": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Force": {
+      "type": "boolean"
+     },
+     "Ids": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Rule": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Rule",
+     "Ids"
+    ],
+    "type": "object"
+   },
+   "RemoveTargetsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedEntries": {
+      "items": {
+       "$ref": "#/components/schemas/RemoveTargetsResultEntry"
+      },
+      "type": "array"
+     },
+     "FailedEntryCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "RemoveTargetsResultEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "TargetId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RetryPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "MaximumEventAgeInSeconds": {
+      "maximum": 86400,
+      "minimum": 60,
+      "type": "integer"
+     },
+     "MaximumRetryAttempts": {
+      "maximum": 185,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Rule": {
     "additionalProperties": false,
     "properties": {
@@ -1495,6 +2157,91 @@
     },
     "type": "object"
    },
+   "RunCommandParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "RunCommandTargets": {
+      "items": {
+       "$ref": "#/components/schemas/RunCommandTarget"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "RunCommandTargets"
+    ],
+    "type": "object"
+   },
+   "RunCommandTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Key",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "SageMakerPipelineParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "SageMakerPipelineParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "PipelineParameterList": {
+      "items": {
+       "$ref": "#/components/schemas/SageMakerPipelineParameter"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SqsParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "MessageGroupId": {
+      "maxLength": 100,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -1539,6 +2286,101 @@
    "TagResourceResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "Target": {
+    "additionalProperties": false,
+    "properties": {
+     "AppSyncParameters": {
+      "$ref": "#/components/schemas/AppSyncParameters"
+     },
+     "Arn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "BatchParameters": {
+      "$ref": "#/components/schemas/BatchParameters"
+     },
+     "DeadLetterConfig": {
+      "$ref": "#/components/schemas/DeadLetterConfig"
+     },
+     "EcsParameters": {
+      "$ref": "#/components/schemas/EcsParameters"
+     },
+     "HttpParameters": {
+      "$ref": "#/components/schemas/HttpParameters"
+     },
+     "Id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Input": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "InputPath": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "InputTransformer": {
+      "$ref": "#/components/schemas/InputTransformer"
+     },
+     "KinesisParameters": {
+      "$ref": "#/components/schemas/KinesisParameters"
+     },
+     "RedshiftDataParameters": {
+      "$ref": "#/components/schemas/RedshiftDataParameters"
+     },
+     "RetryPolicy": {
+      "$ref": "#/components/schemas/RetryPolicy"
+     },
+     "RoleArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RunCommandParameters": {
+      "$ref": "#/components/schemas/RunCommandParameters"
+     },
+     "SageMakerPipelineParameters": {
+      "$ref": "#/components/schemas/SageMakerPipelineParameters"
+     },
+     "SqsParameters": {
+      "$ref": "#/components/schemas/SqsParameters"
+     }
+    },
+    "required": [
+     "Id",
+     "Arn"
+    ],
+    "type": "object"
+   },
+   "TestEventPatternRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Event": {
+      "type": "string"
+     },
+     "EventPattern": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EventPattern",
+     "Event"
+    ],
+    "type": "object"
+   },
+   "TestEventPatternResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Result": {
+      "type": "boolean"
+     }
+    },
     "type": "object"
    },
    "UntagResourceRequest": {
@@ -1864,7 +2706,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon EventBridge API (2015-10-07). Every other official operation returns HTTP 501 UnknownOperationException. Custom event buses, their event-pattern rules, archives and connections are stored as configuration metadata: no event is accepted, matched, archived, replayed or delivered, and PutEvents, PutTargets, StartReplay and the other delivery APIs return UnknownOperationException with HTTP 501. The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects. PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared. Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials. Event buses with rules cannot be deleted; archives keep their EventSourceArn when the bus is deleted. Only rules and event buses can be tagged. The Limit member of list operations without an official paginator and NamePrefix filters are refused.",
+  "description": "Bounded simulator subset of the official Amazon EventBridge API (2015-10-07). Every other official operation returns HTTP 501 UnknownOperationException. Custom event buses, rules, targets and events work end to end. PutEvents validates each entry, matches it against the enabled rules of its custom event bus and, in one transaction, delivers it to the rule's targets and records every attempt as DELIVERED or FAILED; a failed attempt is never reported as delivered. Deliveries are listed newest first at /_simulator/v1/events/{region}/deliveries (the last 1000 per Region are kept). Event patterns use a documented subset, enforced by PutRule, CreateArchive, UpdateArchive and TestEventPattern with InvalidEventPatternException, so no stored pattern is silently ignored: nested objects, arrays of alternatives (OR) with every field required (AND), exact string, number, true, false, null and empty string, prefix, suffix, equals-ignore-case, anything-but with a string, a number or a list of them, numeric comparisons with = \u003c \u003c= \u003e \u003e= and ranges (|n| up to 2^53, compared as binary64), and exists. $or, cidr, wildcard, the nested forms of prefix, suffix and anything-but, patterns over 2048 characters or nested deeper than 10 levels are refused. An event array matches when any element matches (for anything-but, when any element is not excluded); an object is not a leaf, so exists:false matches it. Targets: PutTargets accepts Id, Arn, Input, InputPath and InputTransformer only, at most 10 per request and 5 per rule, and only for a Standard SQS queue of this Region and account or another custom event bus of this Region; any other target type or member (RoleArn, DeadLetterConfig, RetryPolicy, parameters) is refused with HTTP 400. Input, InputPath (JSON dot notation) and InputTransformer (JSON object or array templates, reserved aws.events variables) are applied at delivery; an InputPath that does not resolve makes that delivery FAILED, and an unresolved transformer variable is left out of the output. Event bus targets receive the event unchanged and refuse Input members; an event received from a bus is never forwarded to a third bus, as in AWS. RemoveTargets of an unknown Id succeeds (unverified). Delivery needs the PutEvents caller to be allowed sqs:SendMessage on the queue or events:PutEvents on the target bus, because the simulator has no resource policies or target roles (stricter and looser than AWS). Scheduled rules are refused: ScheduleExpression is supported by AWS only on the default event bus, which is not modeled, and the engine has no timer; no rule fires except through PutEvents. The default event bus, partner event sources, API destinations, archives that store events, replays, endpoints and the Pipes, Scheduler and Schemas services stay refused or are stored as configuration only. The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects. PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared. Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials. Event buses with rules cannot be deleted; archives keep their EventSourceArn when the bus is deleted. Only rules and event buses can be tagged. The Limit member of list operations without an official paginator and NamePrefix filters are refused.",
   "title": "Amazon EventBridge (simulator catalog)",
   "version": "2015-10-07"
  },
@@ -1897,10 +2739,16 @@
         "AWSEvents.ListArchives",
         "AWSEvents.ListConnections",
         "AWSEvents.ListEventBuses",
+        "AWSEvents.ListRuleNamesByTarget",
         "AWSEvents.ListRules",
         "AWSEvents.ListTagsForResource",
+        "AWSEvents.ListTargetsByRule",
+        "AWSEvents.PutEvents",
         "AWSEvents.PutRule",
+        "AWSEvents.PutTargets",
+        "AWSEvents.RemoveTargets",
         "AWSEvents.TagResource",
+        "AWSEvents.TestEventPattern",
         "AWSEvents.UntagResource",
         "AWSEvents.UpdateArchive",
         "AWSEvents.UpdateConnection",
@@ -1978,6 +2826,10 @@
          "summary": "X-Amz-Target: AWSEvents.ListEventBuses",
          "value": {}
         },
+        "ListRuleNamesByTarget": {
+         "summary": "X-Amz-Target: AWSEvents.ListRuleNamesByTarget",
+         "value": {}
+        },
         "ListRules": {
          "summary": "X-Amz-Target: AWSEvents.ListRules",
          "value": {}
@@ -1986,12 +2838,32 @@
          "summary": "X-Amz-Target: AWSEvents.ListTagsForResource",
          "value": {}
         },
+        "ListTargetsByRule": {
+         "summary": "X-Amz-Target: AWSEvents.ListTargetsByRule",
+         "value": {}
+        },
+        "PutEvents": {
+         "summary": "X-Amz-Target: AWSEvents.PutEvents",
+         "value": {}
+        },
         "PutRule": {
          "summary": "X-Amz-Target: AWSEvents.PutRule",
          "value": {}
         },
+        "PutTargets": {
+         "summary": "X-Amz-Target: AWSEvents.PutTargets",
+         "value": {}
+        },
+        "RemoveTargets": {
+         "summary": "X-Amz-Target: AWSEvents.RemoveTargets",
+         "value": {}
+        },
         "TagResource": {
          "summary": "X-Amz-Target: AWSEvents.TagResource",
+         "value": {}
+        },
+        "TestEventPattern": {
+         "summary": "X-Amz-Target: AWSEvents.TestEventPattern",
          "value": {}
         },
         "UntagResource": {
@@ -2054,7 +2926,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon EventBridge API (2015-10-07). Every other official operation returns HTTP 501 UnknownOperationException. Custom event buses, their event-pattern rules, archives and connections are stored as configuration metadata: no event is accepted, matched, archived, replayed or delivered, and PutEvents, PutTargets, StartReplay and the other delivery APIs return UnknownOperationException with HTTP 501. The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects. PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared. Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials. Event buses with rules cannot be deleted; archives keep their EventSourceArn when the bus is deleted. Only rules and event buses can be tagged. The Limit member of list operations without an official paginator and NamePrefix filters are refused.",
+   "description": "Bounded simulator subset of the official Amazon EventBridge API (2015-10-07). Every other official operation returns HTTP 501 UnknownOperationException. Custom event buses, rules, targets and events work end to end. PutEvents validates each entry, matches it against the enabled rules of its custom event bus and, in one transaction, delivers it to the rule's targets and records every attempt as DELIVERED or FAILED; a failed attempt is never reported as delivered. Deliveries are listed newest first at /_simulator/v1/events/{region}/deliveries (the last 1000 per Region are kept). Event patterns use a documented subset, enforced by PutRule, CreateArchive, UpdateArchive and TestEventPattern with InvalidEventPatternException, so no stored pattern is silently ignored: nested objects, arrays of alternatives (OR) with every field required (AND), exact string, number, true, false, null and empty string, prefix, suffix, equals-ignore-case, anything-but with a string, a number or a list of them, numeric comparisons with = \u003c \u003c= \u003e \u003e= and ranges (|n| up to 2^53, compared as binary64), and exists. $or, cidr, wildcard, the nested forms of prefix, suffix and anything-but, patterns over 2048 characters or nested deeper than 10 levels are refused. An event array matches when any element matches (for anything-but, when any element is not excluded); an object is not a leaf, so exists:false matches it. Targets: PutTargets accepts Id, Arn, Input, InputPath and InputTransformer only, at most 10 per request and 5 per rule, and only for a Standard SQS queue of this Region and account or another custom event bus of this Region; any other target type or member (RoleArn, DeadLetterConfig, RetryPolicy, parameters) is refused with HTTP 400. Input, InputPath (JSON dot notation) and InputTransformer (JSON object or array templates, reserved aws.events variables) are applied at delivery; an InputPath that does not resolve makes that delivery FAILED, and an unresolved transformer variable is left out of the output. Event bus targets receive the event unchanged and refuse Input members; an event received from a bus is never forwarded to a third bus, as in AWS. RemoveTargets of an unknown Id succeeds (unverified). Delivery needs the PutEvents caller to be allowed sqs:SendMessage on the queue or events:PutEvents on the target bus, because the simulator has no resource policies or target roles (stricter and looser than AWS). Scheduled rules are refused: ScheduleExpression is supported by AWS only on the default event bus, which is not modeled, and the engine has no timer; no rule fires except through PutEvents. The default event bus, partner event sources, API destinations, archives that store events, replays, endpoints and the Pipes, Scheduler and Schemas services stay refused or are stored as configuration only. The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects. PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared. Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials. Event buses with rules cannot be deleted; archives keep their EventSourceArn when the bus is deleted. Only rules and event buses can be tagged. The Limit member of list operations without an official paginator and NamePrefix filters are refused.",
    "name": "Amazon EventBridge"
   }
  ],

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"encoding/json"
 	"strings"
 )
 
@@ -43,7 +42,7 @@ var eventBridge = &Service{
 		{Name: "ListRules", Kind: List, Resource: "rule", Parent: "EventBusName", Check: customEventBus("EventBusName")},
 		{Name: "EnableRule", Kind: Update, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Set: map[string]any{"State": "ENABLED"}},
 		{Name: "DisableRule", Kind: Update, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Set: map[string]any{"State": "DISABLED"}},
-		{Name: "DeleteRule", Kind: Delete, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Accept: []string{"Force"}},
+		{Name: "DeleteRule", Kind: Delete, Resource: "rule", Lookup: "Name", Parent: "EventBusName", Check: customEventBus("EventBusName"), Accept: []string{"Force"}, CheckDelete: eventsRuleHasTargets},
 		{Name: "CreateArchive", Kind: Create, Resource: "archive", Check: eventsArchivePattern},
 		{Name: "DescribeArchive", Kind: Read, Resource: "archive", Lookup: "ArchiveName"},
 		{Name: "ListArchives", Kind: List, Resource: "archive", Filters: map[string]string{"EventSourceArn": "EventSourceArn", "State": "State"}},
@@ -56,12 +55,21 @@ var eventBridge = &Service{
 		{Name: "UpdateConnection", Kind: Update, Resource: "connection", Lookup: "Name", Check: eventsUpdateConnection,
 			Fields: []string{"Description", "AuthorizationType", "AuthParameters", "KmsKeyIdentifier"}, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteConnection", Kind: Delete, Resource: "connection", Lookup: "Name", Set: map[string]any{"ConnectionState": "DELETING"}},
+		{Name: "PutEvents", Kind: Native, Handle: eventsPutEvents, Check: eventsCheckPutEvents},
+		{Name: "TestEventPattern", Kind: Native, Handle: eventsTestEventPattern},
+		{Name: "PutTargets", Kind: Native, Handle: eventsPutTargets, Check: eventsCheckTargets},
+		{Name: "RemoveTargets", Kind: Native, Handle: eventsRemoveTargets, Check: customEventBus("EventBusName")},
+		{Name: "ListTargetsByRule", Kind: Native, Handle: eventsListTargets, Check: customEventBus("EventBusName")},
+		{Name: "ListRuleNamesByTarget", Kind: Native, Handle: eventsListRuleNamesByTarget, Check: customEventBus("EventBusName")},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN", Check: eventsTaggable},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN", Check: eventsTaggable},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN", Check: eventsTaggable},
 	},
 	Bounds: []string{
-		"Custom event buses, their event-pattern rules, archives and connections are stored as configuration metadata: no event is accepted, matched, archived, replayed or delivered, and PutEvents, PutTargets, StartReplay and the other delivery APIs return UnknownOperationException with HTTP 501.",
+		"Custom event buses, rules, targets and events work end to end. PutEvents validates each entry, matches it against the enabled rules of its custom event bus and, in one transaction, delivers it to the rule's targets and records every attempt as DELIVERED or FAILED; a failed attempt is never reported as delivered. Deliveries are listed newest first at /_simulator/v1/events/{region}/deliveries (the last 1000 per Region are kept).",
+		"Event patterns use a documented subset, enforced by PutRule, CreateArchive, UpdateArchive and TestEventPattern with InvalidEventPatternException, so no stored pattern is silently ignored: nested objects, arrays of alternatives (OR) with every field required (AND), exact string, number, true, false, null and empty string, prefix, suffix, equals-ignore-case, anything-but with a string, a number or a list of them, numeric comparisons with = < <= > >= and ranges (|n| up to 2^53, compared as binary64), and exists. $or, cidr, wildcard, the nested forms of prefix, suffix and anything-but, patterns over 2048 characters or nested deeper than 10 levels are refused. An event array matches when any element matches (for anything-but, when any element is not excluded); an object is not a leaf, so exists:false matches it.",
+		"Targets: PutTargets accepts Id, Arn, Input, InputPath and InputTransformer only, at most 10 per request and 5 per rule, and only for a Standard SQS queue of this Region and account or another custom event bus of this Region; any other target type or member (RoleArn, DeadLetterConfig, RetryPolicy, parameters) is refused with HTTP 400. Input, InputPath (JSON dot notation) and InputTransformer (JSON object or array templates, reserved aws.events variables) are applied at delivery; an InputPath that does not resolve makes that delivery FAILED, and an unresolved transformer variable is left out of the output. Event bus targets receive the event unchanged and refuse Input members; an event received from a bus is never forwarded to a third bus, as in AWS. RemoveTargets of an unknown Id succeeds (unverified). Delivery needs the PutEvents caller to be allowed sqs:SendMessage on the queue or events:PutEvents on the target bus, because the simulator has no resource policies or target roles (stricter and looser than AWS).",
+		"Scheduled rules are refused: ScheduleExpression is supported by AWS only on the default event bus, which is not modeled, and the engine has no timer; no rule fires except through PutEvents. The default event bus, partner event sources, API destinations, archives that store events, replays, endpoints and the Pipes, Scheduler and Schemas services stay refused or are stored as configuration only.",
 		"The account's default event bus and partner event buses are not modeled: rule operations require EventBusName to name a custom event bus, schedule expressions (which AWS supports only on the default bus) are refused, and every rule needs a JSON event pattern whose values are arrays or objects.",
 		"PutRule on an existing rule replaces only the members it supplies; omitted members keep their stored values instead of being cleared.",
 		"Connections support BASIC and API_KEY authorization and are reported AUTHORIZED without contacting any endpoint; OAuth client credentials, private connectivity and secret invocation parameters are refused. Passwords and API key values stay in the private simulator database, are never returned, and no Secrets Manager secret is created. UpdateConnection replaces AuthParameters as a whole, so it requires AuthorizationType and complete credentials.",
@@ -114,37 +122,6 @@ func eventsArchivePattern(input map[string]any) error {
 		return validEventPattern(pattern)
 	}
 	return nil
-}
-
-// validEventPattern checks the structural event-pattern rule: a non-empty
-// JSON object whose values are non-empty arrays of matchers or nested objects.
-func validEventPattern(text string) error {
-	var pattern map[string]any
-	if err := json.Unmarshal([]byte(text), &pattern); err != nil || !eventPatternObject(pattern) {
-		return Failure("InvalidEventPatternException", "Event pattern is not valid: use a JSON object whose values are non-empty arrays or objects.")
-	}
-	return nil
-}
-
-func eventPatternObject(object map[string]any) bool {
-	if len(object) == 0 {
-		return false
-	}
-	for _, value := range object {
-		switch v := value.(type) {
-		case map[string]any:
-			if !eventPatternObject(v) {
-				return false
-			}
-		case []any:
-			if len(v) == 0 {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // eventsConnectionScope refuses connection features that need an authorization

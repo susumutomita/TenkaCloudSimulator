@@ -52093,6 +52093,153 @@
           "expect_invariant": "FailedWriteFrame"
         }
       ]
+    },
+    {
+      "id": "EventBridgeRouting",
+      "model": "formal/EventBridgeRouting.tla",
+      "config": "formal/EventBridgeRouting.cfg",
+      "bounds": "Two rules, three targets whose queues exist or not from the start, at most two targets per rule, at most two PutEvents calls, and every subset of rules as the rules whose pattern matches the event.",
+      "properties": [
+        "TypeOK",
+        "TargetCap",
+        "NoOrphanTargets",
+        "QueueHoldsDelivered",
+        "RecordsCoverAttempts",
+        "FailedNeverDelivered",
+        "OnlyEnabledRoutes",
+        "OnlyMatchingRoutes"
+      ],
+      "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/events_delivery.go",
+        "internal/aws/catalog/events_input.go",
+        "internal/aws/catalog/events_pattern.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/events.json",
+        "internal/aws/catalog/events_delivery_test.go",
+        "internal/aws/catalog/services_integration_test.go",
+        "internal/aws/events_sqs.go",
+        "internal/aws/events_sqs_test.go",
+        "internal/server/event_deliveries.go",
+        "internal/server/event_deliveries_test.go",
+        "internal/server/server.go",
+        "test/e2e/events_routing.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/events.json",
+        "internal/server/apidocs/catalog/events.json",
+        "internal/server/apidocs/catalog/index.json",
+        "tools/console/src/event-deliveries.jsx",
+        "tools/console/src/event-deliveries.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/event-deliveries.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteRuleWithTargets",
+          "edits": [
+            {
+              "old": "/\\ state[r] # \"none\" /\\ targets[r] = {}\n                 /\\ state'",
+              "new": "/\\ state[r] # \"none\"\n                 /\\ state'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanTargets"
+        },
+        {
+          "id": "ExceedTargetLimit",
+          "edits": [
+            {
+              "old": "/\\ t \\in targets[r] \\/ Cardinality(targets[r]) < TargetLimit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TargetCap"
+        },
+        {
+          "id": "RouteDisabledRules",
+          "edits": [
+            {
+              "old": "Hit(m) == {r \\in Rules : state[r] = \"enabled\" /\\ r \\in m}",
+              "new": "Hit(m) == {r \\in Rules : state[r] # \"none\" /\\ r \\in m}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyEnabledRoutes"
+        },
+        {
+          "id": "RouteNonMatchingRules",
+          "edits": [
+            {
+              "old": "Hit(m) == {r \\in Rules : state[r] = \"enabled\" /\\ r \\in m}",
+              "new": "Hit(m) == {r \\in Rules : state[r] = \"enabled\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyMatchingRoutes"
+        },
+        {
+          "id": "CountFailedAsDelivered",
+          "edits": [
+            {
+              "old": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueHoldsDelivered"
+        },
+        {
+          "id": "MessageWithoutQueue",
+          "edits": [
+            {
+              "old": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueHoldsDelivered"
+        },
+        {
+          "id": "SkipFailureRecord",
+          "edits": [
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = failed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsCoverAttempts"
+        },
+        {
+          "id": "DeliverToMissingQueue",
+          "edits": [
+            {
+              "old": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = [t \\in Targets |-> failed[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedNeverDelivered"
+        }
+      ]
     }
   ]
 }

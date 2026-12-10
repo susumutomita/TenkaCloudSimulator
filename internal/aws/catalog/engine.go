@@ -28,8 +28,12 @@ type Config struct {
 
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
-	CloudControl       func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
-	FirehoseS3         FirehoseSink
+	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	FirehoseS3   FirehoseSink
+	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
+	// of the simulator account inside the caller's transaction and returns the
+	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
+	EventQueueSend     func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -119,6 +123,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	for _, spec := range services {
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "events" {
+			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
 			}
 		}
