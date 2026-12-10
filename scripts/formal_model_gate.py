@@ -8370,3 +8370,52 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('EventBridgeRouting')
+BASE_INVARIANTS['EventBridgeRouting'] = {
+    'TypeOK',
+    'TargetCap',
+    'NoOrphanTargets',
+    'QueueHoldsDelivered',
+    'FailedNeverDelivered',
+    'OnlyEnabledRoutes',
+    'OnlyMatchingRoutes',
+}
+REQUIRED_MUTANTS['EventBridgeRouting'] = {
+    'DeleteRuleWithTargets',
+    'ExceedTargetLimit',
+    'RouteDisabledRules',
+    'RouteNonMatchingRules',
+    'CountFailedAsDelivered',
+    'MessageWithoutQueue',
+}
+REQUIRED_SOURCE_SCOPES['EventBridgeRouting'] = {
+    'internal/aws/catalog/events_delivery.go',
+    'internal/aws/catalog/events_input.go',
+    'internal/aws/catalog/events_pattern.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/store.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/events.json',
+    'internal/aws/catalog/events_delivery_test.go',
+    'internal/aws/catalog/services_integration_test.go',
+    'internal/aws/events_sqs.go',
+    'internal/aws/events_sqs_test.go',
+    'internal/server/event_deliveries.go',
+    'internal/server/event_deliveries_test.go',
+    'internal/server/server.go',
+    'test/e2e/events_routing.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/events.json',
+    'internal/server/apidocs/catalog/events.json',
+    'internal/server/apidocs/catalog/index.json',
+    'tools/console/src/event-deliveries.jsx',
+    'tools/console/src/event-deliveries.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/event-deliveries.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
