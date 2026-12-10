@@ -25,7 +25,7 @@ Admission rules, each answered with `ConflictException` that names the resource 
 
 A request that is refused changes nothing. Every rule is checked again in the transaction that writes.
 
-Rows stored by an earlier release (before this lifecycle existed) carry no lifecycle mark, because nothing checked them against these rules: they may hold a scheduler version, subnet, accounting mode or network type that is refused today. They are never promoted: they read as `CREATING` for as long as they exist, accept no update and no child, and can still be tagged and deleted (delete the queues and groups first, then the cluster). Recreate them to get an `ACTIVE` configuration.
+Rows stored by an earlier release (before this lifecycle existed) carry no lifecycle mark, because nothing checked them against these rules: they may hold a scheduler version, subnet, accounting mode or network type that is refused today. They are never promoted and never admit anything, even if a row says `ACTIVE`: they read as stored (`CREATING` for every row an earlier release wrote), accept no update and no child, and do not count against the limit of one `CREATING` cluster per Region. They can be tagged and deleted (delete the queues and groups first, then the cluster), and a queue can still be detached from its groups with an `UpdateQueue` that carries only an empty `computeNodeGroupConfigurations` list (the one update an earlier-release queue takes). Recreate them to get an `ACTIVE` configuration.
 
 ## Scheduling limits
 

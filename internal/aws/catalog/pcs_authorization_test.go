@@ -210,11 +210,19 @@ func TestPCSLegacyFlatARNCanonicalPoliciesAndReopen(t *testing.T) {
 	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
 	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 400, "ConflictException")
 	// Rows of the earlier release were never checked against the current rules,
-	// so they stay CREATING however long the clock runs: no update is admitted,
-	// and cleanup is by deletion.
+	// so they stay CREATING however long the clock runs. Only the console's
+	// cleanup is admitted on a queue: an explicit empty association list.
 	h.now = h.now.Add(24 * time.Hour)
 	pcsGrantOnly(h, "UpdateQueue", parent, canonicalQueue)
-	expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}}), 400, "ConflictException")
+	other := map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "slurmConfiguration": map[string]any{"slurmCustomSettings": []any{map[string]any{"parameterName": "A", "parameterValue": "1"}}}}
+	expect(t, h.json1("pcs", "UpdateQueue", other), 400, "ConflictException")
+	other["computeNodeGroupConfigurations"] = []any{}
+	expect(t, h.json1("pcs", "UpdateQueue", other), 400, "ConflictException")
+	detached := h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}})
+	expect(t, detached, 200, "")
+	if entries, ok := detached.body["queue"].(map[string]any)["computeNodeGroupConfigurations"].([]any); !ok || len(entries) != 0 || detached.body["queue"].(map[string]any)["arn"] != flatQueue {
+		t.Fatalf("detachment %v", detached.body)
+	}
 	pcsGrantOnly(h, "GetQueue", parent, canonicalQueue)
 	if got := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue}); got.body["queue"].(map[string]any)["status"] != "CREATING" {
 		t.Fatal("a row of the earlier release was promoted")

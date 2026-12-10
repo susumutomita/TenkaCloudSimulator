@@ -6,13 +6,16 @@ reference checks. No Slurm controller, compute instance, scheduler or job exists
 
 A queue is admitted only into an `ACTIVE` cluster and updated only while it is
 `ACTIVE`; otherwise the request is refused with HTTP 400 `ConflictException`
-naming the actual cluster or queue.
+naming the actual cluster or queue. Queues stored by an earlier release stay `CREATING`
+(see [AWS Parallel Computing Service](aws-pcs.md#lifecycle)) and are updated only
+by the cleanup operation below.
 
 Earlier saved group and queue configurations remain readable. Their group IDs
 resolve within the same Region and persisted parent cluster; names and ARNs are
 not ID aliases. An explicit empty `UpdateQueue` association list, with only
 its required identifiers and optional client token, remains an owner-authorized
-cleanup operation on an existing queue. It removes the old associations in one
+cleanup operation on an existing queue stored by an earlier release (it is the
+only update such a queue takes). It removes the old associations in one
 transaction and preserves saved Slurm settings. Requests with additional settings
 or with an omitted association list do not qualify. Invalid or missing references
 are refused without a partial replacement. The simulator requires an ID in every configuration entry;

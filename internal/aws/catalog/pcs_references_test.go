@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -160,4 +161,42 @@ func TestPCSCreateClusterTokenReplayWhileCreating(t *testing.T) {
 	}
 	other := map[string]any{"clusterName": "another", "scheduler": input["scheduler"], "size": "SMALL", "networking": input["networking"], "clientToken": "replay-token-2"}
 	expect(t, h.json1("pcs", "CreateCluster", other), 400, "ServiceQuotaExceededException")
+}
+
+// A cluster of an earlier release that is still CREATING does not count against
+// the limit of one CREATING cluster per Region, whatever the clock says.
+func TestPCSEarlierReleaseClusterDoesNotBlockCreation(t *testing.T) {
+	h := newPCSHarness(t)
+	old := pcsNativeCluster(t, h, "earlier")
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document=json_remove(document,'$.simulatorLifecycle') WHERE service='pcs' AND id=?", old); err != nil {
+		t.Fatal(err)
+	}
+	for _, elapsed := range []time.Duration{0, 48 * time.Hour} {
+		h.now = h.now.Add(elapsed)
+		created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": "fresh" + elapsed.String()[:1], "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+			"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
+		expect(t, created, 200, "")
+		expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": created.body["cluster"].(map[string]any)["id"]}), 200, "")
+	}
+}
+
+// A row that says ACTIVE but carries no lifecycle mark was not stored under the
+// current rules, so it admits no child and no update either.
+func TestPCSUnmarkedActiveRowAdmitsNothing(t *testing.T) {
+	h := newPCSHarness(t)
+	cluster := pcsNativeCluster(t, h, "handmade")
+	h.now = h.now.Add(pcsSettleInterval)
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document=json_set(json_remove(document,'$.simulatorLifecycle'),'$.status','ACTIVE','$.scheduler.version','23.02') WHERE service='pcs' AND id=?", cluster); err != nil {
+		t.Fatal(err)
+	}
+	frame := groupCatalogFrame(t, h.db)
+	refused := h.json1("pcs", "CreateComputeNodeGroup", pcsGroupInput(cluster, "child"))
+	expect(t, refused, 400, "ConflictException")
+	if !strings.Contains(str(refused.body["message"]), "earlier release") {
+		t.Fatalf("the refusal does not say why: %v", refused.body)
+	}
+	expect(t, h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": cluster, "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}), 400, "ConflictException")
+	if !reflect.DeepEqual(frame, groupCatalogFrame(t, h.db)) {
+		t.Fatal("a refused request changed the row")
+	}
 }

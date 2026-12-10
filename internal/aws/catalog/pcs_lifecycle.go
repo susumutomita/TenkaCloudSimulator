@@ -48,6 +48,39 @@ const pcsLifecycle = "simulatorLifecycle"
 
 func pcsInitLifecycle(document map[string]any) { document[pcsLifecycle] = int64(1) }
 
+// pcsState is the status of a document for a message, and says when the row was
+// stored by an earlier release.
+func pcsState(document map[string]any) string {
+	if document[pcsLifecycle] == nil {
+		return fmt.Sprint(document["status"]) + " (stored by an earlier release)"
+	}
+	return fmt.Sprint(document["status"])
+}
+
+// pcsAdmits reports whether a document may take part in an admission: it was
+// stored under the current rules and has one of the given statuses. A row of an
+// earlier release never does, whatever its status says.
+func pcsAdmits(document map[string]any, statuses ...string) bool {
+	return document[pcsLifecycle] != nil && slices.Contains(statuses, fmt.Sprint(document["status"]))
+}
+
+// pcsQueueDetachOnly is an explicit empty association list with nothing else
+// but the identifiers and a client token: the cleanup the console offers.
+func pcsQueueDetachOnly(input map[string]any) bool {
+	entries, ok := input["computeNodeGroupConfigurations"].([]any)
+	if !ok || len(entries) != 0 {
+		return false
+	}
+	for member := range input {
+		switch member {
+		case "clusterIdentifier", "queueIdentifier", "computeNodeGroupConfigurations", "clientToken":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // pcsEffective is the stored row as the engine clock sees it: a resource whose
 // creation interval has elapsed is ACTIVE. The stored row is not rewritten by a
 // read; a write that follows stores what the read showed. A row stored by an
@@ -218,8 +251,8 @@ func (q *request) checkPCSLifecycle(db querier, res *Resource, document map[stri
 	}
 	switch {
 	case q.op.Name == "UpdateCluster":
-		if status := fmt.Sprint(document["status"]); !slices.Contains([]string{"ACTIVE", "UPDATE_FAILED", "SUSPENDED"}, status) {
-			return pcsConflict("cluster", cluster.ID, "The cluster is %s; only ACTIVE, UPDATE_FAILED or SUSPENDED clusters can be updated.", status)
+		if !pcsAdmits(document, "ACTIVE", "UPDATE_FAILED", "SUSPENDED") {
+			return pcsConflict("cluster", cluster.ID, "The cluster is %s; only ACTIVE, UPDATE_FAILED or SUSPENDED clusters can be updated.", pcsState(document))
 		}
 		for _, kind := range []string{"computeNodeGroup", "queue"} {
 			children, err := q.pcsRows(db, kind)
@@ -227,18 +260,22 @@ func (q *request) checkPCSLifecycle(db querier, res *Resource, document map[stri
 				return err
 			}
 			for _, child := range children {
-				if child.Region == q.region && child.Parent == cluster.ID && child.Document["status"] != "ACTIVE" {
-					return pcsConflict(kind, child.ID, "The %s %s is %v; all compute node groups and queues must be ACTIVE before the cluster is updated.", kind, child.ID, child.Document["status"])
+				if child.Region == q.region && child.Parent == cluster.ID && !pcsAdmits(child.Document, "ACTIVE") {
+					return pcsConflict(kind, child.ID, "The %s %s is %s; all compute node groups and queues must be ACTIVE before the cluster is updated.", kind, child.ID, pcsState(child.Document))
 				}
 			}
 		}
 	case res.Kind != "cluster" && create:
-		if status := fmt.Sprint(cluster.Document["status"]); status != "ACTIVE" {
-			return pcsConflict("cluster", cluster.ID, "The cluster is %s; compute node groups and queues are admitted only while it is ACTIVE.", status)
+		if !pcsAdmits(cluster.Document, "ACTIVE") {
+			return pcsConflict("cluster", cluster.ID, "The cluster is %s; compute node groups and queues are admitted only while it is ACTIVE.", pcsState(cluster.Document))
 		}
 	case res.Kind != "cluster":
-		if status := fmt.Sprint(document["status"]); status != "ACTIVE" {
-			return pcsConflict(res.Kind, fmt.Sprint(document["id"]), "The %s is %s; it can be updated only while it is ACTIVE.", res.Kind, status)
+		// Detaching every group from a queue of an earlier release stays
+		// possible: the console offered it, and nothing else clears the
+		// association before the group is deleted.
+		detach := q.op.Name == "UpdateQueue" && document[pcsLifecycle] == nil && pcsQueueDetachOnly(q.input)
+		if !detach && !pcsAdmits(document, "ACTIVE") {
+			return pcsConflict(res.Kind, fmt.Sprint(document["id"]), "The %s is %s; it can be updated only while it is ACTIVE.", res.Kind, pcsState(document))
 		}
 	}
 	if res.Kind == "computeNodeGroup" && tx != nil {
@@ -259,7 +296,7 @@ func (q *request) countCreatingClusters(db querier) (int, error) {
 	}
 	n := 0
 	for _, r := range rows {
-		if r.Region == q.region && r.Document["status"] == "CREATING" {
+		if r.Region == q.region && r.Document["status"] == "CREATING" && r.Document[pcsLifecycle] != nil {
 			n++
 		}
 	}
