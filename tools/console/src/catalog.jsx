@@ -11,6 +11,7 @@ import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
+import DlmSchedules from './dlm-schedules.jsx';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -22,6 +23,10 @@ import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import RePostAccess from './repostspace-access.jsx';
+import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import CodeArtifactPackages from './codeartifact-packages.jsx';
+import {codeArtifactRepository} from './codeartifact-packages.mjs';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
@@ -760,6 +765,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
+      <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
+      repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&service.model==='security-ir'&&resource.kind==='case'&&detail?.caseArn&&caseOperations.every(op=>service.operations.includes(op))&&
       <SecurityIRCaseActions key={region+'-'+detail.caseArn} current={detail} request={request} region={region} t={t} busy={busy}
         onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}
@@ -830,6 +839,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+   {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}

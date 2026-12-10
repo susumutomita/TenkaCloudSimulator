@@ -713,7 +713,7 @@ func TestRePostPrivateLifecycleOfEveryResource(t *testing.T) {
 	okay(t, call("DELETE", "/tags/"+bizEscapeARN(arn)+"?tagKeys=k", nil))
 	expect(t, call("GET", "/tags/"+bizEscapeARN(arn+"/channel/"+channelID), nil), 400, "ValidationException")
 
-	for _, path := range []string{"/spaces/" + spaceID + "/admins/x", "/spaces/" + spaceID + "/invite"} {
+	for _, path := range []string{"/spaces/" + spaceID + "/invite"} {
 		expect(t, call("POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
 	okay(t, call("DELETE", "/spaces/"+spaceID, nil))

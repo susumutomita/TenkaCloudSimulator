@@ -2,8 +2,10 @@
 // route53-recovery-cluster JSON 1.0 API; these helpers build its requests and
 // validate what the panel sends or reads.
 export const arcOperations = ['ListRoutingControls', 'UpdateRoutingControlState'];
-const ruleArn = /^arn:aws:route53-recovery-control::[0-9]{12}:controlpanel\/[0-9a-f]{32}\/safetyrule\/[0-9a-f]{32}$/;
-const controlArn = /^arn:aws:route53-recovery-control::[0-9]{12}:controlpanel\/[0-9a-f]{32}\/routingcontrol\/[0-9a-f]{32}$/;
+// Identifiers follow the server's rule (internal/aws/catalog/arc.go): 1 to 64
+// letters and digits, not only the 32 hexadecimal characters the simulator mints.
+const ruleArn = /^arn:aws:route53-recovery-control::[0-9]{12}:controlpanel\/[A-Za-z0-9]{1,64}\/safetyrule\/[A-Za-z0-9]{1,64}$/;
+const controlArn = /^arn:aws:route53-recovery-control::[0-9]{12}:controlpanel\/[A-Za-z0-9]{1,64}\/routingcontrol\/[A-Za-z0-9]{1,64}$/;
 
 export function arcRequest(region, operation, input) {
   if (!arcOperations.includes(operation)) throw Error('Unknown routing control operation.');

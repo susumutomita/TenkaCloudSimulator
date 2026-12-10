@@ -1590,6 +1590,11 @@ func TestPrivateCAIssuingACACertificateFailsClosedOnAnUnreadableStoredChain(t *t
 	l.exec("UPDATE aws_pca_authority_certificates SET chain=? WHERE ca_arn=?", "not a certificate chain", arn)
 	before := l.count("SELECT COUNT(*) FROM aws_pca_certificates")
 	l.refused("CA certificate with an unreadable stored chain", "IssueCertificate", input, 400, "InvalidStateException")
+	// IssueCertificate takes no CertificateChain member, so the refusal names
+	// the CA's stored chain instead.
+	if message := str(l.call("IssueCertificate", input).body["message"]); !strings.Contains(message, "stored certificate chain cannot be read") || strings.Contains(message, "CertificateChain") {
+		t.Fatalf("the refusal must say the CA's stored chain cannot be read without naming a request member, got %q", message)
+	}
 	if after := l.count("SELECT COUNT(*) FROM aws_pca_certificates"); after != before {
 		t.Fatalf("a refused IssueCertificate stored %d certificates", after-before)
 	}
