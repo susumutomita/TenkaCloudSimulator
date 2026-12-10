@@ -50930,7 +50930,9 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "formal/MQBrokerLifecycle.tla",
+        "formal/MQBrokerLifecycle.cfg"
       ],
       "mutants": [
         {
