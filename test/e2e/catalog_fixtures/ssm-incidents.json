@@ -9,16 +9,41 @@
   {"op": "untag_resource", "args": {"resourceArn": "${plan}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${plan}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "update_response_plan", "args": {"arn": "${plan}", "incidentTemplateTitle": "Renamed"}, "error": "ValidationException", "status": 400},
-  {"op": "start_incident", "args": {"responsePlanArn": "${plan}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_incident", "args": {"responsePlanArn": "${plan}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_replication_set", "args": {"regions": {"us-east-1": {}}}, "save": {"set": "arn"}},
+  {"op": "get_replication_set", "args": {"arn": "${set}"}, "expect": {"replicationSet.status": "ACTIVE", "replicationSet.deletionProtected": false}},
+  {"op": "list_replication_sets", "args": {}, "expect": {"replicationSetArns#count": 1}},
+  {"op": "start_incident", "args": {"responsePlanArn": "${plan}", "title": "Fixture incident", "impact": 2}, "save": {"incident": "incidentRecordArn"}},
+  {"op": "get_incident_record", "args": {"arn": "${incident}"}, "expect": {"incidentRecord.title": "Fixture incident", "incidentRecord.status": "OPEN", "incidentRecord.impact": 2}},
+  {"op": "create_timeline_event", "args": {"incidentRecordArn": "${incident}", "eventTime": "2026-11-06T12:00:00Z", "eventType": "Note", "eventData": "first note"}, "save": {"event": "eventId"}},
+  {"op": "list_timeline_events", "args": {"incidentRecordArn": "${incident}"}, "expect": {"eventSummaries#count": 1}},
+  {"op": "get_timeline_event", "args": {"incidentRecordArn": "${incident}", "eventId": "${event}"}, "expect": {"event.eventData": "first note", "event.eventType": "Note"}},
+  {"op": "update_timeline_event", "args": {"incidentRecordArn": "${incident}", "eventId": "${event}", "eventData": "edited note"}},
+  {"op": "get_timeline_event", "args": {"incidentRecordArn": "${incident}", "eventId": "${event}"}, "expect": {"event.eventData": "edited note"}},
+  {"op": "update_replication_set", "args": {"arn": "${set}", "actions": [{"addRegionAction": {"regionName": "ap-northeast-1"}}]}},
+  {"op": "get_replication_set", "args": {"arn": "${set}"}, "expect": {"replicationSet.regionMap.ap-northeast-1.status": "ACTIVE"}},
+  {"op": "update_deletion_protection", "args": {"arn": "${set}", "deletionProtected": true}},
+  {"op": "delete_replication_set", "args": {"arn": "${set}"}, "error": "ValidationException", "status": 400},
+  {"op": "update_deletion_protection", "args": {"arn": "${set}", "deletionProtected": false}},
+  {"op": "update_related_items", "args": {"incidentRecordArn": "${incident}", "relatedItemsUpdate": {"itemToAdd": {"identifier": {"type": "OTHER", "value": {"url": "https://example.test/runbook"}}, "title": "runbook"}}}},
+  {"op": "list_related_items", "args": {"incidentRecordArn": "${incident}"}, "expect": {"relatedItems#count": 1}},
+  {"op": "update_incident_record", "args": {"arn": "${incident}", "status": "RESOLVED"}},
+  {"op": "get_incident_record", "args": {"arn": "${incident}"}, "expect": {"incidentRecord.status": "RESOLVED"}},
+  {"op": "list_incident_records", "args": {}, "expect": {"incidentRecordSummaries#count": 1}},
+  {"op": "put_resource_policy", "args": {"resourceArn": "${plan}", "policy": "{}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_response_plan", "args": {"arn": "arn:aws:ssm-incidents::000000000000:response-plan/missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_response_plans", "args": {}, "expect": {"responsePlanSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_response_plan", "args": {"arn": "${plan}"}, "expect": {"displayName": "Fixture plan v2", "engagements": ["arn:aws:ssm-contacts:us-east-1:000000000000:contact/oncall"]}}
+  {"op": "get_response_plan", "args": {"arn": "${plan}"}, "expect": {"displayName": "Fixture plan v2", "engagements": ["arn:aws:ssm-contacts:us-east-1:000000000000:contact/oncall"]}},
+  {"op": "get_incident_record", "args": {"arn": "${incident}"}, "expect": {"incidentRecord.status": "RESOLVED"}}
  ],
  "cleanup": [
+  {"op": "delete_timeline_event", "args": {"incidentRecordArn": "${incident}", "eventId": "${event}"}},
+  {"op": "delete_incident_record", "args": {"arn": "${incident}"}},
+  {"op": "delete_replication_set", "args": {"arn": "${set}"}},
   {"op": "delete_response_plan", "args": {"arn": "${plan}"}},
   {"op": "list_response_plans", "args": {}, "expect": {"responsePlanSummaries#count": 0}}
  ]
