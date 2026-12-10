@@ -112,6 +112,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
+  // https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html
+  product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),
+    model('controlcatalog', 'ListControls')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),

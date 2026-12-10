@@ -1,0 +1,37 @@
+{
+ "client": "controltower",
+ "steps": [
+  {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},
+  {"client": "organizations", "op": "create_organization", "args": {"FeatureSet": "ALL"}},
+  {"client": "organizations", "op": "list_roots", "args": {}, "save": {"root": "Roots[0].Id"}},
+  {"client": "organizations", "op": "create_organizational_unit", "args": {"ParentId": "${root}", "Name": "Workloads"}, "save": {"ou": "OrganizationalUnit.Arn", "ou_id": "OrganizationalUnit.Id"}},
+  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/missing1", "targetIdentifier": "${ou}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controltower:us-east-1::control/AWS-GR_FIXTURE", "targetIdentifier": "${ou}"}, "error": "ValidationException", "status": 400},
+  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}", "parameters": [{"key": "AllowedRegions", "value": ["us-east-1"]}], "tags": {"team": "fixture"}}, "save": {"enabled": "arn", "enable_op": "operationIdentifier"}},
+  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "expect": {"enabledControlDetails.statusSummary.status": "SUCCEEDED", "enabledControlDetails.driftStatusSummary.driftStatus": "UNKNOWN", "enabledControlDetails.targetIdentifier": "${ou}", "enabledControlDetails.parameters[0].value": ["us-east-1"]}},
+  {"op": "list_enabled_controls", "args": {"targetIdentifier": "${ou}"}, "expect": {"enabledControls#count": 1, "enabledControls[0].arn": "${enabled}"}},
+  {"op": "update_enabled_control", "args": {"enabledControlIdentifier": "${enabled}", "parameters": [{"key": "AllowedRegions", "value": ["us-east-1"]}]}, "error": "ValidationException", "status": 400},
+  {"op": "update_enabled_control", "args": {"enabledControlIdentifier": "${enabled}", "parameters": [{"key": "AllowedRegions", "value": ["us-east-1", "us-west-2"]}]}, "save": {"update_op": "operationIdentifier"}},
+  {"op": "get_control_operation", "args": {"operationIdentifier": "${enable_op}"}, "expect": {"controlOperation.operationType": "ENABLE_CONTROL", "controlOperation.status": "SUCCEEDED", "controlOperation.enabledControlIdentifier": "${enabled}"}},
+  {"op": "list_control_operations", "args": {}, "expect": {"controlOperations#count": 2, "controlOperations[0].operationIdentifier": "${update_op}"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${enabled}", "tags": {"phase": "one"}}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${enabled}"}, "expect": {"tags.phase": "one", "tags.team": "fixture"}},
+  {"op": "untag_resource", "args": {"resourceArn": "${enabled}", "tagKeys": ["phase"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${enabled}"}, "expect": {"tags": {"team": "fixture"}}}
+ ],
+ "isolation": [
+  {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},
+  {"op": "list_control_operations", "args": {}, "expect": {"controlOperations#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "expect": {"enabledControlDetails.statusSummary.lastOperationIdentifier": "${update_op}"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${enabled}"}, "expect": {"tags": {"team": "fixture"}}}
+ ],
+ "cleanup": [
+  {"op": "disable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}"}},
+  {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},
+  {"client": "organizations", "op": "delete_organizational_unit", "args": {"OrganizationalUnitId": "${ou_id}"}}
+ ]
+}

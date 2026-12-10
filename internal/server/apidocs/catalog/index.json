@@ -343,6 +343,20 @@
   "title": "Amazon Connect"
  },
  {
+  "model": "controlcatalog",
+  "official": 6,
+  "operations": 2,
+  "protocol": "rest-json",
+  "title": "AWS Control Catalog"
+ },
+ {
+  "model": "controltower",
+  "official": 28,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Control Tower"
+ },
+ {
   "model": "cur",
   "official": 7,
   "operations": 4,

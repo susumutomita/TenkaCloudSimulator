@@ -69,12 +69,13 @@ func (d *decoder) decode(shapeName string, raw any, at string, depth int) (any, 
 	}
 	switch shape.Type {
 	case "structure":
+		// A document is any JSON value: an object, list, string, number or boolean.
+		if shape.Document {
+			return d.document(raw, at, depth)
+		}
 		object, ok := raw.(map[string]any)
 		if !ok {
 			return nil, invalid("Expected an object for %s.", at)
-		}
-		if shape.Document {
-			return d.document(raw, at, depth)
 		}
 		out := make(map[string]any, len(object))
 		for wire, value := range object {
@@ -364,12 +365,12 @@ func (e *encoder) project(shapeName string, value any, depth int) (any, bool) {
 	shape := e.model.shape(shapeName)
 	switch shape.Type {
 	case "structure":
+		if shape.Document {
+			return value, true
+		}
 		object, ok := value.(map[string]any)
 		if !ok {
 			return nil, false
-		}
-		if shape.Document {
-			return object, true
 		}
 		out := map[string]any{}
 		for name, member := range shape.Members {

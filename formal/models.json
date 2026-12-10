@@ -54606,6 +54606,118 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ControlTowerEnabledControls",
+      "model": "formal/ControlTowerEnabledControls.tla",
+      "config": "formal/ControlTowerEnabledControls.cfg",
+      "bounds": "Two Regions, two operator catalog controls plus one unknown control, two live organizational units plus one missing target, at most two enabled controls per Region, a one-tick operation retention, a clock of at most three ticks and at most three enable or disable steps.",
+      "properties": [
+        "TypeOK",
+        "OnlyCatalogControls",
+        "OnlyLiveUnits",
+        "OnePerPair",
+        "RegionIsolation",
+        "EnabledLimit",
+        "OperationRetention"
+      ],
+      "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/controltower.go",
+        "internal/aws/catalog/controltower_catalog.go",
+        "internal/aws/catalog/controltower_test.go",
+        "internal/aws/catalog/models/controltower.json",
+        "internal/aws/catalog/models/controlcatalog.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/value.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/controlcatalog_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/controltower.json",
+        "test/e2e/catalog_fixtures/controlcatalog.json",
+        "test/e2e/control_tower.py",
+        "test/e2e/control_tower_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/control-tower.jsx",
+        "tools/console/src/control-tower.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "tools/console/test/control-tower.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptUnknownControl",
+          "edits": [
+            {
+              "old": "  /\\ c \\in Catalog\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyCatalogControls"
+        },
+        {
+          "id": "AcceptMissingUnit",
+          "edits": [
+            {
+              "old": "  /\\ u \\in Units\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLiveUnits"
+        },
+        {
+          "id": "EnableTwice",
+          "edits": [
+            {
+              "old": "  /\\ ~\\E e \\in enabled : e.reg = r /\\ e.ctl = c /\\ e.tgt = u\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnePerPair"
+        },
+        {
+          "id": "DisableAcrossRegions",
+          "edits": [
+            {
+              "old": "       /\\ e.reg = r\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "IgnoreEnabledLimit",
+          "edits": [
+            {
+              "old": "  /\\ Cardinality(Live(r)) < MaxEnabled\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledLimit"
+        },
+        {
+          "id": "ReportExpiredOperations",
+          "edits": [
+            {
+              "old": "o.reg = r /\\ clock <= o.at + Retention}",
+              "new": "o.reg = r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationRetention"
+        }
+      ]
     }
   ]
 }

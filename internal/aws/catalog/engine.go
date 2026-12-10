@@ -47,6 +47,8 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// ControlCatalog holds the operator-supplied synthetic Control Catalog controls. nil means none.
+	ControlCatalog *ControlCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -250,6 +252,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "savingsplans" {
 			if err := e.initSavingsPlans(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "controltower" {
+			if _, err := db.Exec(ctSchema); err != nil {
 				return nil, err
 			}
 		}
