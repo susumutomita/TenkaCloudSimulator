@@ -8772,3 +8772,46 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('EntityResolutionMatching')
+BASE_INVARIANTS['EntityResolutionMatching'] = {
+    'TypeOK',
+    'SameKeySameGroup',
+    'IsolatedStaysAlone',
+    'GroupIsEarliest',
+    'RefusalFrame',
+    'ResubmitFrame',
+    'RecordCap',
+    'NoDanglingSchema',
+    'DeleteClears',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['EntityResolutionMatching'] = {
+    'IgnoreSharedPhone',
+    'LeaveGroupsUnmerged',
+    'JoinWithoutSharedKey',
+    'LatestFounderWins',
+    'StoreRefusedRecord',
+    'ResubmitOverwritesAttributes',
+    'IgnoreRecordCap',
+    'DeleteSchemaInUse',
+    'KeepRecordsAfterWorkflowDelete',
+    'WriteToPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
+    'internal/aws/catalog/entityresolution.go',
+    'internal/aws/catalog/entityresolution_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/entityresolution.json',
+    'tools/console/src/entity-resolution.jsx',
+    'tools/console/src/entity-resolution.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/catalog_fixtures/entityresolution.json',
+}

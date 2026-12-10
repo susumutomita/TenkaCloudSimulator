@@ -427,7 +427,7 @@ func (q *request) authorize(resource string) error {
 	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
 		return q.authorizeAlternateContact(resource)
 	}
-	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
+	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
@@ -1171,6 +1171,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
+		if r.Service == erModel {
+			f.code = "ExceedsLimitException"
+			f.fields = map[string]any{"quotaName": res.Kind, "quotaValue": int64(limit)}
+		}
 		return f
 	}
 	if res.Unique {
@@ -1328,6 +1332,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == erModel {
+			if err := q.erUpdating(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
 			if err := q.updateConductorPlanName(tx, r); err != nil {
 				return err
@@ -1362,7 +1371,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == erModel || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1383,7 +1392,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "wellarchitected", "verifiedpermissions", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "wellarchitected", "verifiedpermissions", "account", erModel, "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1428,6 +1437,9 @@ func (q *request) remove() (map[string]any, error) {
 	var missing *fault
 	if errors.As(err, &missing) && missing.kind == "notfound" && q.op.IdempotentDelete {
 		// The official operation succeeds when the resource is already gone.
+		if q.b.spec.Model == erModel {
+			return map[string]any{"message": erDeleted}, nil
+		}
 		return map[string]any{}, nil
 	}
 	if err != nil {
@@ -1766,6 +1778,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
+		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
@@ -1797,6 +1812,15 @@ func (q *request) output(r row, parent *row) map[string]any {
 	out := map[string]any{}
 	if q.official.Output == "" {
 		return out
+	}
+	if q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
+		// The official output is the resource shape itself: derive the flag.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
 	shape := q.b.model.shape(q.official.Output)
