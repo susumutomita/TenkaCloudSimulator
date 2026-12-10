@@ -38406,6 +38406,67 @@
       ],
       "format": "esm"
     },
+    "src/acm-certificate.mjs": {
+      "bytes": 3039,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/acm-certificate.jsx": {
+      "bytes": 5484,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/acm-certificate.mjs",
+          "kind": "import-statement",
+          "original": "./acm-certificate.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/migration-hub.jsx": {
       "bytes": 12348,
       "imports": [
@@ -39093,7 +39154,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 75433,
+      "bytes": 75867,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39219,6 +39280,16 @@
           "path": "src/private-ca.jsx",
           "kind": "import-statement",
           "original": "./private-ca.jsx"
+        },
+        {
+          "path": "src/acm-certificate.jsx",
+          "kind": "import-statement",
+          "original": "./acm-certificate.jsx"
+        },
+        {
+          "path": "src/acm-certificate.mjs",
+          "kind": "import-statement",
+          "original": "./acm-certificate.mjs"
         },
         {
           "path": "src/private-ca.mjs",
@@ -41616,13 +41687,13 @@
           "bytesInOutput": 11266
         },
         "node_modules/@cloudscape-design/components/button/index.js": {
-          "bytesInOutput": 1165
+          "bytesInOutput": 1168
         },
         "node_modules/@cloudscape-design/components/container/index.js": {
           "bytesInOutput": 664
         },
         "node_modules/@cloudscape-design/components/internal/analytics/components/analytics-funnel.js": {
-          "bytesInOutput": 7063
+          "bytesInOutput": 7066
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-debounce-callback/index.js": {
           "bytesInOutput": 141
@@ -44412,7 +44483,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 52631
+          "bytesInOutput": 52855
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44503,6 +44574,12 @@
         },
         "src/private-ca.mjs": {
           "bytesInOutput": 1811
+        },
+        "src/acm-certificate.jsx": {
+          "bytesInOutput": 4718
+        },
+        "src/acm-certificate.mjs": {
+          "bytesInOutput": 1493
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10109
@@ -44664,7 +44741,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3474818
+      "bytes": 3481259
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

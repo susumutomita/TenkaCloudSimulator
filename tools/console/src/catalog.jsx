@@ -23,6 +23,8 @@ import Cloud9Memberships from './cloud9-memberships.jsx';
 import GlacierJobs from './glacier-jobs.jsx';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
+import AcmCertificate from './acm-certificate.jsx';
+import {acmCertificateOperations} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
@@ -763,6 +765,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='acm-pca'&&resource.kind==='certificateAuthority'&&detail?.Arn&&privateCAOperations.every(op=>service.operations.includes(op))&&
       <PrivateCAAuthority key={region+'-'+detail.Arn} request={request} service={service} region={region} detail={detail} t={t}/>}
+    {!loading&&page==='detail'&&service.model==='acm'&&resource.kind==='certificate'&&detail?.CertificateArn&&acmCertificateOperations.every(op=>service.operations.includes(op))&&
+      <AcmCertificate key={region+'-'+detail.CertificateArn} request={request} service={service} region={region} detail={detail} t={t}/>}
     {!loading&&page==='detail'&&service.model==='dsql'&&resource.kind==='cluster'&&detail?.identifier&&dsqlPanelOperations.every(op=>service.operations.includes(op))&&
       <DSQLCluster key={region+'|'+detail.identifier} identifier={detail.identifier} request={request} region={region} busy={busy}
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}

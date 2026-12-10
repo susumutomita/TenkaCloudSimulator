@@ -526,6 +526,46 @@
     },
     "type": "object"
    },
+   "ExportCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Passphrase": {
+      "contentEncoding": "base64",
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateArn",
+     "Passphrase"
+    ],
+    "type": "object"
+   },
+   "ExportCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "maxLength": 32768,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CertificateChain": {
+      "maxLength": 2097152,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrivateKey": {
+      "maxLength": 524288,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ExtendedKeyUsage": {
     "additionalProperties": false,
     "properties": {
@@ -634,6 +674,36 @@
     },
     "type": "object"
    },
+   "GetCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateArn"
+    ],
+    "type": "object"
+   },
+   "GetCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "maxLength": 32768,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CertificateChain": {
+      "maxLength": 2097152,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "HttpRedirect": {
     "additionalProperties": false,
     "properties": {
@@ -641,6 +711,52 @@
       "type": "string"
      },
      "RedirectTo": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImportCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Certificate": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "CertificateArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "CertificateChain": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "PrivateKey": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Certificate",
+     "PrivateKey"
+    ],
+    "type": "object"
+   },
+   "ImportCertificateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 2048,
+      "minLength": 20,
       "type": "string"
      }
     },
@@ -774,6 +890,29 @@
     },
     "required": [
      "IdempotencyToken"
+    ],
+    "type": "object"
+   },
+   "RemoveTagsFromCertificateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "CertificateArn",
+     "Tags"
     ],
     "type": "object"
    },
@@ -987,7 +1126,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Certificate Manager API (2015-12-08). Every other official operation returns HTTP 501 UnknownOperationException. Requested certificates stay PENDING_VALIDATION with RSA_2048 keys: no key pair, certificate body, domain validation record, validation email or renewal is produced, and no DNS, HTTP or email system is contacted. ValidationMethod, IdempotencyToken, CertificateAuthorityArn (private issuance), ManagedBy and other key algorithms are refused; ImportCertificate (private keys), ExportCertificate, GetCertificate, RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501. ListCertificates returns every stored certificate in creation order; its Includes, CertificateStatuses, SortBy and SortOrder members are refused. RemoveTagsFromCertificate is not implemented because its key/value removal list has no catalog tag binding; AddTagsToCertificate and ListTagsForCertificate are. PutAccountConfiguration stores ExpiryEvents on every call; its idempotency token is accepted but no earlier result is replayed, and no expiry event is ever emitted.",
+  "description": "Bounded simulator subset of the official AWS Certificate Manager API (2015-12-08). Every other official operation returns HTTP 501 UnknownOperationException. A certificate requested without CertificateAuthorityArn is public: it stays PENDING_VALIDATION with no key pair, certificate body, domain validation record, validation email or renewal, and no DNS, HTTP or email system is contacted. Nothing local could issue it truthfully, so GetCertificate and ExportCertificate answer RequestInProgressException for it. A certificate requested with the CertificateAuthorityArn of an ACTIVE local Private CA authority in the same Region is issued at once: a real key pair (RSA_2048, EC_prime256v1 or EC_secp384r1) is generated, the authority signs an end-entity certificate valid for 395 days (a simulator choice, not an ACM value), and the certificate is Type PRIVATE and Status ISSUED. The issuer is the local simulator authority; the certificate is not trusted outside the simulator, the authority's ACM permission grant is not modeled, and the issuance is not recorded in the authority. ValidationMethod, IdempotencyToken, DomainValidationOptions, ManagedBy, Options on a private certificate, and the key algorithms RSA_1024, RSA_3072, RSA_4096 and EC_secp521r1 on a request are refused; RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501. RenewalEligibility is always INELIGIBLE and InUseBy is always empty: no renewal and no association with another service is simulated or observed. ImportCertificate parses one PEM certificate, an unencrypted PEM private key and an optional chain, and stores them with the key unencrypted in the team database. It requires a certificate valid now, a non-empty issuer, a common name or DNS subject alternative name, a key of RSA 1024, 2048, 3072 or 4096 bits or ECDSA P-256, P-384 or P-521 that matches the private key, and a chain in which each certificate signed the one before it (at most 10 certificates). Replacing a certificate with CertificateArn is refused. GetCertificate returns the stored certificate and chain. ExportCertificate returns the certificate, its chain and the private key encrypted as PKCS #8 (PBES2, PBKDF2-HMAC-SHA256 with 100000 iterations, AES-256-CBC) with a passphrase of printable ASCII other than #, $ and %; only private certificates issued by the simulator are exported, and imported certificates are refused. ListCertificates returns every stored certificate in creation order; its Includes, CertificateStatuses, SortBy and SortOrder members are refused. UpdateCertificateOptions applies only to public requests; Options.Export is stored but never consulted. RemoveTagsFromCertificate removes a tag by key, or only when a supplied value matches; AddTagsToCertificate and ListTagsForCertificate are bound. PutAccountConfiguration stores ExpiryEvents on every call; its idempotency token is accepted but no earlier result is replayed, and no expiry event is ever emitted.",
   "title": "AWS Certificate Manager (simulator catalog)",
   "version": "2015-12-08"
  },
@@ -1007,10 +1146,14 @@
         "CertificateManager.AddTagsToCertificate",
         "CertificateManager.DeleteCertificate",
         "CertificateManager.DescribeCertificate",
+        "CertificateManager.ExportCertificate",
         "CertificateManager.GetAccountConfiguration",
+        "CertificateManager.GetCertificate",
+        "CertificateManager.ImportCertificate",
         "CertificateManager.ListCertificates",
         "CertificateManager.ListTagsForCertificate",
         "CertificateManager.PutAccountConfiguration",
+        "CertificateManager.RemoveTagsFromCertificate",
         "CertificateManager.RequestCertificate",
         "CertificateManager.UpdateCertificateOptions"
        ],
@@ -1034,8 +1177,20 @@
          "summary": "X-Amz-Target: CertificateManager.DescribeCertificate",
          "value": {}
         },
+        "ExportCertificate": {
+         "summary": "X-Amz-Target: CertificateManager.ExportCertificate",
+         "value": {}
+        },
         "GetAccountConfiguration": {
          "summary": "X-Amz-Target: CertificateManager.GetAccountConfiguration",
+         "value": {}
+        },
+        "GetCertificate": {
+         "summary": "X-Amz-Target: CertificateManager.GetCertificate",
+         "value": {}
+        },
+        "ImportCertificate": {
+         "summary": "X-Amz-Target: CertificateManager.ImportCertificate",
          "value": {}
         },
         "ListCertificates": {
@@ -1048,6 +1203,10 @@
         },
         "PutAccountConfiguration": {
          "summary": "X-Amz-Target: CertificateManager.PutAccountConfiguration",
+         "value": {}
+        },
+        "RemoveTagsFromCertificate": {
+         "summary": "X-Amz-Target: CertificateManager.RemoveTagsFromCertificate",
          "value": {}
         },
         "RequestCertificate": {
@@ -1102,7 +1261,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Certificate Manager API (2015-12-08). Every other official operation returns HTTP 501 UnknownOperationException. Requested certificates stay PENDING_VALIDATION with RSA_2048 keys: no key pair, certificate body, domain validation record, validation email or renewal is produced, and no DNS, HTTP or email system is contacted. ValidationMethod, IdempotencyToken, CertificateAuthorityArn (private issuance), ManagedBy and other key algorithms are refused; ImportCertificate (private keys), ExportCertificate, GetCertificate, RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501. ListCertificates returns every stored certificate in creation order; its Includes, CertificateStatuses, SortBy and SortOrder members are refused. RemoveTagsFromCertificate is not implemented because its key/value removal list has no catalog tag binding; AddTagsToCertificate and ListTagsForCertificate are. PutAccountConfiguration stores ExpiryEvents on every call; its idempotency token is accepted but no earlier result is replayed, and no expiry event is ever emitted.",
+   "description": "Bounded simulator subset of the official AWS Certificate Manager API (2015-12-08). Every other official operation returns HTTP 501 UnknownOperationException. A certificate requested without CertificateAuthorityArn is public: it stays PENDING_VALIDATION with no key pair, certificate body, domain validation record, validation email or renewal, and no DNS, HTTP or email system is contacted. Nothing local could issue it truthfully, so GetCertificate and ExportCertificate answer RequestInProgressException for it. A certificate requested with the CertificateAuthorityArn of an ACTIVE local Private CA authority in the same Region is issued at once: a real key pair (RSA_2048, EC_prime256v1 or EC_secp384r1) is generated, the authority signs an end-entity certificate valid for 395 days (a simulator choice, not an ACM value), and the certificate is Type PRIVATE and Status ISSUED. The issuer is the local simulator authority; the certificate is not trusted outside the simulator, the authority's ACM permission grant is not modeled, and the issuance is not recorded in the authority. ValidationMethod, IdempotencyToken, DomainValidationOptions, ManagedBy, Options on a private certificate, and the key algorithms RSA_1024, RSA_3072, RSA_4096 and EC_secp521r1 on a request are refused; RenewCertificate, RevokeCertificate and ResendValidationEmail return UnknownOperationException with HTTP 501. RenewalEligibility is always INELIGIBLE and InUseBy is always empty: no renewal and no association with another service is simulated or observed. ImportCertificate parses one PEM certificate, an unencrypted PEM private key and an optional chain, and stores them with the key unencrypted in the team database. It requires a certificate valid now, a non-empty issuer, a common name or DNS subject alternative name, a key of RSA 1024, 2048, 3072 or 4096 bits or ECDSA P-256, P-384 or P-521 that matches the private key, and a chain in which each certificate signed the one before it (at most 10 certificates). Replacing a certificate with CertificateArn is refused. GetCertificate returns the stored certificate and chain. ExportCertificate returns the certificate, its chain and the private key encrypted as PKCS #8 (PBES2, PBKDF2-HMAC-SHA256 with 100000 iterations, AES-256-CBC) with a passphrase of printable ASCII other than #, $ and %; only private certificates issued by the simulator are exported, and imported certificates are refused. ListCertificates returns every stored certificate in creation order; its Includes, CertificateStatuses, SortBy and SortOrder members are refused. UpdateCertificateOptions applies only to public requests; Options.Export is stored but never consulted. RemoveTagsFromCertificate removes a tag by key, or only when a supplied value matches; AddTagsToCertificate and ListTagsForCertificate are bound. PutAccountConfiguration stores ExpiryEvents on every call; its idempotency token is accepted but no earlier result is replayed, and no expiry event is ever emitted.",
    "name": "AWS Certificate Manager"
   }
  ],

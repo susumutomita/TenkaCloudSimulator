@@ -14,9 +14,9 @@ func TestSecurityServicesRefuseUnsupportedEffectsBeforeStoring(t *testing.T) {
 		model, op, code string
 		input           map[string]any
 	}{
-		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "CertificateAuthorityArn": "arn:aws:acm-pca:us-east-1:000000000000:certificate-authority/x"}},
+		{"acm", "RequestCertificate", "InvalidArnException", map[string]any{"DomainName": "a.example.com", "CertificateAuthorityArn": "arn:aws:acm-pca:us-east-1:000000000000:certificate-authority/x"}},
 		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "ManagedBy": "CLOUDFRONT"}},
-		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "KeyAlgorithm": "EC_prime256v1"}},
+		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "KeyAlgorithm": "RSA_4096"}},
 		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "ValidationMethod": "DNS"}},
 		{"acm-pca", "CreateCertificateAuthority", "InvalidArgsException", map[string]any{"CertificateAuthorityConfiguration": caConfig(), "CertificateAuthorityType": "ROOT", "IdempotencyToken": "t"}},
 		{"shield", "CreateProtection", "InvalidResourceException", map[string]any{"Name": "bucket", "ResourceArn": "arn:aws:s3:::bucket"}},
