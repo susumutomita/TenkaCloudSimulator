@@ -18,28 +18,28 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ff4bf0c2a9e14765b77284cf16163aa392c6b272bb160d4e09b174fef000ec23",
+      "sha256": "c121c84dce4849fcc2f5c4b39eaefb76fc548947c9070dd3cd0076a7ff87b7d5",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Signer bounds.",
       "models": []
     },
     {
       "path": "docs/aws-signer.md",
-      "sha256": "b45019af6170721c38a1959e681815cb6f58e759a8c08416098e5e8eccb2ef1d",
+      "sha256": "0626b6306a6d016e51696c628e6dc8731e73d10bbe2b7e18e6821e82b5128379",
       "disposition": "documentation",
       "reason": "Documents the Signer operations, local key and signature format, retention, limits and unverified local choices.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4e0bef9c20068c462e3125e8dbf276d3880e93109f1c942400286b01f8b15330",
+      "sha256": "1f64a9f38bd18bff307973f33cca55a44b30ad37ad188aaec3247744103671ea",
       "disposition": "documentation",
       "reason": "Describes the Signer state, local signing key and refused operations.",
       "models": []
     },
     {
       "path": "formal/SignerRevocation.cfg",
-      "sha256": "0392bb85321016c8d96bda0bd4e2bdf58dcbede0a084b44ff28e0b3bc370e9b1",
+      "sha256": "2d45910e4fbc3125b8bcbfa9604254991313e8ed1126836026b22cf3a2904701",
       "disposition": "modeled",
       "reason": "Specifies the finite Signer model.",
       "models": [
@@ -52,17 +52,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/SignerRevocation.tla",
-      "sha256": "e6d96c144f1dbb8ce0c3f1af8e85eb4f94c0bcb35d670b97f30a22dc6110897c",
+      "sha256": "5e33f1b229e49c116c5b726112c16ae9b28a9df788e81589226ac3471a2e8102",
       "disposition": "modeled",
       "reason": "Specifies the finite Signer model.",
       "models": [
@@ -75,17 +77,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "f6dabb5fe7970db8b90c301e29365c871fa13e68c8229a7679694392ad7689fa",
+      "sha256": "3635ab741731d95b830401d289528577fdb71ffc45b142e682eb47e789dc3c8d",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SignerRevocation model with its properties, limits, source scope and negative controls.",
       "models": []
@@ -656,11 +660,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -698,11 +704,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1071,17 +1079,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "7434c0f006feef3c70fca8681d1e4d7541d1d55943908aa00c41d91cf22be67b",
+      "sha256": "39238d392404e4f4781bfd8e66ab30922f9692c26992978dcd15fa34b07f131f",
       "disposition": "modeled",
       "reason": "Shared catalog file that the Signer implementation extends (schema creation, operation binding or generated model); covered by the registered models of its scope.",
       "models": [
@@ -1132,17 +1142,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/signer_jobs.go",
-      "sha256": "1a343066348405f1d6c04558c18d2cec6ce6f53bf9f8c32d8c16e844b5eb7fb4",
+      "sha256": "79024c4c0e87674f0c06ae82847114936a140ffba808314e0b62b0d0e0a89e58",
       "disposition": "modeled",
       "reason": "Implements or checks the Signer payload signing, job, revocation and retention behavior covered by the finite model.",
       "models": [
@@ -1155,17 +1167,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/signer_jobs_test.go",
-      "sha256": "cdccf9355176eeb3923243db0f4ebac2733673f268addefd4a86b006b630aabb",
+      "sha256": "d5096ce8515a5fcbdccc32b037240f68f1d7276d6f3428dd3d458965a1ae9bd9",
       "disposition": "modeled",
       "reason": "Implements or checks the Signer payload signing, job, revocation and retention behavior covered by the finite model.",
       "models": [
@@ -1178,11 +1192,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1351,14 +1367,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/signer.json",
-      "sha256": "11f26166918449a7fcd35f7985e12f84f46b1fcfbb092d63af2461232f83a599",
+      "sha256": "e8a31bfb360fa51103ee9fd8e724bee16cea452cc78efad8df45b9f8be3a9b9b",
       "disposition": "presentation",
       "reason": "Signer console panel, bundle or served API reference; presentation of the native API state.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a9e7da15f55de75bb5f19d0594895c3d23999274e643a722baef3db27ac72898",
+      "sha256": "bf9cfa19bee13847875a80c0be45424bc180aa21afc876f19be2e12f369ee3a6",
       "disposition": "modeled",
       "reason": "Shared catalog file that the Signer implementation extends (schema creation, operation binding or generated model); covered by the registered models of its scope.",
       "models": [
@@ -2364,17 +2380,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "16eb9df1b02a31fa197aaa6de21e55b06cfa150dbeb8a4526f8711b8fdfe9246",
+      "sha256": "1cad0f70259a112c0ae72887cf48b52e7640d3dde2ff0314bef5e0143a36b358",
       "disposition": "formal-infrastructure",
       "reason": "Requires the SignerRevocation properties, mutants and source scope.",
       "models": []
@@ -2388,7 +2406,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/signer.json",
-      "sha256": "2e3364a2cd7580faf3ecddd57346e019d10b6d1b6f22d1a0ab08c270d0188abb",
+      "sha256": "2ba4c162c3a6a57aed8427c68fa70d4af7048c899029abcc0289f4fc8b24229c",
       "disposition": "modeled",
       "reason": "Implements or checks the Signer payload signing, job, revocation and retention behavior covered by the finite model.",
       "models": [
@@ -2401,11 +2419,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -2424,17 +2444,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0f86afd20c63ca5504e2cbbb03168ca759307aaca42bb92255f00f93f865fbdb",
+      "sha256": "86f419dda36c2df1b47bac05729080c13c55407c0f15a48588bdcba96d523cf8",
       "disposition": "modeled",
       "reason": "Shared catalog file that the Signer implementation extends (schema creation, operation binding or generated model); covered by the registered models of its scope.",
       "models": [
@@ -2711,17 +2733,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ad49ac8bf33ae465b572d087933a4112d2c4b133003c5fc7563a8a764a2e285b",
+      "sha256": "b9e2929e3fe613f22341be1da01c2a444363334ca5ea0bacd0b5e6ab273d6282",
       "disposition": "modeled",
       "reason": "Shared catalog file that the Signer implementation extends (schema creation, operation binding or generated model); covered by the registered models of its scope.",
       "models": [
@@ -2998,11 +3022,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -3371,17 +3397,19 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/signer-jobs.jsx",
-      "sha256": "df3dfedc5ceb9bbb63a5e6580683657fc3aec6b4393adba31fbd13c41a86e891",
+      "sha256": "c6ce079c8972d8a760d263620c8acb9dc391b9ac3ec6d5d0cee6fb08358e6844",
       "disposition": "modeled",
       "reason": "Implements or checks the Signer payload signing, job, revocation and retention behavior covered by the finite model.",
       "models": [
@@ -3394,11 +3422,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -3417,11 +3447,13 @@
             "RevocationRecordKept",
             "RevokedOnlyFromActive",
             "RevokedStays",
+            "EffectiveNotFuture",
+            "EffectiveNeverLater",
             "FailedWriteFrame",
             "StatusMatchesState",
             "ExpiredNotShown"
           ],
-          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation."
         }
       ]
     },
