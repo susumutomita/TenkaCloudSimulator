@@ -74,7 +74,7 @@ export default function SignerJobs({request, region, profile, busy, write, onPro
       ariaLabels={{tableLabel: t('Signing jobs', '署名ジョブ')}}
       empty={<Box textAlign="center" color="inherit">{t('This profile has no signing jobs.', 'このプロファイルに署名ジョブはありません。')}</Box>}
       header={<Header variant="h2" counter={'(' + jobs.length + ')'}
-        description={t('From ListSigningJobs. A job stays visible for two years.', 'ListSigningJobs の結果です。ジョブは 2 年間表示されます。')}
+        description={t('From ListSigningJobs. A job stays visible until six months after its signature expires.', 'ListSigningJobs の結果です。ジョブは署名の有効期限から 6 か月後まで表示されます。')}
         actions={<SpaceBetween direction="horizontal" size="xs">
           <Button iconName="refresh" disabled={disabled} ariaLabel={t('Refresh jobs', 'ジョブを更新')} onClick={() => setRevision(value => value + 1)}/>
           <Button disabled={disabled || profile.status !== 'Active' || !reason} onClick={revokeThis}>{t('Revoke profile', 'プロファイルを取り消す')}</Button>

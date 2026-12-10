@@ -39219,7 +39219,7 @@
       "format": "esm"
     },
     "src/signer-jobs.jsx": {
-      "bytes": 6709,
+      "bytes": 6776,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45700,7 +45700,7 @@
           "bytesInOutput": 3822
         },
         "src/signer-jobs.jsx": {
-          "bytesInOutput": 5135
+          "bytesInOutput": 5238
         },
         "src/signer-jobs.mjs": {
           "bytesInOutput": 3420
@@ -45877,7 +45877,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3573382
+      "bytes": 3573485
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

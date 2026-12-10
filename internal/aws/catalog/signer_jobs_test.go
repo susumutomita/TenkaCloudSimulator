@@ -507,7 +507,10 @@ func TestSignerProfileRevocationDrivesRevocationStatus(t *testing.T) {
 	expect(t, l.rest("PUT", "/signing-profiles/status_profile/revoke", map[string]any{"profileVersion": version, "reason": "r"}), 400, "ValidationException")
 	expect(t, revoke(version, map[string]any{"reason": ""}), 400, "ValidationException")
 	expect(t, revoke(version, map[string]any{"effectiveTime": "yesterday"}), 400, "ValidationException")
-	expect(t, revoke(version, map[string]any{"effectiveTime": l.now.Add(time.Second).Unix() + 1}), 400, "ValidationException")
+	// The engine clock and decoded timestamps have millisecond precision, so one
+	// millisecond after now is the nearest future effective time.
+	nextMilli := l.now.UnixMilli() + 1
+	expect(t, revoke(version, map[string]any{"effectiveTime": json.Number(fmt.Sprintf("%d.%03d", nextMilli/1000, nextMilli%1000))}), 400, "ValidationException")
 	expect(t, l.rest("PUT", "/signing-profiles/missing_profile/revoke", map[string]any{"profileVersion": version, "reason": "r", "effectiveTime": 1}), 404, "ResourceNotFoundException")
 	expect(t, l.call("ap-northeast-1", "", "PUT", "/signing-profiles/status_profile/revoke", map[string]any{"profileVersion": version, "reason": "r", "effectiveTime": 1}), 404, "ResourceNotFoundException")
 	if l.snapshot() != before {
@@ -841,6 +844,7 @@ func TestSignerProfilesStoredByAnEarlierReleaseAreRefusedForSigningNotFailed(t *
 		"empty period":              `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{}')) WHERE name='legacy_profile'`,
 		"huge days":                 `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{"value":2000000,"type":"DAYS"}')) WHERE name='legacy_profile'`,
 		"huge years":                `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{"value":100000,"type":"YEARS"}')) WHERE name='legacy_profile'`,
+		"fractional value":          `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{"value":1.5,"type":"MONTHS"}')) WHERE name='legacy_profile'`,
 		"applied-looking overrides": `UPDATE aws_catalog_resources SET document=json_set(document,'$.overrides',json('{"signingConfiguration":{"encryptionAlgorithm":"RSA","hashAlgorithm":"SHA1"}}')) WHERE name='legacy_profile'`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -858,6 +862,27 @@ func TestSignerProfilesStoredByAnEarlierReleaseAreRefusedForSigningNotFailed(t *
 				t.Fatalf("the profile stays readable: %s", r.raw)
 			}
 		})
+	}
+}
+
+func TestSignerProfileRevocationTakesNowAsTheLatestEffectiveTime(t *testing.T) {
+	l := newSignerLab(t)
+	l.now = l.now.Add(250 * time.Millisecond)
+	version := str(l.profile("edge_profile", notation, nil)["profileVersion"])
+	revoke := func(millis int64) reply {
+		t.Helper()
+		at := json.Number(fmt.Sprintf("%d.%03d", millis/1000, millis%1000))
+		return l.rest("PUT", "/signing-profiles/edge_profile/revoke", map[string]any{"profileVersion": version, "reason": "edge", "effectiveTime": at})
+	}
+	before := l.snapshot()
+	expect(t, revoke(l.now.UnixMilli()+1), 400, "ValidationException")
+	if l.snapshot() != before {
+		t.Fatal("a refused revocation changed state")
+	}
+	// The developer guide refuses only a future time, so now itself is accepted.
+	expect(t, revoke(l.now.UnixMilli()), 200, "")
+	if g := l.rest("GET", "/signing-profiles/edge_profile", nil); g.body["status"] != "Revoked" {
+		t.Fatalf("revoked at now: %v", g.body)
 	}
 }
 
