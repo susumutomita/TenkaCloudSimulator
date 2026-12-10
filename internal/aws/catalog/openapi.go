@@ -88,6 +88,10 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
 		}
+		if b.spec.Model == ssoModel {
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled IAM Identity Center exception in __type, including AccessDeniedException from local identity policy evaluation: the API reference lists HTTP 400 for it."}
+		}
 		targetHeader := map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "schema": map[string]any{"type": "string", "enum": targets}}
 		if b.spec.Model == "servicediscovery" {
 			initial := m.Metadata.TargetPrefix + ".ListNamespaces"

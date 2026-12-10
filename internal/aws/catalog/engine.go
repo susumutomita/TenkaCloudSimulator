@@ -303,6 +303,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == ssoModel {
+			if _, err := db.Exec(ssoSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -1009,6 +1014,11 @@ func (b *binding) status(code, kind string) int {
 		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
+	// The IAM Identity Center API reference documents AccessDeniedException as
+	// HTTP 400 in the Errors section of every operation.
+	if b.spec.Model == ssoModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

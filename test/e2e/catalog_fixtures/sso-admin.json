@@ -1,5 +1,6 @@
 {
  "client": "sso-admin",
+ "denied_status": 400,
  "steps": [
   {"op": "create_instance", "args": {"Name": "fixture-center", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"instance": "InstanceArn"}},
   {"op": "describe_instance", "args": {"InstanceArn": "${instance}"}, "expect": {"Name": "fixture-center", "Status": "ACTIVE", "OwnerAccountId": "000000000000"}},
@@ -12,6 +13,19 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${permissionSet}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "${instance}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${permissionSet}"}, "expect": {"Tags": [{"Key": "k", "Value": "v"}]}},
+  {"op": "create_account_assignment", "args": {"InstanceArn": "${instance}", "TargetId": "000000000000", "TargetType": "AWS_ACCOUNT", "PermissionSetArn": "${permissionSet}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"}, "save": {"creation": "AccountAssignmentCreationStatus.RequestId"}, "expect": {"AccountAssignmentCreationStatus.Status": "IN_PROGRESS", "AccountAssignmentCreationStatus.TargetId": "000000000000", "AccountAssignmentCreationStatus.PermissionSetArn": "${permissionSet}"}},
+  {"op": "list_account_assignments", "args": {"InstanceArn": "${instance}", "AccountId": "000000000000", "PermissionSetArn": "${permissionSet}"}, "expect": {"AccountAssignments#count": 0}},
+  {"op": "create_account_assignment", "args": {"InstanceArn": "${instance}", "TargetId": "000000000000", "TargetType": "AWS_ACCOUNT", "PermissionSetArn": "${permissionSet}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"}, "error": "ConflictException", "status": 400},
+  {"op": "describe_account_assignment_creation_status", "args": {"InstanceArn": "${instance}", "AccountAssignmentCreationRequestId": "${creation}"}, "until": {"AccountAssignmentCreationStatus.Status": "SUCCEEDED"}, "expect": {"AccountAssignmentCreationStatus.PrincipalType": "USER"}},
+  {"op": "list_account_assignments", "args": {"InstanceArn": "${instance}", "AccountId": "000000000000", "PermissionSetArn": "${permissionSet}"}, "expect": {"AccountAssignments": [{"AccountId": "000000000000", "PermissionSetArn": "${permissionSet}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"}]}},
+  {"op": "list_account_assignments_for_principal", "args": {"InstanceArn": "${instance}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6", "Filter": {"AccountId": "000000000000"}}, "expect": {"AccountAssignments#count": 1, "AccountAssignments[0].PermissionSetArn": "${permissionSet}"}},
+  {"op": "list_accounts_for_provisioned_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}"}, "expect": {"AccountIds": ["000000000000"]}},
+  {"op": "list_permission_sets_provisioned_to_account", "args": {"InstanceArn": "${instance}", "AccountId": "000000000000"}, "expect": {"PermissionSets": ["${permissionSet}"]}},
+  {"op": "list_account_assignment_creation_status", "args": {"InstanceArn": "${instance}", "Filter": {"Status": "SUCCEEDED"}}, "expect": {"AccountAssignmentsCreationStatus#count": 1, "AccountAssignmentsCreationStatus[0].RequestId": "${creation}"}},
+  {"op": "create_account_assignment", "args": {"InstanceArn": "${instance}", "TargetId": "111111111111", "TargetType": "AWS_ACCOUNT", "PermissionSetArn": "${permissionSet}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"}, "error": "ValidationException"},
+  {"op": "list_accounts_for_provisioned_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}", "ProvisioningStatus": "LATEST_PERMISSION_SET_PROVISIONED"}, "error": "ValidationException"},
+  {"op": "delete_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}"}, "error": "ConflictException", "status": 400},
+  {"op": "provision_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}", "TargetType": "ALL_PROVISIONED_ACCOUNTS"}, "error": "UnknownOperationException", "status": 501},
   {"op": "create_permission_set", "args": {"InstanceArn": "${instance}", "Name": "TooLong", "SessionDuration": "PT13H"}, "error": "ValidationException"},
   {"op": "create_permission_set", "args": {"InstanceArn": "${instance}", "Name": "ReadOnly"}, "error": "ConflictException"},
   {"op": "put_inline_policy_to_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}", "InlinePolicy": "{\"Version\":\"2012-10-17\",\"Statement\":[]}"}, "error": "UnknownOperationException", "status": 501},
@@ -22,9 +36,15 @@
  ],
  "after_restart": [
   {"op": "describe_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}"}, "expect": {"PermissionSet.SessionDuration": "PT8H"}},
-  {"op": "describe_instance", "args": {"InstanceArn": "${instance}"}, "expect": {"Name": "fixture-center-renamed"}}
+  {"op": "describe_instance", "args": {"InstanceArn": "${instance}"}, "expect": {"Name": "fixture-center-renamed"}},
+  {"op": "describe_account_assignment_creation_status", "args": {"InstanceArn": "${instance}", "AccountAssignmentCreationRequestId": "${creation}"}, "expect": {"AccountAssignmentCreationStatus.Status": "SUCCEEDED"}},
+  {"op": "list_account_assignments", "args": {"InstanceArn": "${instance}", "AccountId": "000000000000", "PermissionSetArn": "${permissionSet}"}, "expect": {"AccountAssignments#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_account_assignment", "args": {"InstanceArn": "${instance}", "TargetId": "000000000000", "TargetType": "AWS_ACCOUNT", "PermissionSetArn": "${permissionSet}", "PrincipalType": "USER", "PrincipalId": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"}, "save": {"deletion": "AccountAssignmentDeletionStatus.RequestId"}, "expect": {"AccountAssignmentDeletionStatus.Status": "IN_PROGRESS"}},
+  {"op": "describe_account_assignment_deletion_status", "args": {"InstanceArn": "${instance}", "AccountAssignmentDeletionRequestId": "${deletion}"}, "until": {"AccountAssignmentDeletionStatus.Status": "SUCCEEDED"}},
+  {"op": "list_account_assignment_deletion_status", "args": {"InstanceArn": "${instance}"}, "expect": {"AccountAssignmentsDeletionStatus#count": 1, "AccountAssignmentsDeletionStatus[0].RequestId": "${deletion}"}},
+  {"op": "list_account_assignments", "args": {"InstanceArn": "${instance}", "AccountId": "000000000000", "PermissionSetArn": "${permissionSet}"}, "expect": {"AccountAssignments#count": 0}},
   {"op": "delete_permission_set", "args": {"InstanceArn": "${instance}", "PermissionSetArn": "${permissionSet}"}},
   {"op": "delete_instance", "args": {"InstanceArn": "${instance}"}},
   {"op": "list_instances", "args": {}, "expect": {"Instances#count": 0}}

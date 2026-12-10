@@ -1157,7 +1157,7 @@
  {
   "model": "sso-admin",
   "official": 75,
-  "operations": 13,
+  "operations": 23,
   "protocol": "json",
   "title": "AWS IAM Identity Center"
  },
