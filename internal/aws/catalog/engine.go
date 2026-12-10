@@ -193,6 +193,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "apprunner" {
+			if _, err := db.Exec(appRunnerSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -620,6 +625,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	}
 	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()
+	if err == nil && q.useErr != nil {
+		err = q.useErr
+	}
 	if err != nil {
 		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {
 			return

@@ -9140,3 +9140,39 @@ REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
 }
+
+
+# App Runner services: derived status, documented transitions, delete finality, configuration use and Region isolation.
+BASE_MODELS.add('AppRunnerServiceLifecycle')
+BASE_INVARIANTS['AppRunnerServiceLifecycle'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'DeleteIsFinal',
+    'DocumentedTransitions',
+    'WindowRespected',
+    'ConfigInUseProtected',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['AppRunnerServiceLifecycle'] = {
+    'AcceptUnknownOperation',
+    'CommitRefusedOperation',
+    'DeleteTwice',
+    'ResumeRunningService',
+    'InstantOperation',
+    'DeleteConfigInUse',
+    'TouchPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['AppRunnerServiceLifecycle'] = {
+    'internal/aws/catalog/apprunner_service.go',
+    'internal/aws/catalog/apprunner_service_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/apprunner.json',
+    'test/e2e/catalog_fixtures/apprunner.json',
+    'test/e2e/apprunner_service.py',
+    'formal/AppRunnerServiceLifecycle.tla',
+    'formal/AppRunnerServiceLifecycle.cfg',
+}

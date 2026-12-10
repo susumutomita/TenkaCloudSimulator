@@ -38,6 +38,8 @@ type request struct {
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
 	header http.Header
+	// useErr records a failed read made while projecting an App Runner configuration.
+	useErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -1403,7 +1405,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1424,7 +1426,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1489,7 +1491,7 @@ func (q *request) remove() (map[string]any, error) {
 	}
 	kinds := q.children(res)
 	err = q.commit(func(tx *sql.Tx) error {
-		if q.op.CheckDelete != nil {
+		if q.op.CheckDelete != nil || q.op.CheckInUse != nil {
 			current, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -1497,8 +1499,15 @@ func (q *request) remove() (map[string]any, error) {
 			// A stale or missing row still receives deleteRow's existing CAS
 			// failure, rather than validating a different row than authorized.
 			if err == nil && current.Seq == r.Seq && current.Generation == r.Generation {
-				if err := q.op.CheckDelete(tx, current); err != nil {
-					return err
+				if q.op.CheckDelete != nil {
+					if err := q.op.CheckDelete(tx, current); err != nil {
+						return err
+					}
+				}
+				if q.op.CheckInUse != nil {
+					if err := q.op.CheckInUse(q, tx, current); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -1825,6 +1834,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 			acmSummarize(doc)
 		}
 	}
+	if q.b.spec.Model == "apprunner" && res.Kind == "autoScalingConfiguration" {
+		q.appRunnerAssociated(doc)
+	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
 	if q.b.spec.Model == "resource-groups" && shapeName == "Group" {
@@ -1911,6 +1923,15 @@ func (q *request) tagged() (row, error) {
 	if found.Region != q.region {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
+		var gone bool
+		if err := q.e.store.db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), found.ARN).Scan(&gone); err != nil {
+			return row{}, err
+		}
+		if gone {
+			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+		}
 	}
 	return found, nil
 }

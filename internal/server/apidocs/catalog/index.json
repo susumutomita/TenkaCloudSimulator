@@ -79,7 +79,7 @@
  {
   "model": "apprunner",
   "official": 37,
-  "operations": 18,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS App Runner"
  },
