@@ -37543,7 +37543,7 @@
       "format": "esm"
     },
     "src/savings-plans.jsx": {
-      "bytes": 9598,
+      "bytes": 10376,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46803,7 +46803,7 @@
           "bytesInOutput": 1376
         },
         "src/savings-plans.jsx": {
-          "bytesInOutput": 7372
+          "bytesInOutput": 7706
         },
         "src/savings-plans.mjs": {
           "bytesInOutput": 1673
@@ -47214,7 +47214,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3695342
+      "bytes": 3695676
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
