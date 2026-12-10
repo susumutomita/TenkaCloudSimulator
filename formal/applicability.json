@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-security-incident-response.md",
-      "sha256": "dbc4a93d2b84a2247fdd7b5340d29aedbe7bc2a0cc0a9f23683bd67872ef0f06",
+      "sha256": "2fe7a1e3641543e381ac159af3dc35adbb71594cdc52664d6cc3a9b840122757",
       "disposition": "documentation",
       "reason": "Documents the self-managed case workflow, resolver decision, limits, error members and the rules the simulator chose without official confirmation.",
       "models": []
@@ -76,14 +76,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "dc6b5e1d44ae5ade25cc330516a20f0fe0bb247359793661acc9064b9d5f0c50",
+      "sha256": "63177efd0fa5f566a6545836c771f6e4cb870e5f050c24a22f8062122585be7e",
       "disposition": "formal-infrastructure",
       "reason": "Registers SecurityIRCases with its properties, limits, source scope and twelve sensitivity mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "b133ed6e53ad213017712d07b1792929a6cb318e8004448001bc2e0a604df7fc",
+      "sha256": "d62b90c19b82615c226ccc96b79cbfa864034b04f4390d799a25893b3a5f96ec",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -632,7 +632,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "26b469084ee3ca592dd6af3956166ce0191798a4bd042d2a7335cc7a728ae179",
+      "sha256": "b746fd2c028ac7b47b271f7d8bfa50534ee5a8a1857e2f0ee8aa2fb9d3130d9a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -933,7 +933,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "103e8fa044ad82ad376ef90d67e950dcb92513b50a14abb804b702d3174df2f5",
+      "sha256": "89461cc6cf660fdb6eee27d4f2a0fb910d32bad8ba2961a976b020f383b40b82",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -1327,7 +1327,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "40eced8c0d1f512b633494687ab9dc0995161aec96092ba3ad0411187d126e94",
+      "sha256": "51bb46b74edab09f16620d8454c0015d0fa7b90db9c4f60cff3481c3cbd3c9f7",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -1368,7 +1368,7 @@
     },
     {
       "path": "internal/aws/catalog/spec.go",
-      "sha256": "e3190bc135e49f7e22c278e3ab828cc29bea66b138b906ee23d67b6ea63c9c71",
+      "sha256": "ccaaa61c007ab7ce006a1488d489de2803360745695609f429449e8f663e157a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -2498,7 +2498,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "07237c873d30ba6305ec7f88435556c2cfe7cf55b500941332f61b99a6a78e10",
+      "sha256": "05f47e6730916bc314c8ccb306ce4faac8581c0bdba9dc6732b66feda3d50310",
       "disposition": "formal-infrastructure",
       "reason": "Registers the SecurityIRCases invariants, mutants and source scope in the gate tables; no check is removed.",
       "models": []
@@ -2535,6 +2535,28 @@
     {
       "path": "test/e2e/securityir_cases.py",
       "sha256": "5385807789105f1f7fb7728f5fb83060fa25fb0d5d9043e1b2dd30627fc8e44a",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/securityir_console.py",
+      "sha256": "43d0f769972d6f04c4317a3b78a076d363bb5113dcb7c51f406f7c0b2d3e35fb",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
