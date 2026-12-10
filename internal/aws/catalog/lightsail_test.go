@@ -84,7 +84,7 @@ func TestLightsailDiskWireShapesAndLifecycle(t *testing.T) {
 			t.Fatalf("%s is %T, want a number", member, op[member])
 		}
 	}
-	if location := op["location"].(map[string]any); location["regionName"] != "us-east-1" {
+	if location := op["location"].(map[string]any); location["regionName"] != "us-east-1" || location["availabilityZone"] != "us-east-1b" {
 		t.Fatalf("operation location %v", location)
 	}
 	got := h.lightsail("GetDisk", map[string]any{"diskName": "data-1"})
@@ -116,7 +116,8 @@ func TestLightsailDiskWireShapesAndLifecycle(t *testing.T) {
 	}
 	deleted := h.lightsail("DeleteDisk", map[string]any{"diskName": "data-1", "forceDeleteAddOns": true})
 	expect(t, deleted, 200, "")
-	if op := deleted.body["operations"].([]any)[0].(map[string]any); op["operationType"] != "DeleteDisk" || op["status"] != "Succeeded" {
+	if op := deleted.body["operations"].([]any)[0].(map[string]any); op["operationType"] != "DeleteDisk" || op["status"] != "Succeeded" ||
+		op["location"].(map[string]any)["availabilityZone"] != "us-east-1b" {
 		t.Fatalf("delete operation %v", op)
 	}
 	expect(t, h.lightsail("GetDisk", map[string]any{"diskName": "data-1"}), 400, "NotFoundException")
@@ -132,7 +133,8 @@ func TestLightsailStaticIPLifecycle(t *testing.T) {
 	h := lightsailHarness(t)
 	allocated := h.lightsail("AllocateStaticIp", map[string]any{"staticIpName": "ip-1"})
 	expect(t, allocated, 200, "")
-	if op := allocated.body["operations"].([]any)[0].(map[string]any); op["operationType"] != "AllocateStaticIp" || op["resourceType"] != "StaticIp" || op["status"] != "Succeeded" {
+	if op := allocated.body["operations"].([]any)[0].(map[string]any); op["operationType"] != "AllocateStaticIp" || op["resourceType"] != "StaticIp" || op["status"] != "Succeeded" ||
+		op["location"].(map[string]any)["availabilityZone"] != "all" {
 		t.Fatalf("operation %v", op)
 	}
 	got := h.lightsail("GetStaticIp", map[string]any{"staticIpName": "ip-1"})
@@ -148,7 +150,7 @@ func TestLightsailStaticIPLifecycle(t *testing.T) {
 	if _, present := ip["supportCode"]; present {
 		t.Fatalf("supportCode is invented: %v", ip)
 	}
-	if location := ip["location"].(map[string]any); location["regionName"] != "us-east-1" || location["availabilityZone"] != nil {
+	if location := ip["location"].(map[string]any); location["regionName"] != "us-east-1" || location["availabilityZone"] != "all" {
 		t.Fatalf("location %v", location)
 	}
 	// The kinds do not answer for each other.
@@ -335,7 +337,7 @@ func TestLightsailAuthorizationFollowsTheServiceAuthorizationReference(t *testin
 			"UntagResource": {"resourceName": "d1", "tagKeys": []any{"k"}},
 		}[op]
 		got := h.lightsail(op, input)
-		if got.status != 403 && got.status != 400 || got.code() != "AccessDeniedException" {
+		if got.status != 400 || got.code() != "AccessDeniedException" {
 			t.Errorf("%s: want AccessDeniedException, got %d %s", op, got.status, got.raw)
 		}
 		delete(h.policy.deny, "lightsail:"+op)
@@ -715,4 +717,45 @@ func TestLightsailUpgradeLeavesOtherServicesAndOldDatabasesAlone(t *testing.T) {
 		t.Fatalf("binding Lightsail changed %d catalog rows to %d (%v)", before, after, err)
 	}
 	expect(t, h.lightsail("GetDisks", nil), 200, "")
+}
+
+// The authorization decision is made for the resource that holds the name when
+// the request is checked. If another resource takes the name before the change
+// is committed, the caller was never authorized for it.
+func TestLightsailDeleteRefusesAResourceThatReplacedTheAuthorizedOne(t *testing.T) {
+	for _, tc := range []struct {
+		name, op, member, create string
+		recreate                 string
+	}{
+		{"disk", "DeleteDisk", "diskName", "CreateDisk", "INSERT INTO aws_lightsail_resources(region,kind,name,id,document,tags) VALUES('us-east-1','Disk','victim','11111111-1111-1111-1111-111111111111','{\"createdAt\":\"2026-11-06T12:00:00Z\",\"location\":{\"regionName\":\"us-east-1\",\"availabilityZone\":\"us-east-1a\"},\"sizeInGb\":8,\"isSystemDisk\":false,\"isAttached\":false,\"state\":\"available\",\"addOns\":[]}','[]')"},
+		{"static IP", "ReleaseStaticIp", "staticIpName", "AllocateStaticIp", "INSERT INTO aws_lightsail_resources(region,kind,name,id,document,tags) VALUES('us-east-1','StaticIp','victim','11111111-1111-1111-1111-111111111111','{\"createdAt\":\"2026-11-06T12:00:00Z\",\"location\":{\"regionName\":\"us-east-1\"},\"ipAddress\":\"203.0.113.9\",\"isAttached\":false}','[]')"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := lightsailHarness(t)
+			input := map[string]any{"staticIpName": "victim"}
+			if tc.member == "diskName" {
+				input = map[string]any{"diskName": "victim", "availabilityZone": "us-east-1a", "sizeInGb": 8}
+			}
+			expect(t, h.lightsail(tc.create, input), 200, "")
+			swapped := false
+			allowed := h.engine.cfg.Authorize
+			h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+				decision, err := allowed(ctx, principal, action, resource)
+				if action == "lightsail:"+tc.op && !swapped {
+					swapped = true
+					// An administrator deletes the authorized resource and a new one takes its name.
+					inject(t, h.db, "DELETE FROM aws_lightsail_resources WHERE name='victim'", tc.recreate)
+				}
+				return decision, err
+			}
+			got := h.lightsail(tc.op, map[string]any{tc.member: "victim"})
+			if got.status != 400 || got.code() != "NotFoundException" {
+				t.Fatalf("want NotFoundException, got %d %s", got.status, got.raw)
+			}
+			var id string
+			if err := h.db.QueryRow("SELECT id FROM aws_lightsail_resources WHERE name='victim'").Scan(&id); err != nil || id != "11111111-1111-1111-1111-111111111111" {
+				t.Fatalf("the replacement resource was deleted: %q %v", id, err)
+			}
+		})
+	}
 }

@@ -1,5 +1,6 @@
 {
  "client": "lightsail",
+ "denied_status": 400,
  "steps": [
   {"op": "create_disk", "args": {"diskName": "fixture-data", "availabilityZone": "us-east-1a", "sizeInGb": 32, "tags": [{"key": "team", "value": "a"}]}, "expect": {"operations[0].operationType": "CreateDisk", "operations[0].status": "Succeeded", "operations[0].resourceName": "fixture-data"}},
   {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.sizeInGb": 32, "disk.state": "available", "disk.isAttached": false, "disk.location.availabilityZone": "us-east-1a", "disk.tags[0].key": "team"}, "save": {"diskArn": "disk.arn"}},
@@ -10,7 +11,7 @@
   {"op": "untag_resource", "args": {"resourceName": "fixture-data", "tagKeys": ["tier"]}},
   {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.tags#count": 1, "disk.tags[0].value": "b"}},
   {"op": "allocate_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"operations[0].operationType": "AllocateStaticIp", "operations[0].status": "Succeeded"}},
-  {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1", "staticIp.isAttached": false}},
+  {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1", "staticIp.isAttached": false, "staticIp.location.availabilityZone": "all"}},
   {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 1}},
   {"op": "get_static_ip", "args": {"staticIpName": "fixture-data"}, "error": "NotFoundException", "status": 400},
   {"op": "create_instances", "args": {"instanceNames": ["fixture-vm"], "availabilityZone": "us-east-1a", "blueprintId": "amazon_linux_2", "bundleId": "nano_2_0"}, "error": "UnknownOperationException", "status": 501},

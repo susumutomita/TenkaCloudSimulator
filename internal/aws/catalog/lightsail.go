@@ -40,6 +40,8 @@ const (
 	lightsailNameLimit   = 255
 	// lightsailAddressPrefix is the RFC 5737 TEST-NET-3 documentation block.
 	lightsailAddressPrefix = "203.0.113."
+	// lightsailAllZones is the availabilityZone the AWS CLI examples show for a static IP.
+	lightsailAllZones = "all"
 )
 
 var lightsailTagChars = regexp.MustCompile(`^[+\-=._:/@ ]$`)
@@ -116,7 +118,7 @@ func (q *request) lightsailLocation(zone string) map[string]any {
 }
 
 // lightsailOperation reports a change that has already completed.
-func (q *request) lightsailOperation(kind, name, operation string) (map[string]any, error) {
+func (q *request) lightsailOperation(kind, name, operation, zone string) (map[string]any, error) {
 	id, err := newID("uuid", "")
 	if err != nil {
 		return nil, err
@@ -124,7 +126,7 @@ func (q *request) lightsailOperation(kind, name, operation string) (map[string]a
 	now := q.now()
 	return map[string]any{
 		"id": id, "resourceName": name, "resourceType": kind, "createdAt": now, "statusChangedAt": now,
-		"location": q.lightsailLocation(""), "isTerminal": true, "operationType": operation, "status": "Succeeded",
+		"location": q.lightsailLocation(zone), "isTerminal": true, "operationType": operation, "status": "Succeeded",
 	}, nil
 }
 
@@ -275,7 +277,7 @@ func lightsailCreateDisk(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	operation, err := q.lightsailOperation("Disk", name, "CreateDisk")
+	operation, err := q.lightsailOperation("Disk", name, "CreateDisk", zone)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +326,7 @@ func lightsailAllocateStaticIp(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	operation, err := q.lightsailOperation("StaticIp", name, "AllocateStaticIp")
+	operation, err := q.lightsailOperation("StaticIp", name, "AllocateStaticIp", lightsailAllZones)
 	if err != nil {
 		return nil, err
 	}
@@ -356,16 +358,14 @@ func lightsailAllocateStaticIp(q *request) (map[string]any, error) {
 		if err := rows.Close(); err != nil {
 			return err
 		}
-		address := ""
-		for host := 1; host <= 254 && address == ""; host++ {
-			if candidate := lightsailAddressPrefix + strconv.Itoa(host); !used[candidate] {
-				address = candidate
-			}
+		// At most lightsailStaticLimit addresses per configured Region are in
+		// use, far fewer than the 254 hosts of the block, so a free one exists.
+		host := 1
+		for used[lightsailAddressPrefix+strconv.Itoa(host)] {
+			host++
 		}
-		if address == "" {
-			return lightsailInvalid("The documentation address block of this simulator is exhausted.")
-		}
-		doc := map[string]any{"createdAt": q.now(), "location": q.lightsailLocation(""), "ipAddress": address, "isAttached": false}
+		address := lightsailAddressPrefix + strconv.Itoa(host)
+		doc := map[string]any{"createdAt": q.now(), "location": q.lightsailLocation(lightsailAllZones), "ipAddress": address, "isAttached": false}
 		return q.lightsailInsert(tx, "StaticIp", name, id, doc, []any{})
 	})
 	if err != nil {
@@ -394,16 +394,23 @@ func lightsailGet(kind, nameMember, member string) func(*request) (map[string]an
 func lightsailDelete(kind, nameMember, operationType string) func(*request) (map[string]any, error) {
 	return func(q *request) (map[string]any, error) {
 		name := lightsailText(q.input[nameMember])
-		if _, err := q.lightsailTarget(name, kind); err != nil {
+		authorized, err := q.lightsailTarget(name, kind)
+		if err != nil {
 			return nil, err
 		}
-		operation, err := q.lightsailOperation(kind, name, operationType)
+		zone := lightsailAllZones
+		if kind == "Disk" {
+			zone, _ = authorized.doc["location"].(map[string]any)["availabilityZone"].(string)
+		}
+		operation, err := q.lightsailOperation(kind, name, operationType, zone)
 		if err != nil {
 			return nil, err
 		}
 		err = q.commit(func(tx *sql.Tx) error {
 			current, err := q.lightsailFind(tx, name)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && current.kind != kind {
+			// A resource that replaced the authorized one under the same name is
+			// a different resource: the caller was not authorized for it.
+			if errors.Is(err, sql.ErrNoRows) || err == nil && (current.kind != kind || current.id != authorized.id) {
 				return lightsailMissing(kind, name)
 			}
 			if err != nil {
