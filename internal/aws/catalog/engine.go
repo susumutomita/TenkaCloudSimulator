@@ -298,6 +298,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "swf" {
+			if _, err := db.Exec(swfSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -845,6 +850,14 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
 	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
 		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	// Every SWF operation models OperationNotPermittedFault for a caller without
+	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
+	if f.kind == "denied" && b.spec.Model == "swf" {
+		code, status = "OperationNotPermittedFault", http.StatusBadRequest
+		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
+			status = shape.Error.HTTPStatus
+		}
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden

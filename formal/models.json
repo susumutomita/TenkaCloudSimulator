@@ -54519,6 +54519,93 @@
           "expect_invariant": "PeerFrame"
         }
       ]
+    },
+    {
+      "id": "SimpleWorkflowExecution",
+      "model": "formal/SimpleWorkflowExecution.tla",
+      "config": "formal/SimpleWorkflowExecution.cfg",
+      "bounds": "Two runs sharing one workflowId, one decision task and one activity task per run, at most two activity tasks scheduled and two finished per run, and the actions start, poll, signal or activity completion, schedule, close decision and terminate.",
+      "properties": [
+        "TypeOK",
+        "OneOpenPerWorkflowId",
+        "ClosedHasNoOpenTasks",
+        "HeldEventNeedsOpenDecision",
+        "NoEventLostToClose",
+        "ActivityTokenSingleUse"
+      ],
+      "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/swf.go",
+        "internal/aws/catalog/swf_decide.go",
+        "internal/aws/catalog/swf_exec.go",
+        "internal/aws/catalog/swf_state.go",
+        "internal/aws/catalog/swf_tasks.go",
+        "internal/aws/catalog/swf_types.go",
+        "internal/aws/catalog/swf_test.go",
+        "internal/aws/catalog/models/swf.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/swf.json",
+        "test/e2e/swf_workflow.py"
+      ],
+      "mutants": [
+        {
+          "id": "AllowSecondOpenRun",
+          "edits": [
+            {
+              "old": "/\\ st[r]=\"none\" /\\ \\A s \\in Runs : st[s]#\"open\"",
+              "new": "/\\ st[r]=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneOpenPerWorkflowId"
+        },
+        {
+          "id": "TerminateKeepsActivityTask",
+          "edits": [
+            {
+              "old": "TerminatedActivity(r) == \"none\"",
+              "new": "TerminatedActivity(r) == act[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClosedHasNoOpenTasks"
+        },
+        {
+          "id": "HoldEventWithoutDecisionTask",
+          "edits": [
+            {
+              "old": "pend'=[pend EXCEPT ![r]=(dec[r]=\"started\")]",
+              "new": "pend'=[pend EXCEPT ![r]=TRUE]",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "HeldEventNeedsOpenDecision"
+        },
+        {
+          "id": "CloseDespiteHeldEvent",
+          "edits": [
+            {
+              "old": "Unhandled(r) == pend[r]",
+              "new": "Unhandled(r) == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEventLostToClose"
+        },
+        {
+          "id": "ReuseActivityToken",
+          "edits": [
+            {
+              "old": "/\\ act'=[act EXCEPT ![r]=\"none\"] /\\ fin'=[fin EXCEPT ![r]=fin[r]+1]",
+              "new": "/\\ act'=[act EXCEPT ![r]=\"started\"] /\\ fin'=[fin EXCEPT ![r]=fin[r]+1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActivityTokenSingleUse"
+        }
+      ]
     }
   ]
 }

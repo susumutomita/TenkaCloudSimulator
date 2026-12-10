@@ -9642,3 +9642,35 @@ REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'tools/console/bundle-inputs.json',
     'tools/console/test/managedblockchain-fabric.test.mjs',
 }
+
+BASE_MODELS.add('SimpleWorkflowExecution')
+BASE_INVARIANTS['SimpleWorkflowExecution'] = {
+    'TypeOK',
+    'OneOpenPerWorkflowId',
+    'ClosedHasNoOpenTasks',
+    'HeldEventNeedsOpenDecision',
+    'NoEventLostToClose',
+    'ActivityTokenSingleUse',
+}
+REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
+    'AllowSecondOpenRun',
+    'TerminateKeepsActivityTask',
+    'HoldEventWithoutDecisionTask',
+    'CloseDespiteHeldEvent',
+    'ReuseActivityToken',
+}
+REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
+    'internal/aws/catalog/swf.go',
+    'internal/aws/catalog/swf_decide.go',
+    'internal/aws/catalog/swf_exec.go',
+    'internal/aws/catalog/swf_state.go',
+    'internal/aws/catalog/swf_tasks.go',
+    'internal/aws/catalog/swf_types.go',
+    'internal/aws/catalog/swf_test.go',
+    'internal/aws/catalog/models/swf.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/swf.json',
+    'test/e2e/swf_workflow.py',
+}

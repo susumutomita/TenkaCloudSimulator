@@ -1176,6 +1176,13 @@
   "title": "AWS Storage Gateway"
  },
  {
+  "model": "swf",
+  "official": 39,
+  "operations": 39,
+  "protocol": "json",
+  "title": "Amazon Simple Workflow Service"
+ },
+ {
   "model": "textract",
   "official": 25,
   "operations": 8,
