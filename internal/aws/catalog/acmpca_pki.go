@@ -659,11 +659,13 @@ func (q *request) pcaIssue() (map[string]any, error) {
 	}
 	if template == pcaSubordinateTemplate && authority.chain != "" {
 		// The authority and the new CA certificate both sit below chain[i].
-		chain, err := pcaParseCertificates([]byte(authority.chain), "CertificateChain")
+		chain, err := pcaParseCertificates([]byte(authority.chain), "the stored chain")
 		if err != nil {
-			// IssueCertificate does not declare MalformedCertificateException.
-			// A stored chain that cannot be read leaves the authority unusable.
-			return nil, pcaState("The stored certificate chain of the certificate authority cannot be read, so it cannot issue a CA certificate: %v", err)
+			// IssueCertificate does not declare MalformedCertificateException
+			// and takes no CertificateChain member: the message names the CA's
+			// stored chain. A stored chain that cannot be read leaves the
+			// authority unusable.
+			return nil, pcaState("The certificate authority's stored certificate chain cannot be read, so it cannot issue a CA certificate: %v", err)
 		}
 		for i, issuer := range chain {
 			if pcaPathLimited(issuer) && issuer.MaxPathLen < i+2 {
