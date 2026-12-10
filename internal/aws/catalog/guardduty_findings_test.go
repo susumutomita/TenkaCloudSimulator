@@ -287,10 +287,10 @@ func TestGuardDutyListFindingsCriteriaSortAndPages(t *testing.T) {
 		t.Fatalf("type equality %v", got)
 	}
 	second := time.Date(2026, 11, 6, 12, 0, 1, 123_000_000, time.UTC).UnixMilli()
-	if got := types(h.gdList(detector, criterion("updatedAt", map[string]any{"gte": second, "lt": second + 1}))); !slices.Equal(got, []string{gdHigh}) {
+	if got := types(h.gdList(detector, criterion("updatedAt", map[string]any{"greaterThanOrEqual": second, "lessThan": second + 1}))); !slices.Equal(got, []string{gdHigh}) {
 		t.Fatalf("updatedAt window %v", got)
 	}
-	if got := h.gdList(detector, criterion("updatedAt", map[string]any{"gt": second + 999})); len(got) != 2 {
+	if got := h.gdList(detector, criterion("updatedAt", map[string]any{"greaterThan": second + 999})); len(got) != 2 {
 		t.Fatalf("updatedAt gt %v", got)
 	}
 	for field, value := range map[string]string{"accountId": "000000000000", "region": "us-east-1", "resource.resourceType": "AccessKey", "id": all[0]} {
@@ -688,4 +688,27 @@ func TestGuardDutySortAndInclusiveBounds(t *testing.T) {
 	if got := h.gdList(detector, criterion("severity", map[string]any{"greaterThan": 5})); len(got) != 1 {
 		t.Fatalf("greaterThan %v", got)
 	}
+}
+
+// Gt, Gte, Lt and Lte are 32-bit Integer members in the official model; the
+// Long operators carry epoch milliseconds.
+func TestGuardDutyIntegerOperatorsKeepTheirModelRange(t *testing.T) {
+	h := guardDutyHarness(t)
+	detector := h.gdDetector("us-east-1")
+	h.gdSample(detector, gdLow)
+	list := "/detector/" + detector + "/findings"
+	for _, op := range []string{"gt", "gte", "lt", "lte"} {
+		for _, value := range []int64{1700000000000, 2147483648, -2147483649} {
+			expect(t, h.gd("POST", list, criterion("updatedAt", map[string]any{op: value})), 400, "BadRequestException")
+		}
+	}
+	if got := h.gdList(detector, criterion("updatedAt", map[string]any{"lte": 2147483647, "gte": -2147483648})); len(got) != 0 {
+		t.Fatalf("no finding was updated inside the 32-bit range: %v", got)
+	}
+	if got := h.gdList(detector, criterion("updatedAt", map[string]any{"greaterThanOrEqual": 1700000000000})); len(got) != 1 {
+		t.Fatalf("the Long operator takes epoch milliseconds: %v", got)
+	}
+	rule := criterion("updatedAt", map[string]any{"gte": 1700000000000})
+	rule["name"], rule["action"] = "wide", "ARCHIVE"
+	expect(t, h.gd("POST", "/detector/"+detector+"/filter", rule), 400, "BadRequestException")
 }

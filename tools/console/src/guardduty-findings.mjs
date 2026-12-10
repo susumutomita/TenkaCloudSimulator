@@ -104,3 +104,69 @@ export function emailValid(email) {
   if (!local || local.startsWith('.') || /[\s"'()<>[\]:,\\|%&]/.test(local)) return false;
   return /^[A-Za-z0-9.-]+$/.test(domain) && domain.includes('.') && !/^[.-]|[.-]$/.test(domain);
 }
+
+// A request slot serializes the requests of one panel. A new request aborts
+// the slot's pending one; the superseded call resolves {aborted: true} and its
+// caller changes nothing. Each panel owns its slot, so one panel's requests
+// never cancel or hide another's.
+export function createRequestSlot(request, region, onBusy = () => {}) {
+  let current = null;
+  return {
+    busy: () => current !== null,
+    abort() {
+      if (current) {current.abort(); current = null; onBusy(false);}
+    },
+    async send(method, path, body) {
+      if (current) current.abort();
+      const controller = new AbortController();
+      current = controller; onBusy(true);
+      try {
+        const response = await request(path, {method, signal: controller.signal,
+          headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'guardduty', 'X-Simulator-Region': region},
+          body: body === undefined ? undefined : JSON.stringify(body)});
+        const data = parseBody(await response.text());
+        if (current !== controller) return {aborted: true};
+        return response.ok ? {ok: true, data} : {ok: false, error: errorMessage(data, response.status)};
+      } catch (error) {
+        if (current !== controller) return {aborted: true};
+        return {ok: false, error: error.message};
+      } finally {
+        if (current === controller) {current = null; onBusy(false);}
+      }
+    }
+  };
+}
+
+// Each loader returns {rows, page} on success, {error} on failure and
+// {aborted: true} when superseded; a failure never becomes an empty table.
+export async function loadFindingsPage(send, detector, archived, tokens, index) {
+  const listed = await send('POST', detectorPath(detector, '/findings'), listFindingsBody(archived, tokens[index]));
+  if (!listed.ok) return listed.aborted ? listed : {error: listed.error};
+  const ids = listed.data.findingIds || [];
+  let rows = [];
+  if (ids.length) {
+    const got = await send('POST', detectorPath(detector, '/findings/get'), {findingIds: ids});
+    if (!got.ok) return got.aborted ? got : {error: got.error};
+    rows = findingRows(ids, got.data);
+  }
+  return {rows, page: {tokens: pageTokens(tokens, index, listed.data.nextToken), index}};
+}
+
+export async function loadMembersPage(send, detector, tokens, index) {
+  const listed = await send('GET', detectorPath(detector, '/member' + membersQuery(tokens[index])));
+  if (!listed.ok) return listed.aborted ? listed : {error: listed.error};
+  return {rows: memberRows(listed.data), page: {tokens: pageTokens(tokens, index, listed.data.nextToken), index}};
+}
+
+// runAction performs a write and then reloads. The outcome reports the first
+// failure; a success message is produced only when every step succeeded.
+export async function runAction(write, reload, success) {
+  const written = await write();
+  if (written.aborted) return {aborted: true};
+  if (!written.ok) return {feedback: {type: 'error', message: written.error}};
+  const reloaded = await reload();
+  if (reloaded.aborted) return {aborted: true, written};
+  if (reloaded.error) return {feedback: {type: 'error', message: reloaded.error}, written};
+  const warnings = unprocessed(written.data);
+  return {reloaded, written, feedback: warnings.length ? {type: 'warning', message: warnings.join('; ')} : success && {type: 'success', message: success}};
+}

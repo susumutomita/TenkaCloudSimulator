@@ -161,8 +161,12 @@ func parseGuardDutyCriteria(value any, filter bool) (gdCriteria, error) {
 				if kind != gdSeverity && kind != gdTime {
 					return nil, guardDutyInvalid("The %s operator applies only to severity and updatedAt, not %q.", op, field)
 				}
-				// The official Integer and Long members hold whole numbers.
+				// The official Integer and Long members hold whole numbers;
+				// Gt, Gte, Lt and Lte are 32-bit Integer members.
 				n, _ := Number(operand)
+				if len(op) <= 3 && (n < math.MinInt32 || n > math.MaxInt32) {
+					return nil, guardDutyInvalid("The %s operator takes a 32-bit integer; use the Long operator %s for %q.", op, guardDutyLongOp(op), field)
+				}
 				parsed.bounds = append(parsed.bounds, gdBound{op: guardDutyBoundOp(op), value: n})
 			default:
 				return nil, guardDutyInvalid("The %s operator is not supported for %q.", op, field)
@@ -192,6 +196,11 @@ func guardDutyBoundOp(op string) string {
 		return "lt"
 	}
 	return "lte"
+}
+
+// guardDutyLongOp names the Long operator that matches a 32-bit one.
+func guardDutyLongOp(op string) string {
+	return map[string]string{"Gt": "GreaterThan", "Gte": "GreaterThanOrEqual", "Lt": "LessThan", "Lte": "LessThanOrEqual"}[op]
 }
 
 func guardDutyValues(field string, kind int, op string, operand any) ([]string, error) {

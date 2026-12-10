@@ -117,8 +117,23 @@ func (q *request) guardDutyMember(id, email string, updated int64) map[string]an
 	}
 }
 
-func guardDutyGetMembers(q *request) (map[string]any, error) {
+// guardDutyAccountIDs returns AccountIds, refusing any that is not a 12-digit
+// account ID as CreateMembers does.
+func guardDutyAccountIDs(q *request) ([]string, error) {
 	ids := guardDutyStrings(q.input["AccountIds"])
+	for _, id := range ids {
+		if !guardDutyAccountID(id) {
+			return nil, guardDutyInvalid("AccountId %q is not a 12-digit AWS account ID.", id)
+		}
+	}
+	return ids, nil
+}
+
+func guardDutyGetMembers(q *request) (map[string]any, error) {
+	ids, err := guardDutyAccountIDs(q)
+	if err != nil {
+		return nil, err
+	}
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
@@ -187,12 +202,15 @@ func guardDutyListMembers(q *request) (map[string]any, error) {
 }
 
 func guardDutyDeleteMembers(q *request) (map[string]any, error) {
-	ids := guardDutyStrings(q.input["AccountIds"])
+	ids, err := guardDutyAccountIDs(q)
+	if err != nil {
+		return nil, err
+	}
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
 	unprocessed := []any{}
-	err := q.commit(func(tx *sql.Tx) error {
+	err = q.commit(func(tx *sql.Tx) error {
 		detector, err := q.guardDutyDetector(tx)
 		if err != nil {
 			return err

@@ -130,3 +130,21 @@ func TestGuardDutyMemberQuotaIsDocumentedFiveThousand(t *testing.T) {
 		t.Fatalf("members %d", n)
 	}
 }
+
+// GetMembers and DeleteMembers refuse what is not an account ID, as
+// CreateMembers does, and OnlyAssociated is the lowercase text true or false.
+func TestGuardDutyMemberReadsRefuseInvalidAccountIDs(t *testing.T) {
+	h := guardDutyHarness(t)
+	detector := h.gdDetector("us-east-1")
+	base := "/detector/" + detector + "/member"
+	expect(t, h.gd("POST", base, map[string]any{"accountDetails": []any{gdAccount("111111111111", "one@example.com")}}), 200, "")
+	for _, path := range []string{"/get", "/delete"} {
+		expect(t, h.gd("POST", base+path, map[string]any{"accountIds": []any{"111111111111", "abcdefghijkl"}}), 400, "BadRequestException")
+	}
+	if n := gdCount(t, h.db, "aws_guardduty_members"); n != 1 {
+		t.Fatalf("a refused delete removed members: %d left", n)
+	}
+	for _, value := range []string{"TRUE", "False", "1"} {
+		expect(t, h.gd("GET", base+"?onlyAssociated="+value, nil), 400, "BadRequestException")
+	}
+}

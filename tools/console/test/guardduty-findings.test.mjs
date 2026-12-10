@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {GUARDDUTY_PAGE_SIZE, GUARDDUTY_SAMPLE_TYPES, accountIdValid, detectorPath, emailValid, errorMessage, findingRow, findingRows,
+import {createRequestSlot, loadFindingsPage, loadMembersPage, runAction, GUARDDUTY_PAGE_SIZE, GUARDDUTY_SAMPLE_TYPES, accountIdValid, detectorPath, emailValid, errorMessage, findingRow, findingRows,
   listFindingsBody, memberRows, membersQuery, pageTokens, parseBody, severityLevel, unprocessed} from '../src/guardduty-findings.mjs';
 
 test('severity levels follow the documented ranges', () => {
@@ -68,4 +68,60 @@ test('responses with an empty body and errors are handled', () => {
   assert.equal(errorMessage({message: 'missing detector'}, 400), 'missing detector');
   assert.equal(errorMessage({Message: 'unknown member'}, 400), 'unknown member');
   assert.equal(errorMessage(null, 500), 'HTTP 500');
+});
+
+const reply = (status, body) => ({ok: status >= 200 && status < 300, status, text: async () => body === undefined ? '' : JSON.stringify(body)});
+const detector = 'a'.repeat(32);
+
+test('a failed ListFindings is reported as an error, never as an empty table', async () => {
+  const slot = createRequestSlot(async () => reply(403, {message: 'denied by an explicit deny'}), 'us-east-1');
+  const result = await loadFindingsPage(slot.send, detector, 'false', [''], 0);
+  assert.deepEqual(result, {error: 'denied by an explicit deny'});
+  // A failed GetFindings after a successful list is reported too.
+  let call = 0;
+  const second = createRequestSlot(async () => ++call === 1 ? reply(200, {findingIds: ['x']}) : reply(500, {message: 'storage'}), 'us-east-1');
+  assert.deepEqual(await loadFindingsPage(second.send, detector, 'false', [''], 0), {error: 'storage'});
+  const members = createRequestSlot(async () => reply(400, {Message: 'missing detector'}), 'us-east-1');
+  assert.deepEqual(await loadMembersPage(members.send, detector, [''], 0), {error: 'missing detector'});
+});
+
+test('a success message never hides a failed reload, and warnings report unprocessed accounts', async () => {
+  let call = 0;
+  const slot = createRequestSlot(async () => ++call === 1 ? reply(200, '') : reply(403, {message: 'list denied'}), 'us-east-1');
+  const outcome = await runAction(() => slot.send('POST', '/x', {}), () => loadFindingsPage(slot.send, detector, 'false', [''], 0), 'Sample finding generated');
+  assert.deepEqual(outcome.feedback, {type: 'error', message: 'list denied'});
+  const failedWrite = await runAction(async () => ({ok: false, error: 'bad type'}), async () => assert.fail('no reload after a failed write'), 'done');
+  assert.deepEqual(failedWrite.feedback, {type: 'error', message: 'bad type'});
+  const ok = await runAction(async () => ({ok: true, data: {}}), async () => ({rows: [], page: {tokens: [''], index: 0}}), 'done');
+  assert.deepEqual(ok.feedback, {type: 'success', message: 'done'});
+  const warned = await runAction(async () => ({ok: true, data: {unprocessedAccounts: [{accountId: '000000000000', result: 'self'}]}}),
+    async () => ({rows: [], page: {tokens: [''], index: 0}}), 'done');
+  assert.deepEqual(warned.feedback, {type: 'warning', message: '000000000000: self'});
+});
+
+test('requests of one panel never discard another panel; a newer request in a slot supersedes the older one', async () => {
+  const pending = [];
+  const request = (path, init) => new Promise((resolve, reject) => {
+    pending.push({path, resolve});
+    init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  const busy = [];
+  const members = createRequestSlot(request, 'us-east-1', value => busy.push(value));
+  const findings = createRequestSlot(request, 'us-east-1');
+  const memberReload = members.send('GET', '/detector/' + detector + '/member');
+  assert.equal(members.busy(), true);
+  const findingSwitch = findings.send('POST', '/detector/' + detector + '/findings', {});
+  pending[1].resolve(reply(200, {findingIds: []}));
+  pending[0].resolve(reply(200, {members: [{accountId: '111111111111'}]}));
+  assert.deepEqual(await memberReload, {ok: true, data: {members: [{accountId: '111111111111'}]}});
+  assert.deepEqual(await findingSwitch, {ok: true, data: {findingIds: []}});
+  assert.equal(members.busy(), false);
+  assert.deepEqual(busy, [true, false]);
+  // Within one slot the older request is aborted and reports it.
+  const older = findings.send('GET', '/a');
+  const newer = findings.send('GET', '/b');
+  pending[3].resolve(reply(200, {value: 'b'}));
+  assert.deepEqual(await older, {aborted: true});
+  assert.deepEqual(await newer, {ok: true, data: {value: 'b'}});
+  assert.equal(findings.busy(), false);
 });
