@@ -42,6 +42,7 @@ import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
 import EntityResolution from './entity-resolution.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
+import GuardDutyFindings from './guardduty-findings.jsx';
 import OutpostsSites from './outposts-sites.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import FlinkApplications from './flink-applications.jsx';
@@ -943,6 +944,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
+   {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>

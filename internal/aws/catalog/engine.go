@@ -176,6 +176,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "guardduty" {
+			if _, err := db.Exec(guardDutySchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "cloudsearch" {
 			if _, err := db.Exec(cloudSearchSchema); err != nil {
 				return nil, err

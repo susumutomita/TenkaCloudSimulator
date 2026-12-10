@@ -9920,3 +9920,47 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('GuardDutyFindings')
+BASE_INVARIANTS['GuardDutyFindings'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'RegionFrame',
+    'SuppressionAtBirth',
+    'LiveBudget',
+    'ExpiredUntouched',
+    'DetectorCascade',
+    'NoSelfMember',
+    'MemberQuota',
+}
+REQUIRED_MUTANTS['GuardDutyFindings'] = {
+    'SampleIgnoringDeny',
+    'ArchivePartialBatch',
+    'SampleReachesPeerRegion',
+    'SampleIgnoresSuppression',
+    'RuleArchivesExistingFindings',
+    'SampleBeyondBudget',
+    'ArchiveExpiredFinding',
+    'DeleteKeepsFindings',
+    'AdmitSelfMember',
+    'MemberBeyondQuota',
+}
+REQUIRED_SOURCE_SCOPES['GuardDutyFindings'] = {
+    'internal/aws/catalog/guardduty_findings.go',
+    'internal/aws/catalog/guardduty_members.go',
+    'internal/aws/catalog/guardduty_findings_test.go',
+    'internal/aws/catalog/guardduty_members_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/guardduty.json',
+    'test/e2e/catalog_fixtures/guardduty.json',
+    'test/e2e/guardduty_findings.py',
+    'tools/console/src/guardduty-findings.jsx',
+    'tools/console/src/guardduty-findings.mjs',
+    'tools/console/test/guardduty-findings.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
