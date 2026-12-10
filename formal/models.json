@@ -51014,6 +51014,157 @@
           "expect_invariant": "ForbidsDetermine"
         }
       ]
+    },
+    {
+      "id": "PollyLexicons",
+      "model": "formal/PollyLexicons.tla",
+      "config": "formal/PollyLexicons.cfg",
+      "bounds": "Two Regions with two lexicon names each, two alphabets, a lexicon cap of one per Region, legacy rows from an earlier release present or absent at start-up, an allowed or denied caller, a valid or invalid document, a storage success or failure, delete and a refused synthesis request.",
+      "properties": [
+        "TypeOK",
+        "MigrationComplete",
+        "LegacyMoved",
+        "DerivedAttributes",
+        "RegionFrame",
+        "LexiconCap",
+        "RefusedFrame",
+        "NoSynthesis"
+      ],
+      "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/polly_lexicons.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/polly-lexicons.jsx",
+        "tools/console/src/polly-lexicons.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PutIgnoringDeny",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == valid /\\ durable /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutInvalidLexicon",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ durable /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutBeyondLexiconCap",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LexiconCap"
+        },
+        {
+          "id": "StaleAttributesOnReplace",
+          "edits": [
+            {
+              "old": "Write(attrs,r,n,Alphabet(d))",
+              "new": "Write(attrs,r,n,IF store[r][n]=\"none\" THEN Alphabet(d) ELSE attrs[r][n])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteKeepsAttributes",
+          "edits": [
+            {
+              "old": "attrs'=IF okDelete THEN Write(attrs,r,n,\"none\") ELSE attrs",
+              "new": "attrs'=attrs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteIgnoringDeny",
+          "edits": [
+            {
+              "old": "okDelete == auth=\"allow\" /\\ durable",
+              "new": "okDelete == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SynthesizeProducesAudio",
+          "edits": [
+            {
+              "old": "audio'=\"none\" /\\ UNCHANGED",
+              "new": "audio'=\"mp3\" /\\ UNCHANGED",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSynthesis"
+        },
+        {
+          "id": "WriteReachesOtherRegion",
+          "edits": [
+            {
+              "old": "Write(s,r,n,v) == [s EXCEPT ![r][n] = v]",
+              "new": "Write(s,r,n,v) == [x \\in Regions |-> [s[x] EXCEPT ![n] = v]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "MigrationKeepsLegacyRows",
+          "edits": [
+            {
+              "old": "legacy'=EmptyAll",
+              "new": "legacy'=legacy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyMoved"
+        },
+        {
+          "id": "MigrationDropsRows",
+          "edits": [
+            {
+              "old": "/\\ store'=legacy /\\ attrs'=AttrsOf(legacy)",
+              "new": "/\\ store'=EmptyAll /\\ attrs'=EmptyAll",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MigrationComplete"
+        }
+      ]
     }
   ]
 }
