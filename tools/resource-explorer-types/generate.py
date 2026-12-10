@@ -6,6 +6,11 @@ Run gofmt -w on the output. Source: the AWS service authorization reference,
 https://servicereference.us-east-1.amazonaws.com/v1/<service>/<service>.json (the ARNFormats
 of each listed resource). A template is indexed only when its normalized form equals one of
 those formats with every ${Placeholder} replaced by *.
+
+The generated list may hold shapes that are never indexed: resource_explorer.go also drops
+kinds in reUnstoredKinds, whose records the catalog serves from configuration and never
+stores (Bedrock foundation models, bedrock:foundation-model/*), so ListSupportedResourceTypes
+does not offer their type. Keep that exclusion in code rather than here.
 """
 import json, re, sys, urllib.request
 

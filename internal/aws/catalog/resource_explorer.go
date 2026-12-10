@@ -15,10 +15,21 @@ var rePlaceholder = regexp.MustCompile(`\{[^}]*\}`)
 // Resource Explorer search reads the inventory of this team's simulator at
 // request time. There is no indexer: a row exists in the answer exactly when
 // it exists in aws_catalog_resources inside the request's read transaction.
-// The inventory is the stored resources of the catalog services bound in this
-// engine whose ARN template names a fixed service and resource type; native
-// services outside the catalog (S3, DynamoDB, IAM, EC2, Lambda and others)
-// keep their own stores and are not indexed.
+// The inventory is an allowlist: a stored resource of a catalog service bound
+// in this engine is indexed only when its ARN shape (the ARN service and
+// resource part, each placeholder as *) is in reReferenceFormats, the
+// resource ARN formats of the AWS service authorization reference. A kind
+// whose ARN carries the account right after the type (type/{account}/...)
+// is excluded even when its shape is listed. Native services outside the
+// catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores
+// and are not indexed.
+
+// reUnstoredKinds are kinds whose ARN shape is a reference format but whose
+// records the catalog serves from configuration and never stores, so no
+// search can return one and ListSupportedResourceTypes does not offer the
+// type. Bedrock foundation models come from the runtime model mapping
+// (bedrock_foundation_models.go).
+var reUnstoredKinds = map[[2]string]bool{{"bedrock", "foundationModel"}: true}
 
 const (
 	reModel          = "resource-explorer-2"
@@ -66,9 +77,11 @@ type reTypeEntry struct{ service, resourceType string }
 // resource ARN format of the service in the AWS service authorization
 // reference (reReferenceFormats), so settings and objects without an official
 // ARN are never listed. Not indexed: a kind whose ARN template has a
-// placeholder in the service or type position, a Singleton kind (an account
-// or Region setting, not a resource), and a child kind whose first ARN segment
-// equals its parent's, because the type would then be ambiguous.
+// placeholder in the service or type position, a kind whose ARN carries the
+// account right after the type, a Singleton kind (an account or Region
+// setting, not a resource), a kind in reUnstoredKinds, and a child kind whose
+// first ARN segment equals its parent's, because the type would then be
+// ambiguous.
 func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 	e.reOnce.Do(func() {
 		e.reKinds = map[[2]string]string{}
@@ -76,7 +89,7 @@ func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 		for _, b := range e.bindings {
 			for _, res := range b.spec.Resources {
 				arn, ok := parseREARN(res.ARN)
-				if !ok || res.Singleton || !reReferenceFormats[arn.service+":"+rePlaceholder.ReplaceAllString(arn.resource, "*")] ||
+				if !ok || res.Singleton || reUnstoredKinds[[2]string{b.spec.Model, res.Kind}] || !reReferenceFormats[arn.service+":"+rePlaceholder.ReplaceAllString(arn.resource, "*")] ||
 					strings.HasPrefix(strings.TrimPrefix(arn.resource, "/"), arn.typeSegment()+"/{account}/") || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") || arn.typeSegment() == "" {
 					continue
 				}

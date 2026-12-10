@@ -636,6 +636,30 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 			t.Errorf("%s is not a resource type of the service reference", unlisted)
 		}
 	}
+	// Bedrock foundation models are served from configuration and never stored,
+	// so no search could return one and ListSupportedResourceTypes must not
+	// offer the type, while the stored Bedrock kinds stay listed.
+	offered := map[string]bool{}
+	for token := any(nil); ; {
+		input := map[string]any{}
+		if token != nil {
+			input["NextToken"] = token
+		}
+		page := full.explorer("us-east-1", "ListSupportedResourceTypes", input)
+		expect(t, page, 200, "")
+		for _, item := range page.body["ResourceTypes"].([]any) {
+			offered[str(item.(map[string]any)["ResourceType"])] = true
+		}
+		if token = page.body["NextToken"]; token == nil {
+			break
+		}
+	}
+	if offered["bedrock:foundation-model"] || listed["bedrock:foundation-model"] {
+		t.Error("bedrock:foundation-model is offered, but foundation models are never stored")
+	}
+	if !offered["bedrock:guardrail"] || !offered["bedrock:application-inference-profile"] || len(offered) != len(fullTypes) {
+		t.Errorf("the supported list lost stored types: %d offered of %d", len(offered), len(fullTypes))
+	}
 	for key, id := range kinds {
 		var shape string
 		for _, b := range full.engine.bindings {
