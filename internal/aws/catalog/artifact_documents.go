@@ -331,19 +331,22 @@ func (q *request) artifactPage(records []map[string]any, member, digest string, 
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	limit := artifactDefaultPage
+	// Positions stay 64-bit: maxResults is at most 300 by the model and a
+	// token position is below the record count, so nothing is narrowed.
+	total := int64(len(records))
+	limit := int64(artifactDefaultPage)
 	if n, ok := q.input["maxResults"].(int64); ok {
-		limit = int(n)
+		limit = n
 	}
-	start := 0
+	start := int64(0)
 	if token, ok := q.input["nextToken"].(string); ok {
 		after, valid := pageAfter(token, q.op.Name, "", digest)
-		if !valid || after < 1 || after >= int64(len(records)) {
+		if !valid || after < 1 || after >= total {
 			return nil, &fault{kind: "validation", code: "ValidationException", message: "The next token does not match this request."}
 		}
-		start = int(after)
+		start = after
 	}
-	end := min(start+limit, len(records))
+	end := min(start+limit, total)
 	page := make([]any, 0, end-start)
 	for _, record := range records[start:end] {
 		item := map[string]any{}
@@ -356,8 +359,8 @@ func (q *request) artifactPage(records []map[string]any, member, digest string, 
 		page = append(page, item)
 	}
 	out := map[string]any{member: page}
-	if end < len(records) {
-		out["nextToken"] = pageToken(q.op.Name, "", digest, int64(end))
+	if end < total {
+		out["nextToken"] = pageToken(q.op.Name, "", digest, end)
 	}
 	return out, nil
 }
