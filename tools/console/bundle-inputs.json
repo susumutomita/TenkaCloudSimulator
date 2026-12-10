@@ -37694,6 +37694,77 @@
       ],
       "format": "esm"
     },
+    "src/swf-workflows.mjs": {
+      "bytes": 2980,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/swf-workflows.jsx": {
+      "bytes": 8983,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/swf-workflows.mjs",
+          "kind": "import-statement",
+          "original": "./swf-workflows.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -41143,7 +41214,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 86502,
+      "bytes": 86961,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41204,6 +41275,11 @@
           "path": "src/managedblockchain-fabric.mjs",
           "kind": "import-statement",
           "original": "./managedblockchain-fabric.mjs"
+        },
+        {
+          "path": "src/swf-workflows.jsx",
+          "kind": "import-statement",
+          "original": "./swf-workflows.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -43328,7 +43404,7 @@
       "cssBundle": "../../internal/server/web/app.css",
       "inputs": {
         "node_modules/react/cjs/react.production.js": {
-          "bytesInOutput": 8058
+          "bytesInOutput": 8073
         },
         "node_modules/react/index.js": {
           "bytesInOutput": 54
@@ -46700,7 +46776,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 58471
+          "bytesInOutput": 58801
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46737,6 +46813,12 @@
         },
         "src/managedblockchain-fabric.mjs": {
           "bytesInOutput": 1664
+        },
+        "src/swf-workflows.jsx": {
+          "bytesInOutput": 6844
+        },
+        "src/swf-workflows.mjs": {
+          "bytesInOutput": 1463
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -47132,7 +47214,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3686690
+      "bytes": 3695342
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
