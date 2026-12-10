@@ -8124,40 +8124,6 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/catalog.jsx',
 }
 
-BASE_MODELS.add('ResourceExplorerSearch')
-BASE_INVARIANTS['ResourceExplorerSearch'] = {
-    'TypeOK',
-    'Stored',
-    'RegionIsolation',
-    'IndexedRegionsOnly',
-    'FilterHonoured',
-    'Complete',
-    'NoIndexNoAnswer',
-    'NoDisclosure',
-    'UnsupportedRefused',
-    'DefaultNeedsView',
-    'SingleAggregator',
-}
-REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
-    'InventStoredResource',
-    'LocalSeesEveryRegion',
-    'AggregatorIgnoresIndex',
-    'IgnoreViewFilter',
-    'DropGlobalResources',
-    'AnswerWithoutIndex',
-    'DeniedStillAnswers',
-    'AnswerUnsupportedQuery',
-    'KeepDefaultAfterDelete',
-    'AllowSecondAggregator',
-}
-REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
-    'internal/aws/catalog/resource_explorer.go',
-    'internal/aws/catalog/resource_explorer_query.go',
-    'internal/aws/catalog/engine.go',
-    'internal/aws/catalog/semantics.go',
-    'internal/aws/catalog/services_ops.go',
-    'internal/aws/catalog/selection.json',
-    'internal/aws/catalog/models/resource-explorer-2.json',
 BASE_MODELS.add('XRayTraceStore')
 BASE_INVARIANTS['XRayTraceStore'] = {
     'TypeOK',
@@ -8403,4 +8369,40 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('ResourceExplorerSearch')
+BASE_INVARIANTS['ResourceExplorerSearch'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'IndexedRegionsOnly',
+    'FilterHonoured',
+    'Complete',
+    'NoIndexNoAnswer',
+    'NoDisclosure',
+    'UnsupportedRefused',
+    'DefaultNeedsView',
+    'SingleAggregator',
+}
+REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
+    'InventStoredResource',
+    'LocalSeesEveryRegion',
+    'AggregatorIgnoresIndex',
+    'IgnoreViewFilter',
+    'DropGlobalResources',
+    'AnswerWithoutIndex',
+    'DeniedStillAnswers',
+    'AnswerUnsupportedQuery',
+    'KeepDefaultAfterDelete',
+    'AllowSecondAggregator',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_query.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/resource-explorer-2.json',
 }
