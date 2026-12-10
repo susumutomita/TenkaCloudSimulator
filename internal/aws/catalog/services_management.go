@@ -1,11 +1,9 @@
 package catalog
 
 import (
-	"encoding/json"
 	"net"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 // Reviewed bounded specifications for management and governance services.
@@ -227,11 +225,11 @@ var managedPrometheus = &Service{
 	Model: "amp", Title: "Amazon Managed Service for Prometheus", IAMPrefix: "aps", Issues: []int{202},
 	Resources: []*Resource{
 		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:32:ws-",
-			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true,
+			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now"}},
 		{Kind: "ruleGroupsNamespace", Shape: "RuleGroupsNamespaceDescription", Summary: "RuleGroupsNamespaceSummary", Parent: "workspace", ParentMember: "workspaceId", ID: "name",
 			ARN:       "arn:{partition}:aps:{region}:{account}:rulegroupsnamespace/{parent}/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now", "modifiedAt": "$now"}},
 	},
 	Ops: []Op{
@@ -245,38 +243,24 @@ var managedPrometheus = &Service{
 		{Name: "ListRuleGroupsNamespaces", Kind: List, Resource: "ruleGroupsNamespace", Parent: "workspaceId"},
 		{Name: "PutRuleGroupsNamespace", Kind: Update, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name",
 			Fields: []string{"data"}, Touch: []string{"modifiedAt"}, Accept: []string{"clientToken"}, Check: prometheusRules},
+		{Name: "CreateAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DescribeAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
+		{Name: "PutAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DeleteAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
 		{Name: "DeleteRuleGroupsNamespace", Kind: Delete, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name", Accept: []string{"clientToken"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces and rule groups namespaces are ACTIVE metadata without a prometheusEndpoint: no remote write, ingestion, PromQL query, recording or alerting rule evaluation is performed, and kmsKeyArn is stored without encryption or key checks.",
-		"Rules files are stored as supplied after a check for a top-level groups key; deleting a workspace deletes its rule groups namespaces. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
-		"Alert manager definitions, scrapers, anomaly detectors, logging, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
+		"Workspaces, rule groups namespaces and alert manager definitions are ACTIVE as soon as they are written and carry no prometheusEndpoint; kmsKeyArn is stored without encryption or key checks. CreateWorkspace and CreateRuleGroupsNamespace with tags also need aps:TagResource. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
+		"A rules file is one UTF-8 YAML document in the Prometheus rules format: groups with unique names, an optional interval of at least 30s (default 1m), and rules with exactly one of record or alert, an expr, and for, labels and annotations on alerting rules. Unknown keys, limit, query_offset, group labels, keep_firing_for and templates ({{) in labels or annotations are refused with ValidationException, because the evaluator would ignore them; expressions are stored unchecked. The documented 1,000,000-byte file quota is checked, but the catalog keeps a namespace in its 64 KiB stored description (ServiceQuotaExceededException) and request bodies are limited to 256 KiB, so smaller files are the practical bound. The 2,000 rules per workspace quota is not enforced. Deleting a workspace deletes its rule groups namespaces, alert manager definition, series and samples.",
+		"An alert manager definition is one YAML document with an alertmanager_config string and optional template_files; the configuration needs a root route naming a defined receiver, receivers with unique names and only sns_configs, which is the only receiver the service supports, and refuses unknown top-level keys. CreateAlertManagerDefinition answers ConflictException when a definition exists, unless the clientToken and data equal the stored ones; Put, Describe and Delete answer ResourceNotFoundException when there is none. No notification is ever sent, templates are not rendered and SNS topics are not checked.",
+		"The workspace data plane is served at the official paths with SigV4 service aps, authorized as aps:RemoteWrite, aps:QueryMetrics, aps:ListRules and aps:ListAlerts on the workspace ARN before the workspace is read. POST /workspaces/{id}/api/v1/remote_write takes a snappy-compressed remote write 1.0 WriteRequest of at most 1 MiB (8 MiB decoded) with float samples only; metadata, exemplars and native histograms are refused. Every series needs a metric name and valid, non-empty, non-repeated labels, at most 150 labels and 7,168 label bytes; samples older than one hour, older than the series' newest sample by more than the 60-second out-of-order window, or repeating a stored timestamp with another value are refused. A refused request stores nothing. A workspace holds at most 10,000 series and 1,000,000 samples (simulator limits; HTTP 429), and samples older than the 150-day default retention are skipped on read and deleted on the next write.",
+		"GET or POST /workspaces/{id}/api/v1/query evaluates one instant query at time (default the engine clock) with a 5-minute lookback and no other parameters. The PromQL subset is number literals, instant vector selectors with =, !=, =~ and !~, sum, min, max, avg and count with by or without, unary minus, and + - * / and comparisons (with optional bool) where one side is a scalar; functions, range vectors, offset and @, set operators, vector matching, other aggregations, ^ and % are refused with HTTP 400 bad_data. query_range, series, labels, label values, metadata and the Alertmanager API answer HTTP 501.",
+		"GET /workspaces/{id}/api/v1/rules and /api/v1/alerts take no parameters and evaluate alerting rules on read: each group is replayed at multiples of its interval from the first one after the namespace was last written up to the engine clock, at most 1,440 evaluations back, so activeAt is never earlier than that window. A series that stays in the result for the rule's for duration is firing, otherwise pending; resolved alerts are not listed and nothing is sent to an alert manager. Recording rules are listed with health unknown and are not evaluated; rules outside the PromQL subset report health err; a stored namespace that no longer parses is skipped with a warning.",
+		"Logging, query logging, scrapers, anomaly detectors, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
 	},
-}
-
-// prometheusRules requires a rules file with the top-level groups key that
-// every Prometheus rules file has, as YAML or as JSON.
-func prometheusRules(input map[string]any) error {
-	data, ok := input["data"].([]byte)
-	if !ok {
-		return nil
-	}
-	text := string(data)
-	var object map[string]json.RawMessage
-	if utf8.ValidString(text) {
-		if json.Unmarshal(data, &object) == nil && object["groups"] != nil {
-			return nil
-		}
-		for _, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(line, "groups:") {
-				return nil
-			}
-		}
-	}
-	return Failure("ValidationException", "The rules file must be a UTF-8 YAML document with a top-level groups list.")
 }
 
 var resourceGroups = &Service{

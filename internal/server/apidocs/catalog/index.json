@@ -30,7 +30,7 @@
  {
   "model": "amp",
   "official": 44,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "Amazon Managed Service for Prometheus"
  },
