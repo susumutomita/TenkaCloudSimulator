@@ -201,3 +201,45 @@ func TestDataPipelineRoleResolution(t *testing.T) {
 		}
 	}
 }
+
+func TestDataPipelineCopyReportsStoreFaultsAsErrorsNotRefusals(t *testing.T) {
+	// A store fault is not a reason for the run to fail: the bridge returns it
+	// as an error, so the engine answers 500 and rolls the read back, instead
+	// of a *DataPipelineProblem that would be recorded as the run's failure.
+	for name, fault := range map[string]string{
+		"role table":    "ALTER TABLE aws_iam_roles RENAME TO broken_roles",
+		"policy table":  "ALTER TABLE identity_policies RENAME TO broken_policies",
+		"bucket table":  "ALTER TABLE buckets RENAME TO broken_buckets",
+		"version table": "ALTER TABLE aws_s3_versions RENAME TO broken_versions",
+		"damaged input": "UPDATE aws_s3_versions SET modified='damaged' WHERE key='in/a.csv'",
+		"output write":  "CREATE TRIGGER broken_write BEFORE INSERT ON aws_s3_versions WHEN NEW.key='out/b.csv' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDPFixture(t)
+			if _, err := f.s3.Put("versions-test", "in/a.csv", "text/csv", []byte("a,b\n"), "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s3.db.Exec(fault); err != nil {
+				t.Fatal(err)
+			}
+			_, err := f.run(f.req)
+			var problem *catalog.DataPipelineProblem
+			if err == nil || errors.As(err, &problem) {
+				t.Fatalf("want a store error, got %v", err)
+			}
+			var written int
+			if err := f.s3.db.QueryRow("SELECT count(*) FROM objects WHERE key='out/b.csv'").Scan(&written); err != nil || written != 0 {
+				t.Fatalf("output rows %d: %v", written, err)
+			}
+		})
+	}
+	// A stored policy that no longer parses grants nothing: the run fails.
+	f := newDPFixture(t)
+	if _, err := f.s3.Put("versions-test", "in/a.csv", "text/csv", []byte("a,b\n"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s3.db.Exec("UPDATE identity_policies SET document='{' WHERE name=?", f.role.RoleName); err != nil {
+		t.Fatal(err)
+	}
+	f.refused("unreadable policy")
+}

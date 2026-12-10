@@ -153,6 +153,64 @@ func (d *dpHarness) status(id, object string) string {
 	return ""
 }
 
+func TestDataPipelineValidationNamesEachProblemOnItsObject(t *testing.T) {
+	d := newDPHarness(t)
+	id := d.create("named")
+	fields := func(o []any, i int) []any { return o[i].(map[string]any)["fields"].([]any) }
+	set := func(o []any, i int, f []any) { o[i].(map[string]any)["fields"] = f }
+	cases := map[string]struct {
+		edit    func(o []any)
+		object  string
+		message string
+	}{
+		"field set twice": {func(o []any) { set(o, 1, append(fields(o, 1), sv("s3EncryptionType", "NONE"))) },
+			"In", `Field "s3EncryptionType" is set more than once; this simulator accepts one value per field.`},
+		"reference for a string": {func(o []any) { fields(o, 0)[0] = rv("scheduleType", "Default") },
+			"Default", `Field "scheduleType" must be a string value, not a reference.`},
+		"default renamed": {func(o []any) { o[0].(map[string]any)["name"] = "Settings" },
+			"Default", `The Default object must be named "Default".`},
+		"no role": {func(o []any) { set(o, 0, fields(o, 0)[:1]) },
+			"Default", `Field "role" must name a local IAM role.`},
+		"no type": {func(o []any) { set(o, 2, fields(o, 2)[1:]) },
+			"Out", `Field "type" is required: only S3DataNode and CopyActivity objects are supported.`},
+		"compression": {func(o []any) { set(o, 1, append(fields(o, 1), sv("compression", "gzip"))) },
+			"In", `Field "compression" can only be "none" or omitted.`},
+		"no file path": {func(o []any) { set(o, 2, []any{fields(o, 2)[0], fields(o, 2)[2]}) },
+			"Out", `Field "filePath" is required.`},
+		"no output": {func(o []any) { set(o, 3, []any{fields(o, 3)[0], fields(o, 3)[1], fields(o, 3)[3]}) },
+			"Copy", `Field "output" is required.`},
+		"input as a string": {func(o []any) { fields(o, 3)[1] = sv("input", "In") },
+			"Copy", `Field "input" must be a reference to an S3DataNode.`},
+		"input not a data node": {func(o []any) { fields(o, 3)[1] = rv("input", "Default") },
+			"Copy", `Field "input" must refer to an S3DataNode; "Default" is not one.`},
+	}
+	for name, c := range cases {
+		objects := goodObjects()
+		c.edit(objects)
+		r := d.call("ValidatePipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": objects})
+		expect(t, r, 200, "")
+		found := false
+		for _, raw := range r.body["validationErrors"].([]any) {
+			issue := raw.(map[string]any)
+			for _, m := range issue["errors"].([]any) {
+				found = found || issue["id"] == c.object && m == c.message
+			}
+		}
+		if r.body["errored"] != true || !found {
+			t.Errorf("%s: want %q on %s, got %s", name, c.message, c.object, r.raw)
+		}
+	}
+	// "none" is the one compression the local copy accepts.
+	plain := goodObjects()
+	set(plain, 1, append(fields(plain, 1), sv("compression", "none")))
+	if r := d.call("ValidatePipelineDefinition", map[string]any{"pipelineId": id, "pipelineObjects": plain}); r.body["errored"] != false {
+		t.Fatalf("compression none: %s", r.raw)
+	}
+	if got := d.call("GetPipelineDefinition", map[string]any{"pipelineId": id}); len(got.body["pipelineObjects"].([]any)) != 0 {
+		t.Fatalf("validation stored a definition: %s", got.raw)
+	}
+}
+
 func TestDataPipelineCreateIsIdempotentAndBounded(t *testing.T) {
 	d := newDPHarness(t)
 	a := d.create("one")
