@@ -8497,4 +8497,5 @@ REQUIRED_SOURCE_SCOPES['ShieldProtectionGroups'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'test/e2e/aws_catalog_fixtures.py',
 }
