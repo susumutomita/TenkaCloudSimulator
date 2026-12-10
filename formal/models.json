@@ -52813,6 +52813,8 @@
       ],
       "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation.",
       "source_scope": [
+        "formal/LightsailRecords.tla",
+        "formal/LightsailRecords.cfg",
         "internal/aws/catalog/lightsail.go",
         "internal/aws/catalog/lightsail_test.go",
         "internal/aws/catalog/services_lightsail.go",
