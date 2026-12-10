@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "242ded05aa596c7c3d67868bdbcd2bb2c76c100069c41f1ad2f230bde868ed4c",
+      "sha256": "ba09e35aede70c55acd72893a7f70f57fe3a3d595c37a52e71efab1b1e1b11be",
       "disposition": "documentation",
       "reason": "Documents the Data Exchange S3 asset jobs, their limits and the decisions the official documentation does not confirm (#64).",
       "models": []
     },
     {
       "path": "docs/aws-data-exchange.md",
-      "sha256": "d1b059d64f4fab2aaf50a4d2cdbfcfee4b95045fd4126d3484f4e12583737311",
+      "sha256": "c9390e463be8160911c5f719ae18c6ab430efda68b633483e11a55ed2de92ee9",
       "disposition": "documentation",
       "reason": "Documents the Data Exchange S3 asset jobs, their limits and the decisions the official documentation does not confirm (#64).",
       "models": []
@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/dataexchange_assets.go",
-      "sha256": "8fd3e64af3400ad27d6e327ca9a98064af41b5f53cb443ee9796dc327184e5f5",
+      "sha256": "38afcc26db975e4274e34c1488c759d51bd984931b5b4562884dc93803116194",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -112,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/dataexchange_assets_test.go",
-      "sha256": "4f263aac127bf17f8b0381f5107f87f225170105e56c03ec96a2772cdb523c54",
+      "sha256": "e0e3df26a76ecd59cb653aa93593edbd5e0f1e446cf283837265a74c0626b375",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -1774,7 +1774,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "87a6d516a34503443b1e0037bd0d7623e92ba6ad72579795b21d99d0f46e7ceb",
+      "sha256": "09dd5e22c056a5a8269f86fc9fd6171d49adc03f2a59d699c4420ee352b62c6a",
       "disposition": "modeled",
       "reason": "Shared catalog or server code touched for the Data Exchange asset jobs (#64): adds the dataexchange table setup, the transaction-with-context model list, the exception members for Data Exchange and the local S3 bridge wiring; the asset-job properties are modeled by DataExchangeAssets and this file's other models are unaffected.",
       "models": [
@@ -1871,7 +1871,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/dataexchange.json",
-      "sha256": "4f99e0190cf0860599df9b6ca789bfc1e988c103fab0b52c67901b7eb85345c6",
+      "sha256": "0f85c48565f09da46baee737155f9fa9d1ef623ee88a9a2740aea628b17b72b4",
       "disposition": "presentation",
       "reason": "Console panel, regenerated bundle or API reference for the Data Exchange asset jobs; the panel reads the same native API as the SDK.",
       "models": []
