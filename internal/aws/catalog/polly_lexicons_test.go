@@ -217,6 +217,10 @@ func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 		"phonemealpha": {lexicon("ipa", "en-US", `<lexeme><grapheme>x</grapheme><phoneme alphabet="cmu">k</phoneme></lexeme>`), "2026-11-01T00:00:00Z", "1"},
 		"nested":       {lexicon("ipa", "en-US", `<lexeme><grapheme>x</grapheme><alias>a<b>c</b></alias></lexeme>`), "2026-11-01T00:00:00Z", "1"},
 		"nomodified":   {lexicon("ipa", "en-US", ""), nil, "0"},
+		"bom":          {"\uFEFF" + lexicon("ipa", "en-US", pollyEntry), "2026-11-01T00:00:00Z", "1"},
+		"junkbefore":   {"junk" + lexicon("ipa", "en-US", pollyEntry), "2026-11-01T00:00:00Z", "1"},
+		"nestedlong":   {lexicon("ipa", "en-US", "<lexeme><grapheme>x</grapheme><alias>a<b>"+strings.Repeat("c", 150)+"</b></alias></lexeme>"), "2026-11-01T00:00:00Z", "1"},
+		"prefixedalph": {`<lexicon version="1.0" ` + ns + ` xmlns:p="urn:p" p:alphabet="ipa" xml:lang="en-US">` + pollyEntry + `</lexicon>`, "2026-11-01T00:00:00Z", "1"},
 	}
 	for name, row := range legacy {
 		arn := "arn:aws:polly:ap-northeast-1:000000000000:lexicon/" + name
@@ -253,15 +257,35 @@ func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='polly'").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("legacy rows left: %d %v", left, err)
 	}
-	// A row the previous release could not have written stops start-up and is kept.
+	// A row the previous release could not have written never stops start-up:
+	// it is kept untouched and is not served.
 	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
-		VALUES('polly','us-east-1','lexicon','','bad','bad','arn:x','{"Content":"nope"}','{}',99,1)`)
-	if _, err := New(h.db, h.engine.cfg, []*Service{polly}); err == nil {
-		t.Fatal("an unreadable legacy lexicon was dropped silently")
+		VALUES('polly','us-east-1','lexicon','','bad','bad','arn:x','{"Content":"nope"}','{}',99,1),
+		('polly','us-east-1','lexicon','','dmg','dmg','arn:y','not json','{}',100,1)`)
+	for i, content := range []string{
+		lexicon("arpabet", "en-US", pollyEntry),
+		lexicon("ipa", "en-US", "<lexeme><grapheme>x</grapheme></lexeme>"),
+		lexicon("ipa", "en-US", "<lexeme><grapheme>x</grapheme><alias>"+strings.Repeat("w", 101)+"</alias></lexeme>"),
+	} {
+		document, _ := json.Marshal(map[string]any{"Content": content})
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+			VALUES('polly','us-east-1','lexicon','','x%d','x%d','arn:x%d','%s','{}',%d,1)`, i, i, i, document, 200+i))
 	}
-	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='polly'").Scan(&left); err != nil || left != 1 {
-		t.Fatalf("failed migration changed rows: %d %v", left, err)
+	restarted, err = New(h.db, h.engine.cfg, []*Service{polly})
+	if err != nil {
+		t.Fatal("an unreadable legacy row stopped start-up:", err)
 	}
+	h.engine = restarted
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='polly'").Scan(&left); err != nil || left != 5 {
+		t.Fatalf("unreadable rows were changed: %d %v", left, err)
+	}
+	expect(t, h.rest("polly", "GET", "/v1/lexicons/bad", nil), 404, "LexiconNotFoundException")
+}
+
+// A byte order mark before the XML declaration is accepted, as it was by the previous release.
+func TestPollyAcceptsAByteOrderMark(t *testing.T) {
+	h := newHarness(t, polly)
+	expect(t, pollyPut(h, "bom", "\uFEFF"+lexicon("ipa", "en-US", pollyEntry)), 200, "")
 }
 
 func TestPollyAuthorization(t *testing.T) {

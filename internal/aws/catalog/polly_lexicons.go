@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -49,18 +50,14 @@ func plsAlphabetOK(alphabet string) bool { return alphabet == "ipa" || alphabet 
 
 // parsePLS validates a W3C Pronunciation Lexicon Specification 1.0 document
 // with the Amazon Polly limits and returns the attributes Polly derives.
-// With legacy set it applies only the rules the previous release enforced
-// (root element, alphabet, language, lexeme content and 100-character texts,
-// read from the first root element only), so a lexicon that release accepted
-// can always be migrated; the stricter checks apply to new PutLexicon calls.
-func parsePLS(content string, legacy bool) (plsAttributes, error) {
+func parsePLS(content string) (plsAttributes, error) {
 	var out plsAttributes
 	out.size = utf8.RuneCountInString(content)
-	if !legacy && out.size > pollyMaxLexiconChars {
+	if out.size > pollyMaxLexiconChars {
 		return out, plsFailure("LexiconSizeExceededException", "A lexicon may hold at most %d characters.", pollyMaxLexiconChars)
 	}
 	bad := func(format string, args ...any) error { return plsFailure("InvalidLexiconException", format, args...) }
-	decoder := xml.NewDecoder(strings.NewReader(content))
+	decoder := xml.NewDecoder(strings.NewReader(strings.TrimPrefix(content, "\uFEFF")))
 	var path []string // local names of the open PLS elements
 	var lexeme struct{ graphemes, pronunciations int }
 	rooted := false
@@ -91,7 +88,7 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 						attributes[a.Name.Local] = a.Value
 					}
 				}
-				if !legacy && attributes["version"] != "1.0" {
+				if attributes["version"] != "1.0" {
 					return out, bad("The lexicon element requires version=\"1.0\".")
 				}
 				if _, ok := attributes["xml:lang"]; !ok {
@@ -106,7 +103,7 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 				out.alphabet, out.language = attributes["alphabet"], attributes["xml:lang"]
 			}
 			local := ""
-			if t.Name.Space == plsNamespace || legacy {
+			if t.Name.Space == plsNamespace {
 				local = t.Name.Local
 			}
 			if local == "lexeme" && len(path) == 1 {
@@ -120,12 +117,12 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 				case "alias", "phoneme":
 					lexeme.pronunciations++
 					for _, a := range t.Attr {
-						if !legacy && local == "phoneme" && a.Name.Space == "" && a.Name.Local == "alphabet" && !plsAlphabetOK(a.Value) {
+						if local == "phoneme" && a.Name.Space == "" && a.Name.Local == "alphabet" && !plsAlphabetOK(a.Value) {
 							return out, plsFailure("UnsupportedPlsAlphabetException", "A phoneme alphabet must be ipa or x-sampa.")
 						}
 					}
 					var text strings.Builder
-					for depth := 0; ; {
+					for done := false; !done; {
 						inner, err := decoder.Token()
 						if err != nil {
 							return out, bad("Content is not a well-formed XML document.")
@@ -134,15 +131,9 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 						case xml.CharData:
 							text.Write(v)
 						case xml.StartElement:
-							if !legacy {
-								return out, bad("A %s element holds text only.", local)
-							}
-							depth++
+							return out, bad("A %s element holds text only.", local)
 						case xml.EndElement:
-							depth--
-						}
-						if depth < 0 {
-							break
+							done = true
 						}
 					}
 					if utf8.RuneCountInString(text.String()) > pollyMaxLexemeChars {
@@ -157,9 +148,6 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 				return out, bad("Every lexeme needs at least one grapheme and one phoneme or alias.")
 			}
 			path = path[:len(path)-1]
-			if legacy && len(path) == 0 {
-				return out, nil
-			}
 		case xml.CharData:
 			if len(path) == 0 && len(strings.TrimSpace(string(t))) > 0 {
 				return out, bad("Content has text outside the root element.")
@@ -170,6 +158,43 @@ func parsePLS(content string, legacy bool) (plsAttributes, error) {
 		return out, bad("Content is not a PLS lexicon document.")
 	}
 	return out, nil
+}
+
+// legacyPLS is the document the previous release read with xml.Unmarshal.
+type legacyPLS struct {
+	XMLName  xml.Name
+	Alphabet string `xml:"alphabet,attr"`
+	Language string `xml:"http://www.w3.org/XML/1998/namespace lang,attr"`
+	Lexemes  []struct {
+		Graphemes []string `xml:"grapheme"`
+		Aliases   []string `xml:"alias"`
+		Phonemes  []string `xml:"phoneme"`
+	} `xml:"lexeme"`
+}
+
+// parseLegacyPLS reads a stored lexicon exactly as the previous release did
+// (xml.Unmarshal into legacyPLS, then its alphabet, language and lexeme rules),
+// so every lexicon that release accepted yields attributes. It reports an
+// error only for content that release could not have stored.
+func parseLegacyPLS(content string) (plsAttributes, error) {
+	var document legacyPLS
+	if err := xml.Unmarshal([]byte(content), &document); err != nil || document.XMLName.Local != "lexicon" || document.XMLName.Space != plsNamespace {
+		return plsAttributes{}, errors.New("not a PLS lexicon element")
+	}
+	if !plsAlphabetOK(document.Alphabet) || !slices.Contains(pollyLanguages, document.Language) {
+		return plsAttributes{}, errors.New("unsupported alphabet or language")
+	}
+	for _, lexeme := range document.Lexemes {
+		if len(lexeme.Graphemes) == 0 || len(lexeme.Aliases)+len(lexeme.Phonemes) == 0 {
+			return plsAttributes{}, errors.New("lexeme without grapheme or pronunciation")
+		}
+		for _, text := range slices.Concat(lexeme.Graphemes, lexeme.Aliases, lexeme.Phonemes) {
+			if utf8.RuneCountInString(text) > pollyMaxLexemeChars {
+				return plsAttributes{}, errors.New("lexeme text over 100 characters")
+			}
+		}
+	}
+	return plsAttributes{alphabet: document.Alphabet, language: document.Language, lexemes: len(document.Lexemes), size: utf8.RuneCountInString(content)}, nil
 }
 
 // initPolly creates the lexicon table and moves lexicons written by earlier
@@ -191,19 +216,25 @@ func initPolly(db *sql.DB, now time.Time) error {
 	for rows.Next() {
 		r, err := scanRow(rows)
 		if err != nil {
-			rows.Close()
-			return err
+			log.Printf("polly: leaving an unreadable stored lexicon row in place: %v", err)
+			continue
 		}
 		old = append(old, r)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
 	}
 	if err := rows.Close(); err != nil {
 		return err
 	}
 	for _, r := range old {
 		content, _ := r.Document["Content"].(string)
-		attrs, err := parsePLS(content, true)
+		attrs, err := parseLegacyPLS(content)
 		if err != nil {
-			return fmt.Errorf("polly lexicon %s in %s cannot be migrated: %w", r.Name, r.Region, err)
+			// Never stop the simulator for one row: keep it untouched and say so.
+			log.Printf("polly: leaving lexicon %s in %s unmigrated: %v", r.Name, r.Region, err)
+			continue
 		}
 		modified := now
 		if nested, ok := r.Document["LexiconAttributes"].(map[string]any); ok {
@@ -293,7 +324,7 @@ func pollyLexicon(q *request) (map[string]any, error) {
 		})
 	}
 	content, _ := q.input["Content"].(string)
-	attrs, err := parsePLS(content, false)
+	attrs, err := parsePLS(content)
 	if err != nil {
 		return nil, err
 	}

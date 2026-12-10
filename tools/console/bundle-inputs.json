@@ -37689,6 +37689,82 @@
       ],
       "format": "esm"
     },
+    "src/polly-lexicons.mjs": {
+      "bytes": 1798,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/polly-lexicons.jsx": {
+      "bytes": 6313,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/polly-lexicons.mjs",
+          "kind": "import-statement",
+          "original": "./polly-lexicons.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -39220,7 +39296,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 76475,
+      "bytes": 76782,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39286,6 +39362,11 @@
           "path": "src/dsql-cluster.mjs",
           "kind": "import-statement",
           "original": "./dsql-cluster.mjs"
+        },
+        {
+          "path": "src/polly-lexicons.jsx",
+          "kind": "import-statement",
+          "original": "./polly-lexicons.jsx"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -41237,10 +41318,10 @@
           "bytesInOutput": 4568
         },
         "node_modules/@cloudscape-design/components/alert/index.js": {
-          "bytesInOutput": 167
+          "bytesInOutput": 171
         },
         "node_modules/@cloudscape-design/components/alert/internal-do-not-use-core.js": {
-          "bytesInOutput": 1999
+          "bytesInOutput": 2003
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/base-component/component-metadata.js": {
           "bytesInOutput": 326
@@ -41393,7 +41474,7 @@
           "bytesInOutput": 33
         },
         "node_modules/@cloudscape-design/components/alert/internal.js": {
-          "bytesInOutput": 3243
+          "bytesInOutput": 3245
         },
         "node_modules/clsx/dist/clsx.m.js": {
           "bytesInOutput": 359
@@ -41738,7 +41819,7 @@
           "bytesInOutput": 41
         },
         "node_modules/@cloudscape-design/components/alert/style.js": {
-          "bytesInOutput": 1597
+          "bytesInOutput": 1599
         },
         "node_modules/@cloudscape-design/components/alert/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -44567,7 +44648,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 53169
+          "bytesInOutput": 53371
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44604,6 +44685,12 @@
         },
         "src/dsql-cluster.mjs": {
           "bytesInOutput": 2407
+        },
+        "src/polly-lexicons.jsx": {
+          "bytesInOutput": 4635
+        },
+        "src/polly-lexicons.mjs": {
+          "bytesInOutput": 829
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12272
@@ -44831,7 +44918,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3486240
+      "bytes": 3491918
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
