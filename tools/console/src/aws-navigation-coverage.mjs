@@ -130,6 +130,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('systems-manager', 'AWS Systems Manager', 'management', route('ssm'), route('ssm-documents'),
     route('ssm-inventory'), route('ssm-session'), route('ssm-appconfig'),
     model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans')),
+  product('trusted-advisor', 'AWS Trusted Advisor', 'management', model('trustedadvisor', 'ListRecommendations', 'catalog-panel')),
   product('wellarchitected', 'AWS Well-Architected Tool', 'management', model('wellarchitected', 'ListWorkloads')),
 
   product('database-migration', 'AWS Database Migration Service', 'migration', model('dms', 'DescribeReplicationSubnetGroups')),

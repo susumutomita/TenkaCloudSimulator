@@ -27,6 +27,8 @@ type ProviderConfig struct {
 	ControlCatalog *catalog.ControlCatalog
 	// HealthEvents is the validated operator-supplied synthetic AWS Health events file; nil means none.
 	HealthEvents *catalog.HealthEventsCatalog
+	// TrustedAdvisor is the validated operator-supplied synthetic data file; nil means none.
+	TrustedAdvisor *catalog.TrustedAdvisorData
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

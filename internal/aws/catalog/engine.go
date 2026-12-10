@@ -57,6 +57,8 @@ type Config struct {
 	ControlCatalog *ControlCatalog
 	// HealthEvents holds the operator-supplied synthetic AWS Health events. nil means none.
 	HealthEvents *HealthEventsCatalog
+	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
+	TrustedAdvisor *TrustedAdvisorData
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -124,6 +126,8 @@ type Engine struct {
 	lwCatalog        *LaunchWizardCatalog
 	lwDigest         string
 	health           *healthState
+	taData           *TrustedAdvisorData
+	taDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -325,6 +329,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "health" {
 			if err := e.initHealth(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "trustedadvisor" {
+			if err := e.initTrustedAdvisor(); err != nil {
 				return nil, err
 			}
 		}
@@ -898,6 +907,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				}
 				if b.spec.Model == "health" && region != "us-east-1" && region != "us-east-2" {
 					return "", invalid("The AWS Health endpoints sign for us-east-1 (active) and us-east-2 (passive).")
+				}
+				if b.spec.Model == "trustedadvisor" && !slices.Contains(taEndpoints, region) {
+					return "", invalid("The Trusted Advisor API has no endpoint in %s.", region)
 				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {

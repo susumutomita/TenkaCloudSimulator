@@ -126,7 +126,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
-| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. |
+| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator separately stores lifecycle stages and resource exclusions over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
 | #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
 | #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |

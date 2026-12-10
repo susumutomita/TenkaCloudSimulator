@@ -157,7 +157,8 @@ def main(selected=None):
     wizard = [f for f in fixtures if f.stem == 'launch-wizard']
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health]
+    advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -180,6 +181,11 @@ def main(selected=None):
         from health_events import events_flags
         with events_flags() as flags:
             run_group(health, flags)
+    if advisor:
+        # The operator-supplied synthetic data file; team B starts without it.
+        from trusted_advisor import data_flags
+        with data_flags() as flags:
+            run_group(advisor, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:

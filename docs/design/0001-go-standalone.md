@@ -42,6 +42,8 @@ AWS Control Tower は、有効化したコントロール（enabled control）�
 
 AWS Health は、イベント・イベントタイプ・影響を受けるエンティティが AWS の所有するデータで、公式 API に作成操作がないため、本体は何も持たない。オペレーターが `--health-events-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込み（不正なファイルやシミュレーターが提供しないリージョンのイベントは状態を開く前に起動を止める）、チームの SQLite には何も書かない。PUBLIC イベントはアカウントに見え、ACCOUNT_SPECIFIC イベントは affectedAccounts にシミュレーターのアカウントがあるときだけ、エンティティは自アカウントのものだけを返す。状態（upcoming/open/closed）と lastUpdatedTime は読み取りごとにエンジンの時計で評価し、終了から 90 日を過ぎた closed イベントは返さない。DescribeEvents など 6 操作を提供し、組織ビュー（ForOrganization 系と Enable/Disable/DescribeHealthServiceStatusForOrganization）は 501 を返す。グローバルサービスとして us-east-1 の署名を受け付ける。[仕様](../aws-health.md)
 
+AWS Trusted Advisor のチェック、推奨事項、リソースの検出結果は AWS が実アカウントから作るデータで、公式 API に作成操作がないため、本体は何も持たない。オペレーターが `--trustedadvisor-data-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込み（不正なファイルは起動を止める）、シミュレーターはどのリソースも検査せず、チェックも実行しない。保存するのは呼び出し側が書く状態、すなわち優先推奨事項のライフサイクル（ユーザーガイドのコンソール操作に沿った遷移だけを許す）と標準推奨事項のリソース除外だけで、チームごとの SQLite に保存して再起動後も保つ。状態は API リファレンスの記述どおりグローバルで、エンドポイントのある 6 リージョンで共有し、他のリージョンの署名は拒否する。組織向けの 5 操作は HTTP 501 のままとする。[仕様](../aws-trusted-advisor.md)
+
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
