@@ -11,14 +11,14 @@
     },
     {
       "path": "README.md",
-      "sha256": "b125eaddc3de93d840769c6c0368896f9163d9a2b9c98e7713c3b45f6ba2cc92",
+      "sha256": "69244bd73567215eb06a1a29bc26e6421e7802535c106ca11a924d585275d705",
       "disposition": "documentation",
       "reason": "Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "3b34e9d668afc01a506034d41994f38d19d748d8cb22b7e285150ed093700c6b",
+      "sha256": "899851f54da93b72e15da7d0a13285dd86b6b450e0d2deb3a5ac3f538c891e2f",
       "disposition": "documentation",
       "reason": "Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/aws-emr.md",
-      "sha256": "8e94bd8cd83595d81bf79f4d8bec0faa33432642cb7c8e83a4803df974c208c2",
+      "sha256": "b8ab6a336d947c4ecae55449b4fce8edb21c73b13ffec703bf356a57aaa20c52",
       "disposition": "documentation",
       "reason": "Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations.",
       "models": []
@@ -68,7 +68,7 @@
     },
     {
       "path": "formal/EmrClusterSteps.tla",
-      "sha256": "92e2d8cb28ceffe7d98bba89dcd25071d45ac5ee3a2e8349b58d2acb40610b40",
+      "sha256": "989b9e382aac807d7dd19f224902ade1968f4d789e947398973f466e47826b27",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -97,7 +97,7 @@
     },
     {
       "path": "internal/aws/catalog/emr_cluster.go",
-      "sha256": "fd5f07a4d17bc29f33d88ca5d497550a3327eef0bd279b2575f76e6ea1d4e603",
+      "sha256": "e85108ed8ae22df8b8a3f0901281040d01944c9b04249e021192717be4fc21ac",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -119,7 +119,7 @@
     },
     {
       "path": "internal/aws/catalog/emr_cluster_test.go",
-      "sha256": "55e378f043d75263f35b57832092b27c70cf3904f9ecf83e3bceb37bb9383835",
+      "sha256": "a12bf877099e1fd0c64f93c3f1271935281f0c03acf38a100b22e5f39ebc4823",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -163,7 +163,7 @@
     },
     {
       "path": "internal/aws/catalog/emr_validate.go",
-      "sha256": "2c30738e21b414ca1e0aa38b5dfbbc799c5bb64e7eb3345e903a2e5a2d04da61",
+      "sha256": "b6950f7601d58bba161d8fccc4f348fc106ba9a4435925d84589d7c9a3a0a028",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1496,7 +1496,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "177d059d97e79111dc2f564ffccbc69d64be2c3573bb011df6cfe6f9935e148d",
+      "sha256": "5fdf493370dedc826f1c87f7a701361ab03b4fa27ec0b0f2bc60f45f38c7edd4",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1607,7 +1607,7 @@
     },
     {
       "path": "internal/aws/emr_bridge_test.go",
-      "sha256": "42ebf83bfe3bcce76b0ba7bdd9d73bc8002be86bd6f610536d5da38181f1a361",
+      "sha256": "0eb698bfe7a721584670adfcd41642b439642f97ae4f5c8773223d61c1f5701f",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1629,7 +1629,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/emr.json",
-      "sha256": "7d4d2f8220768bc71989ed8592fa9d4dc43099d9b170b76c3259f4df94660b3c",
+      "sha256": "ba6d6367b330334275ccfbe14652d3f6db20388ac61545541021a867d8464872",
       "disposition": "presentation",
       "reason": "EMR console panel, generated bundle or generated API reference for the bound operations.",
       "models": []
@@ -3202,7 +3202,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "30ab51b732ff791e4ab76fd41b69a97c47e4b622b85cf35427852b4287c72cb8",
+      "sha256": "d78dda3e3edaa56b1eec8f44b62d3f5f559541bde30b4b082d08b38b8456da49",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -4407,7 +4407,7 @@
     },
     {
       "path": "test/e2e/emr_cluster_steps.py",
-      "sha256": "9e4dac3fe77e78bd87ed0f36fb502850f808f37b61d9e65600b4b324c7429514",
+      "sha256": "3e72edc2c807b01eea2fd55c2c99a01e81dd8e067c24790b9d3c841541bf5458",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -4429,7 +4429,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "570d7bed7034fcf790767ef5b70e2a7166be45c8fcaf75df4aaf2ac8c26f3088",
+      "sha256": "74a9626cc8537ec47a7f611b4d83c51272037dbb2797e4653474d7327e0d94a6",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -4869,7 +4869,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "403a007ebd23663df6377b8ba5ac12059c44fe4f35a836e0319076e489f132f5",
+      "sha256": "e911fee211d4dd3938d847381d39da6ae03e5b14d0679be966f6b78fbbc151f4",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -5849,14 +5849,14 @@
     },
     {
       "path": "tools/console/src/emr-clusters.mjs",
-      "sha256": "2aa7285494ea1f5225e8be085b799c8b57ad0951fb3ebe18f18e79570fb60fe1",
+      "sha256": "f3e8e54490ce5ac952e55a2e632952395ca3689dcf3db407f39c10009bd1693c",
       "disposition": "presentation",
       "reason": "EMR console panel, generated bundle or generated API reference for the bound operations.",
       "models": []
     },
     {
       "path": "tools/console/test/emr-clusters.test.mjs",
-      "sha256": "29f961d8fc804da6ca1400a36d2039d87946394d48a3c561a6d8e816c56bc34f",
+      "sha256": "f399092ba62879b5bade7bc2fc818ee9f149e04d820b246869e70657184b148b",
       "disposition": "presentation",
       "reason": "EMR console panel, generated bundle or generated API reference for the bound operations.",
       "models": []
