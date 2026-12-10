@@ -26,7 +26,10 @@
   {"op": "tag_resource", "args": {"ResourceArn": "arn:aws:glue:us-east-1:000000000000:job/fixture-etl", "TagsToAdd": {"cost": "lab"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "arn:aws:glue:us-east-1:000000000000:job/fixture-etl", "TagsToRemove": ["team"]}},
   {"op": "get_tags", "args": {"ResourceArn": "arn:aws:glue:us-east-1:000000000000:job/fixture-etl"}, "expect": {"Tags": {"cost": "lab"}}},
-  {"op": "start_job_run", "args": {"JobName": "fixture-etl"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_job_run", "args": {"JobName": "fixture-etl"}, "error": "InvalidInputException", "status": 400},
+  {"op": "batch_stop_job_run", "args": {"JobName": "fixture-etl", "JobRunIds": ["jr_x"]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_job_run", "args": {"JobName": "fixture-etl", "RunId": "jr_missing"}, "error": "EntityNotFoundException"},
+  {"op": "get_job_runs", "args": {"JobName": "fixture-etl"}, "expect": {"JobRuns#count": 0}},
   {"op": "get_table", "args": {"DatabaseName": "fixture_sales", "Name": "missing"}, "error": "EntityNotFoundException"}
  ],
  "isolation": [

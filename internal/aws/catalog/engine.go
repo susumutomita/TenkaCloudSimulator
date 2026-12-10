@@ -30,6 +30,10 @@ type Config struct {
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	FirehoseS3   FirehoseSink
+	// GlueObject reads or writes one local S3 object for a Glue job run with
+	// the job's IAM role, inside the caller's transaction. Refusals the run
+	// reports as FAILED are *GlueObjectError.
+	GlueObject func(context.Context, *sql.Tx, GlueObjectRequest) ([]byte, error)
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -190,6 +194,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm" {
 			if _, err := db.Exec(acmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "glue" {
+			if _, err := db.Exec(glueJobRunSchema); err != nil {
 				return nil, err
 			}
 		}

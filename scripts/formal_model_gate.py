@@ -9283,3 +9283,41 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('GlueVisualJobRun')
+BASE_INVARIANTS['GlueVisualJobRun'] = {
+    'TypeOK',
+    'DeniedStartFrame',
+    'RefusedStartFrame',
+    'SuccessWritesOneObject',
+    'FailedRunWritesNothing',
+    'RunRegion',
+    'RunsFollowJob',
+    'HistoryCap',
+    'ReadRetention',
+}
+REQUIRED_MUTANTS['GlueVisualJobRun'] = {
+    'ReadSourceBeforeAuthorization',
+    'StoreRefusedDefinition',
+    'WriteOutputOnFailure',
+    'SkipOutputOnSuccess',
+    'StoreRunInOtherRegion',
+    'KeepRunsOnJobDelete',
+    'IgnoreRunCap',
+    'NeverExpireRuns',
+    'ExpireRunsEarly',
+}
+REQUIRED_SOURCE_SCOPES['GlueVisualJobRun'] = {
+    'internal/aws/catalog/glue_jobrun.go',
+    'internal/aws/catalog/glue_jobrun_test.go',
+    'internal/aws/catalog/glue_jobrun_boundaries_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/glue.json',
+    'internal/aws/glue_s3.go',
+    'internal/aws/glue_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/glue.json',
+    'test/e2e/glue_job_run.py',
+}
