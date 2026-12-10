@@ -54606,6 +54606,183 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "AthenaQueryExecutions",
+      "model": "formal/AthenaQueryExecutions.tla",
+      "config": "formal/AthenaQueryExecutions.cfg",
+      "bounds": "Two Regions with one workgroup name each (absent, without managed results, or managed), two execution slots, a clock of four ticks with one tick queued and one tick running, an active-query quota of one per Region, and start, stop, result read, observation and plain or recursive workgroup deletion.",
+      "properties": [
+        "TypeOK",
+        "AdmittedOnly",
+        "ActiveWithinQuota",
+        "RowsOnlyWhenSucceeded",
+        "CancelledHasNoResult",
+        "FailedHasNoResult",
+        "TerminalStable",
+        "NoOrphans",
+        "OwnRegionRemoval",
+        "PlainDeleteOnlyEmpty"
+      ],
+      "limits": "The finite model checks that only an allowed, supported, committed start in a managed workgroup stores an execution, the active-query quota per Region, that rows are read only from a succeeded execution, that a cancelled or failed execution holds no result, that a finished execution never changes state, and that workgroup deletion removes exactly its own Region's executions and refuses a non-empty workgroup unless recursive. It does not model SQL parsing or evaluation, the authorization of reads and stops, idempotency tokens, pagination, the 24-hour result and 45-day history lifetimes, the 1,000-execution limit, the HTTP wire, SQLite or the console; native tests and the boto3 flows exercise those. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/athena_queries.go",
+        "internal/aws/catalog/athena_sql.go",
+        "internal/aws/catalog/athena_queries_test.go",
+        "internal/aws/catalog/athena_sql_test.go",
+        "internal/aws/catalog/athena_auth_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/models/athena.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/athena.json",
+        "test/e2e/athena_queries.py"
+      ],
+      "mutants": [
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "/\\ clock < MaxClock /\\ clock'=clock+1",
+              "new": "/\\ clock'=clock+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "StartWhenDenied",
+          "edits": [
+            {
+              "old": "admit == allowed /\\ valid /\\ durable",
+              "new": "admit == TRUE /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedOnly"
+        },
+        {
+          "id": "StartUnsupportedStatement",
+          "edits": [
+            {
+              "old": "admit == allowed /\\ valid /\\ durable",
+              "new": "admit == allowed /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedOnly"
+        },
+        {
+          "id": "StartAfterStorageFailure",
+          "edits": [
+            {
+              "old": "admit == allowed /\\ valid /\\ durable",
+              "new": "admit == allowed /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedOnly"
+        },
+        {
+          "id": "StartWithoutManagedResults",
+          "edits": [
+            {
+              "old": "/\\ durable /\\ group[r]=\"managed\" /\\ ActiveIn(r) < Quota",
+              "new": "/\\ durable /\\ group[r] # \"none\" /\\ ActiveIn(r) < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedOnly"
+        },
+        {
+          "id": "IgnoreActiveQuota",
+          "edits": [
+            {
+              "old": "/\\ group[r]=\"managed\" /\\ ActiveIn(r) < Quota",
+              "new": "/\\ group[r]=\"managed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveWithinQuota"
+        },
+        {
+          "id": "ResultsBeforeCompletion",
+          "edits": [
+            {
+              "old": "IF State(i)=\"SUCCEEDED\" /\\ exec[i].result THEN \"rows\"",
+              "new": "IF exec[i].result THEN \"rows\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RowsOnlyWhenSucceeded"
+        },
+        {
+          "id": "StopKeepsResult",
+          "edits": [
+            {
+              "old": "[exec EXCEPT ![i].cancelled=TRUE, ![i].result=FALSE]",
+              "new": "[exec EXCEPT ![i].cancelled=TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelledHasNoResult"
+        },
+        {
+          "id": "FailedQueryKeepsRows",
+          "edits": [
+            {
+              "old": "ok |-> found, result |-> found",
+              "new": "ok |-> found, result |-> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedHasNoResult"
+        },
+        {
+          "id": "StopFinishedExecution",
+          "edits": [
+            {
+              "old": "exec'=IF Active(i) THEN [exec EXCEPT",
+              "new": "exec'=IF TRUE THEN [exec EXCEPT",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalStable"
+        },
+        {
+          "id": "DeleteLeavesExecutions",
+          "edits": [
+            {
+              "old": "IF i \\in mine THEN Absent ELSE exec[i]",
+              "new": "IF i \\in mine THEN exec[i] ELSE exec[i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteRemovesOtherRegion",
+          "edits": [
+            {
+              "old": "mine == {i \\in Ids : exec[i].present /\\ exec[i].region=r}",
+              "new": "mine == {i \\in Ids : exec[i].present}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnRegionRemoval"
+        },
+        {
+          "id": "DeleteNonEmptyWithoutRecursive",
+          "edits": [
+            {
+              "old": "(recursive \\/ mine={})",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PlainDeleteOnlyEmpty"
+        }
+      ]
     }
   ]
 }
