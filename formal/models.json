@@ -54725,6 +54725,130 @@
           "expect_invariant": "KindFrame"
         }
       ]
+    },
+    {
+      "id": "GlueVisualJobRun",
+      "model": "formal/GlueVisualJobRun.tla",
+      "config": "formal/GlueVisualJobRun.cfg",
+      "bounds": "One job re-created up to twice, at most three admitted runs against a history cap of two, and independent outcomes for the iam:PassRole check, StartJobRun authorization, definition support, source data and role access.",
+      "properties": [
+        "TypeOK",
+        "DeniedStartFrame",
+        "DeniedNoLookup",
+        "RefusedStartFrame",
+        "SuccessWritesOneObject",
+        "FailedRunWritesNothing",
+        "RunsFollowJob",
+        "HistoryCap",
+        "CreateNeedsPassRole"
+      ],
+      "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/glue_jobrun.go",
+        "internal/aws/catalog/glue_jobrun_test.go",
+        "internal/aws/catalog/glue_jobrun_boundaries_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/glue.json",
+        "internal/aws/glue_s3.go",
+        "internal/aws/glue_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/glue.json",
+        "test/e2e/glue_job_run.py",
+        "formal/GlueVisualJobRun.tla",
+        "formal/GlueVisualJobRun.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ReadSourceBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<runs,outputs,reads,lookups>>",
+              "new": "/\\ last'=\"denied\" /\\ reads'=reads+1 /\\ UNCHANGED <<runs,outputs,lookups>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedStartFrame"
+        },
+        {
+          "id": "LookupBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<runs,outputs,reads,lookups>>",
+              "new": "/\\ last'=\"denied\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<runs,outputs,reads>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedNoLookup"
+        },
+        {
+          "id": "StoreRefusedDefinition",
+          "edits": [
+            {
+              "old": "IF ~jobExists \\/ ~supported THEN\n        /\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<runs,outputs,reads>>",
+              "new": "IF ~jobExists \\/ ~supported THEN\n        /\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ outputs'=outputs+1 /\\ UNCHANGED <<runs,reads>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "WriteOutputOnFailure",
+          "edits": [
+            {
+              "old": "/\\ last'=\"failed\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs",
+              "new": "/\\ last'=\"failed\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRunWritesNothing"
+        },
+        {
+          "id": "SkipOutputOnSuccess",
+          "edits": [
+            {
+              "old": "/\\ last'=\"succeeded\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs+1",
+              "new": "/\\ last'=\"succeeded\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessWritesOneObject"
+        },
+        {
+          "id": "KeepRunsOnJobDelete",
+          "edits": [
+            {
+              "old": "jobExists'=FALSE /\\ runs'={}",
+              "new": "jobExists'=FALSE /\\ runs'=runs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RunsFollowJob"
+        },
+        {
+          "id": "IgnoreRunCap",
+          "edits": [
+            {
+              "old": "ELSE IF Cardinality(runs)>=Cap THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryCap"
+        },
+        {
+          "id": "CreateWithoutPassRole",
+          "edits": [
+            {
+              "old": "IF passOk THEN /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1 /\\ last'=\"none\"\n               ELSE /\\ last'=\"createDenied\" /\\ UNCHANGED <<jobExists,inc>>",
+              "new": "IF passOk THEN /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1 /\\ last'=\"none\"\n               ELSE /\\ last'=\"createDenied\" /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateNeedsPassRole"
+        }
+      ]
     }
   ]
 }

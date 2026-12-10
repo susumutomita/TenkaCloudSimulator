@@ -576,7 +576,7 @@
  {
   "model": "glue",
   "official": 259,
-  "operations": 25,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Glue"
  },
