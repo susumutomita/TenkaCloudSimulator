@@ -2618,6 +2618,17 @@
     "TagResource",
     "UntagResource"
   ],
+  "socialmessaging": [
+    "AssociateWhatsAppBusinessAccount",
+    "DisassociateWhatsAppBusinessAccount",
+    "GetLinkedWhatsAppBusinessAccount",
+    "GetLinkedWhatsAppBusinessAccountPhoneNumber",
+    "ListLinkedWhatsAppBusinessAccounts",
+    "ListTagsForResource",
+    "PutWhatsAppBusinessAccountEventDestinations",
+    "TagResource",
+    "UntagResource"
+  ],
   "ssm-incidents": [
     "CreateReplicationSet",
     "CreateResponsePlan",

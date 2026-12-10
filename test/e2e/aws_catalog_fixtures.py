@@ -224,6 +224,10 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'socialmessaging':
+                    # Meta's embedded signup is replaced by the local fixture token.
+                    from social_messaging import fixture_values as social_values
+                    saved.update(social_values(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

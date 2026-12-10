@@ -1148,6 +1148,13 @@
   "title": "AWS Signer"
  },
  {
+  "model": "socialmessaging",
+  "official": 21,
+  "operations": 9,
+  "protocol": "rest-json",
+  "title": "AWS End User Messaging Social"
+ },
+ {
   "model": "ssm-incidents",
   "official": 31,
   "operations": 26,

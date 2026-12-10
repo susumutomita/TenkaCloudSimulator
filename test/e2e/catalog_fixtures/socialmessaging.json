@@ -1,0 +1,29 @@
+{
+ "client": "socialmessaging",
+ "steps": [
+  {"op": "get_linked_whatsapp_business_account", "args": {"id": "waba-0123456789abcdef0123456789abcdef"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "associate_whatsapp_business_account", "args": {"signupCallback": {"accessToken": "EAAG-not-a-local-fixture"}}, "error": "InvalidParametersException", "status": 400},
+  {"op": "associate_whatsapp_business_account", "args": {"setupFinalization": {"associateInProgressToken": "${token}", "phoneNumbers": [{"id": "${phone_id}", "twoFactorPin": "123456", "dataLocalizationRegion": "JP", "tags": [{"key": "line", "value": "support"}]}], "waba": {"id": "${waba_id}", "tags": [{"key": "team", "value": "fixture"}], "eventDestinations": [{"eventDestinationArn": "arn:aws:sns:us-east-1:000000000000:whatsapp-events"}]}}}, "expect": {"statusCode": 200}},
+  {"op": "get_linked_whatsapp_business_account", "args": {"id": "${waba_id}"}, "expect": {"account.registrationStatus": "COMPLETE", "account.wabaId": "${meta_waba_id}", "account.phoneNumbers#count": 1, "account.phoneNumbers[0].phoneNumber": "+12065550140"}, "save": {"waba_arn": "account.arn", "phone_arn": "account.phoneNumbers[0].arn"}},
+  {"op": "get_linked_whatsapp_business_account_phone_number", "args": {"id": "${phone_id}"}, "expect": {"linkedWhatsAppBusinessAccountId": "${waba_id}", "phoneNumber.dataLocalizationRegion": "JP"}},
+  {"op": "list_linked_whatsapp_business_accounts", "args": {}, "expect": {"linkedAccounts#count": 1, "linkedAccounts[0].id": "${waba_id}"}},
+  {"op": "put_whatsapp_business_account_event_destinations", "args": {"id": "${waba_arn}", "eventDestinations": [{"eventDestinationArn": "arn:aws:connect:us-east-1:000000000000:instance/fixture-instance"}]}},
+  {"op": "put_whatsapp_business_account_event_destinations", "args": {"id": "${waba_id}", "eventDestinations": [{"eventDestinationArn": "arn:aws:sqs:us-east-1:000000000000:queue"}]}, "error": "InvalidParametersException", "status": 400},
+  {"op": "tag_resource", "args": {"resourceArn": "${phone_arn}", "tags": [{"key": "line", "value": "sales"}, {"key": "cost", "value": "a"}]}, "expect": {"statusCode": 200}},
+  {"op": "untag_resource", "args": {"resourceArn": "${phone_arn}", "tagKeys": ["cost"]}, "expect": {"statusCode": 200}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${phone_arn}"}, "expect": {"tags": [{"key": "line", "value": "sales"}]}},
+  {"op": "send_whatsapp_message", "args": {"originationPhoneNumberId": "${phone_id}", "message": "{}", "metaApiVersion": "v20.0"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_linked_whatsapp_business_accounts", "args": {}, "expect": {"linkedAccounts#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_linked_whatsapp_business_account", "args": {"id": "${waba_id}"}, "expect": {"account.eventDestinations[0].eventDestinationArn": "arn:aws:connect:us-east-1:000000000000:instance/fixture-instance"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${waba_arn}"}, "expect": {"tags": [{"key": "team", "value": "fixture"}]}}
+ ],
+ "cleanup": [
+  {"op": "disassociate_whatsapp_business_account", "args": {"id": "${waba_id}"}},
+  {"op": "get_linked_whatsapp_business_account_phone_number", "args": {"id": "${phone_id}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_linked_whatsapp_business_accounts", "args": {}, "expect": {"linkedAccounts#count": 0}}
+ ]
+}
