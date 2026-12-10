@@ -21,6 +21,10 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 
 [AWS Shield](../aws-shield.md) は、Shield Advanced のサブスクリプション、保護、保護グループ、対応チームのアクセス設定、緊急連絡先をチームの SQLite に保存する。サブスクリプションは1年のコミットメントをエンジンの時計で数え、AutoRenew の変更は期間の最後の30日に限り、削除はコミットメントの完了後に限る。保護の対象は、シミュレーター自身のストアで存在を確認できる CloudFront ディストリビューション、Route 53 ホストゾーン、Application Load Balancer、Global Accelerator の標準アクセラレーターだけで、それ以外の種類と存在しないリソースは InvalidResourceException で拒否する。保護グループのメンバーは読み取り時に存在する保護から計算する。攻撃は一度も発生せず、攻撃の一覧は空、統計はゼロ、DescribeAttack は仕様どおり AccessDeniedException を返す。対応チームのロールやバケット、連絡先は保存するだけで、誰にも連絡せず何も引き受けない。ヘルスチェックや Web ACL に依存する操作は検証できないため HTTP 501 で拒否する。各操作は状態を読む前に `shield:` アクションを評価し、拒否や失敗した要求は状態を変えない。
 
+Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカタログの SQLite に保存し、PolicyDetails を公式モデルで検証したうえで、実行されないため無視されるメンバーを拒否する。EBS ボリュームとスナップショットは存在せず、ポリシーは実行されない。代わりに `GET /_simulator/v1/dlm/schedules` が、有効なポリシーの各スケジュールの次回開始時刻をエンジンの時計に対して読み取り時に計算する（常駐処理なし、状態の保存なし）。[仕様](../aws-dlm.md)
+
+[AWS CodeArtifact](../aws-codeartifact.md) は、generic パッケージのバージョンとアセットのバイト列をリポジトリの行に外部キーで結び付けてチームの SQLite に保存する。PublishPackageVersion は x-amz-content-sha256 が本文の SHA-256 と一致する場合だけ保存し、GetPackageVersionAsset は保存したバイト列をそのまま返す。バージョンの状態は Published、Unfinished、Unlisted、Archived、Disposed の遷移規則に従い、Dispose はアセットを削除し、Delete と DeletePackage は行を削除する。バッチ操作は1つのトランザクションで全件成功か全件不変かのどちらかにし、変更できないバージョンは failedVersions に返して残りは SKIPPED とする。サイズと件数の上限はシミュレーター独自の値で、AWS のクォータではない。リポジトリを削除すると配下のパッケージも同じトランザクションで消える。アップストリームと外部接続は拒否し、公開レジストリから取得しない。npm や PyPI などのエンドポイントは提供しないため、GetRepositoryEndpoint と GetAuthorizationToken は 501 のままにする。ドメインとリポジトリの権限ポリシーは保存も評価もしない。[操作と上限の仕様](../aws-codeartifact.md)
+
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
 [AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。作成時に指定された AMS Advanced のインシデント分類はケースと同じトランザクションで保存し、過去のケースには補完しない。AWS やメールへの外部送信は行わない。
@@ -323,3 +327,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 ### Well-Architected workload reviews
 
 The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
+
+### re:Post Private のアクセス記録
+
+AWS カタログは re:Post Private のスペースとチャンネルの行に、管理者 (`userAdmins`)、スペースのロール (`roles`)、チャンネルのロール (`channelRoles`) を保存します。変更は行の世代を比較する同一トランザクションで書かれ、スペースの削除で一緒に消え、再起動後も残り、リージョンごとに独立します。呼び出し元の認可は、スペース ARN とチャンネル ARN に対する IAM 評価だけです。保存したアクセサー ID はローカルのどの ID にも対応しないため、認可には使いません。ユーザーとグループの区別はできないので、管理者はすべて `userAdmins` に報告します。メールを送る `SendInvites` は送信も記録もせず HTTP 501 のままです。[範囲と制限](../aws-repostspace.md)
