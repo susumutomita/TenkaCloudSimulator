@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0f91933112ad6fe965a3705c56aa0d05232e23368021a536f1bc662e741f65b5",
+      "sha256": "3b34e9d668afc01a506034d41994f38d19d748d8cb22b7e285150ed093700c6b",
       "disposition": "documentation",
       "reason": "Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/aws-emr.md",
-      "sha256": "0178ade4f40752d1a12238358dbcc809ae869e6393f33bd1492c1f0c9937f0c3",
+      "sha256": "8e94bd8cd83595d81bf79f4d8bec0faa33432642cb7c8e83a4803df974c208c2",
       "disposition": "documentation",
       "reason": "Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations.",
       "models": []
@@ -90,14 +90,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b51a79003581df7413f0d2bdb2dc6f591b5bc8ac0dd3bf60a0b8b69363b670af",
+      "sha256": "9f83a18709aff552e289b1e10b7b365680656dcb757330340542333585f8a649",
       "disposition": "formal-infrastructure",
       "reason": "Registers and gates the EmrClusterSteps model and its mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/emr_cluster.go",
-      "sha256": "3b52122e2c0963bd8f1dda7a119c659857b170a8c8bce38af23b30159f005287",
+      "sha256": "fd5f07a4d17bc29f33d88ca5d497550a3327eef0bd279b2575f76e6ea1d4e603",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -119,7 +119,29 @@
     },
     {
       "path": "internal/aws/catalog/emr_cluster_test.go",
-      "sha256": "e0083fa73ce70f9605888bfc1c2361b9d670c940b6379c852633fde0ccf6776f",
+      "sha256": "55e378f043d75263f35b57832092b27c70cf3904f9ecf83e3bceb37bb9383835",
+      "disposition": "modeled",
+      "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
+      "models": [
+        {
+          "id": "EmrClusterSteps",
+          "properties": [
+            "TypeOK",
+            "StepRunsOnce",
+            "FifoOrder",
+            "NoRunAfterCancel",
+            "RegionIsolation",
+            "FailedStepWritesNothing",
+            "KeptAliveNeverAutoTerminates",
+            "TerminatedIsFinal"
+          ],
+          "limits": "The finite model checks that a step runs at most once, in submission order, never after a cancel request or in a terminated cluster, that a failed step leaves no copy, that a kept-alive cluster is never auto-terminated, and that a step acts only on a cluster of its own Region. It abstracts S3 bytes and versions, IAM evaluation, the wire protocol, SQLite, wall-clock time and the 64-cluster and 256-step bounds, and it is bounded model checking, not a proof of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/emr_faults_test.go",
+      "sha256": "c938764b606121a63f4716aade49bdb498a248217368531b58b6b71ba7adee85",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -141,7 +163,7 @@
     },
     {
       "path": "internal/aws/catalog/emr_validate.go",
-      "sha256": "58189fc22065f9e0972bbd31ac9b73b8ff7eae1041f5ee8aadaf159aa3f7d626",
+      "sha256": "2c30738e21b414ca1e0aa38b5dfbbc799c5bb64e7eb3345e903a2e5a2d04da61",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1474,7 +1496,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "fbf1822f2d074ef046599b367a1c616404d5e9ff3240f744f540d9d8ac954b72",
+      "sha256": "177d059d97e79111dc2f564ffccbc69d64be2c3573bb011df6cfe6f9935e148d",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1563,7 +1585,7 @@
     },
     {
       "path": "internal/aws/emr_bridge.go",
-      "sha256": "59658ee643ff4075d13f4461781c70897aef0c0f3343fcf3489d2f33fa4e65c1",
+      "sha256": "6859972e8a1c700a74cbe1d8ff36c7831dfef7c2962499569d2961feeb1e60eb",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1585,7 +1607,7 @@
     },
     {
       "path": "internal/aws/emr_bridge_test.go",
-      "sha256": "cbac61faa791812b4b7f54d1a56dfc4e4664fc43b57ed10a7d30a07990e371a3",
+      "sha256": "42ebf83bfe3bcce76b0ba7bdd9d73bc8002be86bd6f610536d5da38181f1a361",
       "disposition": "modeled",
       "reason": "EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions.",
       "models": [
@@ -1607,7 +1629,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/emr.json",
-      "sha256": "bafc24ea91d00313d9e90a7016267ee01dfdbd1c7cb941ee86c52673f2b2805d",
+      "sha256": "7d4d2f8220768bc71989ed8592fa9d4dc43099d9b170b76c3259f4df94660b3c",
       "disposition": "presentation",
       "reason": "EMR console panel, generated bundle or generated API reference for the bound operations.",
       "models": []
@@ -4349,7 +4371,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "cee8071000d6a77fcaf833c02010dc3d4aa6fa8b21dedb1588d6a356e2572ffb",
+      "sha256": "b91a538a6549898b9939aefee9fac603cde5c5f41077250bf77ae1c7e4efda35",
       "disposition": "formal-infrastructure",
       "reason": "Registers and gates the EmrClusterSteps model and its mutants.",
       "models": []
