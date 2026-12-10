@@ -37700,7 +37700,7 @@
       "format": "esm"
     },
     "src/swf-workflows.jsx": {
-      "bytes": 8983,
+      "bytes": 9267,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47154,7 +47154,7 @@
           "bytesInOutput": 1664
         },
         "src/swf-workflows.jsx": {
-          "bytesInOutput": 6844
+          "bytesInOutput": 6894
         },
         "src/swf-workflows.mjs": {
           "bytesInOutput": 1463
@@ -47577,7 +47577,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3731999
+      "bytes": 3732049
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

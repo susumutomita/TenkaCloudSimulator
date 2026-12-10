@@ -50,16 +50,21 @@ export default function SimpleWorkflow({region,request,onPending}) {
     } catch(error) {if(live.current) setFeedback({type:'error',message:error.message});}
     finally {if(live.current) setLoading(false);}
   },[call]);
+  // Each execution load takes a generation; only the latest one publishes, so a
+  // slower answer for a domain no longer selected cannot replace the rows.
+  const generation = useRef(0);
   const loadExecutions = useCallback(async ()=>{
+    const mine = ++generation.current;
+    const current = ()=>live.current&&generation.current===mine;
     if(!domain) {setExecutions([]);return;}
     setLoading(true);
     try {
       const filter = {oldestDate:0};
       const open = await collectPages(token=>call('ListOpenWorkflowExecutions',{domain,startTimeFilter:filter,...(token?{nextPageToken:token}:{})}),r=>r.executionInfos);
       const closed = await collectPages(token=>call('ListClosedWorkflowExecutions',{domain,startTimeFilter:filter,...(token?{nextPageToken:token}:{})}),r=>r.executionInfos);
-      if(live.current) setExecutions(executionRows(open.items,closed.items));
-    } catch(error) {if(live.current) setFeedback({type:'error',message:error.message});}
-    finally {if(live.current) setLoading(false);}
+      if(current()) setExecutions(executionRows(open.items,closed.items));
+    } catch(error) {if(current()) setFeedback({type:'error',message:error.message});}
+    finally {if(current()) setLoading(false);}
   },[call,domain]);
   useEffect(()=>{loadDomains();},[loadDomains]);
   useEffect(()=>{setSelected(null);setEvents([]);loadExecutions();},[loadExecutions]);
