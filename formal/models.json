@@ -54028,6 +54028,171 @@
           "expect_invariant": "StoredStateOnlyByRequests"
         }
       ]
+    },
+    {
+      "id": "BackupRecoveryPoints",
+      "model": "formal/BackupRecoveryPoints.tla",
+      "config": "formal/BackupRecoveryPoints.cfg",
+      "bounds": "Two Regions, one source table, one restore destination and one recovery point slot per Region, two record values, a one-tick retention or none, a clock of at most one tick, allowed and denied requests, and write, backup, restore, recovery point deletion, vault deletion and creation, read and clock steps.",
+      "properties": [
+        "TypeOK",
+        "SnapshotCopy",
+        "RestoreFromCopy",
+        "FailedRestoreFrame",
+        "DeleteKeepsTables",
+        "RetentionOnRead",
+        "VaultGuard",
+        "DeniedFrame",
+        "RefusedFrame",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks that a recovery point keeps the copy taken at backup time, that a restore writes that copy into a new table or changes nothing, that deleting a recovery point never touches a table, that a read at or after DeleteAt reports nothing, that a vault with a retained recovery point is never deleted, that denied and refused requests change nothing, and that a request in one Region leaves the other Region unchanged. It abstracts the HTTP wire, SQLite, plans, selections, jobs, paging, idempotency, tags, record limits and cold storage, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/backup_store.go",
+        "internal/aws/catalog/backup_plans.go",
+        "internal/aws/catalog/backup_jobs.go",
+        "internal/aws/catalog/backup_points.go",
+        "internal/aws/catalog/backup_test.go",
+        "internal/aws/catalog/backup_boundaries_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/models/backup.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/backup.json",
+        "test/e2e/backup_restore.py",
+        "tools/console/src/backup-recovery.jsx",
+        "tools/console/src/backup-recovery.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/backup-recovery.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RestoreFromLiveTable",
+          "edits": [
+            {
+              "old": "[dst EXCEPT ![r] = rp[r].data] ELSE dst",
+              "new": "[dst EXCEPT ![r] = src[r]] ELSE dst",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreFromCopy"
+        },
+        {
+          "id": "WriteDestinationOnFailedRestore",
+          "edits": [
+            {
+              "old": "dst' = IF ok THEN",
+              "new": "dst' = IF ran THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRestoreFrame"
+        },
+        {
+          "id": "AliasRecoveryPointToTable",
+          "edits": [
+            {
+              "old": "src' = [src EXCEPT ![r] = v] /\\ shown' = None /\\ UNCHANGED <<dst,rp,vault,taken,clock>>",
+              "new": "src' = [src EXCEPT ![r] = v] /\\ rp' = [rp EXCEPT ![r].data = v] /\\ shown' = None /\\ UNCHANGED <<dst,vault,taken,clock>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotCopy"
+        },
+        {
+          "id": "DeleteRestoredTableWithPoint",
+          "edits": [
+            {
+              "old": "[rp EXCEPT ![r] = Empty] ELSE rp\n     /\\ shown' = None /\\ UNCHANGED <<src,dst,vault,taken,clock>>",
+              "new": "[rp EXCEPT ![r] = Empty] ELSE rp\n     /\\ dst' = [dst EXCEPT ![r] = None] /\\ shown' = None /\\ UNCHANGED <<src,vault,taken,clock>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteKeepsTables"
+        },
+        {
+          "id": "ReadAtDeleteAt",
+          "edits": [
+            {
+              "old": "Read(r) == /\\ shown' = IF Visible(r) THEN",
+              "new": "Read(r) == /\\ shown' = IF rp[r].live /\\ (rp[r].del = Never \\/ clock <= rp[r].del) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionOnRead"
+        },
+        {
+          "id": "DeleteVaultWithRecoveryPoint",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ vault[r] /\\ ~Visible(r)",
+              "new": "LET ok == allowed /\\ vault[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VaultGuard"
+        },
+        {
+          "id": "BackUpWithoutPermission",
+          "edits": [
+            {
+              "old": "LET ok == vault[r] /\\ allowed /\\ ~Visible(r)",
+              "new": "LET ok == vault[r] /\\ ~Visible(r)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "BackUpIntoDeletedVault",
+          "edits": [
+            {
+              "old": "LET ok == vault[r] /\\ allowed /\\ ~Visible(r)",
+              "new": "LET ok == allowed /\\ ~Visible(r)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VaultGuard"
+        },
+        {
+          "id": "RestoreIntoEveryRegion",
+          "edits": [
+            {
+              "old": "[dst EXCEPT ![r] = rp[r].data] ELSE dst",
+              "new": "[x \\in Regions |-> rp[r].data] ELSE dst",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "PurgeEveryRegion",
+          "edits": [
+            {
+              "old": "Purged(r) == [rp EXCEPT ![r] = IF Visible(r) THEN rp[r] ELSE Empty]",
+              "new": "Purged(r) == [x \\in Regions |-> IF Visible(x) THEN rp[x] ELSE Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "PurgeOnRefusedDeletion",
+          "edits": [
+            {
+              "old": "[rp EXCEPT ![r] = Empty] ELSE rp",
+              "new": "[rp EXCEPT ![r] = Empty] ELSE IF allowed THEN Purged(r) ELSE rp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
     }
   ]
 }

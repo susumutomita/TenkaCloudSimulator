@@ -843,7 +843,7 @@ func TestBackupEveryNativeOperationChecksItsDocumentedActionFirst(t *testing.T) 
 		t.Fatal("a denied call changed state")
 	}
 	for _, op := range awsBackup.Ops {
-		if op.Kind == Native && !seen[op.Name] {
+		if op.Handle != nil && !seen[op.Name] {
 			t.Fatalf("%s is not covered", op.Name)
 		}
 	}
