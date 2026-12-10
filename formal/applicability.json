@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f5fa851b2aabd80fc14d7d2a77de77ba5e645a8ccf7fd6b2d653219a47a57fab",
+      "sha256": "2383c79cf75bd6e242071289d2931ec7b534c9dba95ee232d5315a1839ceb28c",
       "disposition": "documentation",
       "reason": "Regenerated catalog table with the six case operations and the updated Security Incident Response bounds.",
       "models": []
