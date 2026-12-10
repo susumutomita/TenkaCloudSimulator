@@ -53,6 +53,8 @@ type Config struct {
 	SavingsPlans *SavingsPlansCatalog
 	// LaunchWizard holds the operator-supplied local workload definitions. nil means none.
 	LaunchWizard *LaunchWizardCatalog
+	// ControlCatalog holds the operator-supplied synthetic Control Catalog controls. nil means none.
+	ControlCatalog *ControlCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -310,6 +312,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == lwModel {
 			if err := e.initLaunchWizard(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "controltower" {
+			if _, err := db.Exec(ctSchema); err != nil {
 				return nil, err
 			}
 		}

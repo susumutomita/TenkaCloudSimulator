@@ -10197,3 +10197,39 @@ REQUIRED_SOURCE_SCOPES['LaunchWizardDeployments'] = {
     'tools/console/bundle-inputs.json',
     'tools/console/test/launch-wizard.test.mjs',
 }
+
+BASE_MODELS.add('ControlTowerEnabledControls')
+BASE_INVARIANTS['ControlTowerEnabledControls'] = {
+    'TypeOK', 'OnlyCatalogControls', 'OnlyLiveUnits', 'OnePerPair', 'RegionIsolation', 'EnabledLimit', 'OperationRetention',
+}
+REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
+    'AcceptUnknownControl', 'AcceptMissingUnit', 'EnableTwice', 'DisableAcrossRegions', 'IgnoreEnabledLimit', 'ReportExpiredOperations', 'PurgeRetainedOperations',
+}
+REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
+    'internal/aws/catalog/controltower.go',
+    'internal/aws/catalog/controltower_catalog.go',
+    'internal/aws/catalog/controltower_test.go',
+    'internal/aws/catalog/models/controltower.json',
+    'internal/aws/catalog/models/controlcatalog.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/value.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/controlcatalog_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/controltower.json',
+    'test/e2e/catalog_fixtures/controlcatalog.json',
+    'test/e2e/control_tower.py',
+    'test/e2e/control_tower_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/control-tower.jsx',
+    'tools/console/src/control-tower.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'tools/console/test/control-tower.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

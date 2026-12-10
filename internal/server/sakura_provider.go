@@ -23,6 +23,8 @@ type ProviderConfig struct {
 
 	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
 	LaunchWizard *catalog.LaunchWizardCatalog
+	// ControlCatalog is the validated operator-supplied synthetic Control Catalog file; nil means none.
+	ControlCatalog *catalog.ControlCatalog
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

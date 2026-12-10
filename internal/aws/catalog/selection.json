@@ -790,6 +790,22 @@
     "UpdateQuickConnectConfig",
     "UpdateQuickConnectName"
   ],
+  "controlcatalog": [
+    "GetControl",
+    "ListControls"
+  ],
+  "controltower": [
+    "DisableControl",
+    "EnableControl",
+    "GetControlOperation",
+    "GetEnabledControl",
+    "ListControlOperations",
+    "ListEnabledControls",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateEnabledControl"
+  ],
   "cur": [
     "DeleteReportDefinition",
     "DescribeReportDefinitions",

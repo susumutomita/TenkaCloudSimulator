@@ -27,7 +27,7 @@ func Services() []*Service {
 		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
-		awsOrganizations, accountManagement, billingConductor, budgets, chatbot, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
+		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
 		proton, resilienceHub, resourceExplorer, savingsPlans, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
