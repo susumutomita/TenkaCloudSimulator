@@ -52795,6 +52795,146 @@
           "expect_invariant": "VersionFamilyStable"
         }
       ]
+    },
+    {
+      "id": "DataPipelineCopyRun",
+      "model": "formal/DataPipelineCopyRun.tla",
+      "config": "formal/DataPipelineCopyRun.cfg",
+      "bounds": "One pipeline Region and a peer Region, one run slot with at most two activations, a valid or invalid definition, the engine clock reaching the start time or not, source availability and role permission as independent outcomes, cancellation before the run starts.",
+      "properties": [
+        "TypeOK",
+        "InvalidNeverActivates",
+        "NoEarlyCopy",
+        "UnsuccessfulLeavesOutput",
+        "CanceledNeverCopies",
+        "FinishedCopiesOnce",
+        "RoleGate",
+        "ExecutedOnlyWhenDue",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that only a valid definition activates, that no copy happens before the start time or after cancellation, that a run either writes the output exactly once or leaves it unchanged, that the role permission gates the copy and that the peer Region is untouched. It abstracts the HTTP wire, SQLite, the S3 byte comparison, the IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/datapipeline.go",
+        "internal/aws/catalog/datapipeline_definition.go",
+        "internal/aws/catalog/datapipeline_test.go",
+        "internal/aws/catalog/models/datapipeline.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/datapipeline_bridge.go",
+        "internal/aws/datapipeline_bridge_test.go",
+        "test/e2e/catalog_fixtures/datapipeline.json",
+        "test/e2e/datapipeline_copy.py",
+        "tools/console/src/datapipeline.jsx",
+        "tools/console/src/datapipeline.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/datapipeline.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "ActivateInvalidDefinition",
+          "edits": [
+            {
+              "old": "Activate == /\\ defValid /\\ acts<2",
+              "new": "Activate == /\\ TRUE /\\ acts<2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvalidNeverActivates"
+        },
+        {
+          "id": "CopyAtActivation",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,out,writes,lastSrc,lastPerm,peer>>",
+              "new": "/\\ out'=\"new\" /\\ UNCHANGED <<defValid,writes,lastSrc,lastPerm,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEarlyCopy"
+        },
+        {
+          "id": "ExecuteBeforeStartTime",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ run=\"scheduled\"\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedOnlyWhenDue"
+        },
+        {
+          "id": "ExecuteCanceledRun",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ (run=\"scheduled\" \\/ run=\"canceled\") /\\ due\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledNeverCopies"
+        },
+        {
+          "id": "CancelStillCopies",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,due,out,before,writes,base,acts,lastSrc,lastPerm,peer>>",
+              "new": "out'=\"new\" /\\ UNCHANGED <<defValid,due,before,writes,base,acts,lastSrc,lastPerm,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "FailedRunWritesOutput",
+          "edits": [
+            {
+              "old": "out'=IF ok THEN \"new\" ELSE out",
+              "new": "out'=\"new\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "WriteTwice",
+          "edits": [
+            {
+              "old": "writes'=IF ok THEN writes+1 ELSE writes",
+              "new": "writes'=IF ok THEN writes+2 ELSE writes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinishedCopiesOnce"
+        },
+        {
+          "id": "IgnoreRolePermission",
+          "edits": [
+            {
+              "old": "LET ok == src /\\ perm",
+              "new": "LET ok == src",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleGate"
+        },
+        {
+          "id": "ExecuteTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,due,before,base,acts,canceled,peer>>",
+              "new": "/\\ peer'=\"new\" /\\ UNCHANGED <<defValid,due,before,base,acts,canceled>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

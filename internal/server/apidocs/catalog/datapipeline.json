@@ -1,0 +1,864 @@
+{
+ "components": {
+  "schemas": {
+   "ActivatePipelineInput": {
+    "additionalProperties": false,
+    "properties": {
+     "parameterValues": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterValue"
+      },
+      "type": "array"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "startTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "pipelineId"
+    ],
+    "type": "object"
+   },
+   "ActivatePipelineOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "CreatePipelineInput": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "uniqueId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "uniqueId"
+    ],
+    "type": "object"
+   },
+   "CreatePipelineOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId"
+    ],
+    "type": "object"
+   },
+   "DeactivatePipelineInput": {
+    "additionalProperties": false,
+    "properties": {
+     "cancelActive": {
+      "type": "boolean"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId"
+    ],
+    "type": "object"
+   },
+   "DeactivatePipelineOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeletePipelineInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId"
+    ],
+    "type": "object"
+   },
+   "DescribeObjectsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "evaluateExpressions": {
+      "type": "boolean"
+     },
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "objectIds": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId",
+     "objectIds"
+    ],
+    "type": "object"
+   },
+   "DescribeObjectsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "hasMoreResults": {
+      "type": "boolean"
+     },
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "pipelineObjects": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineObject"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineObjects"
+    ],
+    "type": "object"
+   },
+   "DescribePipelinesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineIds": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineIds"
+    ],
+    "type": "object"
+   },
+   "DescribePipelinesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineDescriptionList": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineDescription"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineDescriptionList"
+    ],
+    "type": "object"
+   },
+   "Field": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "refValue": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "stringValue": {
+      "maxLength": 10240,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "GetPipelineDefinitionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId"
+    ],
+    "type": "object"
+   },
+   "GetPipelineDefinitionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "parameterObjects": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterObject"
+      },
+      "type": "array"
+     },
+     "parameterValues": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterValue"
+      },
+      "type": "array"
+     },
+     "pipelineObjects": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineObject"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListPipelinesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListPipelinesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "hasMoreResults": {
+      "type": "boolean"
+     },
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "pipelineIdList": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineIdName"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineIdList"
+    ],
+    "type": "object"
+   },
+   "Operator": {
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "enum": [
+       "EQ",
+       "REF_EQ",
+       "LE",
+       "GE",
+       "BETWEEN"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ParameterAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "stringValue": {
+      "maxLength": 10240,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "stringValue"
+    ],
+    "type": "object"
+   },
+   "ParameterObject": {
+    "additionalProperties": false,
+    "properties": {
+     "attributes": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterAttribute"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "attributes"
+    ],
+    "type": "object"
+   },
+   "ParameterValue": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "stringValue": {
+      "maxLength": 10240,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "stringValue"
+    ],
+    "type": "object"
+   },
+   "PipelineDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "fields": {
+      "items": {
+       "$ref": "#/components/schemas/Field"
+      },
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineId",
+     "name",
+     "fields"
+    ],
+    "type": "object"
+   },
+   "PipelineIdName": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PipelineObject": {
+    "additionalProperties": false,
+    "properties": {
+     "fields": {
+      "items": {
+       "$ref": "#/components/schemas/Field"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "fields"
+    ],
+    "type": "object"
+   },
+   "PutPipelineDefinitionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "parameterObjects": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterObject"
+      },
+      "type": "array"
+     },
+     "parameterValues": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterValue"
+      },
+      "type": "array"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineObjects": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineObject"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineId",
+     "pipelineObjects"
+    ],
+    "type": "object"
+   },
+   "PutPipelineDefinitionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "errored": {
+      "type": "boolean"
+     },
+     "validationErrors": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array"
+     },
+     "validationWarnings": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationWarning"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "errored"
+    ],
+    "type": "object"
+   },
+   "Query": {
+    "additionalProperties": false,
+    "properties": {
+     "selectors": {
+      "items": {
+       "$ref": "#/components/schemas/Selector"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "QueryObjectsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer"
+     },
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "query": {
+      "$ref": "#/components/schemas/Query"
+     },
+     "sphere": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineId",
+     "sphere"
+    ],
+    "type": "object"
+   },
+   "QueryObjectsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "hasMoreResults": {
+      "type": "boolean"
+     },
+     "ids": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "marker": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Selector": {
+    "additionalProperties": false,
+    "properties": {
+     "fieldName": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "operator": {
+      "$ref": "#/components/schemas/Operator"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "ValidatePipelineDefinitionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "parameterObjects": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterObject"
+      },
+      "type": "array"
+     },
+     "parameterValues": {
+      "items": {
+       "$ref": "#/components/schemas/ParameterValue"
+      },
+      "type": "array"
+     },
+     "pipelineId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineObjects": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineObject"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pipelineId",
+     "pipelineObjects"
+    ],
+    "type": "object"
+   },
+   "ValidatePipelineDefinitionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "errored": {
+      "type": "boolean"
+     },
+     "validationErrors": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array"
+     },
+     "validationWarnings": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationWarning"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "errored"
+    ],
+    "type": "object"
+   },
+   "ValidationError": {
+    "additionalProperties": false,
+    "properties": {
+     "errors": {
+      "items": {
+       "maxLength": 10000,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ValidationWarning": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "warnings": {
+      "items": {
+       "maxLength": 10000,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Data Pipeline API (2012-10-29). Every other official operation returns HTTP 501 UnknownOperationException. A pipeline holds one definition this simulator can run: a Default object (scheduleType ondemand and a local IAM role that trusts datapipeline.amazonaws.com), two S3DataNode objects (filePath s3://bucket/key, s3EncryptionType NONE) and one CopyActivity (input, output and workerGroup local-copy). Any other object type, field or reference is reported as a validation error: ValidatePipelineDefinition and PutPipelineDefinition return errored=true with the messages, PutPipelineDefinition keeps the definition as the latest version and ActivatePipeline refuses it with InvalidRequestException. No EC2 or EMR resource, task runner, schedule, precondition, parameter, expression, shell command, SNS notification or retry exists. ActivatePipeline records one run of the copy and returns an empty body. The run starts 2 seconds later, evaluated on the first read of the pipeline at or after that time: there is no background worker. It copies the whole current version of the input object to the output key with the permissions of the Default role only (s3:GetObject on the input, s3:PutObject on the output), in one SQLite transaction with the run record. A missing, deleted, multipart, over 8 MiB, NUL-containing or non-UTF-8 input, a bucket in another Region, a role that is gone, replaced, untrusted or denied, or a full local store makes the run FAILED with a message and leaves the output as it was. Text with CRLF or other bytes the copy would have to alter is also refused. Reactivating a pipeline cancels a run that has not started. A run is never in the RUNNING state. DeactivatePipeline with cancelActive true (the default) cancels the run that has not started. With cancelActive false that run still executes when due and the pipeline is DEACTIVATING until it has. Deactivating a pipeline that was never activated is refused with InvalidRequestException; deactivating an INACTIVE pipeline succeeds. DeletePipeline removes the pipeline, its definitions and its run history at once, cancelling a run that has not started, and leaves every S3 object. Afterwards the pipeline is PipelineNotFoundException everywhere: PipelineDeletedException is never returned. QueryObjects and DescribeObjects serve COMPONENT objects from the active definition, INSTANCE objects (one per run, id @\u003cactivity\u003e_run\u003cn\u003e) and ATTEMPT objects (one per run that executed or failed, id @\u003cactivity\u003e_run\u003cn\u003e_Attempt=1). Only the CopyActivity has instances and attempts. A query takes up to ten selectors and supports name and @status with EQ, @componentParent and @instanceParent with REF_EQ; other fields and operators are refused with InvalidRequestException. QueryObjects limit defaults to 100. DescribeObjects takes up to 25 ids, an unknown id is InvalidRequestException and evaluateExpressions has no effect because definitions hold no expressions. DescribePipelines returns the @pipelineState (PENDING, SCHEDULED, DEACTIVATING or INACTIVE), @accountId and uniqueId fields and the description. @userId, tags and a FINISHED pipeline state are not served. ListPipelines returns 25 pipelines per page (the simulator's choice; AWS documents no size) with a hasMoreResults flag and a marker bound to the Region. At most 100 pipelines per Region (documented quota) and 100 runs per pipeline (the simulator's retention bound; ActivatePipeline then refuses with InvalidRequestException until the pipeline is deleted) are kept. The simulator picks the pipeline identifier format df- followed by 19 characters. CreatePipeline repeated with the same name and uniqueId in a Region returns the first pipelineId and changes nothing; the pair is free again after DeletePipeline. Tags, parameterObjects, parameterValues and a startTimestamp that would matter are not supported: tags and parameters are refused with InvalidRequestException, and startTimestamp is accepted and ignored because AWS does not use it for on-demand pipelines. A field with both or neither of stringValue and refValue, or an empty string or empty reference value, and more than 100 objects are refused with InvalidRequestException and change nothing. More than 50 fields or 15360 bytes in an object are validation errors. Authorization uses exactly the datapipeline actions the service authorization reference lists for each operation (no iam:PassRole check): the role is checked when the pipeline is defined, activated and run. AddTags, RemoveTags, EvaluateExpression, GetAccountLimits, PollForTask, PutAccountLimits, ReportTaskProgress, ReportTaskRunnerHeartbeat, SetStatus and SetTaskStatus are not implemented and answer HTTP 501 UnknownOperationException. Access to a pipeline without the datapipeline action is AccessDeniedException (HTTP 403).",
+  "title": "AWS Data Pipeline (simulator catalog)",
+  "version": "2012-10-29"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "datapipelineJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "DataPipeline.ActivatePipeline",
+        "DataPipeline.CreatePipeline",
+        "DataPipeline.DeactivatePipeline",
+        "DataPipeline.DeletePipeline",
+        "DataPipeline.DescribeObjects",
+        "DataPipeline.DescribePipelines",
+        "DataPipeline.GetPipelineDefinition",
+        "DataPipeline.ListPipelines",
+        "DataPipeline.PutPipelineDefinition",
+        "DataPipeline.QueryObjects",
+        "DataPipeline.ValidatePipelineDefinition"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "ActivatePipeline": {
+         "summary": "X-Amz-Target: DataPipeline.ActivatePipeline",
+         "value": {}
+        },
+        "CreatePipeline": {
+         "summary": "X-Amz-Target: DataPipeline.CreatePipeline",
+         "value": {}
+        },
+        "DeactivatePipeline": {
+         "summary": "X-Amz-Target: DataPipeline.DeactivatePipeline",
+         "value": {}
+        },
+        "DeletePipeline": {
+         "summary": "X-Amz-Target: DataPipeline.DeletePipeline",
+         "value": {}
+        },
+        "DescribeObjects": {
+         "summary": "X-Amz-Target: DataPipeline.DescribeObjects",
+         "value": {}
+        },
+        "DescribePipelines": {
+         "summary": "X-Amz-Target: DataPipeline.DescribePipelines",
+         "value": {}
+        },
+        "GetPipelineDefinition": {
+         "summary": "X-Amz-Target: DataPipeline.GetPipelineDefinition",
+         "value": {}
+        },
+        "ListPipelines": {
+         "summary": "X-Amz-Target: DataPipeline.ListPipelines",
+         "value": {}
+        },
+        "PutPipelineDefinition": {
+         "summary": "X-Amz-Target: DataPipeline.PutPipelineDefinition",
+         "value": {}
+        },
+        "QueryObjects": {
+         "summary": "X-Amz-Target: DataPipeline.QueryObjects",
+         "value": {}
+        },
+        "ValidatePipelineDefinition": {
+         "summary": "X-Amz-Target: DataPipeline.ValidatePipelineDefinition",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS Data Pipeline JSON 1.1 operations",
+    "tags": [
+     "AWS Data Pipeline"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Data Pipeline API (2012-10-29). Every other official operation returns HTTP 501 UnknownOperationException. A pipeline holds one definition this simulator can run: a Default object (scheduleType ondemand and a local IAM role that trusts datapipeline.amazonaws.com), two S3DataNode objects (filePath s3://bucket/key, s3EncryptionType NONE) and one CopyActivity (input, output and workerGroup local-copy). Any other object type, field or reference is reported as a validation error: ValidatePipelineDefinition and PutPipelineDefinition return errored=true with the messages, PutPipelineDefinition keeps the definition as the latest version and ActivatePipeline refuses it with InvalidRequestException. No EC2 or EMR resource, task runner, schedule, precondition, parameter, expression, shell command, SNS notification or retry exists. ActivatePipeline records one run of the copy and returns an empty body. The run starts 2 seconds later, evaluated on the first read of the pipeline at or after that time: there is no background worker. It copies the whole current version of the input object to the output key with the permissions of the Default role only (s3:GetObject on the input, s3:PutObject on the output), in one SQLite transaction with the run record. A missing, deleted, multipart, over 8 MiB, NUL-containing or non-UTF-8 input, a bucket in another Region, a role that is gone, replaced, untrusted or denied, or a full local store makes the run FAILED with a message and leaves the output as it was. Text with CRLF or other bytes the copy would have to alter is also refused. Reactivating a pipeline cancels a run that has not started. A run is never in the RUNNING state. DeactivatePipeline with cancelActive true (the default) cancels the run that has not started. With cancelActive false that run still executes when due and the pipeline is DEACTIVATING until it has. Deactivating a pipeline that was never activated is refused with InvalidRequestException; deactivating an INACTIVE pipeline succeeds. DeletePipeline removes the pipeline, its definitions and its run history at once, cancelling a run that has not started, and leaves every S3 object. Afterwards the pipeline is PipelineNotFoundException everywhere: PipelineDeletedException is never returned. QueryObjects and DescribeObjects serve COMPONENT objects from the active definition, INSTANCE objects (one per run, id @\u003cactivity\u003e_run\u003cn\u003e) and ATTEMPT objects (one per run that executed or failed, id @\u003cactivity\u003e_run\u003cn\u003e_Attempt=1). Only the CopyActivity has instances and attempts. A query takes up to ten selectors and supports name and @status with EQ, @componentParent and @instanceParent with REF_EQ; other fields and operators are refused with InvalidRequestException. QueryObjects limit defaults to 100. DescribeObjects takes up to 25 ids, an unknown id is InvalidRequestException and evaluateExpressions has no effect because definitions hold no expressions. DescribePipelines returns the @pipelineState (PENDING, SCHEDULED, DEACTIVATING or INACTIVE), @accountId and uniqueId fields and the description. @userId, tags and a FINISHED pipeline state are not served. ListPipelines returns 25 pipelines per page (the simulator's choice; AWS documents no size) with a hasMoreResults flag and a marker bound to the Region. At most 100 pipelines per Region (documented quota) and 100 runs per pipeline (the simulator's retention bound; ActivatePipeline then refuses with InvalidRequestException until the pipeline is deleted) are kept. The simulator picks the pipeline identifier format df- followed by 19 characters. CreatePipeline repeated with the same name and uniqueId in a Region returns the first pipelineId and changes nothing; the pair is free again after DeletePipeline. Tags, parameterObjects, parameterValues and a startTimestamp that would matter are not supported: tags and parameters are refused with InvalidRequestException, and startTimestamp is accepted and ignored because AWS does not use it for on-demand pipelines. A field with both or neither of stringValue and refValue, or an empty string or empty reference value, and more than 100 objects are refused with InvalidRequestException and change nothing. More than 50 fields or 15360 bytes in an object are validation errors. Authorization uses exactly the datapipeline actions the service authorization reference lists for each operation (no iam:PassRole check): the role is checked when the pipeline is defined, activated and run. AddTags, RemoveTags, EvaluateExpression, GetAccountLimits, PollForTask, PutAccountLimits, ReportTaskProgress, ReportTaskRunnerHeartbeat, SetStatus and SetTaskStatus are not implemented and answer HTTP 501 UnknownOperationException. Access to a pipeline without the datapipeline action is AccessDeniedException (HTTP 403).",
+   "name": "AWS Data Pipeline"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/datapipeline/2012-10-29/service-2.json",
+  "sha256": "e05fa818dc4982b14da79d3d4f61dfd67acf8ad2562aa93d9f29e5637cbd6bb3",
+  "license": "Apache-2.0"
+ }
+}
