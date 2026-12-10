@@ -50430,6 +50430,116 @@
           "expect_invariant": "DocumentedTransitions"
         }
       ]
+    },
+    {
+      "id": "ARCSafetyRules",
+      "model": "formal/ARCSafetyRules.tla",
+      "config": "formal/ARCSafetyRules.cfg",
+      "bounds": "One panel of two governed routing controls and one gate, one assertion rule (at least one governed control On) and one gating rule on the same two controls, one request at a time over every initial state, every target and value, every override subset, time advances of 0 to 2 in a clock of 5 ticks with a wait period of 2, and a restart.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AtomicApply",
+        "AssertionGuard",
+        "GateGuard",
+        "WaitGuard"
+      ],
+      "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence.",
+      "source_scope": [
+        "internal/aws/catalog/arc.go",
+        "internal/aws/catalog/arc_cluster.go",
+        "internal/aws/catalog/arc_rules.go",
+        "internal/aws/catalog/arc_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/route53-recovery-cluster.json",
+        "internal/aws/catalog/models/route53-recovery-control-config.json",
+        "test/e2e/arc_failover.py",
+        "test/e2e/catalog_fixtures/route53-recovery-cluster.json",
+        "test/e2e/catalog_fixtures/route53-recovery-control-config.json"
+      ],
+      "mutants": [
+        {
+          "id": "SkipAssertionRule",
+          "edits": [
+            {
+              "old": "(\"assertion\" \\in o \\/ (assertionOk /\\ waitOk))",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssertionGuard"
+        },
+        {
+          "id": "OverrideAssertionOpensGate",
+          "edits": [
+            {
+              "old": "(\"gating\" \\in o \\/ (gateOk /\\ waitOk))",
+              "new": "(\"gating\" \\in o \\/ \"assertion\" \\in o \\/ (gateOk /\\ waitOk))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GateGuard"
+        },
+        {
+          "id": "SkipGatingRule",
+          "edits": [
+            {
+              "old": "(\"gating\" \\in o \\/ (gateOk /\\ waitOk))",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GateGuard"
+        },
+        {
+          "id": "IgnoreWaitPeriod",
+          "edits": [
+            {
+              "old": "waitOk == stamp=0 \\/ at >= stamp+Wait",
+              "new": "waitOk == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitGuard"
+        },
+        {
+          "id": "ForgetWaitOnRestart",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<st,target,val,ov,now,stamp,prevStamp,real,prevReal,applied>>",
+              "new": "/\\ stamp'=0 /\\ UNCHANGED <<st,target,val,ov,now,prevStamp,real,prevReal,applied>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitGuard"
+        },
+        {
+          "id": "ApplyRefusedUpdate",
+          "edits": [
+            {
+              "old": "/\\ st'=IF ok THEN after ELSE st",
+              "new": "/\\ st'=after",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ChangeSiblingControl",
+          "edits": [
+            {
+              "old": "/\\ st'=IF ok THEN after ELSE st",
+              "new": "/\\ st'=IF ok THEN [after EXCEPT ![\"b\"]=v] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicApply"
+        }
+      ]
     }
   ]
 }
