@@ -642,6 +642,11 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 			out[member] = v
 		}
 	}
+	// DataReplicationMode NONE stores nothing, exactly like an omitted member,
+	// so a replay that adds or drops it repeats the same request.
+	if out["DataReplicationMode"] == "NONE" {
+		delete(out, "DataReplicationMode")
+	}
 	users := []any{}
 	list, _ := input["Users"].([]any)
 	for _, item := range list {
@@ -652,7 +657,8 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 	return out
 }
 
-// mqNoReplication accepts the documented default NONE and refuses CRDR.
+// mqNoReplication accepts DataReplicationMode NONE, which stores nothing, and
+// refuses CRDR. The model documents no default for the member.
 func mqNoReplication(q *request) error {
 	if m, _ := q.input["DataReplicationMode"].(string); m != "" && m != "NONE" {
 		return &fault{kind: "unsupported", message: "Data replication is not supported; only DataReplicationMode NONE is accepted."}
