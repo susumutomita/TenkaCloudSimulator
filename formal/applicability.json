@@ -18,16 +18,23 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "99c93bc37522afc34294754a752a581d48d83bb54b6c4d8f51f60f8822421615",
+      "sha256": "d50476147b2faaab6ea0290c77feead75e4a0b4a240427e2ece47166c133b60a",
       "disposition": "documentation",
-      "reason": "Regenerated service table row for the newly bound Resource Explorer operations and bounds. Regenerated service table with the new Signer bounds. Documents the local Serverless Application Repository application versions, their limits and the refused CloudFormation hand-off. Regenerated service table: EventBridge binds 30 of 57 operations. Regenerated catalog table with UpdateCluster and the new PCS bounds. Integration: regenerated after the merges, and again after the first Resource Explorer bound named the Bedrock foundation-model exclusion.",
+      "reason": "Regenerated service table row for the newly bound Resource Explorer operations and bounds. Regenerated service table with the new Signer bounds. Documents the local Serverless Application Repository application versions, their limits and the refused CloudFormation hand-off. Regenerated service table: EventBridge binds 30 of 57 operations. Regenerated catalog table with UpdateCluster and the new PCS bounds. Integration: regenerated after the merges, and again after the first Resource Explorer bound named the Bedrock foundation-model exclusion. Integration: regenerated again for the edited Serverless Application Repository and EventBridge bounds.",
       "models": []
     },
     {
       "path": "docs/aws-eventbridge.md",
-      "sha256": "3146a31b9d9fcf98f005287999fc6412f5fc7a6f6b14e67b4fbc9fcc641ffba0",
+      "sha256": "99395e3dd21f027aabbe3adce1e9861ad5d71880df31c8777fa6a4e260652e57",
       "disposition": "documentation",
-      "reason": "New page: routing, the pattern subset, targets, limits and unsourced decisions.",
+      "reason": "New page: routing, the pattern subset, targets, limits and unsourced decisions. Integration: the pattern table says an event array holding only objects counts as absent for exists, nested arrays are flattened at any depth, and an empty array counts as present because the documentation does not cover it.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-incident-manager.md",
+      "sha256": "a2762bea3cc61ff18c7a016beb7c437435d8c7abacc871fa9956578575051213",
+      "disposition": "documentation",
+      "reason": "Integration: says that a CreateReplicationSet replay with tags evaluates ssm-incidents:TagResource on the existing set's ARN, and that a set deleted between that evaluation and the write makes the request answer ConflictException and change nothing.",
       "models": []
     },
     {
@@ -46,9 +53,9 @@
     },
     {
       "path": "docs/aws-serverlessrepo.md",
-      "sha256": "414f01ac461dc7b09cba461259f642c15a1434d77e07b993ebd33769514c8664",
+      "sha256": "8edf7ae5dff67133a99687063f02c46dc1f5d1c75b13a16abd30b4d459f4c6c3",
       "disposition": "documentation",
-      "reason": "Documents the local Serverless Application Repository application versions, their limits and the refused CloudFormation hand-off.",
+      "reason": "Documents the local Serverless Application Repository application versions, their limits and the refused CloudFormation hand-off. Integration: states that AWS marks SemanticVersion optional while the simulator refuses a template or source URL without it, that the default page size of 100 is the simulator's choice, that SourceCodeUrl and parameter descriptions are counted in characters, that parameter bounds are 32-bit integers, that capabilities are derived before the SAM transform, and that an application deleted while a version is added answers BadRequestException.",
       "models": []
     },
     {
@@ -1046,9 +1053,9 @@
     },
     {
       "path": "internal/aws/catalog/events_delivery_test.go",
-      "sha256": "a0dc894df6d1705db87400f35521e1095439db1d82d93464b69107a603036e3e",
+      "sha256": "936de0004f4d5fc70609de659f850beef6e2d84742c49f8654dbd990de0c459f",
       "disposition": "modeled",
-      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79).",
+      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79). Integration: the pattern table expects exists:false to match an array of objects and adds cases for nested arrays of scalars and objects and for a mixed array; TestTargetInputRendering pins that an unresolved variable inside a JSON string becomes empty text and the output stays valid JSON.",
       "models": [
         {
           "id": "EventBridgeRouting",
@@ -1090,9 +1097,9 @@
     },
     {
       "path": "internal/aws/catalog/events_pattern.go",
-      "sha256": "929fa90fc13f5e56411fc35daf199122233cd2647918de694bcf32be9e0216a5",
+      "sha256": "bcc681df7b668b7fce923774838a1173211919861f3464fe4195ff280a8179ab",
       "disposition": "modeled",
-      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79).",
+      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79). Integration: an event array holding only objects is not a leaf, so exists:false matches it, and nested arrays are flattened at any depth for leaf and nested-object matching, as the event-ruler README describes; an empty array still counts as present.",
       "models": [
         {
           "id": "EventBridgeRouting",
@@ -2692,9 +2699,9 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_versions.go",
-      "sha256": "e36a02c14513eac039476c8461e4c715c93b2a7eca9b46e5157b69e3ce6898b7",
+      "sha256": "2d325d3b70d7cd42e4f7498b23188a498e18dcfa5d1113781d834290ba9a1d37",
       "disposition": "modeled",
-      "reason": "Stores application versions, parses and derives their members, and refuses unreadable templates, duplicates and over-limit versions with no change.",
+      "reason": "Stores application versions, parses and derives their members, and refuses unreadable templates, duplicates and over-limit versions with no change. Integration: CreateApplicationVersion re-checks the application inside its transaction and answers BadRequestException when a DeleteApplication committed after the lookup; parameter bounds outside the 32-bit model integer are refused; SourceCodeUrl and parameter text lengths count characters; the unreachable MaxItems check is removed.",
       "models": [
         {
           "id": "ServerlessRepoVersions",
@@ -2713,9 +2720,9 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_versions_test.go",
-      "sha256": "022b2b10c46c62d355ffcaf84e6e61582b155e63aafe016efb5a0c99451cfe93",
+      "sha256": "27547e75c631e9a8e2ccc61d034cc74d70807a9ddd056dabbf8f75b3dd937810",
       "disposition": "modeled",
-      "reason": "Specifies or exercises the same version behavior: refusal frames, atomic first version, uniqueness and limit, cascade on delete and latest-version read.",
+      "reason": "Specifies or exercises the same version behavior: refusal frames, atomic first version, uniqueness and limit, cascade on delete and latest-version read. Integration: adds tests for an application deleted between the lookup and the insert, 32-bit parameter bounds, character-counted lengths at multibyte boundaries, Region isolation of versions and page tokens, and atomic and recover storage-fault sweeps of both version writes.",
       "models": [
         {
           "id": "ServerlessRepoVersions",
@@ -2734,9 +2741,9 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "ad6c16d903b593ff06f427a5532ecae0e4032aa2a4f2dda1bf639cda27186351",
+      "sha256": "6781063f2c1265f95d9255ab3679470dfaa322830838e15202e59f15ac189474",
       "disposition": "modeled",
-      "reason": "Binds the two version operations and states the limits of the service. PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle.",
+      "reason": "Binds the two version operations and states the limits of the service. PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle. Integration: the Serverless Application Repository bounds state the optional SemanticVersion difference, the simulator's default page size, character counts, 32-bit parameter bounds, capabilities derived before the SAM transform and the answer for an application deleted while a version is added; no operation changed.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2845,9 +2852,9 @@
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "be4feba10abd6348874c6d0d47cd35befcc729f5f7b3251281c729f8d7107a05",
+      "sha256": "6dd9209c32e53f5719133beae153539c396633716026f4eba84fa96d060a8075",
       "disposition": "modeled",
-      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79).",
+      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79). Integration: the EventBridge pattern bound states that arrays holding only objects count as absent for exists, that nested arrays are flattened and that an empty array counts as present; no operation changed.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -3439,6 +3446,50 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/ssm_incidents.go",
+      "sha256": "86b48b6216252c76e41ee2af99082dcfde047212abbc52c56203ddcf7b6a4ffc",
+      "disposition": "modeled",
+      "reason": "Integration: an idempotent CreateReplicationSet replay with tags evaluates ssm-incidents:TagResource on the existing set's ARN instead of a generated ARN of a set that is never created; the transaction answers ConflictException when the set it finds is not the one evaluated, so no set is created or returned without that evaluation.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ssm_incidents_test.go",
+      "sha256": "dcf4148373052b79024d7c68716fc90636ad75a07dc27465c737ad2727a39170",
+      "disposition": "modeled",
+      "reason": "Integration: adds a test that a replay succeeds under a policy allowing TagResource only on the existing set and evaluates no other ARN, and a test that a set deleted after the evaluation makes the replay answer ConflictException and store nothing while the retry is evaluated on the set it creates.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/events_sqs.go",
       "sha256": "3700c5e2972e4843e10dce82061aff5c54e83962fa193062508a1eb4db20f1b0",
       "disposition": "modeled",
@@ -3526,9 +3577,9 @@
     },
     {
       "path": "internal/server/apidocs/catalog/events.json",
-      "sha256": "e17f5e1b749e4b4990c39ce29b6f2497e068ad161ac10c11073a03994da6457d",
+      "sha256": "4426dc9eae0a9f32b065ff959b609c8dc042ff7c08af7dd21ec74fb312e4dc3d",
       "disposition": "modeled",
-      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79).",
+      "reason": "EventBridge routing: native PutEvents, targets and pattern matcher, with tests, fixtures, console panel and generated files (#79). Integration: regenerated for the edited EventBridge pattern bound.",
       "models": [
         {
           "id": "EventBridgeRouting",
@@ -3820,9 +3871,9 @@
     },
     {
       "path": "internal/server/apidocs/catalog/serverlessrepo.json",
-      "sha256": "192f5f8c06cddd76bb33faffd33dcda20ba7b914bf25c98f9844719f40e0ab5d",
+      "sha256": "08a487c6261a4ff28b1abd35084efcf534ce4decfd33459fa3469ad89a6b8046",
       "disposition": "modeled",
-      "reason": "Specifies or exercises the same version behavior: refusal frames, atomic first version, uniqueness and limit, cascade on delete and latest-version read.",
+      "reason": "Specifies or exercises the same version behavior: refusal frames, atomic first version, uniqueness and limit, cascade on delete and latest-version read. Integration: regenerated for the edited Serverless Application Repository bounds.",
       "models": [
         {
           "id": "ServerlessRepoVersions",
@@ -6347,6 +6398,129 @@
       "disposition": "formal-infrastructure",
       "reason": "Adds ResourceExplorerSearch to the explicit set of registry model ids. Adds SignerRevocation to the expected registry identifiers. Registers the ServerlessRepoVersions model, its properties, mutants and source scope, and the console unit test in the existing steps. Adds EventBridgeRouting to the explicit registry inventory. Adds PCSClusterLifecycle to the expected registry ids.",
       "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "244c223dd57156aa90c8b7e19587a32e3d153f6fa822eadfbcec1c747709b5e3",
+      "disposition": "modeled",
+      "reason": "Integration: the module docstring names DescribeAttack next to DeleteSubscription as the Shield fixture's exempt operations; comment only, no behaviour change.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        }
+      ]
     },
     {
       "path": "test/e2e/catalog_fixtures/events.json",
