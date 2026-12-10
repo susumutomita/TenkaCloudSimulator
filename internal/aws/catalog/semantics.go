@@ -1655,6 +1655,8 @@ func (q *request) list() (map[string]any, error) {
 			if n <= maxListLimit && int(n) < limit {
 				limit = int(n)
 			}
+		} else if q.op.DefaultPage > 0 && q.op.DefaultPage < limit {
+			limit = q.op.DefaultPage
 		}
 	}
 	listResource := q.formatARN(res, "*", "*", parent)

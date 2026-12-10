@@ -128,6 +128,10 @@ type Op struct {
 	// By restricts the lookup to the stored "name" or "id" only, for an
 	// operation whose official lookup member is exactly that one value.
 	By string
+	// DefaultPage is the page size of a list request that sends no limit
+	// member, for an operation whose official documentation states a default
+	// below the catalog's own 100.
+	DefaultPage int
 	// Match lists input members that, when supplied, must equal the stored
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).

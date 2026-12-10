@@ -406,7 +406,8 @@ func TestSageMakerDomainVPCRules(t *testing.T) {
 	if sageMakerRows(t, h) != before {
 		t.Fatal("a refused VpcOnly domain was stored")
 	}
-	// PublicInternetOnly (the default) may omit the VPC settings.
+	// PublicInternetOnly (the default) may omit the VPC settings: the simulator's
+	// choice, since the pinned model states it only for Unified Studio domains.
 	made := h.json1("sagemaker", "CreateDomain", bare)
 	expect(t, made, 200, "")
 	id := made.body["DomainId"]
@@ -423,10 +424,16 @@ func TestSageMakerDomainVPCRules(t *testing.T) {
 	}
 	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "VpcId": "vpc-2"}), 400, "ValidationException")
 	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "VpcId": "vpc-1"}), 200, "")
-	// DefaultUserSettings is replaced as sent; TagPropagation DISABLED is accepted.
-	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "TagPropagation": "DISABLED", "DefaultUserSettings": map[string]any{"ExecutionRole": "arn:aws:iam::000000000000:role/a"}}), 200, "")
-	if s := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id}).body["DefaultUserSettings"].(map[string]any); len(s) != 1 {
-		t.Fatalf("settings %v", s)
+	// DefaultUserSettings is replaced as sent, not merged: the stored
+	// SecurityGroups are dropped when the update omits them. TagPropagation
+	// DISABLED is accepted.
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "DefaultUserSettings": map[string]any{"ExecutionRole": "arn:aws:iam::000000000000:role/a", "SecurityGroups": []any{"sg-1"}}}), 200, "")
+	if s := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id}).body["DefaultUserSettings"].(map[string]any); len(s) != 2 || s["SecurityGroups"] == nil {
+		t.Fatalf("seeded settings %v", s)
+	}
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "TagPropagation": "DISABLED", "DefaultUserSettings": map[string]any{"ExecutionRole": "arn:aws:iam::000000000000:role/b"}}), 200, "")
+	if s := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id}).body["DefaultUserSettings"].(map[string]any); len(s) != 1 || s["ExecutionRole"] != "arn:aws:iam::000000000000:role/b" {
+		t.Fatalf("settings must be replaced as sent: %v", s)
 	}
 }
 
@@ -446,7 +453,8 @@ func TestSageMakerStudioDefaultPageSizeAndLimits(t *testing.T) {
 	if len(first.body["Domains"].([]any)) != 10 || str(first.body["NextToken"]) != "" {
 		t.Fatalf("ten domains fit one page: %s", first.raw)
 	}
-	// Add one more in the same Region by removing nothing: pages hold 10 by default.
+	// Projects document no default page size, so a list without MaxResults
+	// holds up to the simulator's 100.
 	for i := 0; i < 12; i++ {
 		expect(t, h.json1("sagemaker", "CreateProject", map[string]any{"ProjectName": fmt.Sprintf("p%d", i)}), 200, "")
 	}
@@ -458,6 +466,34 @@ func TestSageMakerStudioDefaultPageSizeAndLimits(t *testing.T) {
 	}
 	if r := h.json1("sagemaker", "ListDomains", map[string]any{"MaxResults": 101}); r.status != 400 {
 		t.Fatalf("MaxResults above the model maximum: %s", r.raw)
+	}
+}
+
+// ListDomains pages hold 10 domains when MaxResults is absent, the default the
+// pinned model documents. The Region's domain limit is also 10, so more rows
+// than one page are seeded directly in the store.
+func TestSageMakerListDomainsDefaultPageSizeIsTen(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	for i := 0; i < 12; i++ {
+		id := fmt.Sprintf("d-%012d", i)
+		document := fmt.Sprintf(`{"DomainId":%q,"DomainName":"seed%d","DomainArn":"arn:aws:sagemaker:us-east-1:000000000000:domain/%s","Status":"InService"}`, id, i, id)
+		if _, err := h.db.Exec(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('sagemaker','us-east-1','domain','',?,?,?,?,'{}',?,1)`,
+			id, fmt.Sprintf("seed%d", i), "arn:aws:sagemaker:us-east-1:000000000000:domain/"+id, document, 1000+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := h.json1("sagemaker", "ListDomains", map[string]any{})
+	expect(t, first, 200, "")
+	if got := first.body["Domains"].([]any); len(got) != 10 || str(first.body["NextToken"]) == "" {
+		t.Fatalf("the default page holds 10 domains and continues: %s", first.raw)
+	}
+	rest := h.json1("sagemaker", "ListDomains", map[string]any{"NextToken": first.body["NextToken"]})
+	expect(t, rest, 200, "")
+	if got := rest.body["Domains"].([]any); len(got) != 2 || str(rest.body["NextToken"]) != "" || got[1].(map[string]any)["DomainId"] != "d-000000000011" {
+		t.Fatalf("the second page holds the rest: %s", rest.raw)
+	}
+	if got := h.json1("sagemaker", "ListDomains", map[string]any{"MaxResults": 100}).body["Domains"].([]any); len(got) != 12 {
+		t.Fatalf("MaxResults above the default: %d", len(got))
 	}
 }
 
