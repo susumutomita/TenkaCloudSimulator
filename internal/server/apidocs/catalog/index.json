@@ -16,7 +16,7 @@
  {
   "model": "acm-pca",
   "official": 23,
-  "operations": 6,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS Certificate Manager Private Certificate Authority"
  },

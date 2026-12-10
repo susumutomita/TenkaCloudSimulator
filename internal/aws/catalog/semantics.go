@@ -956,6 +956,13 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.checkRefs(res, r.Document); err != nil {
 		return nil, err
 	}
+	var authorityKey *pcaKeyMaterial
+	if r.Service == "acm-pca" {
+		// Generate the key pair after authorization and outside the write transaction.
+		if authorityKey, err = pcaNewAuthority(r.Document); err != nil {
+			return nil, err
+		}
+	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
 	tx, err := q.beginMutation()
@@ -1034,6 +1041,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if authorityKey != nil {
+		if err := authorityKey.store(tx, r.ARN); err != nil {
 			return nil, err
 		}
 	}
@@ -1383,6 +1395,9 @@ func (q *request) remove() (map[string]any, error) {
 	if err := q.checkToken(res, r); err != nil {
 		return nil, err
 	}
+	if r.Service == "acm-pca" && pcaStatus(r.Document, q.now()) == "ACTIVE" {
+		return nil, pcaState("An ACTIVE certificate authority cannot be deleted; set its Status to DISABLED with UpdateCertificateAuthority first.")
+	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err
 	}
@@ -1691,6 +1706,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
+	}
+	if q.b.spec.Model == "acm-pca" {
+		doc["Status"] = pcaStatus(doc, q.now())
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.

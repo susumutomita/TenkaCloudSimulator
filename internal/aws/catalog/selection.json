@@ -23,9 +23,17 @@
     "CreateCertificateAuthority",
     "DeleteCertificateAuthority",
     "DescribeCertificateAuthority",
+    "GetCertificate",
+    "GetCertificateAuthorityCertificate",
+    "GetCertificateAuthorityCsr",
+    "ImportCertificateAuthorityCertificate",
+    "IssueCertificate",
     "ListCertificateAuthorities",
     "ListTags",
-    "TagCertificateAuthority"
+    "RevokeCertificate",
+    "TagCertificateAuthority",
+    "UntagCertificateAuthority",
+    "UpdateCertificateAuthority"
   ],
   "aiops": [
     "CreateInvestigationGroup",
