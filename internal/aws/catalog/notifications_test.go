@@ -390,7 +390,7 @@ func TestUserNotificationsAuthorizationPrecedesDisclosureAndMutation(t *testing.
 		action, resource, method, path string
 		body                           any
 	}{
-		{"CreateNotificationConfiguration", "", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE"}},
+		{"CreateNotificationConfiguration", "*", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE"}},
 		{"TagResource", "", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE", "tags": map[string]any{"a": "b"}}},
 		{"GetNotificationConfiguration", config, "GET", "/notification-configurations/" + url.PathEscape(config), nil},
 		{"ListNotificationConfigurations", "*", "GET", "/notification-configurations", nil},
@@ -402,6 +402,10 @@ func TestUserNotificationsAuthorizationPrecedesDisclosureAndMutation(t *testing.
 		{"ListChannels", config, "GET", "/channels?notificationConfigurationArn=" + url.QueryEscape(config), nil},
 		{"GetNotificationEvent", event, "GET", "/notification-events/" + url.PathEscape(event), nil},
 		{"ListNotificationEvents", "*", "GET", "/notification-events", nil},
+		{"ListTagsForResource", "*", "GET", "/tags/" + url.PathEscape(config), nil},
+		{"UntagResource", config, "DELETE", "/tags/" + url.PathEscape(config) + "?tagKeys=a", nil},
+		{"UpdateNotificationConfiguration", config, "PUT", "/notification-configurations/" + url.PathEscape(config), map[string]any{"description": "x"}},
+		{"DisassociateChannel", config, "POST", "/channels/disassociate/" + url.PathEscape(channel), map[string]any{"notificationConfigurationArn": config}},
 		{"DeleteEventRule", rule, "DELETE", "/event-rules/" + url.PathEscape(rule), nil},
 		{"DeleteNotificationConfiguration", config, "DELETE", "/notification-configurations/" + url.PathEscape(config), nil},
 	}

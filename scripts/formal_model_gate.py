@@ -9511,3 +9511,51 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'tools/console/bundle-inputs.json',
     'tools/console/test/savings-plans.test.mjs',
 }
+
+
+# AWS User Notifications: CodeCommit changes become Regional notifications of matching event rules.
+BASE_MODELS.add('UserNotificationsDelivery')
+BASE_INVARIANTS['UserNotificationsDelivery'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'MatchOnly',
+    'RegionalRead',
+    'RetainedRead',
+    'CompleteRead',
+    'Cascade',
+    'RuleQuota',
+}
+REQUIRED_MUTANTS['UserNotificationsDelivery'] = {
+    'CommitRefusedWrite',
+    'NotifyAggregatingConfiguration',
+    'MatchAnySource',
+    'StoreInEveryRegion',
+    'ReadEveryRegion',
+    'ReadExpiredNotifications',
+    'HideRetainedNotifications',
+    'KeepRulesOfDeletedConfiguration',
+    'KeepNotificationsOfDeletedConfiguration',
+    'SkipRuleQuota',
+    'AdvancePastHorizon',
+}
+REQUIRED_SOURCE_SCOPES['UserNotificationsDelivery'] = {
+    'internal/aws/catalog/notifications.go',
+    'internal/aws/catalog/notifications_events.go',
+    'internal/aws/catalog/notifications_test.go',
+    'internal/aws/catalog/codecommit_content.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/notifications.json',
+    'test/e2e/catalog_fixtures/notifications.json',
+    'test/e2e/notifications_codecommit.py',
+    'tools/console/src/user-notifications.jsx',
+    'tools/console/src/user-notifications.mjs',
+    'tools/console/test/user-notifications.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

@@ -68,6 +68,10 @@ func notifAggregation(input map[string]any) error {
 	return nil
 }
 
+// notifAnyResource authorizes an operation for which the service
+// authorization reference lists no resource type on every resource.
+func notifAnyResource(*request, string) string { return "*" }
+
 // notifConfig reads a notification configuration by its ARN.
 func (q *request) notifConfig(db querier, arn string) (row, error) {
 	r, err := findARN(db, "notifications", arn)

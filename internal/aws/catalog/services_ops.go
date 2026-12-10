@@ -359,7 +359,7 @@ var userNotifications = &Service{
 			Generate: map[string]any{"status": "INACTIVE", "subtype": "ACCOUNT", "creationTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateNotificationConfiguration", Kind: Create, Resource: "notificationConfiguration", Check: notifAggregation},
+		{Name: "CreateNotificationConfiguration", Kind: Create, Resource: "notificationConfiguration", Check: notifAggregation, AuthorizeResource: notifAnyResource},
 		{Name: "GetNotificationConfiguration", Kind: Read, Resource: "notificationConfiguration", Lookup: "arn", Handle: notifGetConfiguration},
 		{Name: "ListNotificationConfigurations", Kind: Native, Handle: notifListConfigurations},
 		{Name: "UpdateNotificationConfiguration", Kind: Update, Resource: "notificationConfiguration", Lookup: "arn", Fields: []string{"name", "description", "aggregationDuration"}, Check: notifAggregation},
@@ -376,11 +376,11 @@ var userNotifications = &Service{
 		{Name: "ListNotificationEvents", Kind: Native, Handle: notifListEvents},
 		{Name: "TagResource", Kind: Tag, Lookup: "arn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "arn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "arn"},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "arn", AuthorizeResource: notifAnyResource},
 	},
 	Bounds: []string{
 		"Notification configurations, event rules and channel associations are stored per account; configurations are limited to the documented 50 per account, 10 event rules and 50 channels per configuration, 20 configurations per service and 10 per service and event type (ServiceQuotaExceededException, HTTP 402). Deleting a configuration also deletes its event rules, channel associations and notifications (a simulator choice).",
-		"The only AWS service event the simulator produces is CodeCommit Repository State Change (source aws.codecommit) for a branch that a CodeCommit operation creates or moves. An event rule Region is ACTIVE only for that source and event type in a served Region of a configuration whose aggregationDuration is NONE; every other Region is INACTIVE with a reason, and the configuration status is ACTIVE, PARTIALLY_ACTIVE or INACTIVE from those Regions (INACTIVE without rules). CREATING, UPDATING and DELETING are never reported because changes apply at once; managedRules is always empty.",
+		"The only AWS service event the simulator produces is CodeCommit Repository State Change (source aws.codecommit) for a branch that CodeCommit PutFile creates or moves or CreateBranch creates. An event rule Region is ACTIVE only for that source and event type in a served Region of a configuration whose aggregationDuration is NONE; every other Region is INACTIVE with a reason, and the configuration status is ACTIVE, PARTIALLY_ACTIVE or INACTIVE from those Regions (INACTIVE without rules). CREATING, UPDATING and DELETING are never reported because changes apply at once; managedRules is always empty.",
 		"Creating a configuration requires aggregationDuration NONE and an update may only set NONE (ValidationException): the simulator does not aggregate notifications and AWS documents no default. Configurations stored by earlier releases with SHORT, LONG or no preference keep loading and their rules stay INACTIVE until NONE is set.",
 		"A matching change stores one notification per configuration in the Region of the change (the source event rule Region; notification hubs are not simulated), with en_US text only, notificationType INFORMATIONAL, eventStatus HEALTHY and aggregationEventType NONE. eventPattern is checked as an Amazon EventBridge pattern and filters the CodeCommit event. GetNotificationEvent and ListNotificationEvents read only the Region the request is sent to, refuse every locale except en_US, hide notifications older than the documented 90 days and keep at most 10,000 notifications per Region (simulator limit, oldest removed first); aggregate, child and organizational-unit filters match nothing because none are produced.",
 		"Channels must be Amazon Q Developer in chat applications, Console Mobile Application or notifications-contacts ARNs of the simulator account; the association is recorded and listed, but the channel is not checked for existence and nothing is delivered to it. Associating an associated channel again changes nothing.",
