@@ -213,6 +213,22 @@ func TestServiceCatalogProvisionsAndTerminatesLocalStacksWithCallerPolicy(t *tes
 	if _, err := store.Bucket("sc-ssm-bucket"); viaSSM["Status"] != "SUCCEEDED" || err != nil {
 		t.Fatalf("SSM parameter %v %v", viaSSM, err)
 	}
+	// An ECS task definition takes its revision from the native ECS catalog with the caller's policy.
+	ecsTemplate := "Resources:\n  Task:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      Family: sc-demo\n      Cpu: '256'\n      Memory: '512'\n      NetworkMode: awsvpc\n      RequiresCompatibilities: [FARGATE]\n      ContainerDefinitions:\n        - {Name: app, Essential: true, Image: 'example/app:v1'}\n"
+	if _, err := store.Put("templates", "ecs.yaml", "text/yaml", []byte(ecsTemplate), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	ecsProduct, ecsVersion := product("ecs.yaml", "t4")
+	team.ok(admin, "AssociateProductWithPortfolio", map[string]any{"PortfolioId": portfolio, "ProductId": ecsProduct})
+	ecsInput := func(name string) map[string]any {
+		return map[string]any{"ProductId": ecsProduct, "ProvisioningArtifactId": ecsVersion, "ProvisionedProductName": name, "ProvisionToken": name}
+	}
+	if r := team.ok("bob", "ProvisionProduct", ecsInput("ecs-bob"))["RecordDetail"].(map[string]any); r["Status"] != "FAILED" || !strings.Contains(scField(r["RecordErrors"].([]any)[0], "Description").(string), "cloudformation:CreateStack") {
+		t.Fatalf("bob ECS %v", r)
+	}
+	if r := team.ok("carol", "ProvisionProduct", ecsInput("ecs-carol"))["RecordDetail"].(map[string]any); r["Status"] != "SUCCEEDED" {
+		t.Fatalf("carol ECS %v", r)
+	}
 	// A product whose stack creation failed terminates without a stack.
 	if r := team.ok("alice", "TerminateProvisionedProduct", map[string]any{"ProvisionedProductName": "bob", "TerminateToken": "x"})["RecordDetail"].(map[string]any); r["Status"] != "SUCCEEDED" {
 		t.Fatalf("terminate failed product %v", r)

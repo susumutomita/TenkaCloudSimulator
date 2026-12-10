@@ -2,13 +2,13 @@ package catalog
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -116,58 +116,26 @@ var (
 	scArtifactSpace = regexp.MustCompile(`\s`)
 )
 
+// scHandlers holds the native handler of every bound operation; DeletePortfolio
+// is native because it must refuse a portfolio that still has associations.
+var scHandlers = map[string]func(*request) (map[string]any, error){
+	"CreateProduct": (*request).scCreateProduct, "DescribeProductAsAdmin": (*request).scDescribeProduct, "DescribeProduct": (*request).scDescribeProduct,
+	"UpdateProduct": (*request).scUpdateProduct, "DeleteProduct": (*request).scDeleteProduct, "SearchProductsAsAdmin": (*request).scSearchProducts,
+	"CreateProvisioningArtifact": (*request).scCreateArtifact, "DescribeProvisioningArtifact": (*request).scDescribeArtifact,
+	"ListProvisioningArtifacts": (*request).scListArtifacts, "UpdateProvisioningArtifact": (*request).scUpdateArtifact,
+	"DeleteProvisioningArtifact": (*request).scDeleteArtifact, "DeletePortfolio": (*request).scDeletePortfolio,
+	"AssociatePrincipalWithPortfolio": (*request).scPrincipalAssociation, "DisassociatePrincipalFromPortfolio": (*request).scPrincipalAssociation,
+	"ListPrincipalsForPortfolio": (*request).scListPrincipals, "AssociateProductWithPortfolio": (*request).scProductAssociation,
+	"DisassociateProductFromPortfolio": (*request).scProductAssociation, "ListPortfoliosForProduct": (*request).scListPortfoliosForProduct,
+	"ListLaunchPaths": (*request).scListLaunchPaths, "ProvisionProduct": (*request).scProvision, "TerminateProvisionedProduct": (*request).scTerminate,
+	"DescribeProvisionedProduct": (*request).scDescribeProvisioned, "ScanProvisionedProducts": (*request).scScanProvisioned, "DescribeRecord": (*request).scDescribeRecord,
+}
+
 func scHandle(q *request) (map[string]any, error) {
 	if err := englishOnly(q.input); err != nil {
 		return nil, err
 	}
-	var out map[string]any
-	var err error
-	switch q.op.Name {
-	case "CreateProduct":
-		out, err = q.scCreateProduct()
-	case "DescribeProductAsAdmin", "DescribeProduct":
-		out, err = q.scDescribeProduct()
-	case "UpdateProduct":
-		out, err = q.scUpdateProduct()
-	case "DeleteProduct":
-		out, err = q.scDeleteProduct()
-	case "SearchProductsAsAdmin":
-		out, err = q.scSearchProducts()
-	case "CreateProvisioningArtifact":
-		out, err = q.scCreateArtifact()
-	case "DescribeProvisioningArtifact":
-		out, err = q.scDescribeArtifact()
-	case "ListProvisioningArtifacts":
-		out, err = q.scListArtifacts()
-	case "UpdateProvisioningArtifact":
-		out, err = q.scUpdateArtifact()
-	case "DeleteProvisioningArtifact":
-		out, err = q.scDeleteArtifact()
-	case "DeletePortfolio":
-		out, err = q.scDeletePortfolio()
-	case "AssociatePrincipalWithPortfolio", "DisassociatePrincipalFromPortfolio":
-		out, err = q.scPrincipalAssociation()
-	case "ListPrincipalsForPortfolio":
-		out, err = q.scListPrincipals()
-	case "AssociateProductWithPortfolio", "DisassociateProductFromPortfolio":
-		out, err = q.scProductAssociation()
-	case "ListPortfoliosForProduct":
-		out, err = q.scListPortfoliosForProduct()
-	case "ListLaunchPaths":
-		out, err = q.scListLaunchPaths()
-	case "ProvisionProduct":
-		out, err = q.scProvision()
-	case "TerminateProvisionedProduct":
-		out, err = q.scTerminate()
-	case "DescribeProvisionedProduct":
-		out, err = q.scDescribeProvisioned()
-	case "ScanProvisionedProducts":
-		out, err = q.scScanProvisioned()
-	case "DescribeRecord":
-		out, err = q.scDescribeRecord()
-	default:
-		return nil, errors.New("unknown service catalog operation " + q.op.Name)
-	}
+	out, err := scHandlers[q.op.Name](q)
 	if err != nil || out == nil {
 		return out, err
 	}
@@ -177,20 +145,27 @@ func scHandle(q *request) (map[string]any, error) {
 // scProject passes a native answer through the official output shape, so
 // timestamps take their wire type and only modeled members leave.
 func (q *request) scProject(output map[string]any) (map[string]any, error) {
-	raw, err := json.Marshal(output)
-	if err != nil {
-		return nil, err
-	}
+	// The answer holds only strings, numbers, booleans, maps and slices built
+	// here, so the round trip that normalizes number types cannot fail.
+	raw, _ := json.Marshal(output)
 	var normalized map[string]any
-	if err = json.Unmarshal(raw, &normalized); err != nil {
-		return nil, err
-	}
+	_ = json.Unmarshal(raw, &normalized)
 	enc := encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
-	value, ok := enc.project(q.official.Output, normalized, 0)
-	if !ok {
-		return nil, errors.New("invalid service catalog output")
+	value, _ := enc.project(q.official.Output, normalized, 0)
+	projected, _ := value.(map[string]any)
+	return projected, nil
+}
+
+// scID returns prefix and 13 random lowercase letters or digits, the form of
+// Service Catalog identifiers. crypto/rand.Read does not fail (Go 1.24+).
+func scID(prefix string) string {
+	b := make([]byte, 13)
+	_, _ = rand.Read(b)
+	const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
-	return value.(map[string]any), nil
+	return prefix + string(b)
 }
 
 func (q *request) scProductARN(id string) string {
@@ -419,7 +394,8 @@ func scTagList(tags []scTag) []any {
 	return out
 }
 
-func scInputTags(input map[string]any, member string, limit int) ([]scTag, error) {
+// scInputTags reads a tag list; its length is already bounded by the model.
+func scInputTags(input map[string]any, member string) ([]scTag, error) {
 	items, _ := input[member].([]any)
 	var tags []scTag
 	seen := map[string]bool{}
@@ -434,9 +410,6 @@ func scInputTags(input map[string]any, member string, limit int) ([]scTag, error
 		}
 		seen[key] = true
 		tags = append(tags, scTag{key, value})
-	}
-	if len(tags) > limit {
-		return nil, Failure("LimitExceededException", "At most "+strconv.Itoa(limit)+" tags are allowed.")
 	}
 	return tags, nil
 }
@@ -563,22 +536,11 @@ func (q *request) scCreateProduct() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := scInputTags(q.input, "Tags", scTagsPerProduct)
+	tags, err := scInputTags(q.input, "Tags")
 	if err != nil {
 		return nil, err
 	}
-	productID, err := newID("alnum:13:prod-", "")
-	if err != nil {
-		return nil, err
-	}
-	viewID, err := newID("alnum:13:prodview-", "")
-	if err != nil {
-		return nil, err
-	}
-	artifactID, err := newID("alnum:13:pa-", "")
-	if err != nil {
-		return nil, err
-	}
+	productID, viewID, artifactID := scID("prod-"), scID("prodview-"), scID("pa-")
 	if err := q.authorize(q.scProductARN(productID)); err != nil {
 		return nil, err
 	}
@@ -718,7 +680,7 @@ func (q *request) scUpdateProduct() (map[string]any, error) {
 	if err := q.authorize(q.scProductARN(id)); err != nil {
 		return nil, err
 	}
-	add, err := scInputTags(q.input, "AddTags", scTagsPerProduct)
+	add, err := scInputTags(q.input, "AddTags")
 	if err != nil {
 		return nil, err
 	}
@@ -905,10 +867,6 @@ func (q *request) scArtifacts(db querier, product string) ([]scArtifact, error) 
 	return out, rows.Err()
 }
 
-func (q *request) scFirstArtifact(db querier, product string) (scArtifact, error) {
-	return scScanArtifact(db.QueryRow("SELECT "+scArtifactColumns+" FROM aws_sc_artifacts WHERE region=? AND product=? ORDER BY seq LIMIT 1", q.region, product))
-}
-
 // scArtifactOf resolves an artifact of a product by ID or by a unique name.
 func (q *request) scArtifactOf(db querier, product, id, name string) (scArtifact, error) {
 	all, err := q.scArtifacts(db, product)
@@ -940,10 +898,7 @@ func (q *request) scCreateArtifact() (map[string]any, error) {
 	if err := q.authorize(q.scProductARN(product)); err != nil {
 		return nil, err
 	}
-	id, err := newID("alnum:13:pa-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := scID("pa-")
 	fp := fingerprint(q.input, "IdempotencyToken")
 	var a scArtifact
 	err = q.commit(func(tx *sql.Tx) error {

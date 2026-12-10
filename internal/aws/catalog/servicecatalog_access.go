@@ -180,11 +180,7 @@ func (q *request) scProductAssociation() (map[string]any, error) {
 		if n >= scProductsPerPortfolio {
 			return Failure("LimitExceededException", "At most 150 products are associated with a portfolio.")
 		}
-		pathID, err := newID("alnum:13:lpv3-", "")
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(q.ctx, "INSERT INTO aws_sc_portfolio_products(region,portfolio,product,path_id) VALUES(?,?,?,?)", q.region, r.ARN, product, pathID)
+		_, err = tx.ExecContext(q.ctx, "INSERT INTO aws_sc_portfolio_products(region,portfolio,product,path_id) VALUES(?,?,?,?)", q.region, r.ARN, product, scID("lpv3-"))
 		return err
 	})
 }

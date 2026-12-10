@@ -9546,6 +9546,7 @@ REQUIRED_SOURCE_SCOPES['ServiceCatalogProvisioning'] = {
     'internal/aws/catalog/servicecatalog_provision.go',
     'internal/aws/catalog/servicecatalog_test.go',
     'internal/aws/catalog/servicecatalog_boundaries_test.go',
+    'internal/aws/catalog/servicecatalog_edges_test.go',
     'internal/aws/catalog/services_management.go',
     'internal/aws/catalog/models/servicecatalog.json',
     'internal/aws/catalog/selection.json',

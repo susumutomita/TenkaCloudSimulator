@@ -203,15 +203,15 @@ func scStackFailure(err error) map[string]string {
 	return map[string]string{"Code": "InternalFailure", "Description": "The local CloudFormation engine failed to complete the stack request."}
 }
 
-func (q *request) scSnapshot() (func(action, resource string) string, error) {
-	if q.e.cfg.AuthorizeSnapshot == nil {
-		return nil, errors.New("service catalog provisioning requires a policy snapshot")
+// scStacks returns the CloudFormation bridge and the caller's policy
+// snapshot, or refuses on a provider that has neither.
+func (q *request) scStacks() (*ServiceCatalogStacks, func(action, resource string) string, error) {
+	stacks := q.e.cfg.ServiceCatalogStacks
+	if stacks == nil || stacks.Create == nil || stacks.Delete == nil || q.e.cfg.AuthorizeSnapshot == nil {
+		return nil, nil, Failure("InvalidParametersException", "This provider has no local CloudFormation engine for provisioned products.")
 	}
 	decide, err := q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
-	if err == nil && decide == nil {
-		err = errors.New("service catalog provisioning received an empty policy snapshot")
-	}
-	return decide, err
+	return stacks, decide, err
 }
 
 func (q *request) scProvision() (map[string]any, error) {
@@ -241,15 +241,11 @@ func (q *request) scProvision() (map[string]any, error) {
 		}
 		parameters[key] = scString(object, "Value")
 	}
-	tags, err := scInputTags(q.input, "Tags", 50)
+	tags, err := scInputTags(q.input, "Tags")
 	if err != nil {
 		return nil, err
 	}
-	stacks := q.e.cfg.ServiceCatalogStacks
-	if stacks == nil || stacks.Create == nil {
-		return nil, Failure("InvalidParametersException", "This provider has no local CloudFormation engine to provision products.")
-	}
-	decide, err := q.scSnapshot()
+	stacks, decide, err := q.scStacks()
 	if err != nil {
 		return nil, err
 	}
@@ -259,14 +255,7 @@ func (q *request) scProvision() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ppID, err := newID("alnum:13:pp-", "")
-	if err != nil {
-		return nil, err
-	}
-	recordID, err := newID("alnum:13:rec-", "")
-	if err != nil {
-		return nil, err
-	}
+	ppID, recordID := scID("pp-"), scID("rec-")
 	token, name := scString(q.input, "ProvisionToken"), scString(q.input, "ProvisionedProductName")
 	fp := fingerprint(q.input, "ProvisionToken")
 	now := q.now().UnixMilli()
@@ -375,46 +364,39 @@ func (q *request) scTerminate() (map[string]any, error) {
 	}
 	retain, _ := q.input["RetainPhysicalResources"].(bool)
 	ignore, _ := q.input["IgnoreErrors"].(bool)
-	stacks := q.e.cfg.ServiceCatalogStacks
+	var stacks *ServiceCatalogStacks
 	var decide func(string, string) string
 	if !retain {
-		if stacks == nil || stacks.Delete == nil {
-			return nil, Failure("InvalidParametersException", "This provider has no local CloudFormation engine to delete stacks.")
-		}
 		var err error
-		if decide, err = q.scSnapshot(); err != nil {
+		if stacks, decide, err = q.scStacks(); err != nil {
 			return nil, err
 		}
 	}
-	recordID, err := newID("alnum:13:rec-", "")
-	if err != nil {
-		return nil, err
-	}
+	recordID := scID("rec-")
 	now := q.now().UnixMilli()
 	var record scRecord
-	pp, err := q.scFindProvisioned(q.e.store.db, scString(q.input, "ProvisionedProductId"), scString(q.input, "ProvisionedProductName"))
-	if err != nil {
-		return nil, err
-	}
-	key := q.scInflightKey(pp.ID)
-	if _, running := q.scInflight().ids.LoadOrStore(key, true); running {
-		return nil, Failure("InvalidParametersException", "The provisioned product is UNDER_CHANGE; wait for the running request to finish.")
-	}
-	defer q.scInflight().ids.Delete(key)
-	err = q.commit(func(tx *sql.Tx) error {
-		current, err := q.scFindProvisioned(tx, pp.ID, "")
-		if err != nil {
+	var pp scProvisioned
+	var key string
+	// The provisioned product is resolved and claimed inside the reserving
+	// transaction, so a concurrent request cannot replace it in between.
+	err := q.commit(func(tx *sql.Tx) error {
+		var err error
+		if pp, err = q.scFindProvisioned(tx, scString(q.input, "ProvisionedProductId"), scString(q.input, "ProvisionedProductName")); err != nil {
 			return err
 		}
-		if current.Seq != pp.Seq {
-			return scNotFound("The provisioned product")
+		key = q.scInflightKey(pp.ID)
+		if _, running := q.scInflight().ids.LoadOrStore(key, true); running {
+			key = ""
+			return Failure("InvalidParametersException", "The provisioned product is UNDER_CHANGE; wait for the running request to finish.")
 		}
-		pp = current
 		if err := q.scInsertRecord(tx, scRecord{ID: recordID, Type: "TERMINATE_PROVISIONED_PRODUCT", Status: "IN_PROGRESS", PP: pp.ID, PPName: pp.Name, Product: pp.Product, Artifact: pp.Artifact, Path: pp.Path, Tags: pp.Tags, Created: now}); err != nil {
 			return err
 		}
 		return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_sc_provisioned SET status='UNDER_CHANGE',status_message='',last_record=?,last_provisioning_record=? WHERE seq=?", recordID, recordID, pp.Seq))
 	})
+	if key != "" {
+		defer q.scInflight().ids.Delete(key)
+	}
 	if err != nil {
 		return nil, err
 	}

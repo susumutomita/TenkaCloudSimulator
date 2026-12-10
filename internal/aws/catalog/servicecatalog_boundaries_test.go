@@ -312,6 +312,9 @@ func TestServiceCatalogPagination(t *testing.T) {
 	if len(scAt(t, lp2.body, "LaunchPathSummaries").([]any)) != 1 || lp2.body["NextPageToken"] != nil || scText(t, scAt(t, lp2.body, "LaunchPathSummaries").([]any)[0], "Name") != "B" {
 		t.Fatalf("launch path pages %s %s", lp.raw, lp2.raw)
 	}
+	// A token of one operation does not continue another.
+	scWant(t, h.sc("ListPortfoliosForProduct", map[string]any{"ProductId": product, "PageToken": lp.body["NextPageToken"]}), 400, "InvalidParametersException")
+	scWant(t, h.scAs("us-east-1", "alice", "ListLaunchPaths", map[string]any{"ProductId": product, "PageToken": pf["NextPageToken"]}), 400, "InvalidParametersException")
 	path := scText(t, scAt(t, lp.body, "LaunchPathSummaries").([]any)[0], "Id")
 	for i := 0; i < 3; i++ {
 		h.scAs("us-east-1", "alice", "ProvisionProduct", map[string]any{"ProductId": product, "ProvisioningArtifactId": artifact, "PathId": path, "ProvisionedProductName": fmt.Sprintf("w%d", i), "ProvisionToken": fmt.Sprintf("w%d", i)})
