@@ -37766,12 +37766,12 @@
       "format": "esm"
     },
     "src/launch-wizard.mjs": {
-      "bytes": 5268,
+      "bytes": 6300,
       "imports": [],
       "format": "esm"
     },
     "src/launch-wizard.jsx": {
-      "bytes": 15007,
+      "bytes": 15528,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46922,10 +46922,10 @@
           "bytesInOutput": 1463
         },
         "src/launch-wizard.jsx": {
-          "bytesInOutput": 11609
+          "bytesInOutput": 11858
         },
         "src/launch-wizard.mjs": {
-          "bytesInOutput": 2641
+          "bytesInOutput": 2877
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -47321,7 +47321,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3711543
+      "bytes": 3712028
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

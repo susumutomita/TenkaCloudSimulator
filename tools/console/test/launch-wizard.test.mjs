@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectPages, deploymentRows, dryRunPassed, errorCode, eventRows, fieldRows, formatTime, hasNext, latestLoader, lwCall, lwPanel, pageRequest,
+import {collectPages, deploymentRows, dryRunPassed, errorCode, loadLatest, selectionAfterPage, eventRows, fieldRows, formatTime, hasNext, latestLoader, lwCall, lwPanel, pageRequest,
   parseBody, parseSpecifications, pathFor, statusType, storeNextToken, validDeploymentName} from '../src/launch-wizard.mjs';
 
 function fakeResponse(status, text, errorType) {
@@ -117,4 +117,32 @@ test('a dry run passes when the refusal is DryRunOperation, from the shared requ
   assert.equal(dryRunPassed(Object.assign(Error('400: no'), {code: 'UnauthorizedOperation'})), false);
   assert.equal(dryRunPassed(Error('400: The request would have succeeded')), false);
   assert.equal(errorCode(Error('ValidationException: bad')), 'ValidationException');
+});
+
+test('a deployment selection is cleared on another page and kept on a reload of the same page only while listed', () => {
+  const page = [{id: 'a'}, {id: 'b'}];
+  assert.equal(selectionAfterPage('a', page, true), 'a');
+  assert.equal(selectionAfterPage('a', page, false), null);
+  assert.equal(selectionAfterPage('a', [{id: 'a'}], false), null);
+  assert.equal(selectionAfterPage('gone', page, true), null);
+  assert.equal(selectionAfterPage(null, page, true), null);
+});
+
+test('the events table is loading while its request is in flight and an older load that resolves last changes nothing', async () => {
+  const loader = latestLoader();
+  const log = [];
+  const handlers = name => ({start: () => log.push(name + ':loading'), result: v => log.push(name + ':' + v),
+    failure: e => log.push(name + ':error ' + e.message), done: () => log.push(name + ':done')});
+  let releaseOld, oldSignal;
+  const old = loadLatest(loader, signal => { oldSignal = signal; return new Promise(resolve => { releaseOld = resolve; }); }, handlers('old'));
+  assert.deepEqual(log, ['old:loading']);
+  const fresh = loadLatest(loader, async () => 'new events', handlers('new'));
+  await fresh;
+  assert.equal(oldSignal.aborted, true);
+  releaseOld('old events');
+  await old;
+  assert.deepEqual(log, ['old:loading', 'new:loading', 'new:new events', 'new:done']);
+  log.length = 0;
+  await loadLatest(loader, async () => { throw Error('denied'); }, handlers('failed'));
+  assert.deepEqual(log, ['failed:loading', 'failed:error denied', 'failed:done']);
 });

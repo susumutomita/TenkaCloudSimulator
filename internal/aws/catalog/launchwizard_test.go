@@ -862,3 +862,63 @@ func TestLaunchWizardConcurrentTagAndDeleteNeverAnswerInternalErrors(t *testing.
 		t.Fatal("the delete did not remove the deployment")
 	}
 }
+
+// The model's TagKey pattern ^(?!aws:)[a-zA-Z+-=._:/]+$ applies to every tag
+// key a request carries, not only to the aws: prefix.
+func TestLaunchWizardTagKeysFollowTheModelPattern(t *testing.T) {
+	h := lwHarness(t)
+	id := str(h.lwCreate("tagged", map[string]any{"tags": map[string]any{"keep": "v"}}).body["deploymentId"])
+	arn := "arn:aws:launchwizard:us-east-1:000000000000:deployment/" + id
+	for _, key := range []string{"has space", "k@x", "a!b", "日本", "aws:x", "tab\tkey", "a>b"} {
+		t.Run(key, func(t *testing.T) {
+			r := h.lwCreate("bad", map[string]any{"tags": map[string]any{key: "v"}})
+			expect(t, r, 400, "ValidationException")
+			expect(t, h.lwIn("us-east-1", "POST", lwTagPath(arn), map[string]any{"tags": map[string]any{key: "v"}}), 400, "ValidationException")
+			expect(t, h.lwIn("us-east-1", "DELETE", lwTagPath(arn)+"?tagKeys="+url.QueryEscape(key), nil), 400, "ValidationException")
+			if lwCount(t, h, "aws_lw_deployments") != 1 {
+				t.Fatal("a refused tag key created a deployment")
+			}
+			tags := h.lwIn("us-east-1", "GET", lwTagPath(arn), nil).body["tags"].(map[string]any)
+			if len(tags) != 1 || tags["keep"] != "v" {
+				t.Fatalf("a refused tag key changed the tags: %v", tags)
+			}
+		})
+	}
+	// Every character of the class, including the +-= range, is accepted.
+	for _, key := range []string{"Team", "a+b", "a-b", "a=b", "a.b", "a_b", "a:b", "a/b", "a,b", "a1", "<x;"} {
+		expect(t, h.lwIn("us-east-1", "POST", lwTagPath(arn), map[string]any{"tags": map[string]any{key: "v"}}), 200, "")
+		expect(t, h.lwIn("us-east-1", "DELETE", lwTagPath(arn)+"?tagKeys="+url.QueryEscape(key), nil), 200, "")
+	}
+	expect(t, h.lwCreate("good", map[string]any{"tags": map[string]any{"cost-center/a": "v"}}), 200, "")
+}
+
+// A denied caller cannot learn whether a deployment's events or a workload or
+// pattern exist: authorization precedes each lookup.
+func TestLaunchWizardDenialPrecedesEveryLookup(t *testing.T) {
+	h := lwHarness(t)
+	for _, c := range []struct {
+		op    string
+		input map[string]any
+	}{
+		{"ListDeploymentEvents", map[string]any{"deploymentId": "missing-1"}},
+		{"GetWorkload", map[string]any{"workloadName": "Missing"}},
+		{"ListWorkloadDeploymentPatterns", map[string]any{"workloadName": "Missing"}},
+		{"GetWorkloadDeploymentPattern", map[string]any{"workloadName": "Missing", "deploymentPatternName": "Single"}},
+		{"GetWorkloadDeploymentPattern", map[string]any{"workloadName": "LocalApp", "deploymentPatternName": "Missing"}},
+		{"CreateDeployment", map[string]any{"workloadName": "Missing", "deploymentPatternName": "Single", "name": "n", "specifications": lwValidSpecs()}},
+	} {
+		for _, decision := range []string{"explicit-deny", "implicitDeny"} {
+			t.Run(decision+"/"+c.op, func(t *testing.T) {
+				lwDecisions(h, func(action, _ string) string {
+					if action == "launchwizard:"+c.op {
+						return decision
+					}
+					return "allowed"
+				})
+				expect(t, h.lw(c.op, c.input), 403, "AccessDeniedException")
+				lwDecisions(h, func(string, string) string { return "allowed" })
+				expect(t, h.lw(c.op, c.input), 404, "ResourceNotFoundException")
+			})
+		}
+	}
+}

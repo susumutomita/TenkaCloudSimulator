@@ -133,3 +133,28 @@ export function latestLoader() {
     },
   };
 }
+
+// A deployment selection belongs to the page it was made on: moving to another
+// page clears it, and a reload of the same page keeps it only while the
+// deployment is still listed. Delete therefore never targets a row that is not
+// on screen.
+export function selectionAfterPage(selected, rows, samePage) {
+  return samePage && selected && rows.some(row => row.id === selected) ? selected : null;
+}
+
+// loadLatest runs one load of a section through its latestLoader. It reports
+// loading at once and, only while this load is still the latest, its result or
+// failure and then the end of loading, so a slow table shows "Loading" instead
+// of "empty" and an older load that resolves last changes nothing.
+export async function loadLatest(loader, work, {start, result, failure, done}) {
+  const load = loader.start();
+  start();
+  try {
+    const value = await work(load.signal);
+    if (load.latest()) result(value);
+  } catch (error) {
+    if (load.latest()) failure(error);
+  } finally {
+    if (load.latest()) done();
+  }
+}

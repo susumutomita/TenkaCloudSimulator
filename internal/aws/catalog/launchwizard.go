@@ -53,6 +53,8 @@ const (
 
 var (
 	lwDeploymentID = regexp.MustCompile(`^[a-zA-Z0-9-]{2,128}$`)
+	// The character class of the model's TagKey pattern without its lookahead.
+	lwTagKey = regexp.MustCompile(`^[a-zA-Z+-=._:/]+$`)
 	// Model enum DeploymentStatus; the simulator stores only FAILED.
 	lwDeploymentStatuses = []string{"COMPLETED", "CREATING", "DELETE_IN_PROGRESS", "DELETE_INITIATING", "DELETE_FAILED", "DELETED", "FAILED", "IN_PROGRESS", "VALIDATING"}
 	lwEventStatuses      = []string{"CANCELED", "CANCELING", "COMPLETED", "CREATED", "FAILED", "IN_PROGRESS", "PENDING", "TIMED_OUT"}
@@ -85,8 +87,8 @@ var launchWizard = &Service{
 		"CreateDeployment validates the specifications against the selected pattern of the operator file and records the deployment, but never provisions anything: no EC2 instance, CloudFormation stack, resource group or software installation is made. A valid request stores the deployment with status FAILED and two events, SpecificationValidation (COMPLETED) and ResourceProvisioning (FAILED, with the reason that the simulator does not provision Launch Wizard workloads). The statuses COMPLETED, CREATING, IN_PROGRESS, VALIDATING and the DELETE_ statuses are never stored, resourceGroup is never reported, and the event names are the simulator's own because AWS documents none.",
 		"Specification checks (the simulator's reading of the model and the Launch Wizard for SAP guide): every specification name must be a field of the pattern, a field with allowedValues takes only those values, and a field whose required is Yes must be present when all of its conditionals hold (Equal: the named field carries the value; NotEqual: it is absent or carries another value). The meaning of conditionals and the values of required are not documented by AWS; the file uses Yes and No. A workload or pattern whose status is not ACTIVE is refused with ValidationException. Content inside stringified JSON values is not checked, as the SAP guide says the dry run does not check it either. Specifications are stored and returned by GetDeployment as given (passwords included); whether AWS masks them is not verified.",
 		"dryRun follows the API reference: after authorization and the same validation it answers DryRunOperation and stores nothing; a caller denied CreateDeployment (or TagResource for a tagged request) receives UnauthorizedOperation. Both answer HTTP 400, as the simulator's Migration Hub dry run does; the AWS status codes of these two errors are not documented.",
-		"DeleteDeployment removes the deployment and its events at once, because nothing was provisioned to clean up, and answers status DELETED; GetDeployment then answers ResourceNotFoundException. Deleted deployments are not retained, so deletedAt is never reported and a DEPLOYMENT_STATUS filter of DELETED matches nothing. The Active deployments quota of 75 per Region (endpoints and quotas page) is counted inside the write transaction and answers ResourceLimitException; the Deployments quota of 300 cannot be reached because deleted deployments are removed, and the In-progress deployments quota of 10 cannot be reached because no deployment is ever in progress. Deployment names need not be unique (no rule is documented). Deployment IDs are UUIDs (the AWS format is not documented).",
-		"ListDeployments filters WORKLOAD_NAME and DEPLOYMENT_STATUS: values of one filter are joined with OR as documented, several filters with AND (the simulator's choice), a filter without a name is refused with ValidationException and one without values matches nothing. List operations default to 100 items per page (no default is documented) and their nextToken is bound to the operation, Region and filters. Tags: at most 200 per deployment (the model's map limit applied to the stored total, answering ValidationException) and tag keys beginning with aws: are refused.",
+		"DeleteDeployment removes the deployment and its events at once, because nothing was provisioned to clean up, and answers status DELETED; GetDeployment then answers ResourceNotFoundException. This differs from AWS: AWS keeps a deleted deployment with status DELETED and counts it toward the Deployments quota of 300, whereas the simulator does not retain deleted deployments, so deletedAt is never reported, a DEPLOYMENT_STATUS filter of DELETED matches nothing and the Deployments quota of 300 cannot be reached. The Active deployments quota of 75 per Region (deployments with a status other than DELETED, endpoints and quotas page) is counted inside the write transaction and answers ResourceLimitException; and the In-progress deployments quota of 10 cannot be reached because no deployment is ever in progress. Deployment names need not be unique (no rule is documented). Deployment IDs are UUIDs (the AWS format is not documented).",
+		"ListDeployments filters WORKLOAD_NAME and DEPLOYMENT_STATUS: values of one filter are joined with OR as documented, several filters with AND (the simulator's choice), a filter without a name is refused with ValidationException and one without values matches nothing. List operations default to 100 items per page (no default is documented) and their nextToken is bound to the operation, Region and filters. Tags: at most 200 per deployment (the model's map limit applied to the stored total, answering ValidationException) and tag keys must match the model's TagKey pattern ^(?!aws:)[a-zA-Z+-=._:/]+$ (its character class and the aws: refusal are applied separately because the engine cannot compile the lookahead), answering ValidationException.",
 		"IAM actions follow the service authorization reference: CreateDeployment, DeleteDeployment, GetDeployment, TagResource, UntagResource and ListTagsForResource are checked on the deployment ARN (arn:aws:launchwizard:<region>:<account>:deployment/<id>); a CreateDeployment that carries tags is also checked for launchwizard:TagResource on the new deployment. ListDeployments, ListDeploymentEvents and the four workload operations have no resource type and are checked on *. Authorization comes before any lookup. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. Deployments are kept per Region in the team's SQLite database and survive a restart; start-up writes no row. GetDeploymentPatternVersion, ListDeploymentPatternVersions and UpdateDeployment are absent from the pinned model and are not served.",
 	},
 }
@@ -185,10 +187,15 @@ func lwInputMap(value any) map[string]string {
 	return out
 }
 
-// lwTagKeys refuses the reserved aws: prefix, which the model's TagKey pattern
-// excludes with a lookahead that RE2 cannot express.
+// lwTagKeys applies the model's TagKey pattern ^(?!aws:)[a-zA-Z+-=._:/]+$.
+// The engine cannot compile its lookahead and so drops the whole pattern;
+// both halves are applied here: the character class (as written, +-= is the
+// range from + to =) and the refusal of the reserved aws: prefix.
 func lwTagKeys(keys []string) error {
 	for _, key := range keys {
+		if !lwTagKey.MatchString(key) {
+			return invalid("Tag key %q must match [a-zA-Z+-=._:/]+.", key)
+		}
 		if strings.HasPrefix(key, "aws:") {
 			return invalid("Tag keys beginning with aws: are reserved.")
 		}

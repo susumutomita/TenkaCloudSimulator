@@ -13,8 +13,8 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {collectPages, deploymentRows, dryRunPassed, eventRows, fieldRows, formatTime, hasNext, latestLoader, lwCall, pageRequest,
-  parseSpecifications, statusType, storeNextToken, validDeploymentName} from './launch-wizard.mjs';
+import {collectPages, deploymentRows, dryRunPassed, eventRows, fieldRows, formatTime, hasNext, latestLoader, loadLatest, lwCall, pageRequest,
+  parseSpecifications, selectionAfterPage, statusType, storeNextToken, validDeploymentName} from './launch-wizard.mjs';
 
 const PAGE = 10;
 
@@ -42,11 +42,13 @@ export default function LaunchWizard({region,request,onPending}) {
   const [rows,setRows] = useState([]);
   const [tokens,setTokens] = useState([]);
   const [index,setIndex] = useState(0);
+  const shownPage = useRef(0);
   const [listError,setListError] = useState(null);
   const [listing,setListing] = useState(true);
   const [selected,setSelected] = useState(null);
   const [events,setEvents] = useState([]);
   const [eventsError,setEventsError] = useState(null);
+  const [eventsLoading,setEventsLoading] = useState(false);
   const [deleteFeedback,setDeleteFeedback] = useState(null);
   const [confirm,setConfirm] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -89,7 +91,11 @@ export default function LaunchWizard({region,request,onPending}) {
     try {
       const result = await call('ListDeployments',pageRequest(list,page,PAGE),load.signal);
       if(!load.latest()) return;
-      setRows(deploymentRows(result));setIndex(page);setTokens(storeNextToken(list,page,result.nextToken));
+      const listed = deploymentRows(result);
+      setRows(listed);setTokens(storeNextToken(list,page,result.nextToken));
+      const samePage = shownPage.current===page;
+      shownPage.current = page;setIndex(page);
+      setSelected(selected=>selectionAfterPage(selected,listed,samePage));
     } catch(error) {if(load.latest()&&alive.current) setListError(error.message);}
     finally {if(load.latest()&&alive.current) setListing(false);}
   },[call]);
@@ -98,11 +104,13 @@ export default function LaunchWizard({region,request,onPending}) {
   // A new deployment selection drops the old events before loading its own.
   useEffect(()=>{
     setEvents([]);setEventsError(null);
-    if(!selected) {loaders.current.events.cancel();return;}
-    const load = loaders.current.events.start();
-    collectPages(token=>call('ListDeploymentEvents',{deploymentId:selected,...(token?{nextToken:token}:{})},load.signal),r=>r.deploymentEvents)
-      .then(all=>{if(load.latest()) setEvents(eventRows(all.items));})
-      .catch(error=>{if(load.latest()&&alive.current) setEventsError(error.message);});
+    if(!selected) {loaders.current.events.cancel();setEventsLoading(false);return;}
+    loadLatest(loaders.current.events,
+      signal=>collectPages(token=>call('ListDeploymentEvents',{deploymentId:selected,...(token?{nextToken:token}:{})},signal),r=>r.deploymentEvents),
+      {start:()=>setEventsLoading(true),
+       result:all=>{if(alive.current) setEvents(eventRows(all.items));},
+       failure:error=>{if(alive.current) setEventsError(error.message);},
+       done:()=>{if(alive.current) setEventsLoading(false);}});
   },[call,selected]);
 
   async function write(action,setFeedback) {
@@ -176,7 +184,7 @@ export default function LaunchWizard({region,request,onPending}) {
             <Button iconName="refresh" disabled={busy} onClick={()=>loadDeployments(0,[])}>{t('Refresh','更新')}</Button>
             <Button disabled={busy||listing||index===0} onClick={()=>loadDeployments(index-1,tokens)}>{t('Previous','前へ')}</Button>
             <Button disabled={busy||listing||!hasNext(tokens,index)} onClick={()=>loadDeployments(index+1,tokens)}>{t('Next','次へ')}</Button>
-            <Button disabled={busy||!selected} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button></SpaceBetween>}>{t('Deployments','デプロイ')}</Header>}
+            <Button disabled={busy||listing||!selected} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button></SpaceBetween>}>{t('Deployments','デプロイ')}</Header>}
           empty={<Box textAlign="center">{t('No deployments','デプロイがありません')}</Box>}
           columnDefinitions={[{id:'name',header:t('Name','名前'),cell:d=>d.name,minWidth:140},{id:'workload',header:t('Workload','ワークロード'),cell:d=>d.workloadName,minWidth:120},
             {id:'pattern',header:t('Pattern','パターン'),cell:d=>d.patternName,minWidth:120},
@@ -184,7 +192,7 @@ export default function LaunchWizard({region,request,onPending}) {
             {id:'created',header:t('Created','作成日時'),cell:d=>formatTime(d.createdAt),minWidth:200},{id:'id',header:'ID',cell:d=>d.id,minWidth:280}]}/>
         {deleteFeedback&&<Alert type={deleteFeedback.type}>{deleteFeedback.message}</Alert>}
         {eventsError&&<Alert type="error">{eventsError}</Alert>}
-        {selected&&<Table variant="embedded" items={events} trackBy="key" header={<Header counter={'('+events.length+')'}>{t('Events','イベント')}</Header>}
+        {selected&&<Table variant="embedded" loading={eventsLoading} loadingText={t('Loading events','イベントを読み込み中')} items={events} trackBy="key" header={<Header counter={'('+events.length+')'}>{t('Events','イベント')}</Header>}
           empty={<Box textAlign="center">{t('No events','イベントがありません')}</Box>}
           columnDefinitions={[{id:'name',header:t('Event','イベント'),cell:e=>e.name,minWidth:180},
             {id:'status',header:t('Status','ステータス'),cell:e=><StatusIndicator type={statusType(e.status)}>{e.status}</StatusIndicator>,minWidth:120},
