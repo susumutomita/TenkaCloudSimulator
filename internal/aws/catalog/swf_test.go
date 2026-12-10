@@ -969,39 +969,55 @@ func swfRealPolicy(t *testing.T, h *harness, statements ...map[string]any) {
 	}
 }
 
-func TestSWFGrantsOnlyWhenBothDomainARNFormsAreAllowed(t *testing.T) {
+func TestSWFDomainARNForms(t *testing.T) {
 	h := swfHarness(t)
 	swfSetup(h, "1")
 	h.swfIn("ap-northeast-1", "RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "1"})
 	allow := func(resource ...string) map[string]any {
 		return map[string]any{"Effect": "Allow", "Action": "swf:*", "Resource": resource}
 	}
-	regionless, us, ap := "arn:aws:swf::000000000000:/domain/d", "arn:aws:swf:us-east-1:000000000000:/domain/d", "arn:aws:swf:ap-northeast-1:000000000000:/domain/d"
-	swfRealPolicy(t, h, allow(regionless))
-	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
-	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
-	swfRealPolicy(t, h, allow(regionless, us))
-	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 200, "")
-	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
-	swfRealPolicy(t, h, allow(regionless, us, ap))
-	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 200, "")
-	swfRealPolicy(t, h, allow("*"))
-	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "d"}), 200, "")
-	// An explicit deny on either form wins over a wildcard allow.
 	deny := func(resource string) map[string]any {
 		return map[string]any{"Effect": "Deny", "Action": "swf:*", "Resource": resource}
 	}
-	for _, resource := range []string{regionless, us} {
-		swfRealPolicy(t, h, allow("*"), deny(resource))
-		expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
-	}
-	// ListDomains is granted by the model's own form as well.
-	swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:domain/*"))
-	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
-	swfRealPolicy(t, h, allow(regionless))
-	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 400, "OperationNotPermittedFault")
-	swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:/domain/*", "arn:aws:swf:us-east-1:000000000000:/domain/*"))
-	expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
+	regionless, us, ap := "arn:aws:swf::000000000000:/domain/d", "arn:aws:swf:us-east-1:000000000000:/domain/d", "arn:aws:swf:ap-northeast-1:000000000000:/domain/d"
+	describe := func(region string) reply { return h.swfIn(region, "DescribeDomain", m{"name": "d"}) }
+	t.Run("a Region form grants only that Region", func(t *testing.T) {
+		swfRealPolicy(t, h, allow("arn:aws:swf:us-east-1:000000000000:/domain/*"))
+		expect(t, describe("us-east-1"), 200, "")
+		expect(t, describe("ap-northeast-1"), 400, "OperationNotPermittedFault")
+	})
+	t.Run("the Region-less form grants every Region", func(t *testing.T) {
+		swfRealPolicy(t, h, allow(regionless))
+		expect(t, describe("us-east-1"), 200, "")
+		expect(t, describe("ap-northeast-1"), 200, "")
+	})
+	t.Run("an explicit deny on either form beats an allow on the other", func(t *testing.T) {
+		swfRealPolicy(t, h, allow(regionless), deny(us))
+		expect(t, describe("us-east-1"), 400, "OperationNotPermittedFault")
+		expect(t, describe("ap-northeast-1"), 200, "")
+		swfRealPolicy(t, h, allow(us), deny(regionless))
+		expect(t, describe("us-east-1"), 400, "OperationNotPermittedFault")
+		swfRealPolicy(t, h, allow("*"), deny(ap))
+		expect(t, describe("ap-northeast-1"), 400, "OperationNotPermittedFault")
+		expect(t, describe("us-east-1"), 200, "")
+	})
+	t.Run("an allow on the ARN that DescribeDomain returns grants", func(t *testing.T) {
+		swfRealPolicy(t, h, allow("*"))
+		arn := str(describe("us-east-1").body["domainInfo"].(m)["arn"])
+		swfRealPolicy(t, h, allow(arn))
+		expect(t, describe("us-east-1"), 200, "")
+		expect(t, h.swf("ListTagsForResource", m{"resourceArn": arn}), 200, "")
+	})
+	t.Run("the ListDomains form grants ListDomains only and a deny still wins", func(t *testing.T) {
+		model := "arn:aws:swf::000000000000:domain/*"
+		swfRealPolicy(t, h, allow(model))
+		expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
+		expect(t, describe("us-east-1"), 400, "OperationNotPermittedFault")
+		swfRealPolicy(t, h, allow(model), deny("arn:aws:swf::000000000000:/domain/*"))
+		expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 400, "OperationNotPermittedFault")
+		swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:/domain/*"))
+		expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
+	})
 }
 
 func TestSWFReadsOnePolicySnapshotPerRequest(t *testing.T) {
@@ -1029,7 +1045,7 @@ func TestSWFTypeLimitIsTenThousandPerKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < swfMaxTypes-1; i++ {
+	for i := 0; i < 9999; i++ {
 		if _, err := tx.Exec(`INSERT INTO swf_types(region,domain,kind,name,version,status,description,config,created_ms) VALUES('us-east-1','d','workflow',?,'1','REGISTERED','','{}',1)`, fmt.Sprint("t", i)); err != nil {
 			t.Fatal(err)
 		}
@@ -1109,4 +1125,25 @@ func TestSWFEventLimitRecordsOneTerminationAndNoLaterTask(t *testing.T) {
 			t.Fatal("an activity token for a closed execution was returned")
 		}
 	})
+}
+
+func TestSWFActivityResultAtTheEventLimitQueuesNoDecisionTask(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "5")
+	run := h.swfStart("w")
+	tok := str(h.swfDecision("dl").body["taskToken"])
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{
+		m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a"}}}})
+	act := h.swfOK("PollForActivityTask", m{"domain": "d", "taskList": m{"name": "al"}})
+	swfAtLimit(t, h, run, 24999)
+	h.swfOK("RespondActivityTaskCompleted", m{"taskToken": act.body["taskToken"], "result": "r"})
+	if n := h.swfOK("CountPendingDecisionTasks", m{"domain": "d", "taskList": m{"name": "dl"}}).body["count"].(json.Number).String(); n != "0" {
+		t.Fatalf("a terminated execution has %s decision tasks", n)
+	}
+	if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_tasks`); n != 0 {
+		t.Fatalf("%d tasks remain", n)
+	}
+	if h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["executionInfo"].(m)["closeStatus"] != "TERMINATED" {
+		t.Fatal("not terminated")
+	}
 }

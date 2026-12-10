@@ -767,7 +767,7 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		code, status = "AccessDeniedException", http.StatusBadRequest
 	}
 	// Every SWF operation models OperationNotPermittedFault for a caller without
-	// sufficient permissions. Use that fault; the shape declares no HTTP status, so a JSON client error is 400.
+	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
 	if f.kind == "denied" && b.spec.Model == "swf" {
 		code, status = "OperationNotPermittedFault", http.StatusBadRequest
 		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
