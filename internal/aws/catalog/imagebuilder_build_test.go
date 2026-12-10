@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 const ibDoc = "name: demo\nschemaVersion: 1.0\nphases:\n  - name: build\n    steps:\n      - name: hello\n        action: ExecuteBash\n        inputs:\n          commands:\n            - echo hello\n"
@@ -779,6 +781,32 @@ func TestImageBuilderUnscopedListsAreAuthorizedOnWildcard(t *testing.T) {
 		expect(t, h.ib(op, map[string]any{}), 200, "")
 		if len(h.policy.calls) != 1 || !strings.HasSuffix(h.policy.calls[0], " imagebuilder:"+op+" *") {
 			t.Fatalf("%s authorized %v, want the * resource", op, h.policy.calls)
+		}
+	}
+}
+
+// TestImageBuilderListsWithoutAResourceTypeNeedTheWildcardResource pins that
+// ListDistributionConfigurations and ListLifecyclePolicies, for which the
+// service authorization reference names no resource type, are authorized on
+// "*": a policy that allows the action only on the resource type's ARNs is
+// refused, and one that allows it on "*" succeeds.
+func TestImageBuilderListsWithoutAResourceTypeNeedTheWildcardResource(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	for op, kind := range map[string]string{"ListDistributionConfigurations": "distribution-configuration", "ListLifecyclePolicies": "lifecycle-policy"} {
+		for _, resource := range []string{"arn:aws:imagebuilder:us-east-1:000000000000:" + kind + "/*", "arn:aws:imagebuilder:*:*:" + kind + "/*", "*"} {
+			document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "imagebuilder:" + op, "Resource": resource}}})
+			policy, err := core.ParsePolicy(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.engine.cfg.Authorize = func(_ context.Context, _, action, target string) (string, error) {
+				return core.Evaluate(policy, action, target), nil
+			}
+			if resource == "*" {
+				expect(t, h.ib(op, map[string]any{}), 200, "")
+			} else {
+				expect(t, h.ib(op, map[string]any{}), 403, "AccessDeniedException")
+			}
 		}
 	}
 }
