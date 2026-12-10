@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var rePlaceholder = regexp.MustCompile(`\{[^}]*\}`)
 
 // Resource Explorer search reads the inventory of this team's simulator at
 // request time. There is no indexer: a row exists in the answer exactly when
@@ -59,7 +62,10 @@ func (a reARN) typeSegment() string {
 type reTypeEntry struct{ service, resourceType string }
 
 // reInventory derives, once, which stored kinds the search can report and the
-// resource type each one has. Not indexed: a kind whose ARN template has a
+// resource type each one has. A kind is indexed only when its ARN shape is a
+// resource ARN format of the service in the AWS service authorization
+// reference (reReferenceFormats), so settings and objects without an official
+// ARN are never listed. Not indexed: a kind whose ARN template has a
 // placeholder in the service or type position, a Singleton kind (an account
 // or Region setting, not a resource), and a child kind whose first ARN segment
 // equals its parent's, because the type would then be ambiguous.
@@ -70,7 +76,8 @@ func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 		for _, b := range e.bindings {
 			for _, res := range b.spec.Resources {
 				arn, ok := parseREARN(res.ARN)
-				if !ok || res.Singleton || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") || arn.typeSegment() == "" {
+				if !ok || res.Singleton || !reReferenceFormats[arn.service+":"+rePlaceholder.ReplaceAllString(arn.resource, "*")] ||
+					strings.HasPrefix(strings.TrimPrefix(arn.resource, "/"), arn.typeSegment()+"/{account}/") || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") || arn.typeSegment() == "" {
 					continue
 				}
 				if parent := b.spec.resource(res.Parent); res.Parent != "" && parent != nil {

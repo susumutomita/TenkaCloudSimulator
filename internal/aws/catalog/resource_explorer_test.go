@@ -589,15 +589,14 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 		}
 		types = append(types, str(entry["ResourceType"]))
 	}
-	want := []string{"codeconnections:connection", "codeconnections:host", "resource-explorer-2:index", "resource-explorer-2:view", "ssm-incidents:response-plan"}
+	want := []string{"codeconnections:connection", "resource-explorer-2:index", "resource-explorer-2:view", "ssm-incidents:response-plan"}
 	if !slices.Equal(types, want) || !slices.IsSorted(types) {
 		t.Fatalf("types %v", types)
 	}
-	page := h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"MaxResults": 2})
-	rest := h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"MaxResults": 2, "NextToken": page.body["NextToken"]})
-	end := h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"MaxResults": 2, "NextToken": rest.body["NextToken"]})
-	if len(page.body["ResourceTypes"].([]any)) != 2 || len(rest.body["ResourceTypes"].([]any)) != 2 || len(end.body["ResourceTypes"].([]any)) != 1 || end.body["NextToken"] != nil {
-		t.Fatalf("paging %v %v %v", page.body, rest.body, end.body)
+	page := h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"MaxResults": 3})
+	rest := h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"MaxResults": 3, "NextToken": page.body["NextToken"]})
+	if len(page.body["ResourceTypes"].([]any)) != 3 || len(rest.body["ResourceTypes"].([]any)) != 1 || rest.body["NextToken"] != nil {
+		t.Fatalf("paging %v %v", page.body, rest.body)
 	}
 	expect(t, h.explorer("us-east-1", "ListSupportedResourceTypes", map[string]any{"NextToken": "bad"}), 400, "ValidationException")
 	expect(t, h.explorer("ap-northeast-1", "ListSupportedResourceTypes", map[string]any{"NextToken": page.body["NextToken"]}), 400, "ValidationException")
@@ -630,12 +629,36 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 			}
 		}
 	}
+	// Objects without an official resource ARN are not indexed either, and every
+	// indexed shape comes from the service authorization reference.
+	for _, unlisted := range []string{"account:account", "lakeformation:lftag", "inspector2:owner"} {
+		if listed[unlisted] {
+			t.Errorf("%s is not a resource type of the service reference", unlisted)
+		}
+	}
+	for key, id := range kinds {
+		var shape string
+		for _, b := range full.engine.bindings {
+			for _, res := range b.spec.Resources {
+				if b.spec.Model == key[0] && res.Kind == key[1] {
+					a, _ := parseREARN(res.ARN)
+					shape = a.service + ":" + rePlaceholder.ReplaceAllString(a.resource, "*")
+				}
+			}
+		}
+		if !reReferenceFormats[shape] {
+			t.Errorf("%s (%s) is indexed without a reference ARN format", id, key)
+		}
+	}
 	if _, ok := kinds[[2]string{"keyspaces", "table"}]; ok {
 		t.Error("a keyspaces table would be reported with its keyspace's type")
 	}
 	_, view := full.indexAndView("us-east-1", "all", "")
 	inject(t, full.db, `INSERT INTO aws_catalog_resources VALUES('acm','us-east-1','accountConfiguration','','default','default','arn:aws:acm:us-east-1:000000000000:account-configuration','{}','{}',9000,1)`)
-	for _, got := range arns(t, full.explorer("us-east-1", "Search", map[string]any{"QueryString": "service:acm", "ViewArn": view})) {
+	inject(t, full.db,
+		`INSERT INTO aws_catalog_resources VALUES('account','us-east-1','alternateContact','','BILLING','BILLING','arn:aws:account::000000000000:account/alternate-contact/BILLING','{}','{}',9001,1)`,
+		`INSERT INTO aws_catalog_resources VALUES('lakeformation','us-east-1','lfTag','','env','env','arn:aws:lakeformation:us-east-1:000000000000:lftag/env','{}','{}',9002,1)`)
+	for _, got := range arns(t, full.explorer("us-east-1", "Search", map[string]any{"QueryString": "service:acm,account,lakeformation", "ViewArn": view})) {
 		t.Errorf("a setting was listed as a resource: %s", got)
 	}
 }
