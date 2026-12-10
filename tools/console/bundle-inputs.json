@@ -40748,7 +40748,7 @@
       "format": "esm"
     },
     "src/comprehendmedical-jobs.mjs": {
-      "bytes": 6790,
+      "bytes": 6984,
       "imports": [],
       "format": "esm"
     },
@@ -48837,7 +48837,7 @@
           "bytesInOutput": 6281
         },
         "src/comprehendmedical-jobs.mjs": {
-          "bytesInOutput": 3888
+          "bytesInOutput": 3952
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12274
@@ -49116,7 +49116,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912106
+      "bytes": 3912170
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

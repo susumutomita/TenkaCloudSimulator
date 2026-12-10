@@ -309,6 +309,72 @@ func TestComprehendMedicalClientRequestTokenReplays(t *testing.T) {
 	}
 }
 
+// A job started without ClientRequestToken stores no token. The text
+// "generated-<JobId>" matches the model's token pattern, so a client can send
+// it: it must be an unused token, not the key of the tokenless job.
+func TestComprehendMedicalStartWithoutATokenStoresNoTokenAClientCanSend(t *testing.T) {
+	m := newMedicalTest(t)
+	first := m.start("PHIDetection", nil)
+	if claimed := m.start("PHIDetection", map[string]any{"ClientRequestToken": "generated-" + first}); claimed == first {
+		t.Fatalf("the client token generated-%s returned the job started without a token", first)
+	}
+	second := m.start("PHIDetection", nil)
+	r := m.call("StartPHIDetectionJob", medicalStart(map[string]any{"ClientRequestToken": "generated-" + second, "JobName": "other"}))
+	expect(t, r, 200, "")
+	if id := str(r.body["JobId"]); id == first || id == second {
+		t.Fatalf("an unused client token returned an existing job %s", id)
+	}
+	if m.jobs() != 4 {
+		t.Fatalf("stored %d jobs, want 4", m.jobs())
+	}
+	var tokenless int
+	if err := m.db.QueryRow("SELECT count(*) FROM aws_comprehendmedical_jobs WHERE token IS NULL AND job_id IN (?,?)", first, second).Scan(&tokenless); err != nil {
+		t.Fatal(err)
+	}
+	if tokenless != 2 {
+		t.Fatalf("%d of the 2 jobs started without a token store none", tokenless)
+	}
+	// The supplied tokens still replay.
+	if again := m.start("PHIDetection", map[string]any{"ClientRequestToken": "generated-" + second, "JobName": "other"}); again != str(r.body["JobId"]) {
+		t.Fatalf("a replay started %s, want %s", again, str(r.body["JobId"]))
+	}
+}
+
+// A denied List is refused before its NextToken is looked at.
+func TestComprehendMedicalDeniedListDoesNotJudgeItsToken(t *testing.T) {
+	m := newMedicalTest(t)
+	m.start("PHIDetection", nil)
+	m.start("PHIDetection", nil)
+	token := str(m.call("ListPHIDetectionJobs", map[string]any{"MaxResults": 1}).body["NextToken"])
+	if token == "" {
+		t.Fatal("the first page carried no NextToken")
+	}
+	m.policy.deny["comprehendmedical:ListPHIDetectionJobs"] = true
+	for _, sent := range []string{"not-a-token", token} {
+		expect(t, m.call("ListPHIDetectionJobs", map[string]any{"NextToken": sent}), 403, "AccessDeniedException")
+	}
+	delete(m.policy.deny, "comprehendmedical:ListPHIDetectionJobs")
+	expect(t, m.call("ListPHIDetectionJobs", map[string]any{"NextToken": "not-a-token"}), 400, "InvalidRequestException")
+	expect(t, m.call("ListPHIDetectionJobs", map[string]any{"NextToken": token}), 200, "")
+}
+
+// DataAccessRoleArn is authorized as iam:PassRole and recorded, and nothing
+// else: a role of another account, which no store of this account holds,
+// starts a job.
+func TestComprehendMedicalRoleIsRecordedButNotLookedUp(t *testing.T) {
+	m := newMedicalTest(t)
+	const elsewhere = "arn:aws:iam::999999999999:role/does-not-exist"
+	id := m.start("RxNormInference", map[string]any{"DataAccessRoleArn": elsewhere})
+	r := m.call("DescribeRxNormInferenceJob", map[string]any{"JobId": id})
+	expect(t, r, 200, "")
+	if job := r.body["ComprehendMedicalAsyncJobProperties"].(map[string]any); job["DataAccessRoleArn"] != elsewhere || job["JobStatus"] != "FAILED" {
+		t.Fatalf("job %v", job)
+	}
+	if last := m.policy.calls[len(m.policy.calls)-2]; last != "simulator-admin iam:PassRole "+elsewhere {
+		t.Fatalf("the role was authorized as %q", last)
+	}
+}
+
 func TestComprehendMedicalListPagesAndFilters(t *testing.T) {
 	m := newMedicalTest(t)
 	base := m.now

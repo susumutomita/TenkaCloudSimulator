@@ -182,3 +182,27 @@ test('each section keeps its own error and a start reloads the list of its type'
   assert.deepEqual(view.state.jobs.map(item => item.JobId), ['new']);
   assert.equal(view.state.starting, false);
 });
+
+test('a start that answers after dispose reports nothing and requests no reload', async () => {
+  const form = {inputBucket: 'notes', inputKey: '', outputBucket: 'results', outputKey: '', roleArn: role, name: ''};
+  for (const answer of [[{JobId: 'late'}, 200], [{Message: 'start denied'}, 403]]) {
+    const {request, pending} = deferred();
+    const reported = [];
+    const view = new MedicalJobsView(request, 'us-east-1', state => reported.push(state));
+    const loading = view.load();
+    await tick();
+    pending[0].answer({ComprehendMedicalAsyncJobPropertiesList: []});
+    await loading;
+    view.start(form);
+    await tick();
+    assert.equal(pending[1].operation, 'StartEntitiesDetectionV2Job');
+    assert.equal(reported.at(-1).starting, true);
+    const before = reported.length;
+    view.dispose();
+    pending[1].answer(...answer);
+    await tick();
+    await tick();
+    assert.equal(reported.length, before, 'notify ran after dispose');
+    assert.equal(pending.length, 2, 'a request was sent after dispose');
+  }
+});

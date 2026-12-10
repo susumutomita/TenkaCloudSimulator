@@ -33,14 +33,14 @@ A `JobId` is found only under its own job type and Region. A PHI detection job I
 
 A started job is stored with `JobStatus` `FAILED`, `SubmitTime` and `EndTime` both set to the engine clock at the start, and the `Message` "The simulator has no Amazon Comprehend Medical analysis engine: no input was read from Amazon S3, no document was analyzed and no output or manifest was written." It returns `JobName`, `InputDataConfig`, `OutputDataConfig`, `DataAccessRoleArn`, `KMSKey` and `LanguageCode` as given. It never reports `ManifestFilePath`, `ModelVersion` or `ExpirationTime`, because no manifest, model or documented retention exists. Timestamps leave as epoch seconds with milliseconds, as the JSON protocol requires.
 
-Nothing outside the job table is touched. The simulator does not check that the input and output buckets exist, are in the Region or are reachable by the role, does not assume `DataAccessRoleArn`, does not use `KMSKey`, and writes no output directory, success manifest or unprocessed manifest. The job never passes through `SUBMITTED` or `IN_PROGRESS`, so `STOP_REQUESTED`, `STOPPED`, `COMPLETED` and `PARTIAL_SUCCESS` never occur.
+Nothing outside the job table is touched. The simulator does not check that the input and output buckets exist, are in the Region or are reachable by the role, does not check the role itself (a `DataAccessRoleArn` that names a role that does not exist, or a role of another account, starts a job), does not assume `DataAccessRoleArn`, does not use `KMSKey`, and writes no output directory, success manifest or unprocessed manifest. The job never passes through `SUBMITTED` or `IN_PROGRESS`, so `STOP_REQUESTED`, `STOPPED`, `COMPLETED` and `PARTIAL_SUCCESS` never occur.
 
 ## Validation
 
 - Required members, lengths, `LanguageCode` (`en` only) and the patterns of `JobName`, `ClientRequestToken`, `DataAccessRoleArn` (`arn:aws(-[^:]+)?:iam::[0-9]{12}:role/.+`) and `JobId` come from the pinned model and are checked by the shared request validation.
 - `S3Bucket` has the model pattern `^[0-9a-z\.\-_]*(?!\.)$`. Go's regular expressions cannot compile the lookahead, so the simulator applies the character class itself: lowercase letters, digits, periods, hyphens and underscores, 3 to 63 characters. The lookahead stands only before the end of the text and therefore excludes nothing, so a trailing period is accepted as the pattern allows. A bucket such as `Upper`, `has space` or `k@xy` is refused with `InvalidRequestException`.
 - The guidelines page says "Amazon Comprehend Medical does not allow sequential forward slash characters (//) in file paths for async jobs". An `S3Key` that contains `//` is refused with `InvalidRequestException`. Which error AWS returns for it is not stated and unverified.
-- `ClientRequestToken` is an idempotency token. A start with a token already used for the same job type in the same Region returns the first job's `JobId` when the other parameters are the same, and `InvalidRequestException` when they differ. AWS does not document either the window or the error; the simulator keeps the token for as long as the job is stored. Without a token every start is a new job (boto3 fills a random token in automatically).
+- `ClientRequestToken` is an idempotency token. A start with a token already used for the same job type in the same Region returns the first job's `JobId` when the other parameters are the same, and `InvalidRequestException` when they differ. AWS does not document either the window or the error; the simulator keeps the token for as long as the job is stored. Without a token every start is a new job and stores no token, so no token a client sends later returns it (boto3 fills a random token in automatically).
 
 ## Lists
 
@@ -48,7 +48,7 @@ Nothing outside the job table is touched. The simulator does not check that the 
 - Without a filter, and under `JobName`, `JobStatus` or `SubmitTimeBefore`, jobs are listed in submission order, oldest first. Under `SubmitTimeAfter` they are listed newest first. The API reference states the order for the two time filters; the order without a filter is the simulator's choice.
 - `SubmitTimeBefore` and `SubmitTimeAfter` are strict and compared at millisecond precision. `JobName` matches exactly and case-sensitively (unverified). `JobStatus` matches the stored status, so only `FAILED` ever returns jobs.
 - "You can only set one filter at a time" (API reference): a `Filter` with more than one member is refused with `ValidationException`, the error the model describes as "The filter that you specified for the operation is invalid".
-- `NextToken` is bound to the operation, Region and filter. Any other token is refused with `InvalidRequestException` (a simulator choice; the reference does not name the error).
+- `NextToken` is bound to the operation, Region and filter. Any other token is refused with `InvalidRequestException` (a simulator choice; the reference does not name the error). A denied caller is answered `AccessDeniedException` whatever token it sends.
 
 ## Limits
 
@@ -74,8 +74,8 @@ Open **AWS service catalog** and select **Amazon Comprehend Medical**. The panel
 
 ## Tests
 
-- `internal/aws/catalog/comprehendmedical_test.go`: the wire shapes of every job type, epoch timestamps, refusals without side effects, the bucket and key rules, IAM allow, deny and explicit deny of the operation and of `iam:PassRole`, token replay and conflict, pagination and every filter, the default page of 100, the 1000-job limit, restart, Region isolation and the unoffered Region, concurrent starts, storage faults and the 501 answers.
-- `tools/console/test/comprehendmedical-jobs.test.mjs`: the panel helpers, pagination, 204 handling, per-section errors and stale answers after a change of job type or job.
+- `internal/aws/catalog/comprehendmedical_test.go`: the wire shapes of every job type, epoch timestamps, refusals without side effects, the bucket and key rules, IAM allow, deny and explicit deny of the operation and of `iam:PassRole`, a denied list with a malformed token, a role of another account, token replay and conflict, a start without a token that no client token returns, pagination and every filter, the default page of 100, the 1000-job limit, restart, Region isolation and the unoffered Region, concurrent starts, storage faults and the 501 answers.
+- `tools/console/test/comprehendmedical-jobs.test.mjs`: the panel helpers, pagination, 204 handling, per-section errors, stale answers after a change of job type or job, and a start that answers after the panel is closed.
 - `test/e2e/catalog_fixtures/comprehendmedical.json`, run by `test/e2e/aws_catalog_fixtures.py`: an SDK lifecycle against two real binaries with a restart.
 - `test/e2e/comprehendmedical_jobs.py`: a boto3 run of all five job types with paging, filters, a restart, a second team and the unoffered Region. No CI step runs it; run it by hand with `python3 -B test/e2e/comprehendmedical_jobs.py` after building `dist/tenkacloud-simulator`.
 - `formal/ComprehendMedicalJobs.tla`: a finite model of one job type in three Regions (see `formal/models.json` for its bounds and limits).

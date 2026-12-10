@@ -76,7 +76,9 @@ export function formatTime(seconds) {
 
 // The panel state. The job list, the job detail and the start form each keep
 // their own error. Changing the job type or the job aborts the load for the
-// previous selection and drops its answer if it still arrives.
+// previous selection and drops its answer if it still arrives. A start is not
+// aborted, so after dispose its answer is neither reported nor followed by a
+// reload.
 export class MedicalJobsView {
   constructor(request, region, notify) {
     this.request = request;
@@ -86,14 +88,16 @@ export class MedicalJobsView {
       starting: false, started: null, startError: null};
     this.list = null;
     this.describe = null;
+    this.disposed = false;
   }
 
   set(patch) {
     this.state = {...this.state, ...patch};
-    this.notify(this.state);
+    if (!this.disposed) this.notify(this.state);
   }
 
   dispose() {
+    this.disposed = true;
     this.list?.abort();
     this.describe?.abort();
   }
@@ -139,7 +143,7 @@ export class MedicalJobsView {
     this.set({starting: true, started: null, startError: null});
     try {
       const output = await medicalCall(this.request, this.region, 'Start' + type + 'Job', startInput(form));
-      if (this.state.type !== type) return;
+      if (this.disposed || this.state.type !== type) return;
       this.set({started: output.JobId});
       await this.load();
     } catch (error) {

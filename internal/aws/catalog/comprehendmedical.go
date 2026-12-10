@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS aws_comprehendmedical_jobs(
  submit_ms INTEGER NOT NULL, end_ms INTEGER,
  input_bucket TEXT NOT NULL, input_key TEXT, output_bucket TEXT NOT NULL, output_key TEXT,
  role TEXT NOT NULL, kms_key TEXT, language TEXT NOT NULL,
- token TEXT NOT NULL, fingerprint TEXT NOT NULL,
+ token TEXT, fingerprint TEXT NOT NULL,
  PRIMARY KEY(region, job_type, job_id),
  UNIQUE(region, job_type, token));
 CREATE INDEX IF NOT EXISTS aws_comprehendmedical_jobs_list ON aws_comprehendmedical_jobs(region, job_type, seq);`
@@ -167,24 +167,25 @@ func (q *request) medicalStart(jobType string) (map[string]any, error) {
 	in, _ := q.input["InputDataConfig"].(map[string]any)
 	out, _ := q.input["OutputDataConfig"].(map[string]any)
 	fingerprint := medicalFingerprint(q.input)
+	// A job started without ClientRequestToken stores no token (NULL), which
+	// no token a client sends can equal, so only a supplied token is looked up.
 	token, supplied := q.input["ClientRequestToken"].(string)
 	id := medicalJobID()
-	if !supplied {
-		token = "generated-" + id
-	}
 	result := id
 	err := q.commit(func(tx *sql.Tx) error {
-		var existing, stored string
-		err := tx.QueryRow("SELECT job_id, fingerprint FROM aws_comprehendmedical_jobs WHERE region=? AND job_type=? AND token=?", q.region, jobType, token).Scan(&existing, &stored)
-		if err == nil {
-			if stored != fingerprint {
-				return medicalInvalid("ClientRequestToken %s was already used to start job %s with other parameters.", token, existing)
+		if supplied {
+			var existing, stored string
+			err := tx.QueryRow("SELECT job_id, fingerprint FROM aws_comprehendmedical_jobs WHERE region=? AND job_type=? AND token=?", q.region, jobType, token).Scan(&existing, &stored)
+			if err == nil {
+				if stored != fingerprint {
+					return medicalInvalid("ClientRequestToken %s was already used to start job %s with other parameters.", token, existing)
+				}
+				result = existing
+				return nil
 			}
-			result = existing
-			return nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 		var count int
 		if err := tx.QueryRow("SELECT count(*) FROM aws_comprehendmedical_jobs WHERE region=? AND job_type=?", q.region, jobType).Scan(&count); err != nil {
@@ -202,7 +203,7 @@ func (q *request) medicalStart(jobType string) (map[string]any, error) {
 			input_bucket,input_key,output_bucket,output_key,role,kms_key,language,token,fingerprint) VALUES(?,?,?,?,?,'FAILED',?,?,?,?,?,?,?,?,?,?,?,?)`,
 			q.region, jobType, id, seq, medicalOptional(q.input, "JobName"), medicalFailure, now, now,
 			in["S3Bucket"], medicalOptional(in, "S3Key"), out["S3Bucket"], medicalOptional(out, "S3Key"),
-			role, medicalOptional(q.input, "KMSKey"), q.input["LanguageCode"], token, fingerprint))
+			role, medicalOptional(q.input, "KMSKey"), q.input["LanguageCode"], medicalOptional(q.input, "ClientRequestToken"), fingerprint))
 	})
 	if err != nil {
 		return nil, err
@@ -294,15 +295,17 @@ func (q *request) medicalList(jobType string) (map[string]any, error) {
 	if n, ok := q.input["MaxResults"].(int64); ok {
 		limit = int(n)
 	}
+	// Authorization comes first: a denied caller is not told whether its
+	// NextToken is valid.
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
 	var position int64 = -1
 	if token, ok := q.input["NextToken"].(string); ok {
 		var valid bool
 		if position, valid = pageAfter(token, q.op.Name, q.region, scope); !valid {
 			return nil, medicalInvalid("The NextToken is not valid for this operation, Region and filter.")
 		}
-	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
 	}
 	if position >= 0 {
 		if order == "ASC" {
@@ -360,7 +363,7 @@ var comprehendMedical = &Service{
 	Ops: medicalOps(),
 	Bounds: []string{
 		"The simulator has no clinical language model and fakes no extraction: DetectEntities, DetectEntitiesV2, DetectPHI, InferICD10CM, InferRxNorm and InferSNOMEDCT return UnknownOperationException with HTTP 501. No entity, PHI, ICD-10-CM, RxNorm or SNOMED CT concept is ever returned.",
-		"The Start, Describe, List and Stop operations of the five asynchronous job types (EntitiesDetectionV2, PHIDetection, ICD10CMInference, RxNormInference and SNOMEDCTInference) are served. A started job is recorded in the request Region as FAILED, with EndTime equal to SubmitTime and a Message saying that no analysis engine exists: nothing is read from the input bucket, no role is assumed, nothing is written to the output bucket, and ManifestFilePath, ModelVersion and ExpirationTime are never reported. Whether the buckets exist, are in the Region or are reachable by DataAccessRoleArn is not checked, and KMSKey is stored and returned but never used.",
+		"The Start, Describe, List and Stop operations of the five asynchronous job types (EntitiesDetectionV2, PHIDetection, ICD10CMInference, RxNormInference and SNOMEDCTInference) are served. A started job is recorded in the request Region as FAILED, with EndTime equal to SubmitTime and a Message saying that no analysis engine exists: nothing is read from the input bucket, no role is assumed, nothing is written to the output bucket, and ManifestFilePath, ModelVersion and ExpirationTime are never reported. Whether the buckets exist, are in the Region or are reachable by DataAccessRoleArn is not checked, and neither is the role itself: a DataAccessRoleArn that names a role that does not exist or a role of another account starts a job. KMSKey is stored and returned but never used.",
 		"Stop operations answer InvalidRequestException for an existing job because no job is ever in progress (the Comprehend Medical API reference does not state the error for a job that is not in progress), and ResourceNotFoundException (HTTP 400, as the API reference lists) for an unknown JobId. A JobId is found only under its own job type and Region.",
 		"Start operations are authorized as comprehendmedical:<Operation> on \"*\" and then iam:PassRole on DataAccessRoleArn, as the service authorization reference lists; the iam:PassedToService condition key is not evaluated. Describe, List and Stop are authorized on \"*\". AccessDeniedException is HTTP 403 as the Common Errors page lists. LanguageCode must be en. S3Bucket must match the model's character class (lowercase letters, digits, periods, hyphens and underscores, 3 to 63 characters) and an S3Key containing // is refused with InvalidRequestException, as the guidelines page forbids sequential slashes in asynchronous job paths (the error code AWS returns is unverified). A ClientRequestToken reused with the same parameters returns the first JobId for as long as that job is stored; with other parameters it returns InvalidRequestException (a simulator choice).",
 		"List operations return at most MaxResults jobs, 100 by default as documented, in submission order, oldest first, or newest first under SubmitTimeAfter as documented. A Filter with more than one member is refused with ValidationException (\"You can only set one filter at a time\"); JobName matches exactly. The NextToken is bound to the operation, Region and filter, and a foreign token is refused with InvalidRequestException (a simulator choice). Each Region keeps at most 1000 jobs per job type (a simulator limit, refused with TooManyRequestsException) and jobs are never deleted, because the official retention behind ExpirationTime is not documented. The documented limit of 10 active jobs per operation cannot be reached because no job is active.",
