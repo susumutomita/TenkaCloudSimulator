@@ -114,8 +114,9 @@ var migrationHub = &Service{
 }
 
 // transferFamily serves AWS Transfer Family workflows, AS2 profiles,
-// connectors and servers as stored configuration. A server is a stored
-// record: no endpoint exists, nothing listens, and no file moves.
+// connectors, servers, service-managed users and accesses as stored
+// configuration. A server is a stored record: no endpoint exists, nothing
+// listens, and no file moves.
 var transferFamily = &Service{
 	Model: "transfer", Title: "AWS Transfer Family", IAMPrefix: "transfer", Issues: []int{233},
 	Resources: []*Resource{
@@ -131,9 +132,19 @@ var transferFamily = &Service{
 			Generate: map[string]any{"Status": "PENDING", "EgressType": "SERVICE_MANAGED"}},
 		{Kind: "server", Shape: "DescribedServer", Summary: "ListedServer", ID: "hex:17:s-",
 			ARN:       "arn:{partition}:transfer:{region}:{account}:server/{id}",
-			ARNMember: "Arn", IDMember: "ServerId", Limit: 20,
+			ARNMember: "Arn", IDMember: "ServerId", Limit: 20, Cascade: true,
 			Generate: map[string]any{"State": "OFFLINE", "UserCount": 0, "Domain": "S3", "EndpointType": "PUBLIC",
 				"IdentityProviderType": "SERVICE_MANAGED", "Protocols": []any{"SFTP"}}},
+		// Users and accesses are served by transferPrincipals; they are declared
+		// so that deleting a server deletes them, as the user guide documents.
+		{Kind: "user", Shape: "DescribedUser", Summary: "ListedUser", Parent: "server", ParentMember: "ServerId", ID: "name",
+			ARN:       "arn:{partition}:transfer:{region}:{account}:user/{parent}/{name}",
+			ARNMember: "Arn", NameMember: "UserName", Limit: transferMaxUsers},
+		// An access has no ARN in AWS. The template is its storage identity only:
+		// transferTaggable keeps it out of the tag operations.
+		{Kind: "access", Shape: "DescribedAccess", Summary: "ListedAccess", Parent: "server", ParentMember: "ServerId", ID: "name",
+			ARN:      "arn:{partition}:transfer:{region}:{account}:access/{parent}/{name}",
+			IDMember: "ExternalId", Limit: transferMaxAccesses},
 	},
 	Ops: []Op{
 		{Name: "CreateWorkflow", Kind: Create, Resource: "workflow", Check: transferWorkflow},
@@ -160,14 +171,32 @@ var transferFamily = &Service{
 				"StructuredLogDestinations", "S3StorageOptions", "IpAddressType"},
 			Merged: func(document, _ map[string]any) error { return transferServerRules(document) }},
 		{Name: "DeleteServer", Kind: Delete, Resource: "server", Lookup: "ServerId"},
-		{Name: "TagResource", Kind: Tag, Lookup: "Arn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "Arn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "Arn"},
+		// The user and access operations are served by transferPrincipals. The
+		// kinds and lookups only publish them to the console descriptors.
+		{Name: "CreateUser", Kind: Create, Resource: "user", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "DescribeUser", Kind: Read, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true},
+		{Name: "ListUsers", Kind: List, Resource: "user", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "UpdateUser", Kind: Update, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true,
+			Fields: []string{"HomeDirectory", "HomeDirectoryType", "HomeDirectoryMappings", "Policy", "PosixProfile", "Role"}},
+		{Name: "DeleteUser", Kind: Delete, Resource: "user", Parent: "ServerId", Lookup: "UserName", Handle: transferPrincipals, Described: true},
+		{Name: "ImportSshPublicKey", Kind: Native, Handle: transferPrincipals},
+		{Name: "DeleteSshPublicKey", Kind: Native, Handle: transferPrincipals},
+		{Name: "CreateAccess", Kind: Create, Resource: "access", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "DescribeAccess", Kind: Read, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true},
+		{Name: "ListAccesses", Kind: List, Resource: "access", Parent: "ServerId", Handle: transferPrincipals, Described: true},
+		{Name: "UpdateAccess", Kind: Update, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true,
+			Fields: []string{"HomeDirectory", "HomeDirectoryType", "HomeDirectoryMappings", "Policy", "PosixProfile", "Role"}},
+		{Name: "DeleteAccess", Kind: Delete, Resource: "access", Parent: "ServerId", Lookup: "ExternalId", Handle: transferPrincipals, Described: true},
+		{Name: "TagResource", Kind: Tag, Lookup: "Arn", Check: transferTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "Arn", Check: transferTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "Arn", Check: transferTaggable},
 	},
 	Bounds: []string{
-		"Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect, and StartServer, StopServer, StartFileTransfer, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation return UnknownOperationException with HTTP 501. No workflow step runs.",
-		"Key material is never accepted: ImportCertificate, ImportHostKey, ImportSshPublicKey and the user, host key, access, agreement and web app operations are not implemented, and the HostKey member and SshPublicKeyBody are refused, so certificates, server host keys, SSH public keys and private keys are neither stored nor returned. The public host keys of a connector's SftpConfig.TrustedHostKeys are the one exception: they are stored as given and returned. ListUsers, ListAccesses, ListAgreements and ListHostKeys also need their ServerId echoed in the output, which the catalog list projection cannot express. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions.",
-		"Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report UserCount 0 and no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits.",
+		"Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect and no file moves. StartServer, StopServer, StartFileTransfer, ListFileTransferResults, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation without a binding return UnknownOperationException with HTTP 501. No workflow step runs.",
+		"CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, ImportSshPublicKey and DeleteSshPublicKey manage service-managed users of a server whose IdentityProviderType is SERVICE_MANAGED (InvalidRequestException otherwise), and CreateAccess, DescribeAccess, ListAccesses, UpdateAccess and DeleteAccess manage directory-group accesses of a server whose IdentityProviderType is AWS_DIRECTORY_SERVICE; that the latter is required is the simulator's reading, not a rule the API reference states. Role, Policy, HomeDirectory, HomeDirectoryType, HomeDirectoryMappings and PosixProfile are stored and returned, never evaluated: no role is assumed, no session policy scopes anything, no directory or group SID is resolved and nobody can log in. Policy must be one JSON object and an empty Policy removes it; mappings are required with HomeDirectoryType LOGICAL and refused otherwise, get the documented default Type DIRECTORY, and are dropped by an update to PATH (the last three rules for Policy and PATH are simulator decisions the reference does not state). Policy and PosixProfile are accepted for either storage domain.",
+		"An SSH public key must be a well-formed ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384 or ecdsa-sha2-nistp521 key; RSA key length is not checked. It is stored with its import time and returned as given; a key the user already has is ResourceExistsException whatever its comment. Documented quotas apply: 10,000 service-managed users per server, 50 SSH keys per user, 2,000 logical directory mappings per user and 100 accesses per server, each answered with InvalidRequestException (the error AWS uses was not verified), besides the simulator's 64 KiB per-resource and 256 KiB per-request metadata limits. An existing user or access is ResourceExistsException and a missing server, user, access or key is ResourceNotFoundException with Resource and ResourceType. ListUsers and ListAccesses return creation order, 100 items when MaxResults is omitted (a simulator choice; 1 to 1,000 as modeled) and InvalidNextTokenException for a token of another request. DeleteServer deletes the server's users and accesses, as the user guide documents for users. UserCount is the number of stored users. IAM: CreateUser, ListUsers and the access operations are authorized on the server ARN except UpdateAccess on *, the other user operations on the user ARN, a supplied Role also needs iam:PassRole and CreateUser with Tags also transfer:TagResource on the user; a refused user, access or other operation is AccessDeniedException with HTTP 403 (the common error type), except CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow, which model the exception and answer HTTP 400 as their API reference pages state. Users are tagged by ARN; an access has no ARN and no tags.",
+		"Private key material is never accepted: ImportCertificate, ImportHostKey and the host key, certificate, agreement and web app operations are not implemented, and the HostKey member is refused, so certificates, server host keys and private keys are neither stored nor returned. Public keys are stored as given and returned: the SSH public keys of users and the host keys of a connector's SftpConfig.TrustedHostKeys. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions.",
+		"Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits. The workflow, profile, connector and server operations check neither iam:PassRole nor transfer:TagResource on create.",
 	},
 }
 

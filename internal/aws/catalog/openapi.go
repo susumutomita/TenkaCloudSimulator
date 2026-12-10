@@ -78,6 +78,16 @@ func (b *binding) openAPI() map[string]any {
 				examples[name].(map[string]any)["value"] = body
 			}
 		}
+		if b.spec.Model == "transfer" {
+			var modeled []string
+			for _, op := range ops {
+				if b.transferDeniedAsBadRequest(op.Name) {
+					modeled = append(modeled, op.Name)
+				}
+			}
+			responses["400"] = map[string]any{"description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation for " + strings.Join(modeled, ", ") + "."}
+			responses["403"] = map[string]any{"description": "AccessDeniedException from local identity policy evaluation for every other operation."}
+		}
 		if b.spec.Model == "organizations" {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}

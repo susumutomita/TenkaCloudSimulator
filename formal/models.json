@@ -54606,6 +54606,225 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "TransferServerPrincipals",
+      "model": "formal/TransferServerPrincipals.tla",
+      "config": "formal/TransferServerPrincipals.cfg",
+      "bounds": "Two Regions with one server each, service-managed or directory, two user names with a quota of one, two keys with a quota of one per user, two groups with a quota of one, an IAM decision and an iam:PassRole decision per request, and server deletion.",
+      "properties": [
+        "NoOrphans",
+        "RegionFrame",
+        "DeniedFrame",
+        "CountMatches",
+        "KeysBelongToUsers",
+        "ProviderMatch",
+        "Quotas",
+        "KeysSurviveCreate"
+      ],
+      "limits": "The finite model checks which user, SSH key and access writes take effect, the stored user count, quotas, cascade on server deletion, refusal frames and Region isolation with small sets. It abstracts the HTTP wire, SSH key parsing, home directory rules, pagination, tags and SQLite, which Go tests and the boto3 script exercise; it is not a proof of the Go code. No endpoint, login or transfer exists to model.",
+      "source_scope": [
+        "internal/aws/catalog/transfer_principals.go",
+        "internal/aws/catalog/transfer_principals_test.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/transfer.json",
+        "test/e2e/catalog_fixtures/transfer.json",
+        "test/e2e/transfer_users.py",
+        "formal/TransferServerPrincipals.tla",
+        "formal/TransferServerPrincipals.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreUserDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == TRUE /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "SkipPassRoleOnUser",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == allow /\\ TRUE /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "SkipPassRoleOnAccess",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"directory\" /\\ g \\notin groups[r] /\\ Cardinality(groups[r]) < MaxGroups",
+              "new": "ok == allow /\\ TRUE /\\ live[r] /\\ provider[r]=\"directory\" /\\ g \\notin groups[r] /\\ Cardinality(groups[r]) < MaxGroups",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "IgnoreKeyDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ live[r] /\\ n \\in users[r] /\\ Cardinality(keys[r][n]) < MaxKeys",
+              "new": "ok == TRUE /\\ live[r] /\\ n \\in users[r] /\\ Cardinality(keys[r][n]) < MaxKeys",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "UserOnDirectoryServer",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == allow /\\ pass /\\ live[r] /\\ TRUE /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderMatch"
+        },
+        {
+          "id": "AccessOnManagedServer",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"directory\" /\\ g \\notin groups[r] /\\ Cardinality(groups[r]) < MaxGroups",
+              "new": "ok == allow /\\ pass /\\ live[r] /\\ TRUE /\\ g \\notin groups[r] /\\ Cardinality(groups[r]) < MaxGroups",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderMatch"
+        },
+        {
+          "id": "ExceedUserQuota",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Quotas"
+        },
+        {
+          "id": "ExceedKeyQuota",
+          "edits": [
+            {
+              "old": "ok == allow /\\ live[r] /\\ n \\in users[r] /\\ Cardinality(keys[r][n]) < MaxKeys",
+              "new": "ok == allow /\\ live[r] /\\ n \\in users[r] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Quotas"
+        },
+        {
+          "id": "ExceedAccessQuota",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"directory\" /\\ g \\notin groups[r] /\\ Cardinality(groups[r]) < MaxGroups",
+              "new": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"directory\" /\\ g \\notin groups[r] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Quotas"
+        },
+        {
+          "id": "ResetExistingUser",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ TRUE /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeysSurviveCreate"
+        },
+        {
+          "id": "KeepKeysOfDeletedUser",
+          "edits": [
+            {
+              "old": "[users EXCEPT ![r] = @ \\ {n}] ELSE users\n     /\\ keys' = IF ok THEN [keys EXCEPT ![r][n] = {}] ELSE keys",
+              "new": "[users EXCEPT ![r] = @ \\ {n}] ELSE users\n     /\\ keys' = keys",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeysBelongToUsers"
+        },
+        {
+          "id": "StaleCountOnDelete",
+          "edits": [
+            {
+              "old": "[count EXCEPT ![r] = Cardinality(users[r] \\ {n})]",
+              "new": "count",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountMatches"
+        },
+        {
+          "id": "KeyForMissingUser",
+          "edits": [
+            {
+              "old": "ok == allow /\\ live[r] /\\ n \\in users[r] /\\ Cardinality(keys[r][n]) < MaxKeys",
+              "new": "ok == allow /\\ live[r] /\\ TRUE /\\ Cardinality(keys[r][n]) < MaxKeys",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeysBelongToUsers"
+        },
+        {
+          "id": "OrphanAccessesOnServerDelete",
+          "edits": [
+            {
+              "old": "[groups EXCEPT ![r] = {}]",
+              "new": "groups",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "OrphanUsersOnServerDelete",
+          "edits": [
+            {
+              "old": "[users EXCEPT ![r] = {}]",
+              "new": "users",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CreateUserOnDeletedServer",
+          "edits": [
+            {
+              "old": "ok == allow /\\ pass /\\ live[r] /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "new": "ok == allow /\\ pass /\\ TRUE /\\ provider[r]=\"managed\" /\\ n \\notin users[r] /\\ Cardinality(users[r] \\cup {n}) <= MaxUsers",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteAccessInEveryRegion",
+          "edits": [
+            {
+              "old": "[groups EXCEPT ![r] = @ \\ {g}]",
+              "new": "[x \\in Regions |-> groups[x] \\ {g}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
     }
   ]
 }

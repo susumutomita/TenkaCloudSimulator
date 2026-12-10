@@ -135,6 +135,80 @@
     },
     "type": "object"
    },
+   "CreateAccessRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Role",
+     "ServerId",
+     "ExternalId"
+    ],
+    "type": "object"
+   },
+   "CreateAccessResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "ExternalId"
+    ],
+    "type": "object"
+   },
    "CreateConnectorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -375,6 +449,93 @@
     ],
     "type": "object"
    },
+   "CreateUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "SshPublicKeyBody": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Role",
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
+   "CreateUserResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
    "CreateWorkflowRequest": {
     "additionalProperties": false,
     "properties": {
@@ -489,6 +650,26 @@
     ],
     "type": "object"
    },
+   "DeleteAccessRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "ExternalId"
+    ],
+    "type": "object"
+   },
    "DeleteConnectorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -531,6 +712,32 @@
     ],
     "type": "object"
    },
+   "DeleteSshPublicKeyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "SshPublicKeyId": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "SshPublicKeyId",
+     "UserName"
+    ],
+    "type": "object"
+   },
    "DeleteStepDetails": {
     "additionalProperties": false,
     "properties": {
@@ -547,6 +754,26 @@
     },
     "type": "object"
    },
+   "DeleteUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
    "DeleteWorkflowRequest": {
     "additionalProperties": false,
     "properties": {
@@ -558,6 +785,44 @@
     },
     "required": [
      "WorkflowId"
+    ],
+    "type": "object"
+   },
+   "DescribeAccessRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "ExternalId"
+    ],
+    "type": "object"
+   },
+   "DescribeAccessResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Access": {
+      "$ref": "#/components/schemas/DescribedAccess"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "Access"
     ],
     "type": "object"
    },
@@ -639,6 +904,44 @@
     ],
     "type": "object"
    },
+   "DescribeUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
+   "DescribeUserResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "User": {
+      "$ref": "#/components/schemas/DescribedUser"
+     }
+    },
+    "required": [
+     "ServerId",
+     "User"
+    ],
+    "type": "object"
+   },
    "DescribeWorkflowRequest": {
     "additionalProperties": false,
     "properties": {
@@ -663,6 +966,50 @@
     "required": [
      "Workflow"
     ],
+    "type": "object"
+   },
+   "DescribedAccess": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "DescribedConnector": {
@@ -969,6 +1316,74 @@
     ],
     "type": "object"
    },
+   "DescribedUser": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1600,
+      "minLength": 20,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "SshPublicKeys": {
+      "items": {
+       "$ref": "#/components/schemas/SshPublicKey"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn"
+    ],
+    "type": "object"
+   },
    "DescribedWorkflow": {
     "additionalProperties": false,
     "properties": {
@@ -1067,6 +1482,33 @@
     },
     "type": "object"
    },
+   "HomeDirectoryMapEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Entry": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Target": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "FILE",
+       "DIRECTORY"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Entry",
+     "Target"
+    ],
+    "type": "object"
+   },
    "IdentityProviderDetails": {
     "additionalProperties": false,
     "properties": {
@@ -1102,6 +1544,58 @@
     },
     "type": "object"
    },
+   "ImportSshPublicKeyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "SshPublicKeyBody": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "SshPublicKeyBody",
+     "UserName"
+    ],
+    "type": "object"
+   },
+   "ImportSshPublicKeyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "SshPublicKeyId": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "SshPublicKeyId",
+     "UserName"
+    ],
+    "type": "object"
+   },
    "InputFileLocation": {
     "additionalProperties": false,
     "properties": {
@@ -1112,6 +1606,56 @@
       "$ref": "#/components/schemas/S3InputFileLocation"
      }
     },
+    "type": "object"
+   },
+   "ListAccessesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 6144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId"
+    ],
+    "type": "object"
+   },
+   "ListAccessesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Accesses": {
+      "items": {
+       "$ref": "#/components/schemas/ListedAccess"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 6144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "Accesses"
+    ],
     "type": "object"
    },
    "ListConnectorsRequest": {
@@ -1277,6 +1821,56 @@
     },
     "type": "object"
    },
+   "ListUsersRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 6144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId"
+    ],
+    "type": "object"
+   },
+   "ListUsersResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 6144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "Users": {
+      "items": {
+       "$ref": "#/components/schemas/ListedUser"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ServerId",
+     "Users"
+    ],
+    "type": "object"
+   },
    "ListWorkflowsRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1311,6 +1905,34 @@
     "required": [
      "Workflows"
     ],
+    "type": "object"
+   },
+   "ListedAccess": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ListedConnector": {
@@ -1424,6 +2046,45 @@
     ],
     "type": "object"
    },
+   "ListedUser": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1600,
+      "minLength": 20,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "SshPublicKeyCount": {
+      "type": "integer"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Arn"
+    ],
+    "type": "object"
+   },
    "ListedWorkflow": {
     "additionalProperties": false,
     "properties": {
@@ -1443,6 +2104,36 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "PosixProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "Gid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "SecondaryGids": {
+      "items": {
+       "maximum": 4294967295,
+       "minimum": 0,
+       "type": "integer"
+      },
+      "maxItems": 16,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Uid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Uid",
+     "Gid"
+    ],
     "type": "object"
    },
    "ProtocolDetails": {
@@ -1556,6 +2247,34 @@
     },
     "type": "object"
    },
+   "SshPublicKey": {
+    "additionalProperties": false,
+    "properties": {
+     "DateImported": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SshPublicKeyBody": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SshPublicKeyId": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DateImported",
+     "SshPublicKeyBody",
+     "SshPublicKeyId"
+    ],
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -1645,6 +2364,79 @@
     "required": [
      "Arn",
      "TagKeys"
+    ],
+    "type": "object"
+   },
+   "UpdateAccessRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "ExternalId"
+    ],
+    "type": "object"
+   },
+   "UpdateAccessResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ExternalId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "ExternalId"
     ],
     "type": "object"
    },
@@ -1889,6 +2681,79 @@
     ],
     "type": "object"
    },
+   "UpdateUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "HomeDirectory": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeDirectoryMappings": {
+      "items": {
+       "$ref": "#/components/schemas/HomeDirectoryMapEntry"
+      },
+      "maxItems": 50000,
+      "minItems": 1,
+      "type": "array"
+     },
+     "HomeDirectoryType": {
+      "enum": [
+       "PATH",
+       "LOGICAL"
+      ],
+      "type": "string"
+     },
+     "Policy": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PosixProfile": {
+      "$ref": "#/components/schemas/PosixProfile"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
+   "UpdateUserResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ServerId": {
+      "maxLength": 19,
+      "minLength": 19,
+      "type": "string"
+     },
+     "UserName": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServerId",
+     "UserName"
+    ],
+    "type": "object"
+   },
    "WorkflowDetail": {
     "additionalProperties": false,
     "properties": {
@@ -1965,7 +2830,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Transfer Family API (2018-11-05). Every other official operation returns HTTP 501 UnknownOperationException. Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect, and StartServer, StopServer, StartFileTransfer, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation return UnknownOperationException with HTTP 501. No workflow step runs. Key material is never accepted: ImportCertificate, ImportHostKey, ImportSshPublicKey and the user, host key, access, agreement and web app operations are not implemented, and the HostKey member and SshPublicKeyBody are refused, so certificates, server host keys, SSH public keys and private keys are neither stored nor returned. The public host keys of a connector's SftpConfig.TrustedHostKeys are the one exception: they are stored as given and returned. ListUsers, ListAccesses, ListAgreements and ListHostKeys also need their ServerId echoed in the output, which the catalog list projection cannot express. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions. Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report UserCount 0 and no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits.",
+  "description": "Bounded simulator subset of the official AWS Transfer Family API (2018-11-05). Every other official operation returns HTTP 501 UnknownOperationException. Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect and no file moves. StartServer, StopServer, StartFileTransfer, ListFileTransferResults, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation without a binding return UnknownOperationException with HTTP 501. No workflow step runs. CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, ImportSshPublicKey and DeleteSshPublicKey manage service-managed users of a server whose IdentityProviderType is SERVICE_MANAGED (InvalidRequestException otherwise), and CreateAccess, DescribeAccess, ListAccesses, UpdateAccess and DeleteAccess manage directory-group accesses of a server whose IdentityProviderType is AWS_DIRECTORY_SERVICE; that the latter is required is the simulator's reading, not a rule the API reference states. Role, Policy, HomeDirectory, HomeDirectoryType, HomeDirectoryMappings and PosixProfile are stored and returned, never evaluated: no role is assumed, no session policy scopes anything, no directory or group SID is resolved and nobody can log in. Policy must be one JSON object and an empty Policy removes it; mappings are required with HomeDirectoryType LOGICAL and refused otherwise, get the documented default Type DIRECTORY, and are dropped by an update to PATH (the last three rules for Policy and PATH are simulator decisions the reference does not state). Policy and PosixProfile are accepted for either storage domain. An SSH public key must be a well-formed ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384 or ecdsa-sha2-nistp521 key; RSA key length is not checked. It is stored with its import time and returned as given; a key the user already has is ResourceExistsException whatever its comment. Documented quotas apply: 10,000 service-managed users per server, 50 SSH keys per user, 2,000 logical directory mappings per user and 100 accesses per server, each answered with InvalidRequestException (the error AWS uses was not verified), besides the simulator's 64 KiB per-resource and 256 KiB per-request metadata limits. An existing user or access is ResourceExistsException and a missing server, user, access or key is ResourceNotFoundException with Resource and ResourceType. ListUsers and ListAccesses return creation order, 100 items when MaxResults is omitted (a simulator choice; 1 to 1,000 as modeled) and InvalidNextTokenException for a token of another request. DeleteServer deletes the server's users and accesses, as the user guide documents for users. UserCount is the number of stored users. IAM: CreateUser, ListUsers and the access operations are authorized on the server ARN except UpdateAccess on *, the other user operations on the user ARN, a supplied Role also needs iam:PassRole and CreateUser with Tags also transfer:TagResource on the user; a refused user, access or other operation is AccessDeniedException with HTTP 403 (the common error type), except CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow, which model the exception and answer HTTP 400 as their API reference pages state. Users are tagged by ARN; an access has no ARN and no tags. Private key material is never accepted: ImportCertificate, ImportHostKey and the host key, certificate, agreement and web app operations are not implemented, and the HostKey member is refused, so certificates, server host keys and private keys are neither stored nor returned. Public keys are stored as given and returned: the SSH public keys of users and the host keys of a connector's SftpConfig.TrustedHostKeys. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions. Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits. The workflow, profile, connector and server operations check neither iam:PassRole nor transfer:TagResource on create.",
   "title": "AWS Transfer Family (simulator catalog)",
   "version": "2018-11-05"
  },
@@ -1982,28 +2847,40 @@
       "required": true,
       "schema": {
        "enum": [
+        "TransferService.CreateAccess",
         "TransferService.CreateConnector",
         "TransferService.CreateProfile",
         "TransferService.CreateServer",
+        "TransferService.CreateUser",
         "TransferService.CreateWorkflow",
+        "TransferService.DeleteAccess",
         "TransferService.DeleteConnector",
         "TransferService.DeleteProfile",
         "TransferService.DeleteServer",
+        "TransferService.DeleteSshPublicKey",
+        "TransferService.DeleteUser",
         "TransferService.DeleteWorkflow",
+        "TransferService.DescribeAccess",
         "TransferService.DescribeConnector",
         "TransferService.DescribeProfile",
         "TransferService.DescribeServer",
+        "TransferService.DescribeUser",
         "TransferService.DescribeWorkflow",
+        "TransferService.ImportSshPublicKey",
+        "TransferService.ListAccesses",
         "TransferService.ListConnectors",
         "TransferService.ListProfiles",
         "TransferService.ListServers",
         "TransferService.ListTagsForResource",
+        "TransferService.ListUsers",
         "TransferService.ListWorkflows",
         "TransferService.TagResource",
         "TransferService.UntagResource",
+        "TransferService.UpdateAccess",
         "TransferService.UpdateConnector",
         "TransferService.UpdateProfile",
-        "TransferService.UpdateServer"
+        "TransferService.UpdateServer",
+        "TransferService.UpdateUser"
        ],
        "type": "string"
       }
@@ -2013,6 +2890,10 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "CreateAccess": {
+         "summary": "X-Amz-Target: TransferService.CreateAccess",
+         "value": {}
+        },
         "CreateConnector": {
          "summary": "X-Amz-Target: TransferService.CreateConnector",
          "value": {}
@@ -2025,8 +2906,16 @@
          "summary": "X-Amz-Target: TransferService.CreateServer",
          "value": {}
         },
+        "CreateUser": {
+         "summary": "X-Amz-Target: TransferService.CreateUser",
+         "value": {}
+        },
         "CreateWorkflow": {
          "summary": "X-Amz-Target: TransferService.CreateWorkflow",
+         "value": {}
+        },
+        "DeleteAccess": {
+         "summary": "X-Amz-Target: TransferService.DeleteAccess",
          "value": {}
         },
         "DeleteConnector": {
@@ -2041,8 +2930,20 @@
          "summary": "X-Amz-Target: TransferService.DeleteServer",
          "value": {}
         },
+        "DeleteSshPublicKey": {
+         "summary": "X-Amz-Target: TransferService.DeleteSshPublicKey",
+         "value": {}
+        },
+        "DeleteUser": {
+         "summary": "X-Amz-Target: TransferService.DeleteUser",
+         "value": {}
+        },
         "DeleteWorkflow": {
          "summary": "X-Amz-Target: TransferService.DeleteWorkflow",
+         "value": {}
+        },
+        "DescribeAccess": {
+         "summary": "X-Amz-Target: TransferService.DescribeAccess",
          "value": {}
         },
         "DescribeConnector": {
@@ -2057,8 +2958,20 @@
          "summary": "X-Amz-Target: TransferService.DescribeServer",
          "value": {}
         },
+        "DescribeUser": {
+         "summary": "X-Amz-Target: TransferService.DescribeUser",
+         "value": {}
+        },
         "DescribeWorkflow": {
          "summary": "X-Amz-Target: TransferService.DescribeWorkflow",
+         "value": {}
+        },
+        "ImportSshPublicKey": {
+         "summary": "X-Amz-Target: TransferService.ImportSshPublicKey",
+         "value": {}
+        },
+        "ListAccesses": {
+         "summary": "X-Amz-Target: TransferService.ListAccesses",
          "value": {}
         },
         "ListConnectors": {
@@ -2077,6 +2990,10 @@
          "summary": "X-Amz-Target: TransferService.ListTagsForResource",
          "value": {}
         },
+        "ListUsers": {
+         "summary": "X-Amz-Target: TransferService.ListUsers",
+         "value": {}
+        },
         "ListWorkflows": {
          "summary": "X-Amz-Target: TransferService.ListWorkflows",
          "value": {}
@@ -2089,6 +3006,10 @@
          "summary": "X-Amz-Target: TransferService.UntagResource",
          "value": {}
         },
+        "UpdateAccess": {
+         "summary": "X-Amz-Target: TransferService.UpdateAccess",
+         "value": {}
+        },
         "UpdateConnector": {
          "summary": "X-Amz-Target: TransferService.UpdateConnector",
          "value": {}
@@ -2099,6 +3020,10 @@
         },
         "UpdateServer": {
          "summary": "X-Amz-Target: TransferService.UpdateServer",
+         "value": {}
+        },
+        "UpdateUser": {
+         "summary": "X-Amz-Target: TransferService.UpdateUser",
          "value": {}
         }
        },
@@ -2121,10 +3046,10 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation for CreateServer, CreateWorkflow, DeleteServer, DeleteWorkflow, UpdateServer."
      },
      "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "AccessDeniedException from local identity policy evaluation for every other operation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -2145,7 +3070,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Transfer Family API (2018-11-05). Every other official operation returns HTTP 501 UnknownOperationException. Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect, and StartServer, StopServer, StartFileTransfer, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation return UnknownOperationException with HTTP 501. No workflow step runs. Key material is never accepted: ImportCertificate, ImportHostKey, ImportSshPublicKey and the user, host key, access, agreement and web app operations are not implemented, and the HostKey member and SshPublicKeyBody are refused, so certificates, server host keys, SSH public keys and private keys are neither stored nor returned. The public host keys of a connector's SftpConfig.TrustedHostKeys are the one exception: they are stored as given and returned. ListUsers, ListAccesses, ListAgreements and ListHostKeys also need their ServerId echoed in the output, which the catalog list projection cannot express. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions. Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report UserCount 0 and no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits.",
+   "description": "Bounded simulator subset of the official AWS Transfer Family API (2018-11-05). Every other official operation returns HTTP 501 UnknownOperationException. Workflows, AS2 profiles, connectors and servers are stored configuration. A connector stays PENDING and never becomes ACTIVE, because nothing is provisioned, and a server is a stored record that stays OFFLINE: no endpoint, address, hostname, host key, listener or file store exists, nothing can connect and no file moves. StartServer, StopServer, StartFileTransfer, ListFileTransferResults, StartDirectoryListing, StartRemoteDelete, StartRemoteMove, TestConnection, TestIdentityProvider, workflow executions and every other official operation without a binding return UnknownOperationException with HTTP 501. No workflow step runs. CreateUser, DescribeUser, ListUsers, UpdateUser, DeleteUser, ImportSshPublicKey and DeleteSshPublicKey manage service-managed users of a server whose IdentityProviderType is SERVICE_MANAGED (InvalidRequestException otherwise), and CreateAccess, DescribeAccess, ListAccesses, UpdateAccess and DeleteAccess manage directory-group accesses of a server whose IdentityProviderType is AWS_DIRECTORY_SERVICE; that the latter is required is the simulator's reading, not a rule the API reference states. Role, Policy, HomeDirectory, HomeDirectoryType, HomeDirectoryMappings and PosixProfile are stored and returned, never evaluated: no role is assumed, no session policy scopes anything, no directory or group SID is resolved and nobody can log in. Policy must be one JSON object and an empty Policy removes it; mappings are required with HomeDirectoryType LOGICAL and refused otherwise, get the documented default Type DIRECTORY, and are dropped by an update to PATH (the last three rules for Policy and PATH are simulator decisions the reference does not state). Policy and PosixProfile are accepted for either storage domain. An SSH public key must be a well-formed ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384 or ecdsa-sha2-nistp521 key; RSA key length is not checked. It is stored with its import time and returned as given; a key the user already has is ResourceExistsException whatever its comment. Documented quotas apply: 10,000 service-managed users per server, 50 SSH keys per user, 2,000 logical directory mappings per user and 100 accesses per server, each answered with InvalidRequestException (the error AWS uses was not verified), besides the simulator's 64 KiB per-resource and 256 KiB per-request metadata limits. An existing user or access is ResourceExistsException and a missing server, user, access or key is ResourceNotFoundException with Resource and ResourceType. ListUsers and ListAccesses return creation order, 100 items when MaxResults is omitted (a simulator choice; 1 to 1,000 as modeled) and InvalidNextTokenException for a token of another request. DeleteServer deletes the server's users and accesses, as the user guide documents for users. UserCount is the number of stored users. IAM: CreateUser, ListUsers and the access operations are authorized on the server ARN except UpdateAccess on *, the other user operations on the user ARN, a supplied Role also needs iam:PassRole and CreateUser with Tags also transfer:TagResource on the user; a refused user, access or other operation is AccessDeniedException with HTTP 403 (the common error type), except CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow, which model the exception and answer HTTP 400 as their API reference pages state. Users are tagged by ARN; an access has no ARN and no tags. Private key material is never accepted: ImportCertificate, ImportHostKey and the host key, certificate, agreement and web app operations are not implemented, and the HostKey member is refused, so certificates, server host keys and private keys are neither stored nor returned. Public keys are stored as given and returned: the SSH public keys of users and the host keys of a connector's SftpConfig.TrustedHostKeys. Profile CertificateIds and server Certificate are stored as given and not resolved, as are connector profile IDs, secret IDs, IAM roles, workflow IDs, VPC settings and Lambda functions. Connectors need the URL and exactly one of As2Config and SftpConfig, are service-managed connectors with the URL as given: EgressConfig (VPC Lattice) is refused and no egress IP address is reported. Servers default to the documented S3 domain, PUBLIC endpoint type, SERVICE_MANAGED identity provider and SFTP protocol, and report no HostKeyFingerprint or security policy default. FTP and FTPS need a VPC endpoint type and a directory, Lambda or API Gateway identity provider, FTPS needs a certificate, and each identity provider type needs its documented details; VPC_ENDPOINT servers cannot be created. At most 20 servers, 50 workflows, 100 profiles and 100 connectors exist per Region as local limits. The workflow, profile, connector and server operations check neither iam:PassRole nor transfer:TagResource on create.",
    "name": "AWS Transfer Family"
   }
  ],

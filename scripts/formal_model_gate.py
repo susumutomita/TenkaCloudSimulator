@@ -9674,3 +9674,47 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('TransferServerPrincipals')
+BASE_INVARIANTS['TransferServerPrincipals'] = {
+    'NoOrphans',
+    'RegionFrame',
+    'DeniedFrame',
+    'CountMatches',
+    'KeysBelongToUsers',
+    'ProviderMatch',
+    'Quotas',
+    'KeysSurviveCreate',
+}
+REQUIRED_MUTANTS['TransferServerPrincipals'] = {
+    'IgnoreUserDeny',
+    'SkipPassRoleOnUser',
+    'SkipPassRoleOnAccess',
+    'IgnoreKeyDeny',
+    'UserOnDirectoryServer',
+    'AccessOnManagedServer',
+    'ExceedUserQuota',
+    'ExceedKeyQuota',
+    'ExceedAccessQuota',
+    'ResetExistingUser',
+    'KeepKeysOfDeletedUser',
+    'StaleCountOnDelete',
+    'KeyForMissingUser',
+    'OrphanAccessesOnServerDelete',
+    'OrphanUsersOnServerDelete',
+    'CreateUserOnDeletedServer',
+    'DeleteAccessInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['TransferServerPrincipals'] = {
+    'internal/aws/catalog/transfer_principals.go',
+    'internal/aws/catalog/transfer_principals_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/transfer.json',
+    'test/e2e/catalog_fixtures/transfer.json',
+    'test/e2e/transfer_users.py',
+    'formal/TransferServerPrincipals.tla',
+    'formal/TransferServerPrincipals.cfg',
+}
