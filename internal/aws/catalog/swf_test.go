@@ -1018,6 +1018,13 @@ func TestSWFDomainARNForms(t *testing.T) {
 		swfRealPolicy(t, h, allow("arn:aws:swf::000000000000:/domain/*"))
 		expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 200, "")
 	})
+	t.Run("a deny of ListDomains on the model form beats an allow of everything", func(t *testing.T) {
+		swfRealPolicy(t, h, allow("*"), map[string]any{"Effect": "Deny", "Action": "swf:ListDomains", "Resource": "arn:aws:swf::000000000000:domain/*"})
+		expect(t, h.swf("ListDomains", m{"registrationStatus": "REGISTERED"}), 400, "OperationNotPermittedFault")
+		expect(t, h.swfIn("ap-northeast-1", "ListDomains", m{"registrationStatus": "REGISTERED"}), 400, "OperationNotPermittedFault")
+		// The deny names ListDomains only.
+		expect(t, describe("us-east-1"), 200, "")
+	})
 }
 
 func TestSWFReadsOnePolicySnapshotPerRequest(t *testing.T) {
