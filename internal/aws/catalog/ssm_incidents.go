@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -511,7 +512,7 @@ func (q *request) incidentsPaged(items []any, member string) (map[string]any, er
 	start := 0
 	if text, ok := q.input["nextToken"].(string); ok && text != "" {
 		after, ok := pageAfter(text, q.op.Name, q.region, scope)
-		if !ok || after > int64(len(items)) {
+		if !ok || after > int64(len(items)) || after > math.MaxInt32 {
 			return nil, &fault{kind: "token", message: "Invalid pagination token for this request."}
 		}
 		start = int(after)
