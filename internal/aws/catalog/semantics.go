@@ -37,6 +37,8 @@ type request struct {
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
 	header http.Header
+	// ancestorRow is the row an operation's Ancestor member resolved to.
+	ancestorRow *row
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -435,6 +437,34 @@ func (q *request) authorize(resource string) error {
 
 // authorizeTarget separates an identity policy's resource from the
 // private catalog row key only when the reviewed operation requires it.
+func (q *request) authorizeChain(resource string, parent *row) error {
+	seen := map[string]bool{}
+	for _, arn := range []string{q.ancestorARN(), parentARN(parent), resource} {
+		if arn == "" || seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if err := q.authorize(arn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q *request) ancestorARN() string {
+	if q.ancestorRow == nil {
+		return ""
+	}
+	return q.ancestorRow.ARN
+}
+
+func parentARN(parent *row) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.ARN
+}
+
 func (q *request) authorizeTarget(resource string, parent *row) error {
 	if handled, err := q.authorizePCS(resource, parent); handled {
 		return err
@@ -444,6 +474,9 @@ func (q *request) authorizeTarget(resource string, parent *row) error {
 			return fmt.Errorf("catalog %s/%s lacks a resolved authorization parent", q.b.spec.Model, q.op.Name)
 		}
 		resource = parent.ARN
+	}
+	if q.op.AuthorizeChain {
+		return q.authorizeChain(resource, parent)
 	}
 	return q.authorize(resource)
 }
@@ -526,9 +559,15 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 			return nil, err
 		}
 		ancestorID = ancestor.ID
+		q.ancestorRow = &ancestor
 	}
 	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) {
+		if q.op.AuthorizeChain && q.ancestorRow != nil {
+			if err := q.authorize(q.ancestorRow.ARN); err != nil {
+				return nil, err
+			}
+		}
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
 			return nil, err
 		}
@@ -1301,6 +1340,17 @@ func (q *request) update() (map[string]any, error) {
 			r.Seq = seq
 			return insertRow(tx, r)
 		}
+		if q.op.CheckUpdate != nil {
+			previous, err := findARN(tx, r.Service, r.ARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
+					return err
+				}
+			}
+		}
 		if q.op.CheckReplacement != nil {
 			previous, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1614,6 +1664,10 @@ func (q *request) list() (map[string]any, error) {
 	}
 	if handled, err := q.authorizePCS(listResource, parent); handled {
 		if err != nil {
+			return nil, err
+		}
+	} else if q.op.AuthorizeChain {
+		if err := q.authorizeChain(listResource, parent); err != nil {
 			return nil, err
 		}
 	} else if err := q.authorize(listResource); err != nil {

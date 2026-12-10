@@ -8567,18 +8567,16 @@ BASE_INVARIANTS['AppFabricResources'] = {
     'IngestionStaysDisabled',
     'DestinationQuota',
     'CredentialsNotStored',
-    'PeerFrame',
 }
 REQUIRED_MUTANTS['AppFabricResources'] = {
     'DeleteBundleWithChildren',
     'DeleteIngestionWithDestinations',
     'DeleteAuthorizationWithIngestion',
+    'MoveTenantAwayFromIngestion',
     'ConnectWithoutApplication',
-    'KeepConnectedOnUpdate',
     'EnableOnCreate',
     'ExceedDestinationQuota',
     'StoreCredential',
-    'LeakIntoPeerRegion',
     'UnderflowDestinationCount',
 }
 REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {

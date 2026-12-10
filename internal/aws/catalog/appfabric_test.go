@@ -590,3 +590,135 @@ func TestAppFabricDamagedRowsAreReported(t *testing.T) {
 		t.Fatalf("damaged row was rewritten %q %v", document, err)
 	}
 }
+
+func TestAppFabricDenyOnAnAncestorStopsItsChildren(t *testing.T) {
+	h := newHarness(t, appFabric)
+	bundle := afBundle(h)
+	bundleID := afID(bundle)
+	auth := afAuthorization(h, bundleID, "SLACK", "T1")
+	authID := afID(str(auth["appAuthorizationArn"]))
+	ingestion := afIngestion(h, bundleID, "SLACK", "T2")
+	ingestionARN, ingestionID := str(ingestion["arn"]), afID(str(ingestion["arn"]))
+	destPath := "/appbundles/" + bundleID + "/ingestions/" + ingestionID + "/ingestiondestinations"
+	created := afRest(h, "POST", destPath, afDestinationInput("bucket"))
+	expect(t, created, 201, "")
+	destID := afID(str(afMap(created.body["ingestionDestination"])["arn"]))
+	calls := func() map[string]func() reply {
+		return map[string]func() reply{
+			"GetAppAuthorization":       func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/appauthorizations/"+authID, nil) },
+			"GetIngestion":              func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+ingestionID, nil) },
+			"ListIngestions":            func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions", nil) },
+			"GetIngestionDestination":   func() reply { return afRest(h, "GET", destPath+"/"+destID, nil) },
+			"ListIngestionDestinations": func() reply { return afRest(h, "GET", destPath, nil) },
+			"CreateIngestionDestination": func() reply {
+				return afRest(h, "POST", destPath, afDestinationInput("other-bucket"))
+			},
+			"DeleteIngestionDestination": func() reply { return afRest(h, "DELETE", destPath+"/"+destID, nil) },
+		}
+	}
+	before := afRows(t, h)
+	// A deny on the bundle reaches every child operation; a deny on the
+	// ingestion reaches the operations on its destinations only.
+	for resource, stopped := range map[string][]string{
+		bundle:       {"GetAppAuthorization", "GetIngestion", "ListIngestions", "GetIngestionDestination", "ListIngestionDestinations", "CreateIngestionDestination", "DeleteIngestionDestination"},
+		ingestionARN: {"GetIngestion", "GetIngestionDestination", "ListIngestionDestinations", "CreateIngestionDestination", "DeleteIngestionDestination"},
+	} {
+		h.policy.deny = map[string]bool{}
+		for action := range calls() {
+			h.policy.deny["appfabric:"+action+" "+resource] = true
+		}
+		for _, name := range stopped {
+			if r := calls()[name](); r.status != 403 {
+				t.Fatalf("%s with a deny on %s: %d %s", name, resource, r.status, r.raw)
+			}
+		}
+	}
+	if afRows(t, h) != before {
+		t.Fatal("a denied call changed state")
+	}
+	// The ingestion deny leaves the operations that never name it.
+	if r := calls()["GetAppAuthorization"](); r.status != 200 {
+		t.Fatalf("authorization read: %d %s", r.status, r.raw)
+	}
+	h.policy.deny = map[string]bool{}
+
+	// A missing parent answers 403 to a caller who may not perform the
+	// operation, and 404 otherwise, so absence is not disclosed.
+	missing := "33333333-3333-4333-8333-333333333333"
+	for action, call := range map[string]func() reply{
+		"GetIngestionDestination": func() reply {
+			return afRest(h, "GET", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations/"+destID, nil)
+		},
+		"ListIngestionDestinations": func() reply {
+			return afRest(h, "GET", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations", nil)
+		},
+		"CreateIngestionDestination": func() reply {
+			return afRest(h, "POST", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations", afDestinationInput("bucket"))
+		},
+		"UpdateIngestionDestination": func() reply {
+			return afRest(h, "PATCH", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations/"+destID,
+				map[string]any{"destinationConfiguration": afDestinationInput("bucket")["destinationConfiguration"]})
+		},
+	} {
+		h.policy.deny["appfabric:"+action] = true
+		if r := call(); r.status != 403 {
+			t.Fatalf("%s on a missing bundle by a denied caller: %d %s", action, r.status, r.raw)
+		}
+		delete(h.policy.deny, "appfabric:"+action)
+		if r := call(); r.status != 404 && r.status != 400 {
+			t.Fatalf("%s on a missing bundle: %d %s", action, r.status, r.raw)
+		}
+	}
+	// A missing ingestion in an existing bundle is checked the same way.
+	h.policy.deny["appfabric:ListIngestionDestinations"] = true
+	expect(t, afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+missing+"/ingestiondestinations", nil), 403, "AccessDeniedException")
+}
+
+func TestAppFabricTenantCannotMoveAwayFromAnIngestion(t *testing.T) {
+	h := newHarness(t, appFabric)
+	bundleID := afID(afBundle(h))
+	auth := afAuthorization(h, bundleID, "SLACK", "T1")
+	authID := afID(str(auth["appAuthorizationArn"]))
+	ingestion := afIngestion(h, bundleID, "SLACK", "T1")
+	path := "/appbundles/" + bundleID + "/appauthorizations/" + authID
+	move := map[string]any{"tenant": map[string]any{"tenantIdentifier": "T9", "tenantDisplayName": "nine"}}
+	state := func() string {
+		var s string
+		if err := h.db.QueryRow("SELECT group_concat(document||generation) FROM aws_catalog_resources").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := state()
+	expect(t, afRest(h, "PATCH", path, move), 400, "ValidationException")
+	if state() != before {
+		t.Fatal("a refused tenant move changed state")
+	}
+	// The display name alone may change while the identifier stays.
+	expect(t, afRest(h, "PATCH", path, map[string]any{"tenant": map[string]any{"tenantIdentifier": "T1", "tenantDisplayName": "renamed"}}), 200, "")
+	// The authorization is still held by the ingestion.
+	expect(t, afRest(h, "DELETE", path, nil), 400, "ValidationException")
+	expect(t, afRest(h, "DELETE", "/appbundles/"+bundleID+"/ingestions/"+afID(str(ingestion["arn"])), nil), 204, "")
+	expect(t, afRest(h, "PATCH", path, move), 200, "")
+	expect(t, afRest(h, "DELETE", path, nil), 204, "")
+}
+
+func TestAppFabricQuotaCountsTheRegionAcrossBundles(t *testing.T) {
+	h := newHarness(t, appFabric)
+	one, two := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	for i, id := range []string{one, two} {
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources VALUES('appfabric','us-east-1','appBundle','','%[1]s','%[1]s','arn:aws:appfabric:us-east-1:000000000000:appbundle/%[1]s','{"arn":"arn:aws:appfabric:us-east-1:000000000000:appbundle/%[1]s"}','{}',%[2]d,1)`, id, i+1))
+	}
+	for i := 0; i < appFabricIngestionQuota; i++ {
+		afIngestion(h, one, "SLACK", fmt.Sprintf("T%d", i))
+	}
+	expect(t, afRest(h, "POST", "/appbundles/"+two+"/ingestions", map[string]any{"app": "SLACK", "tenantId": "x", "ingestionType": "auditLog"}), 402, "ServiceQuotaExceededException")
+	for i := 0; i < appFabricAuthorizationQuota; i++ {
+		afAuthorization(h, one, "SLACK", fmt.Sprintf("T%d", i))
+	}
+	r := afRest(h, "POST", "/appbundles/"+two+"/appauthorizations", map[string]any{"app": "SLACK", "authType": "apiKey", "credential": afAPIKey,
+		"tenant": map[string]any{"tenantIdentifier": "x", "tenantDisplayName": "x"}})
+	expect(t, r, 402, "ServiceQuotaExceededException")
+	// Another Region has its own count.
+	expect(t, afCall(h, "ap-northeast-1", "POST", "/appbundles", map[string]any{}), 201, "")
+}
