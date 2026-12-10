@@ -211,6 +211,9 @@ func TestBeanstalkEnvironmentRefusalsChangeNothing(t *testing.T) {
 	// An empty identifier names nothing: it must not select the oldest environment.
 	expectFault(t, h.beanstalk("TerminateEnvironment", "EnvironmentId", ""), 400, "MissingRequiredParameter")
 	expectFault(t, h.beanstalk("UpdateEnvironment", "EnvironmentId", "", "Description", "probe"), 400, "MissingRequiredParameter")
+	// An empty EnvironmentName is not absent: it breaks the model's 4 to 40 character length rule.
+	expectFault(t, h.beanstalk("TerminateEnvironment", "EnvironmentName", ""), 400, "InvalidParameterValue")
+	expectFault(t, h.beanstalk("UpdateEnvironment", "EnvironmentName", "", "Description", "probe"), 400, "InvalidParameterValue")
 	for _, pairs := range [][]string{{"EnvironmentName", "missing"}, {"EnvironmentId", "e-aaaaaaaaaa"}} {
 		expectFault(t, h.beanstalk("TerminateEnvironment", pairs...), 400, "InvalidParameterValue")
 	}

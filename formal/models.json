@@ -54170,9 +54170,11 @@
         "FailureNotEarly",
         "TerminatedUnlisted",
         "FailureAtWindowEnd",
-        "RegionIsolation"
+        "RegionIsolation",
+        "StatusChangesAtWindowEnd",
+        "OnlyStartAndOutcomeEvents"
       ],
-      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/beanstalk_environments.go",
         "internal/aws/catalog/beanstalk_environments_test.go",
@@ -54346,6 +54348,50 @@
             }
           ],
           "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "FinishBeforeWindowEnds",
+          "edits": [
+            {
+              "old": "Done == clock >= started + Window",
+              "new": "Done == clock >= started + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusChangesAtWindowEnd"
+        },
+        {
+          "id": "FinishAfterWindowEnds",
+          "edits": [
+            {
+              "old": "Done == clock >= started + Window",
+              "new": "Done == clock >= started + Window + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusChangesAtWindowEnd"
+        },
+        {
+          "id": "CreateReportsEarlyFailure",
+          "edits": [
+            {
+              "old": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\"), Evt(clock+Window,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStartAndOutcomeEvents"
+        },
+        {
+          "id": "UpdateReportsEarlyFailure",
+          "edits": [
+            {
+              "old": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\"), Evt(clock+Window,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStartAndOutcomeEvents"
         }
       ]
     },

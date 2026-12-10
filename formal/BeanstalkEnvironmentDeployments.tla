@@ -81,4 +81,11 @@ FailureNotEarly == \A e \in visible : e.at <= clock
 TerminatedUnlisted == obs.listed => obs.status # "Terminated"
 FailureAtWindowEnd == op # "none" => Evt(started+Window, IF op="terminate" THEN "INFO" ELSE "ERROR") \in events
 RegionIsolation == lastRegion="main" => peer=peerPre
+\* The status leaves Launching, Updating or Terminating exactly when the outcome
+\* event of the request becomes due, stated over the events, not over Done.
+StatusChangesAtWindowEnd == op # "none" =>
+  ((Status \in {"Ready","Terminated"}) <=> (\E e \in events : e.at = started + Window /\ e.at <= clock))
+\* An accepted request records its start event and its one outcome event, nothing else.
+OnlyStartAndOutcomeEvents == last="accepted" =>
+  events = pre[4] \cup {Evt(started,"INFO"), Evt(started+Window, IF op="terminate" THEN "INFO" ELSE "ERROR")}
 =============================================================================

@@ -9560,6 +9560,8 @@ BASE_INVARIANTS['BeanstalkEnvironmentDeployments'] = {
     'TerminatedUnlisted',
     'FailureAtWindowEnd',
     'RegionIsolation',
+    'StatusChangesAtWindowEnd',
+    'OnlyStartAndOutcomeEvents',
 }
 REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
     'ReportHealthyEnvironment',
@@ -9576,6 +9578,10 @@ REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
     'CreateFailsWithoutWaiting',
     'UpdateFailsWithoutWaiting',
     'CreateStartsAtOrigin',
+    'FinishBeforeWindowEnds',
+    'FinishAfterWindowEnds',
+    'CreateReportsEarlyFailure',
+    'UpdateReportsEarlyFailure',
 }
 REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
     'internal/aws/catalog/beanstalk_environments.go',
