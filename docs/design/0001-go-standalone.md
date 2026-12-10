@@ -20,6 +20,8 @@ AWS Entity Resolution は、スキーママッピングとルールベースの�
 
 AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob の一つのトランザクションで完了または ERROR になり、失敗時は S3 にもアセットにも何も残さない。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。[仕様と上限](../aws-data-exchange.md)
 
+AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
+
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
 AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)

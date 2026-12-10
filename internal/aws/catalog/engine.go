@@ -45,6 +45,8 @@ type Config struct {
 	// local IAM role generation in the environment transaction.
 	Cloud9SessionUserID          func(context.Context, *sql.Tx, string) (string, error)
 	CostExplorerMicrosPerByteDay int64
+	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
+	SavingsPlans *SavingsPlansCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -98,6 +100,8 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	spCatalog        *SavingsPlansCatalog
+	spDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -226,6 +230,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "savingsplans" {
+			if err := e.initSavingsPlans(); err != nil {
 				return nil, err
 			}
 		}
@@ -748,6 +757,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 	for _, supported := range e.cfg.Regions {
 		if region == supported {
 			if b.spec.Global {
+				if b.spec.Model == "savingsplans" && region != "us-east-1" {
+					return "", invalid("The Savings Plans endpoint is in us-east-1.")
+				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")

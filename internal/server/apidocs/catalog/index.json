@@ -1064,6 +1064,13 @@
   "title": "Amazon SageMaker"
  },
  {
+  "model": "savingsplans",
+  "official": 10,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Savings Plans"
+ },
+ {
   "model": "security-ir",
   "official": 24,
   "operations": 14,
