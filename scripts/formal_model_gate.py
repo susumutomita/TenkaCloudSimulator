@@ -10360,3 +10360,49 @@ REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
     'formal/TrustedAdvisorAuthoredState.tla',
     'formal/TrustedAdvisorAuthoredState.cfg',
 }
+
+
+# DataSync executions: one launching execution per task, writes only from successful runs, launch delay, FIFO queue.
+BASE_MODELS.add('DataSyncExecutions')
+BASE_INVARIANTS['DataSyncExecutions'] = {
+    'TypeOK',
+    'OneLaunching',
+    'WritesOnlyFromSuccess',
+    'SuccessWrote',
+    'RunsAfterDelay',
+    'QueueBounded',
+    'FifoLaunch',
+    'QueueingDisabledNeverQueued',
+}
+REQUIRED_MUTANTS['DataSyncExecutions'] = {
+    'LaunchBesideActiveExecution',
+    'KeepFailedRunWrites',
+    'CancelLeavesWrites',
+    'DropSuccessfulWrites',
+    'RunBeforeLaunchDelay',
+    'UnboundedQueue',
+    'PromoteNewestQueued',
+    'QueueWhenQueueingDisabled',
+}
+REQUIRED_SOURCE_SCOPES['DataSyncExecutions'] = {
+    'internal/aws/catalog/datasync.go',
+    'internal/aws/catalog/datasync_task.go',
+    'internal/aws/catalog/datasync_test.go',
+    'internal/aws/catalog/models/datasync.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/datasync_s3.go',
+    'internal/aws/datasync_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/datasync.json',
+    'test/e2e/datasync_transfer.py',
+    'tools/console/src/datasync-transfers.jsx',
+    'tools/console/src/datasync-transfers.mjs',
+    'tools/console/test/datasync-transfers.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

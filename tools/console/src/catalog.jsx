@@ -9,6 +9,7 @@ import AccountProfile from './account-profile.jsx';
 import RamSharing from './ram-sharing.jsx';
 import LicenseAssociations from './license-associations.jsx';
 import B2BIJobs from './b2bi-jobs.jsx';
+import DataSyncTransfers from './datasync-transfers.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import BackupRecovery from './backup-recovery.jsx';
@@ -991,7 +992,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> :
     service.model==='notifications' && ['ListNotificationConfigurations','ListEventRules','ListChannels','ListNotificationEvents','GetNotificationEvent'].every(op=>service.operations.includes(op)) ?
-    <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
+    <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
+    <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
