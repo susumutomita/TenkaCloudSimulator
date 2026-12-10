@@ -38507,12 +38507,12 @@
       "format": "esm"
     },
     "src/user-notifications.mjs": {
-      "bytes": 5054,
+      "bytes": 10752,
       "imports": [],
       "format": "esm"
     },
     "src/user-notifications.jsx": {
-      "bytes": 17181,
+      "bytes": 13973,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46972,13 +46972,13 @@
           "bytesInOutput": 689
         },
         "src/user-notifications.jsx": {
-          "bytesInOutput": 13651
+          "bytesInOutput": 12200
         },
         "node_modules/@cloudscape-design/components/column-layout/index.js": {
           "bytesInOutput": 344
         },
         "src/user-notifications.mjs": {
-          "bytesInOutput": 2968
+          "bytesInOutput": 5824
         },
         "src/dsql-cluster.jsx": {
           "bytesInOutput": 9438
@@ -47272,10 +47272,10 @@
           "bytesInOutput": 8320
         },
         "src/sns.jsx": {
-          "bytesInOutput": 17024
+          "bytesInOutput": 17023
         },
         "src/sns-client.mjs": {
-          "bytesInOutput": 3844
+          "bytesInOutput": 3842
         },
         "src/sns.css": {
           "bytesInOutput": 0
@@ -47311,7 +47311,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3714110
+      "bytes": 3715512
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

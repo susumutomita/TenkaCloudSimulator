@@ -81,7 +81,7 @@ func (e *Engine) notifCodeCommit(ctx context.Context, tx *sql.Tx, now time.Time,
 	if _, err := tx.ExecContext(ctx, "DELETE FROM aws_notifications_events WHERE region=? AND created_ms<=?", c.Region, now.Add(-notifRetention).UnixMilli()); err != nil {
 		return err
 	}
-	headline := "CodeCommit branch " + c.Branch + " " + change + " in " + repository
+	headline := notifBound("CodeCommit branch "+c.Branch+" "+change+" in "+repository, notifHeadlineMax)
 	for _, config := range configs {
 		id, err := newID("alnum:27", "")
 		if err != nil {
@@ -165,6 +165,20 @@ func (q *request) notifLocale() error {
 	return nil
 }
 
+// notifHeadlineMax is the maximum length of the headline that
+// ListNotificationEvents returns (MessageComponentsSummaryHeadlineString).
+const notifHeadlineMax = 256
+
+// notifBound shortens text to at most limit characters, ending it with "..."
+// when it had to be cut.
+func notifBound(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return string(runes[:limit-3]) + "..."
+}
+
 func notifMeta(ev notifEvent) map[string]any {
 	meta, _ := ev.Content["sourceEventMetadata"].(map[string]any)
 	return meta
@@ -187,7 +201,7 @@ func notifGetEvent(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	if len(events) == 0 {
-		return nil, notifNotFound("Notification event %s does not exist in %s.", arn, q.callerRegion)
+		return nil, notifNotFound(arn, "NotificationEvent", "Notification event %s does not exist in %s.", arn, q.callerRegion)
 	}
 	ev := events[0]
 	return q.notifProject(map[string]any{"arn": ev.ARN, "notificationConfigurationArn": ev.Config, "creationTime": notifCreation(ev), "content": ev.Content})

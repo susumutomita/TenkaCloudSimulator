@@ -35,6 +35,11 @@ The status of each Region of an event rule is `ACTIVE` only when the rule's sour
 - `aggregateNotificationEventArn` and `organizationalUnitId` filters match nothing and `includeChildEvents` changes nothing, because the simulator produces no aggregate, child or organizational notification.
 - Channels are not checked for existence and nothing is sent to them: no email, chat or mobile message leaves the process.
 - Deleting a configuration together with its notifications is a simulator choice; the AWS documentation does not state what happens to earlier notifications.
+- Notification hubs: the User Guide says "You must select at least one notification hub before you create any notification configurations." ([notification hubs](https://docs.aws.amazon.com/notifications/latest/userguide/notification-hubs.html)) The simulator has no hubs and creates configurations without one.
+- Event rule Regions must be Regions that User Notifications serves, as listed for its endpoints in the pinned botocore 1.41.6 `endpoints.json` (34 commercial Regions), and must not repeat; otherwise CreateEventRule and UpdateEventRule return ValidationException and store nothing. The API reference documents only the Region pattern, so both rules are simulator choices.
+- Configuration names may repeat: neither the API reference nor the CloudFormation resource documents a uniqueness rule, and each configuration has its own ARN.
+- ResourceNotFoundException and ConflictException carry the required `resourceId`, and ServiceQuotaExceededException the required `resourceType` (`NotificationConfiguration`, `EventRule` or `Channel`, the counted resource) with the configuration as `resourceId`. These type names are simulator choices; the model leaves the member a free string. AccessDeniedException carries only the message.
+- The notification headline is cut to 256 characters, the maximum of the ListNotificationEvents summary, ending with `...` when a long branch or repository name does not fit.
 - Pagination tokens are bound to the operation, the Region of the request and the filters; a token from another list is a ValidationException.
 
 ## Authorization

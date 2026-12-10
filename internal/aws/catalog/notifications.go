@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -46,12 +47,66 @@ const (
 	notifCodeCommitType   = "CodeCommit Repository State Change"
 )
 
-func notifNotFound(format string, args ...any) error {
-	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: fmt.Sprintf(format, args...)}
+// notifNotFound names the missing resource in the members the model requires.
+func notifNotFound(id, resourceType, format string, args ...any) error {
+	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: fmt.Sprintf(format, args...),
+		fields: map[string]any{"resourceId": id, "resourceType": resourceType}}
 }
 
-func notifQuota(format string, args ...any) error {
-	return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf(format, args...)}
+// notifQuota names the counted resource type and the resource it is counted on.
+func notifQuota(id, resourceType, format string, args ...any) error {
+	return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf(format, args...),
+		fields: map[string]any{"resourceId": id, "resourceType": resourceType}}
+}
+
+// notifSubject is the resource an operation acts on, named in a fault that
+// carries no resource members of its own (the generic configuration and tag
+// operations, and concurrent-change conflicts).
+func notifSubject(q *request) (id, resourceType string) {
+	switch q.op.Name {
+	case "CreateNotificationConfiguration":
+		return "", "NotificationConfiguration"
+	case "GetEventRule", "UpdateEventRule", "DeleteEventRule":
+		return dataText(q.input["arn"]), "EventRule"
+	case "CreateEventRule", "ListEventRules", "AssociateChannel", "DisassociateChannel", "ListChannels":
+		return dataText(q.input["notificationConfigurationArn"]), "NotificationConfiguration"
+	case "GetNotificationEvent":
+		return dataText(q.input["arn"]), "NotificationEvent"
+	}
+	return dataText(q.input["arn"]), "NotificationConfiguration"
+}
+
+// notifHandle runs an operation and completes the resourceId and resourceType
+// members that ResourceNotFoundException, ConflictException and
+// ServiceQuotaExceededException require. Only the modeled members of the
+// chosen exception are written; AccessDeniedException carries none.
+func notifHandle(handle func(*request) (map[string]any, error)) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		var out map[string]any
+		var err error
+		if handle != nil {
+			out, err = handle(q)
+		} else {
+			out, err = q.executeKind()
+		}
+		var f *fault
+		if err == nil || !errors.As(err, &f) || f.kind == "denied" {
+			return out, err
+		}
+		annotated := *f
+		annotated.fields = maps.Clone(f.fields)
+		if annotated.fields == nil {
+			annotated.fields = map[string]any{}
+		}
+		id, resourceType := notifSubject(q)
+		if _, ok := annotated.fields["resourceId"]; !ok && id != "" {
+			annotated.fields["resourceId"] = id
+		}
+		if _, ok := annotated.fields["resourceType"]; !ok {
+			annotated.fields["resourceType"] = resourceType
+		}
+		return nil, &annotated
+	}
 }
 
 // notifAggregation refuses every aggregation preference except NONE: the
@@ -76,7 +131,7 @@ func notifAnyResource(*request, string) string { return "*" }
 func (q *request) notifConfig(db querier, arn string) (row, error) {
 	r, err := findARN(db, "notifications", arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Kind != "notificationConfiguration" {
-		return row{}, notifNotFound("Notification configuration %s does not exist.", arn)
+		return row{}, notifNotFound(arn, "NotificationConfiguration", "Notification configuration %s does not exist.", arn)
 	}
 	return r, err
 }
@@ -313,11 +368,26 @@ func (q *request) notifRuleOutput(r notifRule, config row, full bool) map[string
 	return out
 }
 
+// notifServiceRegions are the commercial Regions of the User Notifications
+// endpoints in the pinned botocore 1.41.6 endpoints.json.
+var notifServiceRegions = []string{"af-south-1", "ap-east-1", "ap-east-2", "ap-northeast-1", "ap-northeast-2", "ap-northeast-3", "ap-south-1",
+	"ap-south-2", "ap-southeast-1", "ap-southeast-2", "ap-southeast-3", "ap-southeast-4", "ap-southeast-5", "ap-southeast-6", "ap-southeast-7",
+	"ca-central-1", "ca-west-1", "eu-central-1", "eu-central-2", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-2", "eu-west-3",
+	"il-central-1", "me-central-1", "me-south-1", "mx-central-1", "sa-east-1", "us-east-1", "us-east-2", "us-west-1", "us-west-2"}
+
+// notifRegions refuses a Region User Notifications does not serve and a
+// Region named twice, since statusSummaryByRegion keys each Region once.
 func notifRegions(value any) ([]string, string, error) {
 	items, _ := value.([]any)
 	regions := make([]string, len(items))
 	for i, item := range items {
 		regions[i] = item.(string)
+		if !slices.Contains(notifServiceRegions, regions[i]) {
+			return nil, "", invalid("Region %s is not a Region of AWS User Notifications.", regions[i])
+		}
+		if slices.Contains(regions[:i], regions[i]) {
+			return nil, "", invalid("Region %s is listed more than once.", regions[i])
+		}
 	}
 	encoded, err := json.Marshal(regions)
 	return regions, string(encoded), err
@@ -362,21 +432,21 @@ func notifCreateEventRule(q *request) (map[string]any, error) {
 			return err
 		}
 		if rules >= notifRulesPerConfig {
-			return notifQuota("A notification configuration has at most %d event rules.", notifRulesPerConfig)
+			return notifQuota(configARN, "EventRule", "A notification configuration has at most %d event rules.", notifRulesPerConfig)
 		}
 		if err := tx.QueryRow("SELECT count(DISTINCT config) FROM aws_notifications_rules WHERE source=? AND config<>? AND NOT EXISTS (SELECT 1 FROM aws_notifications_rules WHERE config=? AND source=?)",
 			source, configARN, configARN, source).Scan(&sameService); err != nil {
 			return err
 		}
 		if sameService >= notifConfigsPerService {
-			return notifQuota("At most %d notification configurations have event rules for one service.", notifConfigsPerService)
+			return notifQuota(configARN, "NotificationConfiguration", "At most %d notification configurations have event rules for one service.", notifConfigsPerService)
 		}
 		if err := tx.QueryRow("SELECT count(DISTINCT config) FROM aws_notifications_rules WHERE source=? AND event_type=? AND config<>? AND NOT EXISTS (SELECT 1 FROM aws_notifications_rules WHERE config=? AND source=? AND event_type=?)",
 			source, eventType, configARN, configARN, source, eventType).Scan(&sameType); err != nil {
 			return err
 		}
 		if sameType >= notifConfigsPerServiceType {
-			return notifQuota("At most %d notification configurations have event rules for one service and event type.", notifConfigsPerServiceType)
+			return notifQuota(configARN, "NotificationConfiguration", "At most %d notification configurations have event rules for one service and event type.", notifConfigsPerServiceType)
 		}
 		if rule.Seq, err = nextSeq(tx); err != nil {
 			return err
@@ -396,7 +466,7 @@ func (q *request) notifFindRule(db querier, arn string) (notifRule, row, error) 
 		return notifRule{}, row{}, err
 	}
 	if len(rules) == 0 {
-		return notifRule{}, row{}, notifNotFound("Event rule %s does not exist.", arn)
+		return notifRule{}, row{}, notifNotFound(arn, "EventRule", "Event rule %s does not exist.", arn)
 	}
 	config, err := q.notifConfig(db, rules[0].Config)
 	return rules[0], config, err
@@ -423,6 +493,12 @@ func notifUpdateEventRule(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var regions []string
+	if value, ok := q.input["regions"]; ok {
+		if regions, _, err = notifRegions(value); err != nil {
+			return nil, err
+		}
+	}
 	var rule notifRule
 	var config row
 	err = q.commit(func(tx *sql.Tx) error {
@@ -432,8 +508,8 @@ func notifUpdateEventRule(q *request) (map[string]any, error) {
 		if _, ok := q.input["eventPattern"]; ok {
 			rule.Pattern = pattern
 		}
-		if value, ok := q.input["regions"]; ok {
-			rule.Regions, _, _ = notifRegions(value)
+		if regions != nil {
+			rule.Regions = regions
 		}
 		encoded, err := json.Marshal(rule.Regions)
 		if err != nil {
@@ -526,7 +602,7 @@ func notifAssociateChannel(q *request) (map[string]any, error) {
 			return nil
 		}
 		if total >= notifChannelsPerConfig {
-			return notifQuota("A notification configuration has at most %d channels.", notifChannelsPerConfig)
+			return notifQuota(configARN, "Channel", "A notification configuration has at most %d channels.", notifChannelsPerConfig)
 		}
 		seq, err := nextSeq(tx)
 		if err != nil {
@@ -553,7 +629,7 @@ func notifDisassociateChannel(q *request) (map[string]any, error) {
 		}
 		if n, err := result.RowsAffected(); err != nil || n != 1 {
 			if err == nil {
-				err = notifNotFound("Channel %s is not associated with %s.", channel, configARN)
+				err = notifNotFound(channel, "Channel", "Channel %s is not associated with %s.", channel, configARN)
 			}
 			return err
 		}

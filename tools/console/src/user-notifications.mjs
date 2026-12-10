@@ -95,3 +95,106 @@ export function eventDetail(data) {
 }
 
 export const splitRegions = value => value.split(/[\s,]+/).filter(Boolean);
+
+const emptyFeedback = () => ({configs: null, rules: null, channels: null, events: null});
+
+// The panel's requests and state. Reads of the selected configuration, the
+// configuration list, the notification list and one notification detail each
+// run in their own stream: starting a stream aborts its previous request, and a
+// response is published only while its request is still current and, for the
+// selected configuration, only while that configuration is still chosen.
+// Writes run one at a time and report into the feedback of their own panel.
+export function createNotificationsController(call, onChange) {
+  let state = {configs: [], configPager: firstPage(), chosen: null, rules: [], rulePager: firstPage(), channels: [], channelPager: firstPage(),
+    events: [], eventPager: firstPage(), detail: null, writing: false, loading: {}, feedback: emptyFeedback()};
+  const streams = {};
+  const set = patch => { state = {...state, ...patch}; onChange(state); };
+  const feedback = (panel, value) => set({feedback: {...state.feedback, [panel]: value}});
+  const begin = name => { streams[name]?.abort(); const handle = new AbortController(); streams[name] = handle; return handle; };
+  const current = (name, handle) => streams[name] === handle && !handle.signal.aborted;
+  async function read(name, panel, path, apply, still = () => true) {
+    const handle = begin(name);
+    set({loading: {...state.loading, [name]: true}});
+    try {
+      const data = await call(path, 'GET', handle.signal);
+      if (current(name, handle) && still()) apply(data);
+    } catch (error) {
+      if (current(name, handle) && still()) feedback(panel, {type: 'error', message: error.message});
+    } finally {
+      if (current(name, handle)) { delete streams[name]; set({loading: {...state.loading, [name]: false}}); }
+    }
+  }
+  const chosenIs = arn => () => state.chosen?.arn === arn;
+  const loadConfigs = (pager = firstPage()) => read('configs', 'configs', configsPath(currentToken(pager)),
+    data => set({configs: configRows(data), configPager: loaded(pager, data.nextToken)}));
+  const loadEvents = (pager = firstPage()) => read('events', 'events', eventsPath(currentToken(pager)),
+    data => set({events: eventRows(data), eventPager: loaded(pager, data.nextToken)}));
+  const loadRules = (arn, pager = firstPage()) => read('rules', 'rules', rulesPath(arn, currentToken(pager)),
+    data => set({rules: ruleRows(data), rulePager: loaded(pager, data.nextToken)}), chosenIs(arn));
+  const loadChannels = (arn, pager = firstPage()) => read('channels', 'channels', channelsPath(arn, currentToken(pager)),
+    data => set({channels: channelRows(data), channelPager: loaded(pager, data.nextToken)}), chosenIs(arn));
+  const loadSelected = arn => Promise.all([loadRules(arn), loadChannels(arn)]);
+  function select(item) {
+    for (const name of ['rules', 'channels', 'detail']) { streams[name]?.abort(); delete streams[name]; }
+    set({chosen: item || null, rules: [], channels: [], rulePager: firstPage(), channelPager: firstPage(), detail: null,
+      feedback: {...state.feedback, rules: null, channels: null}});
+    return item ? loadSelected(item.arn) : Promise.resolve();
+  }
+  const showEvent = arn => read('detail', 'events', eventPath(arn), data => set({detail: eventDetail(data)}));
+  async function write(panel, work, done) {
+    if (state.writing) return false;
+    set({writing: true, feedback: {...state.feedback, [panel]: null}});
+    try {
+      await work();
+      feedback(panel, {type: 'success', message: done});
+    } catch (error) {
+      feedback(panel, {type: 'error', message: error.message});
+    } finally {
+      set({writing: false});
+    }
+    return true;
+  }
+  const json = (path, method, body) => call(path, method, undefined, body);
+  return {
+    get state() { return state; },
+    refresh: () => Promise.all([loadConfigs(), loadEvents()]),
+    loadConfigs, loadEvents, select, showEvent,
+    moveRules: pager => state.chosen && loadRules(state.chosen.arn, pager),
+    moveChannels: pager => state.chosen && loadChannels(state.chosen.arn, pager),
+    createConfig: (name, description, done) => write('configs', async () => {
+      await json('/notification-configurations', 'POST', {name, description, aggregationDuration: 'NONE'});
+      await loadConfigs();
+    }, done),
+    deleteConfig: done => {
+      const target = state.chosen;
+      return target ? write('configs', async () => {
+        await json(configPath(target.arn), 'DELETE');
+        if (state.chosen?.arn === target.arn) select(null);
+        set({detail: null});
+        await Promise.all([loadConfigs(), loadEvents()]);
+      }, done) : Promise.resolve(false);
+    },
+    createRule: (body, done) => {
+      const arn = state.chosen?.arn;
+      return write('rules', async () => {
+        await json('/event-rules', 'POST', {...body, notificationConfigurationArn: arn});
+        await Promise.all([loadConfigs(state.configPager), state.chosen?.arn === arn && loadRules(arn)]);
+      }, done);
+    },
+    deleteRule: (rule, done) => {
+      const arn = state.chosen?.arn;
+      return write('rules', async () => {
+        await json(rulePath(rule), 'DELETE');
+        await Promise.all([loadConfigs(state.configPager), state.chosen?.arn === arn && loadRules(arn)]);
+      }, done);
+    },
+    changeChannel: (action, channel, done) => {
+      const arn = state.chosen?.arn;
+      return write('channels', async () => {
+        await json(channelPath(action, channel), 'POST', {notificationConfigurationArn: arn});
+        if (state.chosen?.arn === arn) await loadChannels(arn);
+      }, done);
+    },
+    dispose: () => { for (const handle of Object.values(streams)) handle.abort(); },
+  };
+}

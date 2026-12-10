@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {channelPath, channelRows, configRows, configsPath, currentToken, errorText, eventDetail, eventRows, eventsPath, firstPage,
+import {createNotificationsController, channelPath, channelRows, configRows, configsPath, currentToken, errorText, eventDetail, eventRows, eventsPath, firstPage,
   hasNext, loaded, nextPage, parseBody, previousPage, regionStatuses, ruleRows, rulesPath, splitRegions} from '../src/user-notifications.mjs';
 
 const config = 'arn:aws:notifications::000000000000:configuration/abcdefghijklmnopqrstuvwxyz0';
@@ -67,4 +67,101 @@ test('resolve message components through their en_US text parts', () => {
   assert.deepEqual(detail, {arn: 'e', headline: 'Headline', description: 'Description', dimensions: [{name: 'Branch', value: 'main'}], occurred: '2026-11-06T12:00:00.123Z', region: 'us-east-1'});
   assert.throws(() => eventDetail({arn: 'e'}), /Invalid/);
   assert.deepEqual(splitRegions(' us-east-1, ap-northeast-1 ,,'), ['us-east-1', 'ap-northeast-1']);
+});
+
+// A fake transport: every request waits until the test answers it.
+function transport() {
+  const pending = [];
+  const call = (path, method, signal, body) => new Promise((resolve, reject) => pending.push({path, method, signal, body, resolve, reject}));
+  const take = prefix => {
+    const index = pending.findIndex(item => item.path.startsWith(prefix));
+    assert.ok(index >= 0, 'no pending ' + prefix + ' in ' + pending.map(p => p.path).join(', '));
+    return pending.splice(index, 1)[0];
+  };
+  return {call, pending, take};
+}
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const rulesOf = arn => ({eventRules: [{arn: arn + '/rule/r', source: 'aws.codecommit', eventType: 'CodeCommit Repository State Change', regions: ['us-east-1'], statusSummaryByRegion: {}}]});
+const A = {arn: config.replace('0', 'a'), name: 'a'}, B = {arn: config.replace('0', 'b'), name: 'b'};
+
+test('a configuration chosen later wins over the late rules of the previous one', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  c.select(A);
+  const aRules = net.take('/event-rules'), aChannels = net.take('/channels');
+  c.select(B);
+  assert.ok(aRules.signal.aborted && aChannels.signal.aborted);
+  net.take('/event-rules').resolve(rulesOf(B.arn));
+  net.take('/channels').resolve({channels: []});
+  await settle();
+  aRules.resolve(rulesOf(A.arn));
+  aChannels.resolve({channels: ['arn:a']});
+  await settle();
+  assert.equal(c.state.chosen.arn, B.arn);
+  assert.deepEqual(c.state.rules.map(r => r.arn), [B.arn + '/rule/r']);
+  assert.deepEqual(c.state.channels, []);
+});
+
+test('a selection made while the first lists are loading still loads its rules', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  c.refresh();
+  c.select(A);
+  net.take('/event-rules').resolve(rulesOf(A.arn));
+  net.take('/channels').resolve({channels: ['arn:aws:consoleapp:us-east-1:000000000000:destination/x']});
+  net.take('/notification-configurations').resolve({notificationConfigurations: [{...A, status: 'INACTIVE', creationTime: 't'}]});
+  net.take('/notification-events').resolve({notificationEvents: []});
+  await settle();
+  assert.equal(c.state.rules.length, 1);
+  assert.equal(c.state.channels.length, 1);
+  assert.equal(c.state.configs.length, 1);
+});
+
+test('changing the selection and deleting the configuration clear the notification detail', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  const detail = {arn: 'e', content: {messageComponents: {headline: 'h'}, textParts: {h: {textByLocale: {en_US: 'Headline'}}}}};
+  c.showEvent('e');
+  net.take('/notification-events/e').resolve(detail);
+  await settle();
+  assert.equal(c.state.detail.headline, 'Headline');
+  c.select(A);
+  assert.equal(c.state.detail, null);
+  c.showEvent('e');
+  net.take('/notification-events/e').resolve(detail);
+  await settle();
+  assert.ok(c.state.detail);
+  const done = c.deleteConfig('deleted');
+  const removal = net.take('/notification-configurations/');
+  assert.equal(removal.method, 'DELETE');
+  removal.resolve({});
+  await settle();
+  assert.equal(c.state.detail, null);
+  assert.equal(c.state.chosen, null);
+  net.take('/notification-configurations').resolve({notificationConfigurations: []});
+  net.take('/notification-events').resolve({notificationEvents: []});
+  assert.equal(await done, true);
+  assert.deepEqual(c.state.feedback.configs, {type: 'success', message: 'deleted'});
+});
+
+test('each panel reports its own failure and writes run one at a time', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  c.select(A);
+  net.take('/event-rules').resolve(rulesOf(A.arn));
+  net.take('/channels').reject(Error('channels unavailable'));
+  await settle();
+  assert.deepEqual(c.state.feedback.channels, {type: 'error', message: 'channels unavailable'});
+  assert.equal(c.state.feedback.rules, null);
+  assert.equal(c.state.feedback.configs, null);
+  const first = c.createRule({source: 's', eventType: 'e', regions: ['us-east-1']}, 'created');
+  assert.equal(await c.changeChannel('associate', 'arn:x', 'associated'), false);
+  const create = net.take('/event-rules');
+  assert.equal(create.method, 'POST');
+  assert.equal(create.body.notificationConfigurationArn, A.arn);
+  create.reject(Error('quota'));
+  assert.equal(await first, true);
+  assert.deepEqual(c.state.feedback.rules, {type: 'error', message: 'quota'});
+  assert.deepEqual(c.state.feedback.channels, {type: 'error', message: 'channels unavailable'});
+  assert.equal(c.state.writing, false);
 });

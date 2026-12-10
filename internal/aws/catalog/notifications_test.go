@@ -748,3 +748,116 @@ func TestUserNotificationsNotificationPagesAndDamagedPattern(t *testing.T) {
 		t.Fatal("the branch moved although its notification failed", head)
 	}
 }
+
+func TestUserNotificationsRuleRegionsDecideWhichChangesNotify(t *testing.T) {
+	n := newNotifEnv(t)
+	east, tokyo := n.config("east"), n.config("tokyo")
+	n.rule(east, []any{"us-east-1"}, "")
+	n.rule(tokyo, []any{"ap-northeast-1"}, "")
+	n.git("us-east-1", "app", "CreateRepository", nil)
+	n.git("ap-northeast-1", "app", "CreateRepository", nil)
+	n.push("ap-northeast-1", "app", "main", "")
+	listed := n.events("ap-northeast-1", "")
+	if len(listed) != 1 || listed[0].(map[string]any)["notificationConfigurationArn"] != tokyo {
+		t.Fatalf("a us-east-1 rule matched a Tokyo change: %v", listed)
+	}
+	n.push("us-east-1", "app", "main", "")
+	listed = n.events("us-east-1", "")
+	if len(listed) != 1 || listed[0].(map[string]any)["notificationConfigurationArn"] != east {
+		t.Fatalf("an ap-northeast-1 rule matched a us-east-1 change: %v", listed)
+	}
+}
+
+func TestUserNotificationsDenialPrecedesLookupOfMissingResources(t *testing.T) {
+	n := newNotifEnv(t)
+	config := "arn:aws:notifications::000000000000:configuration/000000000000000000000000000"
+	rule := config + "/rule/000000000000000000000000000"
+	event := "arn:aws:notifications:us-east-1:000000000000:configuration/000000000000000000000000000/event/000000000000000000000000000"
+	channel := url.PathEscape("arn:aws:consoleapp:us-east-1:000000000000:destination/a")
+	cases := []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/notification-configurations/" + url.PathEscape(config), nil},
+		{"PUT", "/notification-configurations/" + url.PathEscape(config), map[string]any{"description": "x"}},
+		{"DELETE", "/notification-configurations/" + url.PathEscape(config), nil},
+		{"GET", "/notification-configurations", nil},
+		{"POST", "/notification-configurations", map[string]any{"name": "a", "description": "d", "aggregationDuration": "NONE"}},
+		{"POST", "/event-rules", map[string]any{"notificationConfigurationArn": config, "source": "aws.codecommit", "eventType": notifRepoChange, "regions": []any{"us-east-1"}}},
+		{"GET", "/event-rules/" + url.PathEscape(rule), nil},
+		{"PUT", "/event-rules/" + url.PathEscape(rule), map[string]any{"regions": []any{"us-east-1"}}},
+		{"DELETE", "/event-rules/" + url.PathEscape(rule), nil},
+		{"GET", "/event-rules?notificationConfigurationArn=" + url.QueryEscape(config), nil},
+		{"POST", "/channels/associate/" + channel, map[string]any{"notificationConfigurationArn": config}},
+		{"POST", "/channels/disassociate/" + channel, map[string]any{"notificationConfigurationArn": config}},
+		{"GET", "/channels?notificationConfigurationArn=" + url.QueryEscape(config), nil},
+		{"GET", "/notification-events/" + url.PathEscape(event), nil},
+		{"GET", "/notification-events", nil},
+		{"POST", "/tags/" + url.PathEscape(config), map[string]any{"tags": map[string]any{"a": "b"}}},
+		{"DELETE", "/tags/" + url.PathEscape(config) + "?tagKeys=a", nil},
+		{"GET", "/tags/" + url.PathEscape(config), nil},
+	}
+	if len(cases) != len(userNotifications.Ops) {
+		t.Fatalf("%d cases for %d bound operations", len(cases), len(userNotifications.Ops))
+	}
+	n.engine.cfg.Authorize = func(context.Context, string, string, string) (string, error) { return "implicitDeny", nil }
+	for _, c := range cases {
+		r := n.in("us-east-1", "notifications", c.method, c.path, c.body)
+		if r.status != 403 || r.code() != "AccessDeniedException" || strings.Contains(r.raw, "resourceId") {
+			t.Fatalf("%s %s: %d %s", c.method, c.path, r.status, r.raw)
+		}
+	}
+}
+
+func TestUserNotificationsRegionsNamesErrorMembersAndHeadlineBound(t *testing.T) {
+	n := newNotifEnv(t)
+	config := n.config("ops")
+	if dup := n.config("ops"); dup == config {
+		t.Fatal("a second configuration with the same name reused the ARN")
+	}
+	body := func(regions ...any) map[string]any {
+		return map[string]any{"notificationConfigurationArn": config, "source": "aws.codecommit", "eventType": notifRepoChange, "regions": regions}
+	}
+	n.fail("POST", "/event-rules", body("us-east-1", "us-east-1"), 400, "ValidationException")
+	n.fail("POST", "/event-rules", body("us-east-1", "xx-fake-9"), 400, "ValidationException")
+	rule := n.rule(config, []any{"us-east-1", "ap-east-2"}, "")["arn"].(string)
+	n.fail("PUT", "/event-rules/"+url.PathEscape(rule), map[string]any{"regions": []any{"eu-west-1", "eu-west-1"}}, 400, "ValidationException")
+	if got := n.call("us-east-1", "GET", "/event-rules/"+url.PathEscape(rule), nil, 200)["regions"]; !reflect.DeepEqual(got, []any{"us-east-1", "ap-east-2"}) {
+		t.Fatal(got)
+	}
+	missing := "arn:aws:notifications::000000000000:configuration/000000000000000000000000000"
+	for path, want := range map[string]map[string]any{
+		"/notification-configurations/" + url.PathEscape(missing):                     {"resourceId": missing},
+		"/event-rules/" + url.PathEscape(missing+"/rule/000000000000000000000000000"): {"resourceId": missing + "/rule/000000000000000000000000000"},
+		"/tags/" + url.PathEscape(missing):                                            {"resourceId": missing},
+	} {
+		r := n.in("us-east-1", "notifications", "GET", path, nil)
+		if r.status != 404 || r.body["resourceId"] != want["resourceId"] {
+			t.Fatalf("%s: %d %s", path, r.status, r.raw)
+		}
+	}
+	for range 9 {
+		n.rule(config, []any{"us-east-1"}, "")
+	}
+	r := n.in("us-east-1", "notifications", "POST", "/event-rules", body("us-east-1"))
+	if r.status != 402 || r.body["resourceType"] != "EventRule" || r.body["resourceId"] != config {
+		t.Fatal(r.raw)
+	}
+	for i := range 48 {
+		n.config(fmt.Sprintf("c%d", i))
+	}
+	if r := n.in("us-east-1", "notifications", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE"}); r.status != 402 || r.body["resourceType"] != "NotificationConfiguration" {
+		t.Fatal(r.raw)
+	}
+	// The headline stays within the 256 characters ListNotificationEvents allows.
+	long := strings.Repeat("b", 250)
+	n.git("us-east-1", "app", "CreateRepository", nil)
+	n.push("us-east-1", "app", long, "")
+	headline := n.events("us-east-1", "")[0].(map[string]any)["notificationEvent"].(map[string]any)["messageComponents"].(map[string]any)["headline"].(string)
+	if len([]rune(headline)) != 256 || !strings.HasPrefix(headline, "CodeCommit branch "+long[:200]) || !strings.HasSuffix(headline, "...") {
+		t.Fatal(len(headline), headline)
+	}
+	if got := notifBound("short", 256); got != "short" {
+		t.Fatal(got)
+	}
+}
