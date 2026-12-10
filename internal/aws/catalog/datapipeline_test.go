@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -852,6 +853,54 @@ func TestDataPipelinePassRoleIsCheckedBeforeAnyWrite(t *testing.T) {
 	}
 	if !checked {
 		t.Fatal("iam:PassRole was never evaluated on the role ARN")
+	}
+}
+
+func TestDataPipelineActivateRefusesADefinitionReplacedAfterItsPassRoleCheck(t *testing.T) {
+	// ActivatePipeline checks iam:PassRole on the role of the definition it
+	// reads before its transaction. A definition stored between that check and
+	// the transaction names a role this request never checked, so activation
+	// is refused with nothing activated instead of running the new definition.
+	d := newDPHarness(t)
+	d.bridge.roles["OtherRole"] = "role-2"
+	id := d.create("replaced")
+	expect(t, d.put(id, goodObjects()), 200, "")
+	other := goodObjects()
+	other[0] = map[string]any{"id": "Default", "name": "Default", "fields": []any{sv("scheduleType", "ondemand"), sv("role", "OtherRole")}}
+	before := d.state(id)
+	replaced := false
+	d.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if !replaced && action == "iam:PassRole" && resource == "arn:aws:iam::000000000000:role/PipelineRole" {
+			replaced = true
+			expect(t, d.put(id, other), 200, "")
+		}
+		return d.policy.authorize(ctx, principal, action, resource)
+	}
+	r := d.call("ActivatePipeline", map[string]any{"pipelineId": id})
+	expect(t, r, 400, "InvalidRequestException")
+	if !replaced || !strings.Contains(r.raw, "changed while it was being activated") {
+		t.Fatalf("replaced %v: %s", replaced, r.raw)
+	}
+	var latest, active string
+	var activated, runs int
+	if err := d.db.QueryRow("SELECT latest, coalesce(active,''), activated FROM aws_dp_pipelines WHERE id=?", id).Scan(&latest, &active, &activated); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.db.QueryRow("SELECT count(*) FROM aws_dp_runs").Scan(&runs); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(latest, "OtherRole") || active != "" || activated != 0 || runs != 0 || d.state(id) != before {
+		t.Fatalf("latest %q active %q activated %d runs %d state %s", latest, active, activated, runs, d.state(id))
+	}
+	d.now = d.now.Add(dpRunDelay)
+	if d.state(id) != before || len(d.bridge.copies) != 0 {
+		t.Fatalf("state %s copies %+v", d.state(id), d.bridge.copies)
+	}
+	// A retry checks the role of the definition it activates.
+	d.policy.calls = nil
+	expect(t, d.call("ActivatePipeline", map[string]any{"pipelineId": id}), 200, "")
+	if !slices.Contains(d.policy.calls, "simulator-admin iam:PassRole arn:aws:iam::000000000000:role/OtherRole") {
+		t.Fatalf("calls %v", d.policy.calls)
 	}
 }
 
