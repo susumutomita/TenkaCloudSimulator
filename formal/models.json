@@ -53291,6 +53291,113 @@
           "expect_invariant": "RecreatedDomainEmpty"
         }
       ]
+    },
+    {
+      "id": "EmrClusterSteps",
+      "model": "formal/EmrClusterSteps.tla",
+      "config": "formal/EmrClusterSteps.cfg",
+      "bounds": "Two Regions with one cluster each, two ordered S3DistCp steps per cluster, a logical clock of three values, kept-alive and auto-terminating clusters, success and failure of a step, cancel before start and user termination.",
+      "properties": [
+        "TypeOK",
+        "StepRunsOnce",
+        "FifoOrder",
+        "NoRunAfterCancel",
+        "RegionIsolation",
+        "FailedStepWritesNothing",
+        "KeptAliveNeverAutoTerminates",
+        "TerminatedIsFinal"
+      ],
+      "limits": "The finite model checks that a step runs at most once, in submission order, never after a cancel request or in a terminated cluster, that a failed step leaves no copy, that a kept-alive cluster is never auto-terminated, and that a step acts only on a cluster of its own Region. It abstracts S3 bytes and versions, IAM evaluation, the wire protocol, SQLite, wall-clock time and the 64-cluster and 256-step bounds, and it is bounded model checking, not a proof of the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/emr_cluster.go",
+        "internal/aws/catalog/emr_validate.go",
+        "internal/aws/catalog/emr_cluster_test.go",
+        "internal/aws/emr_bridge.go",
+        "internal/aws/emr_bridge_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "test/e2e/emr_cluster_steps.py",
+        "test/e2e/catalog_fixtures/emr.json"
+      ],
+      "mutants": [
+        {
+          "id": "RerunCompletedStep",
+          "edits": [
+            {
+              "old": "/\\ c = Owner(s)\n  /\\ st[s]=\"pending\"",
+              "new": "/\\ c = Owner(s)\n  /\\ st[s] \\in {\"pending\",\"completed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StepRunsOnce"
+        },
+        {
+          "id": "RunOutOfOrder",
+          "edits": [
+            {
+              "old": "  /\\ ~EarlierPending(s)\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FifoOrder"
+        },
+        {
+          "id": "RunCancelledStep",
+          "edits": [
+            {
+              "old": "/\\ ~cr[s]\n  /\\ Ready(c)",
+              "new": "/\\ TRUE\n  /\\ Ready(c)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRunAfterCancel"
+        },
+        {
+          "id": "ActOnAnotherRegionCluster",
+          "edits": [
+            {
+              "old": "  /\\ c = Owner(s)\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "KeepFailedStepWrites",
+          "edits": [
+            {
+              "old": "![s]=IF ok THEN 1 ELSE 0]",
+              "new": "![s]=IF ok THEN 1 ELSE 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedStepWritesNothing"
+        },
+        {
+          "id": "AutoTerminateKeptCluster",
+          "edits": [
+            {
+              "old": "/\\ ~keep[c]\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeptAliveNeverAutoTerminates"
+        },
+        {
+          "id": "RunInTerminatedCluster",
+          "edits": [
+            {
+              "old": "/\\ Ready(c) /\\ clock >= sc[s]+1",
+              "new": "/\\ cl[c] \\in {\"live\",\"term\"} /\\ clock >= cc[c]+1 /\\ clock >= sc[s]+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedIsFinal"
+        }
+      ]
     }
   ]
 }
