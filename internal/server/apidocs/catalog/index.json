@@ -128,7 +128,7 @@
  {
   "model": "b2bi",
   "official": 30,
-  "operations": 23,
+  "operations": 25,
   "protocol": "json",
   "title": "AWS B2B Data Interchange"
  },

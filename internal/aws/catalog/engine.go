@@ -26,6 +26,10 @@ type Config struct {
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 
+	// B2BI reads the input and writes the output of a B2B Data Interchange
+	// transformer job inside the job's transaction.
+	B2BI B2BIObjects
+
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
@@ -126,6 +130,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	for _, spec := range services {
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "b2bi" {
+			if _, err := db.Exec(b2biJobSchema); err != nil {
 				return nil, err
 			}
 		}

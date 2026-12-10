@@ -37471,6 +37471,72 @@
       ],
       "format": "esm"
     },
+    "src/b2bi-jobs.mjs": {
+      "bytes": 2434,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/b2bi-jobs.jsx": {
+      "bytes": 5954,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/b2bi-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./b2bi-jobs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2347,
       "imports": [],
@@ -40093,7 +40159,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 81288,
+      "bytes": 81508,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40134,6 +40200,11 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/b2bi-jobs.jsx",
+          "kind": "import-statement",
+          "original": "./b2bi-jobs.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -42544,7 +42615,7 @@
           "bytesInOutput": 47
         },
         "node_modules/@formatjs/icu-skeleton-parser/lib/number.js": {
-          "bytesInOutput": 4824
+          "bytesInOutput": 4837
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/time-data.generated.js": {
           "bytesInOutput": 5336
@@ -42553,7 +42624,7 @@
           "bytesInOutput": 645
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/parser.js": {
-          "bytesInOutput": 16711
+          "bytesInOutput": 16712
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/index.js": {
           "bytesInOutput": 521
@@ -45535,7 +45606,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 55706
+          "bytesInOutput": 55864
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45554,6 +45625,12 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5436
+        },
+        "src/b2bi-jobs.jsx": {
+          "bytesInOutput": 4531
+        },
+        "src/b2bi-jobs.mjs": {
+          "bytesInOutput": 1376
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3649
@@ -45877,7 +45954,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3573485
+      "bytes": 3579564
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
