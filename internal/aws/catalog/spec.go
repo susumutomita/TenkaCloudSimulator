@@ -111,6 +111,10 @@ type Op struct {
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).
 	Match []string
+	// BodyLimit replaces the catalog request bound, in bytes, for an operation
+	// whose official input payload is a streaming blob (for example an
+	// archive upload). Zero keeps the catalog bound.
+	BodyLimit int64
 }
 
 // Failure returns a semantic validation error with a modeled exception code

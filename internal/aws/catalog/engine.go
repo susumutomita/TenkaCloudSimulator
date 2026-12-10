@@ -51,6 +51,10 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// KMSKey resolves a customer managed key by key ID or key ARN in the native
+	// KMS service inside the caller's transaction: its ARN, whether it exists in
+	// this account and Region, and whether it is enabled.
+	KMSKey func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -138,6 +142,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "acm-pca" {
+			if _, err := db.Exec(pcaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -145,6 +154,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "xray" {
+			if err := e.initXRay(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "glacier" {
+			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -168,6 +187,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["dsql"] {
+		if _, err := db.Exec(dsqlSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -331,6 +355,15 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
+		if op.BodyLimit != 0 {
+			payload := ""
+			if input != nil {
+				payload = input.Members[input.Payload].Shape
+			}
+			if op.BodyLimit < 0 || payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming {
+				return nil, fmt.Errorf("catalog %s operation %s bounds a body that is not a streaming blob payload", spec.Model, op.Name)
+			}
+		}
 		if op.HasMore != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.HasMore].Shape == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports more pages in a missing output member", spec.Model, op.Name)
 		}
@@ -451,7 +484,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, err)
 		return
 	}
-	body, err := readBody(w, r)
+	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
 		e.fail(w, b, op, err)
 		return
@@ -514,7 +547,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w}
+	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()
 	if err != nil {
 		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {
@@ -683,6 +716,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		}
 	}
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
 		return
 	}
 	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))

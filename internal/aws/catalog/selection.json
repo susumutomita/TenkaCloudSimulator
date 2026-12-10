@@ -23,9 +23,17 @@
     "CreateCertificateAuthority",
     "DeleteCertificateAuthority",
     "DescribeCertificateAuthority",
+    "GetCertificate",
+    "GetCertificateAuthorityCertificate",
+    "GetCertificateAuthorityCsr",
+    "ImportCertificateAuthorityCertificate",
+    "IssueCertificate",
     "ListCertificateAuthorities",
     "ListTags",
-    "TagCertificateAuthority"
+    "RevokeCertificate",
+    "TagCertificateAuthority",
+    "UntagCertificateAuthority",
+    "UpdateCertificateAuthority"
   ],
   "aiops": [
     "CreateInvestigationGroup",
@@ -883,9 +891,12 @@
   "dsql": [
     "CreateCluster",
     "DeleteCluster",
+    "DeleteClusterPolicy",
     "GetCluster",
+    "GetClusterPolicy",
     "ListClusters",
     "ListTagsForResource",
+    "PutClusterPolicy",
     "TagResource",
     "UntagResource",
     "UpdateCluster"
@@ -1161,11 +1172,17 @@
   ],
   "glacier": [
     "CreateVault",
+    "DeleteArchive",
     "DeleteVault",
+    "DescribeJob",
     "DescribeVault",
     "GetDataRetrievalPolicy",
+    "GetJobOutput",
+    "InitiateJob",
+    "ListJobs",
     "ListVaults",
-    "SetDataRetrievalPolicy"
+    "SetDataRetrievalPolicy",
+    "UploadArchive"
   ],
   "globalaccelerator": [
     "CreateAccelerator",
@@ -2663,13 +2680,20 @@
     "UpdateUserSettings"
   ],
   "xray": [
+    "BatchGetTraces",
     "CreateGroup",
+    "CreateSamplingRule",
     "DeleteGroup",
+    "DeleteSamplingRule",
     "GetGroup",
     "GetGroups",
+    "GetSamplingRules",
+    "GetTraceSummaries",
     "ListTagsForResource",
+    "PutTraceSegments",
     "TagResource",
     "UntagResource",
-    "UpdateGroup"
+    "UpdateGroup",
+    "UpdateSamplingRule"
   ]
 }
