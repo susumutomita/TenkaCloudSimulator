@@ -9564,4 +9564,6 @@ REQUIRED_SOURCE_SCOPES['ServiceCatalogProvisioning'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'formal/ServiceCatalogProvisioning.tla',
+    'formal/ServiceCatalogProvisioning.cfg',
 }
