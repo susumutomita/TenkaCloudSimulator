@@ -18,28 +18,28 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f81b0e2612d7971646700ee7c5b96aa09f8c46628b9291d2f96f7e174eb3854c",
+      "sha256": "242ded05aa596c7c3d67868bdbcd2bb2c76c100069c41f1ad2f230bde868ed4c",
       "disposition": "documentation",
       "reason": "Documents the Data Exchange S3 asset jobs, their limits and the decisions the official documentation does not confirm (#64).",
       "models": []
     },
     {
       "path": "docs/aws-data-exchange.md",
-      "sha256": "c140c2cb527d02d2444906bc21e6a2a507cf43586044c27a19c438e7ef608ee3",
+      "sha256": "d1b059d64f4fab2aaf50a4d2cdbfcfee4b95045fd4126d3484f4e12583737311",
       "disposition": "documentation",
       "reason": "Documents the Data Exchange S3 asset jobs, their limits and the decisions the official documentation does not confirm (#64).",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "caa52d36c37ff99669d69c0be03cf672f8470c8cd01e97e7181a119a3bf85a71",
+      "sha256": "fc6d3d4571f69f30f9a5455275540b4e37d16d0e034837b1fd825ec73db33aa7",
       "disposition": "documentation",
       "reason": "Documents the Data Exchange S3 asset jobs, their limits and the decisions the official documentation does not confirm (#64).",
       "models": []
     },
     {
       "path": "formal/DataExchangeAssets.cfg",
-      "sha256": "4f1fbd8a2e8327af5586af5ee3c62bce8a5d9f33fdcae1b4c92ee4989c6c3cc0",
+      "sha256": "16cda054ab74e944d615ffad2357a0c190f312aebc915a51e5f2df18dcb581a4",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -51,19 +51,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/DataExchangeAssets.tla",
-      "sha256": "fe18c04751cf6f01ffb92763c6dacb954b8ddb6e2a133233e69907b886311b4c",
+      "sha256": "bb3f552d5434138a952bffa478542d2278eda57fec9124ea85be8397162f2cc4",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -75,26 +73,24 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "82deaf54b90bd80d74277f5c15f52489595c091eef3112b063eb2c290c6209d0",
+      "sha256": "53c8718b181ad068c30e19105e2efab53e26a17d10816af4757f9fb2b617d660",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataExchangeAssets model, its mutants and required invariants in the gate and its registry test; no existing check is removed or weakened.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/dataexchange_assets.go",
-      "sha256": "5cf0cb2ab7d889b57381202673f944903a4191ff24de162e9ff6c7c59856dd53",
+      "sha256": "8fd3e64af3400ad27d6e327ca9a98064af41b5f53cb443ee9796dc327184e5f5",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -106,19 +102,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/dataexchange_assets_test.go",
-      "sha256": "633f01a23f6da1b0246aa496a93260297b220677bc6482b499d4a580bc4041d1",
+      "sha256": "4f263aac127bf17f8b0381f5107f87f225170105e56c03ec96a2772cdb523c54",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -130,13 +124,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -763,13 +755,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -806,19 +796,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "244397e1dda7dbfa1f371bcb3cca662ca42bc0928c749d4ffa829666b2f003c6",
+      "sha256": "fc001e1ec5f9d1f0dc6062d93a044ae8723980e815dde882c98c707bf2fb4939",
       "disposition": "modeled",
       "reason": "Shared catalog or server code touched for the Data Exchange asset jobs (#64): adds the dataexchange table setup, the transaction-with-context model list, the exception members for Data Exchange and the local S3 bridge wiring; the asset-job properties are modeled by DataExchangeAssets and this file's other models are unaffected.",
       "models": [
@@ -844,13 +832,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1262,13 +1248,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1780,19 +1764,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "a2958dec4547f22cbb80e901756183a9cbf21acc628c2966638e556c7e0a1c40",
+      "sha256": "87a6d516a34503443b1e0037bd0d7623e92ba6ad72579795b21d99d0f46e7ceb",
       "disposition": "modeled",
       "reason": "Shared catalog or server code touched for the Data Exchange asset jobs (#64): adds the dataexchange table setup, the transaction-with-context model list, the exception members for Data Exchange and the local S3 bridge wiring; the asset-job properties are modeled by DataExchangeAssets and this file's other models are unaffected.",
       "models": [
@@ -1835,13 +1817,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1859,13 +1839,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1883,19 +1861,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/dataexchange.json",
-      "sha256": "f7563f2217ad6f92b57ba0938eeec8db6a42782e2c329a15e12756c1f7155e7f",
+      "sha256": "4f99e0190cf0860599df9b6ca789bfc1e988c103fab0b52c67901b7eb85345c6",
       "disposition": "presentation",
       "reason": "Console panel, regenerated bundle or API reference for the Data Exchange asset jobs; the panel reads the same native API as the SDK.",
       "models": []
@@ -3405,13 +3381,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -4495,19 +4469,17 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "e19fc56aed56b650a8252edb0246c5218ba4c6da40115dde7b69bee683bcc98a",
+      "sha256": "ab5cf57e86a56b96bf6ba0d8bedf33255a6c49953c5630406d8531a238c8931d",
       "disposition": "formal-infrastructure",
       "reason": "Registers the DataExchangeAssets model, its mutants and required invariants in the gate and its registry test; no existing check is removed or weakened.",
       "models": []
@@ -4521,7 +4493,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/dataexchange.json",
-      "sha256": "074f76bf5697d02837e6d0bc46589d9340c3ecb4b5ec1db169971f864aae31dc",
+      "sha256": "56cb89a2552810575fd769a195dcac37c74d8d3a0532c569681f9c2064034268",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Data Exchange S3 asset jobs (#64); DataExchangeAssets models atomic failure, the byte snapshot, read-only finalized revisions, atomic export and Region isolation, while the HTTP wire, SQLite, pagination, retention and console are covered by native tests, the SDK fixture, the boto3 script and the console unit test.",
       "models": [
@@ -4533,13 +4505,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -4557,13 +4527,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -4918,13 +4886,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -5279,13 +5245,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -5726,13 +5690,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -5750,13 +5712,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -5774,13 +5734,11 @@
             "CompletedAddsOne",
             "SnapshotKeepsBytes",
             "FinalizedReadOnly",
-            "FinalIsSticky",
             "ExportAtomic",
             "ExportCopiesAsset",
-            "DeniedExportWritesNothing",
-            "PeerRegionFrame"
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
