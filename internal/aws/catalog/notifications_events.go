@@ -65,7 +65,8 @@ func (e *Engine) notifCodeCommit(ctx context.Context, tx *sql.Tx, now time.Time,
 		if r.Pattern != "" {
 			pattern, err := parseEventPattern(r.Pattern)
 			if err != nil {
-				return err
+				// A stored pattern was validated on write; a damaged row is a storage fault.
+				return errors.New("invalid stored notification event rule pattern")
 			}
 			if !pattern.matches(source) {
 				continue

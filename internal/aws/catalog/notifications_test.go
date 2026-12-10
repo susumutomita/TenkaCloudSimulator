@@ -259,6 +259,25 @@ func TestUserNotificationsRefusalsChangeNothing(t *testing.T) {
 	n.fail("POST", "/channels/associate/"+url.PathEscape("arn:aws:sns:us-east-1:000000000000:topic/abc"), map[string]any{"notificationConfigurationArn": config}, 400, "ValidationException")
 	n.fail("POST", "/channels/associate/"+url.PathEscape(channel), map[string]any{"notificationConfigurationArn": missing}, 404, "ResourceNotFoundException")
 	n.fail("POST", "/channels/disassociate/"+url.PathEscape(channel), map[string]any{"notificationConfigurationArn": config}, 404, "ResourceNotFoundException")
+	n.fail("GET", "/channels?notificationConfigurationArn="+url.QueryEscape(missing), nil, 404, "ResourceNotFoundException")
+	n.fail("GET", "/notification-configurations?nextToken=abc", nil, 400, "ValidationException")
+	if got := n.call("us-east-1", "GET", "/notification-configurations?subtype=ADMIN_MANAGED", nil, 200)["notificationConfigurations"].([]any); len(got) != 0 {
+		t.Fatal(got)
+	}
+	rule := n.rule(config, []any{"us-east-1"}, `{"detail":{"event":["referenceCreated"]}}`)["arn"].(string)
+	n.fail("PUT", "/event-rules/"+url.PathEscape(rule), map[string]any{"eventPattern": "[]", "regions": []any{"eu-west-1"}}, 400, "ValidationException")
+	if got := n.call("us-east-1", "GET", "/event-rules/"+url.PathEscape(rule), nil, 200); got["eventPattern"] != `{"detail":{"event":["referenceCreated"]}}` || !reflect.DeepEqual(got["regions"], []any{"us-east-1"}) {
+		t.Fatal(got)
+	}
+	n.call("us-east-1", "DELETE", "/event-rules/"+url.PathEscape(rule), nil, 200)
+	n.fail("DELETE", "/event-rules/"+url.PathEscape(rule), nil, 404, "ResourceNotFoundException")
+	n.fail("PUT", "/event-rules/"+url.PathEscape(rule), map[string]any{"regions": []any{"us-east-1"}}, 404, "ResourceNotFoundException")
+	// An unsigned console request without a Region header reads us-east-1.
+	unsigned := httptest.NewRequest("GET", "/notification-events", nil)
+	unsigned.Header.Set("X-Simulator-Service", "notifications")
+	if r := n.do(unsigned); r.status != 200 {
+		t.Fatal(r.raw)
+	}
 	n.fail("GET", "/notification-events?locale=fr_FR", nil, 400, "ValidationException")
 	n.fail("GET", "/notification-events?startTime=2026-11-06T12:00:00Z&endTime=2026-11-05T12:00:00Z", nil, 400, "ValidationException")
 	var rows int
@@ -684,5 +703,48 @@ func TestUserNotificationsWritesAreAtomicUnderStorageFaults(t *testing.T) {
 				return func(ctx context.Context) error { return run(ctx, p) }
 			})
 		})
+	}
+}
+
+func TestUserNotificationsNotificationPagesAndDamagedPattern(t *testing.T) {
+	n := newNotifEnv(t)
+	config := n.config("ops")
+	rule := n.rule(config, []any{"us-east-1"}, "")["arn"].(string)
+	n.git("us-east-1", "app", "CreateRepository", nil)
+	commit := n.push("us-east-1", "app", "main", "")
+	for range 2 {
+		n.now = n.now.Add(time.Second)
+		commit = n.push("us-east-1", "app", "main", commit)
+	}
+	page := n.call("us-east-1", "GET", "/notification-events?maxResults=2", nil, 200)
+	first := page["notificationEvents"].([]any)
+	if len(first) != 2 || !strings.HasSuffix(first[0].(map[string]any)["notificationEvent"].(map[string]any)["messageComponents"].(map[string]any)["headline"].(string), "main updated in app") {
+		t.Fatal(page)
+	}
+	token := url.QueryEscape(page["nextToken"].(string))
+	page = n.call("us-east-1", "GET", "/notification-events?maxResults=2&nextToken="+token, nil, 200)
+	if rest := page["notificationEvents"].([]any); len(rest) != 1 || page["nextToken"] != nil ||
+		rest[0].(map[string]any)["notificationEvent"].(map[string]any)["messageComponents"].(map[string]any)["headline"] != "CodeCommit branch main created in app" {
+		t.Fatal(page)
+	}
+	// A token is bound to the filters and the Region of the list it came from.
+	n.fail("GET", "/notification-events?source=aws.codecommit&nextToken="+token, nil, 400, "ValidationException")
+	if r := n.in("ap-northeast-1", "notifications", "GET", "/notification-events?nextToken="+token, nil); r.status != 400 {
+		t.Fatal(r.raw)
+	}
+	// A stored pattern that no longer parses fails the change instead of skipping the rule.
+	if _, err := n.db.Exec("UPDATE aws_notifications_rules SET pattern='{' WHERE arn=?", rule); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(map[string]any{"repositoryName": "app", "branchName": "main", "parentCommitId": commit, "filePath": "g", "fileContent": "eQ==", "name": "n", "email": "a@example.invalid"})
+	req := httptest.NewRequest("POST", "/", bytes.NewReader(data))
+	req.Header.Set("X-Amz-Target", "CodeCommit_20150413.PutFile")
+	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	sign(req, "codecommit", "us-east-1")
+	if r := n.do(req); r.status != 500 {
+		t.Fatal(r.raw)
+	}
+	if head := n.git("us-east-1", "app", "GetBranch", map[string]any{"branchName": "main"}).body["branch"].(map[string]any)["commitId"]; head != commit {
+		t.Fatal("the branch moved although its notification failed", head)
 	}
 }
