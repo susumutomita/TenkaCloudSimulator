@@ -811,7 +811,7 @@
     },
     {
       "path": "internal/aws/catalog/flink.go",
-      "sha256": "178956c6778d2df9c5e5f3c47083c75a4bfccef0c98d9adf8e7aaa51025250e9",
+      "sha256": "e1e8341dc9cd4f041f91425906fc8647d89d465d48ac07ba20e6cdd1dfd8679c",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
