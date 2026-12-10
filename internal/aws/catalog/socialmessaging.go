@@ -64,7 +64,6 @@ var (
 	smHexID          = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	smTopicARN       = regexp.MustCompile(`^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
 	smConnectARN     = regexp.MustCompile(`^arn:aws:connect:[a-z0-9-]+:[0-9]{12}:instance/[A-Za-z0-9-]{1,100}$`)
-	smRoleARN        = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9+=,.@_/-]+$`)
 	// The countries listed by the dataLocalizationRegion documentation of the
 	// pinned model (WabaPhoneNumberSetupFinalization).
 	smLocalization = []string{"AU", "ID", "IN", "JP", "SG", "KR", "DE", "CH", "GB", "BR", "BH", "ZA", "AE", "CA"}
@@ -88,11 +87,11 @@ var socialMessaging = &Service{
 	Model: "socialmessaging", Title: "AWS End User Messaging Social", IAMPrefix: "social-messaging", Issues: []int{96},
 	Ops: socialMessagingOps(),
 	Bounds: []string{
-		"Every WhatsApp Business Account (WABA) and phone number of the official API comes from Meta's embedded signup. The simulator never contacts Meta: AssociateWhatsAppBusinessAccount accepts only the local signup fixture, a signupCallback whose accessToken is tcsim-local-whatsapp-signup-NN (NN is 00 to 99) and no callbackUrl. It names one fictional phone number, +1206555 01NN, from the North American 555-0100 to 555-0199 range reserved for fictional use. Any other access token answers InvalidParametersException. Values that Meta supplies are not invented: accountName, wabaName, displayPhoneNumberName, displayPhoneNumber and qualityRating are empty strings, and the Meta WABA and phone number ids are local ids that start with local-.",
+		"Every WhatsApp Business Account (WABA) and phone number of the official API comes from Meta's embedded signup. The simulator never contacts Meta: AssociateWhatsAppBusinessAccount accepts only the local signup fixture, a signupCallback whose accessToken is tcsim-local-whatsapp-signup-NN (NN is 00 to 99) and no callbackUrl. It names one fictional phone number, +1206555 01NN, from the North American 555-0100 to 555-0199 range reserved for fictional use. Any other access token answers InvalidParametersException. Values that Meta supplies are not invented: accountName, wabaName, displayPhoneNumberName and qualityRating are empty strings, displayPhoneNumber is the fixture number written as +1 206-555-01NN, and the Meta WABA and phone number ids are local ids that start with local-.",
 		"A signup callback returns signupCallbackResult with an associateInProgressToken, a new waba-<32 hex> id and one unregistered phone-number-id-<32 hex>, with registrationStatus INCOMPLETE. A second call with setupFinalization, that token, waba.id equal to the returned id (or no waba) and exactly the returned phone number id links the WABA with registrationStatus COMPLETE and answers statusCode 200. Sending both signupCallback and setupFinalization, or neither, and phoneNumberParent (adding a number to an existing WABA) are refused with InvalidParametersException. A token is used once and expires after one hour; at most 25 unexpired signups are kept per Region (simulator choices). A phone number already linked in the Region cannot be linked again. The two-step verification PIN is required by the model, checked against its length and never stored.",
 		"At most 25 WABAs are linked per Region, the documented default quota; the next finalization answers LimitExceededException. ListLinkedWhatsAppBusinessAccounts returns linked WABAs in link order, 100 per page unless maxResults says otherwise (the API reference states no default; this is the simulator's choice). Its nextToken is bound to the Region, signed with a per-process key and refused after a restart. State is kept per Region in the team's SQLite database and survives a restart.",
-		"PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS topic ARN or an Amazon Connect instance ARN (the destination types the user guide names), with an optional IAM role ARN; an empty list clears it. Destinations are stored only: no WhatsApp event is ever published to SNS or Connect. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers and their tags at once.",
-		"TagResource, UntagResource and ListTagsForResource work on the ARNs of linked WABAs (arn:aws:social-messaging:REGION:ACCOUNT:waba/ID) and phone numbers (.../phone-number-id/ID) of the request's Region; any other ARN answers InvalidParametersException because these operations model no not-found error. At most 50 tags are kept per resource (a simulator choice; no tag quota is documented).",
+		"PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS standard topic ARN or an Amazon Connect instance ARN (the destination types the user guide names; FIFO topics are refused because the user guide says they are not supported), with an optional IAM role ARN; an empty list clears it. Destinations are stored only: no WhatsApp event is ever published to SNS or Connect. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers and their tags at once.",
+		"TagResource, UntagResource and ListTagsForResource work on the ARNs of linked WABAs (arn:aws:social-messaging:REGION:ACCOUNT:waba/ID) and phone numbers (.../phone-number-id/ID) of the request's Region; any other ARN answers InvalidParametersException because these operations model no not-found error. Tag keys starting with aws: (any case) are refused with ValidationException because AWS reserves that prefix. At most 50 tags are kept per resource (a simulator choice; no tag quota is documented).",
 		"Authorization uses the service authorization reference: social-messaging:<Operation> on the waba or phone-number-id ARN, and on * for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. A finalization that sets tags also requires social-messaging:TagResource on each tagged new ARN, and an event destination with a roleArn requires iam:PassRole on that role, both before anything is stored. Authorization precedes any lookup, and a refused call changes nothing. IAM condition keys are not evaluated.",
 		"SendWhatsAppMessage, message media, message templates and the template library are not implemented and answer UnknownOperationException with HTTP 501: they deliver to or read from Meta. No inbound message is ever received.",
 	},
@@ -219,6 +218,9 @@ func smTagMap(value any) (map[string]string, error) {
 	for _, item := range items {
 		tag, _ := item.(map[string]any)
 		key := dataText(tag["key"])
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return nil, Failure("ValidationException", "Tag keys starting with aws: are reserved for AWS.")
+		}
 		if _, dup := tags[key]; dup {
 			return nil, Failure("ValidationException", "Tag key "+key+" is repeated.")
 		}
@@ -456,9 +458,7 @@ func smDestinations(value any) ([]map[string]any, []string, error) {
 		}
 		entry := map[string]any{"eventDestinationArn": arn}
 		if role, ok := d["roleArn"].(string); ok {
-			if !smRoleARN.MatchString(role) {
-				return nil, nil, Failure("ValidationException", "roleArn must be an IAM role ARN.")
-			}
+			// The model's RoleArn pattern has already refused anything but an IAM role ARN.
 			entry["roleArn"] = role
 			roles = append(roles, role)
 		}

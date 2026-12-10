@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {SIGNING_NAME, accountRows, collectPages, detailPath, errorMessage, latestOnly, listPath, parseBody, phoneRows} from './social-messaging.mjs';
+import {SIGNING_NAME, accountRows, collectPages, detailPath, errorMessage, keptSelection, latestOnly, listPath, parseBody, phoneRows} from './social-messaging.mjs';
 
 // Linked WhatsApp Business Accounts and their phone numbers. Read-only: links
 // are made through the local signup fixture with the SDK.
@@ -23,6 +23,7 @@ export default function SocialMessaging({region, request}) {
   const [detailLoading, setDetailLoading] = useState(false);
   const list = useRef(latestOnly());
   const details = useRef(latestOnly());
+  const current = useRef('');
   const get = useCallback(async (path, signal) => {
     const response = await request(path, {method: 'GET', signal, redirect: 'error',
       headers: {'X-Simulator-Service': SIGNING_NAME, 'X-Simulator-Region': region}});
@@ -30,20 +31,8 @@ export default function SocialMessaging({region, request}) {
     if (!response.ok) throw Error(errorMessage(body, response.status));
     return body;
   }, [region, request]);
-  const loadList = useCallback(async () => {
-    const ticket = list.current.begin();
-    setListLoading(true); setListError('');
-    try {
-      const page = await collectPages(token => get(listPath(token), ticket.signal));
-      if (!list.current.isCurrent(ticket)) return;
-      setAccounts(accountRows(page.items)); setTruncated(page.truncated);
-    } catch (error) {
-      if (list.current.isCurrent(ticket)) setListError(error.message);
-    } finally {
-      if (list.current.isCurrent(ticket)) setListLoading(false);
-    }
-  }, [get]);
   const select = useCallback(async id => {
+    current.current = id;
     setSelected(id); setDetail(null); setDetailError('');
     if (!id) {details.current.cancel(); setDetailLoading(false); return;}
     const ticket = details.current.begin();
@@ -57,6 +46,22 @@ export default function SocialMessaging({region, request}) {
       if (details.current.isCurrent(ticket)) setDetailLoading(false);
     }
   }, [get]);
+  const loadList = useCallback(async () => {
+    const ticket = list.current.begin();
+    setListLoading(true); setListError('');
+    try {
+      const page = await collectPages(token => get(listPath(token), ticket.signal));
+      if (!list.current.isCurrent(ticket)) return;
+      const rows = accountRows(page.items);
+      setAccounts(rows); setTruncated(page.truncated);
+      // Reload the selected account's numbers, or clear them if it was disassociated.
+      if (current.current) select(keptSelection(rows, current.current));
+    } catch (error) {
+      if (list.current.isCurrent(ticket)) setListError(error.message);
+    } finally {
+      if (list.current.isCurrent(ticket)) setListLoading(false);
+    }
+  }, [get, select]);
   useEffect(() => {
     loadList();
     return () => {list.current.cancel(); details.current.cancel();};

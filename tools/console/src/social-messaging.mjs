@@ -54,6 +54,12 @@ export function phoneRows(account) {
     display: p.displayPhoneNumber || '', metaId: p.metaPhoneNumberId, localization: p.dataLocalizationRegion || ''}));
 }
 
+// After the list reloads, the selection stays only if its account is still
+// listed; a disassociated account's phone numbers must not stay on screen.
+export function keptSelection(rows, selected) {
+  return selected && rows.some(row => row.id === selected) ? selected : '';
+}
+
 // Tracks the latest request of one section. A response is applied only when
 // it answers the request that is still current, so a slow answer for an
 // earlier selection never overwrites the newer one.

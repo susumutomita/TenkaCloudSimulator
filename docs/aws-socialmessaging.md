@@ -9,7 +9,7 @@ Sources read for this contract:
 * The official service model of the pinned botocore 1.41.6: operations, members, length limits, patterns, errors and their HTTP status codes, and the documentation strings (for example the list of `dataLocalizationRegion` countries).
 * The AWS service authorization reference for `social-messaging` (`https://servicereference.us-east-1.amazonaws.com/v1/social-messaging/social-messaging.json`).
 * The API reference pages AssociateWhatsAppBusinessAccount, PutWhatsAppBusinessAccountEventDestinations, ListLinkedWhatsAppBusinessAccounts, TagResource and Common Errors.
-* The user guide pages "Event destinations" (managing-event-destinations.html) and "Quotas" (quotas.html), and the General Reference page "AWS End User Messaging endpoints and quotas" (end-user-messaging.html).
+* The user guide pages "Event destinations" (managing-event-destinations.html), "Add a message and event destination to AWS End User Messaging Social" (managing-event-destinations-add.html, which says "Amazon SNS FIFO topics are not supported") and "Quotas" (quotas.html), and the General Reference page "AWS End User Messaging endpoints and quotas" (end-user-messaging.html).
 
 The user guide's table of contents could not be read, so the meaning of `registrationStatus` (`COMPLETE`, `INCOMPLETE`) and what AWS does to phone numbers on disassociation were not verified; the choices below are the simulator's.
 
@@ -46,7 +46,7 @@ Rules of the fixture, all answering `InvalidParametersException` unless stated:
 
 ## Event destinations
 
-The user guide says "An event destination is an Amazon SNS topic or Connect Customer instance" and each WABA can have one. PutWhatsAppBusinessAccountEventDestinations and the `waba.eventDestinations` of a finalization accept at most one entry whose `eventDestinationArn` is an SNS topic ARN (`arn:aws:sns:REGION:ACCOUNT:NAME`) or an Amazon Connect instance ARN (`arn:aws:connect:REGION:ACCOUNT:instance/ID`), with an optional IAM `roleArn`; any other ARN answers `InvalidParametersException`. An empty list clears the destination. Whether the topic or instance exists is not checked, and no event is ever published: there are no WhatsApp events to send.
+The user guide says "An event destination is an Amazon SNS topic or Connect Customer instance" and each WABA can have one. PutWhatsAppBusinessAccountEventDestinations and the `waba.eventDestinations` of a finalization accept at most one entry whose `eventDestinationArn` is an SNS standard topic ARN (`arn:aws:sns:REGION:ACCOUNT:NAME`; a FIFO topic, whose name ends in `.fifo`, is refused because the user guide page on adding an event destination says "Amazon SNS FIFO topics are not supported") or an Amazon Connect instance ARN (`arn:aws:connect:REGION:ACCOUNT:instance/ID`), with an optional IAM `roleArn`; any other ARN answers `InvalidParametersException`. An empty list clears the destination. Whether the topic or instance exists is not checked, and no event is ever published: there are no WhatsApp events to send.
 
 ## Reads and pagination
 
@@ -56,7 +56,7 @@ ListLinkedWhatsAppBusinessAccounts returns 100 accounts per page unless `maxResu
 
 ## Tags
 
-TagResource adds or overwrites tags, UntagResource removes the named keys (absent keys are ignored) and ListTagsForResource returns them sorted by key. Each answers `statusCode` 200. The ARN must be a linked WABA or phone number of the request's Region and account; anything else answers `InvalidParametersException`, because these operations model no not-found error. Keys follow the model (1 to 128 characters, values up to 256); a repeated key in one request answers `ValidationException`. At most 50 tags are kept per resource, a simulator choice because no tag quota is documented.
+TagResource adds or overwrites tags, UntagResource removes the named keys (absent keys are ignored) and ListTagsForResource returns them sorted by key. Each answers `statusCode` 200. The ARN must be a linked WABA or phone number of the request's Region and account; anything else answers `InvalidParametersException`, because these operations model no not-found error. Keys follow the model (1 to 128 characters, values up to 256); a repeated key in one request answers `ValidationException`. A key starting with `aws:` in any case is refused with `ValidationException`, because AWS reserves that prefix for its own tags (AWS general tagging rules); this applies to TagResource and to the tags of a finalization. At most 50 tags are kept per resource, a simulator choice because no tag quota is documented.
 
 ## Authorization
 

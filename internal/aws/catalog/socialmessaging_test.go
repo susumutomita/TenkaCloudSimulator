@@ -259,6 +259,9 @@ func TestSocialMessagingRefusalsChangeNothing(t *testing.T) {
 		{"repeated phone tag", smFinal(s, map[string]any{"phone": map[string]any{"tags": []any{map[string]any{"key": "a"}, map[string]any{"key": "a"}}}}), 400, "ValidationException"},
 		{"too many tags", smFinal(s, map[string]any{"waba": map[string]any{"tags": manyTags}}), 400, "ValidationException"},
 		{"queue destination", smFinal(s, map[string]any{"waba": map[string]any{"eventDestinations": []any{map[string]any{"eventDestinationArn": "arn:aws:sqs:us-east-1:000000000000:q"}}}}), 400, "InvalidParametersException"},
+		{"fifo topic destination", smFinal(s, map[string]any{"waba": map[string]any{"eventDestinations": []any{map[string]any{"eventDestinationArn": "arn:aws:sns:us-east-1:000000000000:events.fifo"}}}}), 400, "InvalidParametersException"},
+		{"reserved waba tag", smFinal(s, map[string]any{"waba": map[string]any{"tags": []any{map[string]any{"key": "aws:foo"}}}}), 400, "ValidationException"},
+		{"reserved phone tag", smFinal(s, map[string]any{"phone": map[string]any{"tags": []any{map[string]any{"key": "AWS:Foo"}}}}), 400, "ValidationException"},
 		{"two destinations", smFinal(s, map[string]any{"waba": map[string]any{"eventDestinations": []any{map[string]any{"eventDestinationArn": "arn:aws:sns:us-east-1:000000000000:a"}, map[string]any{"eventDestinationArn": "arn:aws:sns:us-east-1:000000000000:b"}}}}), 400, "ValidationException"},
 	}
 	for _, c := range cases {
@@ -284,6 +287,10 @@ func TestSocialMessagingRefusalsChangeNothing(t *testing.T) {
 		"tag unknown arn":    {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": "arn:aws:social-messaging:us-east-1:000000000000:waba/0123456789abcdef0123456789abcdef", "tags": []any{map[string]any{"key": "a"}}}, "InvalidParametersException"},
 		"tag other service":  {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": "arn:aws:sns:us-east-1:000000000000:a", "tags": []any{map[string]any{"key": "a"}}}, "InvalidParametersException"},
 		"tag other account":  {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": strings.Replace(wabaARN, "000000000000", "111111111111", 1), "tags": []any{map[string]any{"key": "a"}}}, "InvalidParametersException"},
+		"fifo topic":         {"PUT", "/v1/whatsapp/waba/eventdestinations", map[string]any{"id": linked.waba, "eventDestinations": []any{map[string]any{"eventDestinationArn": "arn:aws:sns:us-east-1:000000000000:events.fifo"}}}, "InvalidParametersException"},
+		"tag reserved key":   {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": "aws:bar"}}}, "ValidationException"},
+		"tag reserved upper": {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": "Aws:Bar"}}}, "ValidationException"},
+		"put empty waba id":  {"PUT", "/v1/whatsapp/waba/eventdestinations", map[string]any{"id": "waba-", "eventDestinations": []any{}}, "ValidationException"},
 		"tag repeated key":   {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": "a"}, map[string]any{"key": "a", "value": "b"}}}, "ValidationException"},
 		"tag over limit":     {"POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": manyTags}, "ValidationException"},
 		"untag unknown":      {"POST", "/v1/tags/untag-resource", map[string]any{"resourceArn": wabaARN + "0", "tagKeys": []any{"a"}}, "InvalidParametersException"},
@@ -300,6 +307,10 @@ func TestSocialMessagingRefusalsChangeNothing(t *testing.T) {
 	smWant(t, h.sm("GET", smGet("arn:aws:social-messaging:us-east-1:111111111111:waba/"+strings.TrimPrefix(linked.waba, "waba-")), nil), 404, "ResourceNotFoundException")
 	smWant(t, h.sm("GET", smPhoneGet("phone-number-id-"), nil), 400, "ValidationException")
 	smWant(t, h.sm("GET", smGet("waba"), nil), 400, "ValidationException")
+	smWant(t, h.sm("GET", smGet("waba-"), nil), 400, "ValidationException")
+	smWant(t, h.sm("DELETE", "/v1/whatsapp/waba/disassociate?id=waba-", nil), 400, "ValidationException")
+	// A tag key that only contains aws: later in the key is an ordinary key.
+	smWant(t, h.sm("POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": "team:aws:a"}}}), 200, "")
 }
 
 func TestSocialMessagingSignupTokensAreSingleUseAndExpire(t *testing.T) {

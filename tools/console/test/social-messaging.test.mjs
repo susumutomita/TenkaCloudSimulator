@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {accountRows, collectPages, detailPath, errorMessage, formatTime, latestOnly, listPath, parseBody, phoneRows} from '../src/social-messaging.mjs';
+import {accountRows, collectPages, detailPath, errorMessage, formatTime, keptSelection, latestOnly, listPath, parseBody, phoneRows} from '../src/social-messaging.mjs';
 
 test('list and detail paths escape tokens and identifiers', () => {
   assert.equal(listPath(undefined), '/v1/whatsapp/waba/list');
@@ -60,4 +60,12 @@ test('a slower answer for an earlier selection is dropped and its request aborte
   tracker.cancel();
   assert.equal(second.signal.aborted, true);
   assert.equal(tracker.isCurrent(second), false);
+});
+
+test('a refreshed list keeps the selection only while its account is still linked', () => {
+  const rows = [{id: 'waba-a'}, {id: 'waba-b'}];
+  assert.equal(keptSelection(rows, 'waba-b'), 'waba-b');
+  assert.equal(keptSelection(rows, 'waba-gone'), '');
+  assert.equal(keptSelection([], 'waba-a'), '');
+  assert.equal(keptSelection(rows, ''), '');
 });

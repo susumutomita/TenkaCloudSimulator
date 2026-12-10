@@ -37766,12 +37766,12 @@
       "format": "esm"
     },
     "src/social-messaging.mjs": {
-      "bytes": 2752,
+      "bytes": 3031,
       "imports": [],
       "format": "esm"
     },
     "src/social-messaging.jsx": {
-      "bytes": 6160,
+      "bytes": 6424,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46887,10 +46887,10 @@
           "bytesInOutput": 1463
         },
         "src/social-messaging.jsx": {
-          "bytesInOutput": 4378
+          "bytesInOutput": 4451
         },
         "src/social-messaging.mjs": {
-          "bytesInOutput": 1233
+          "bytesInOutput": 1286
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -47286,7 +47286,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3703009
+      "bytes": 3703135
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
