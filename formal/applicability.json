@@ -907,7 +907,7 @@
     },
     {
       "path": "internal/aws/catalog/licensemanager.go",
-      "sha256": "73f3515c74cad2390c56c51852a8b113c858de915ed9991021f2acc0bdb56074",
+      "sha256": "09bbfc5cf2fcf4c61c96cd3bc89221f66b69c73d1b9414a90d057a2bafa2ded3",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
