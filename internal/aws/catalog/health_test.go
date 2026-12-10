@@ -172,6 +172,7 @@ func TestHealthEventsFileIsValidatedWhole(t *testing.T) {
 		"zone equal to the Region":     replace(`"availabilityZone": "us-east-1a"`, `"availabilityZone": "us-east-1"`),
 		"missing startTime":            replace(`"startTime": "2026-11-02T00:00:00Z", `, ``),
 		"startTime without a zone":     replace(`"startTime": "2026-11-02T00:00:00Z"`, `"startTime": "2026-11-02T00:00:00"`),
+		"end equal to start in ms":     replace(`"startTime": "2026-11-05T00:00:00Z", "endTime": "2026-11-06T06:00:00Z"`, `"startTime": "2026-11-05T00:00:00.1231Z", "endTime": "2026-11-05T00:00:00.1239Z"`),
 		"end before start":             replace(`"endTime": "2026-11-06T06:00:00Z"`, `"endTime": "2026-11-05T00:00:00Z"`),
 		"missing lastUpdatedTime":      replace(`, "lastUpdatedTime": "2026-11-03T00:00:00Z"`, ``),
 		"PUBLIC with accounts":         replace(`"eventScopeCode": "PUBLIC"`, `"eventScopeCode": "PUBLIC", "affectedAccounts": ["`+hlAccount+`"]`),
@@ -789,5 +790,34 @@ func TestHealthConcurrentReadsNeverFail(t *testing.T) {
 	close(failures)
 	for failure := range failures {
 		t.Error(failure)
+	}
+}
+
+// A file time finer than a millisecond is read back at wire precision and a
+// time-range filter built from a response matches the event it came from.
+func TestHealthFileTimesAreTruncatedToWirePrecision(t *testing.T) {
+	h := newHarness(t, health)
+	text := strings.Replace(hlCatalogJSON(), `"startTime": "2026-11-05T00:00:00Z"`, `"startTime": "2026-11-05T00:00:00.1234567Z"`, 1)
+	text = strings.Replace(text, `"lastUpdatedTime": "2026-11-02T00:00:00Z"}`, `"lastUpdatedTime": "2026-11-02T00:00:00.0009999Z"}`, 1)
+	hlRestart(t, h, hlParse(t, text))
+	outage := hlEvent(t, h, hlOutage)
+	if start := outage["startTime"].(json.Number); start.String() != "1793836800.123" {
+		t.Fatalf("startTime on the wire %s", start)
+	}
+	for member, field := range map[string]string{"startTimes": "startTime", "lastUpdatedTimes": "lastUpdatedTime"} {
+		value := outage[field]
+		filter := map[string]any{member: []any{map[string]any{"from": value, "to": value}}, "eventArns": []string{hlOutage}}
+		if got := hlARNs(t, h.hl("DescribeEvents", map[string]any{"filter": filter}), "events", "arn"); strings.Join(got, ",") != hlOutage {
+			t.Fatalf("%s filter built from the response matched %v", member, got)
+		}
+	}
+	entities := h.hl("DescribeAffectedEntities", map[string]any{"filter": map[string]any{"eventArns": []string{hlMaintenance}}})
+	updated := entities.body["entities"].([]any)[1].(map[string]any)["lastUpdatedTime"]
+	if updated.(json.Number).String() != "1793577600" {
+		t.Fatalf("entity lastUpdatedTime on the wire %v", updated)
+	}
+	filter := map[string]any{"eventArns": []string{hlMaintenance}, "lastUpdatedTimes": []any{map[string]any{"from": updated, "to": updated}}}
+	if got := hlARNs(t, h.hl("DescribeAffectedEntities", map[string]any{"filter": filter}), "entities", "entityValue"); strings.Join(got, ",") != "i-0aaaaaaaaaaaaaaa2" {
+		t.Fatalf("entity time filter built from the response matched %v", got)
 	}
 }

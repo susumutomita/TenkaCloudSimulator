@@ -217,7 +217,8 @@ func healthTime(at, member, text string, required bool) (*time.Time, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s must be an RFC 3339 timestamp", at, member)
 	}
-	t = t.UTC()
+	// The wire carries milliseconds; compare what a caller can read back.
+	t = t.UTC().Truncate(time.Millisecond)
 	return &t, nil
 }
 
