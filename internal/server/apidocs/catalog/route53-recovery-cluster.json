@@ -1,0 +1,312 @@
+{
+ "components": {
+  "schemas": {
+   "GetRoutingControlStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "RoutingControlArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RoutingControlArn"
+    ],
+    "type": "object"
+   },
+   "GetRoutingControlStateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "RoutingControlArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlState": {
+      "enum": [
+       "On",
+       "Off"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "RoutingControlArn",
+     "RoutingControlState"
+    ],
+    "type": "object"
+   },
+   "ListRoutingControlsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ControlPanelArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxResults": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 8096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRoutingControlsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 8096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControls": {
+      "items": {
+       "$ref": "#/components/schemas/RoutingControl"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "RoutingControls"
+    ],
+    "type": "object"
+   },
+   "RoutingControl": {
+    "additionalProperties": false,
+    "properties": {
+     "ControlPanelArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ControlPanelName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 1024,
+      "minLength": 12,
+      "type": "string"
+     },
+     "RoutingControlArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlState": {
+      "enum": [
+       "On",
+       "Off"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateRoutingControlStateEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "RoutingControlArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlState": {
+      "enum": [
+       "On",
+       "Off"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "RoutingControlArn",
+     "RoutingControlState"
+    ],
+    "type": "object"
+   },
+   "UpdateRoutingControlStateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "RoutingControlArn": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoutingControlState": {
+      "enum": [
+       "On",
+       "Off"
+      ],
+      "type": "string"
+     },
+     "SafetyRulesToOverride": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "RoutingControlArn",
+     "RoutingControlState"
+    ],
+    "type": "object"
+   },
+   "UpdateRoutingControlStateResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateRoutingControlStatesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "SafetyRulesToOverride": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "UpdateRoutingControlStateEntries": {
+      "items": {
+       "$ref": "#/components/schemas/UpdateRoutingControlStateEntry"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "UpdateRoutingControlStateEntries"
+    ],
+    "type": "object"
+   },
+   "UpdateRoutingControlStatesResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Route53 Recovery Cluster API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Reads and changes the routing control states created through route53-recovery-control-config in this team's SQLite store. The simulator serves one endpoint for every Region and there are no five Regional cluster endpoints to try in turn; a request in any simulator Region reads and changes the same state, and the rate limit of 3 mutating calls per second is not enforced. A state change is applied atomically after the safety rules of its control panel are evaluated. An assertion rule governs its AssertedControls and is evaluated over the states after the change; a gating rule governs its TargetControls and is evaluated over the GatingControls as they were before the request. ATLEAST needs Threshold controls On, AND needs all, OR needs one, and Inverted negates the result; Threshold is stored but not used for AND and OR. A blocked request returns ConflictException naming the rule and changes nothing. A rule's WaitPeriodMs makes a request that touches its governed controls fail with ConflictException until that many milliseconds of the engine clock have passed after the last change of a governed control; it is evaluated on read with no background task. SafetyRulesToOverride skips both checks for the named rules of the request's control panel. The route53-recovery-cluster:AllowSafetyRulesOverrides condition key is not evaluated: the local policy language does not support it. One request names at most 10 routing controls, all in one control panel. ListRoutingControls lists every routing control of the team, or those of one control panel; it returns 500 entries by default as documented and pages up to 1000. In AWS the data plane is served by five Regional cluster endpoints and the control plane only from us-west-2; the simulator accepts every Region. Authorization, the evaluation order, the wait period semantics and the error codes of blocked updates follow the documentation where it is explicit; the rest are simulator decisions listed in docs/aws-arc.md.",
+  "title": "Amazon Application Recovery Controller - Recovery Cluster (simulator catalog)",
+  "version": "2019-12-02"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "route53-recovery-clusterJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "ToggleCustomerAPI.GetRoutingControlState",
+        "ToggleCustomerAPI.ListRoutingControls",
+        "ToggleCustomerAPI.UpdateRoutingControlState",
+        "ToggleCustomerAPI.UpdateRoutingControlStates"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "GetRoutingControlState": {
+         "summary": "X-Amz-Target: ToggleCustomerAPI.GetRoutingControlState",
+         "value": {}
+        },
+        "ListRoutingControls": {
+         "summary": "X-Amz-Target: ToggleCustomerAPI.ListRoutingControls",
+         "value": {}
+        },
+        "UpdateRoutingControlState": {
+         "summary": "X-Amz-Target: ToggleCustomerAPI.UpdateRoutingControlState",
+         "value": {}
+        },
+        "UpdateRoutingControlStates": {
+         "summary": "X-Amz-Target: ToggleCustomerAPI.UpdateRoutingControlStates",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon Application Recovery Controller - Recovery Cluster JSON 1.0 operations",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Cluster"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Route53 Recovery Cluster API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Reads and changes the routing control states created through route53-recovery-control-config in this team's SQLite store. The simulator serves one endpoint for every Region and there are no five Regional cluster endpoints to try in turn; a request in any simulator Region reads and changes the same state, and the rate limit of 3 mutating calls per second is not enforced. A state change is applied atomically after the safety rules of its control panel are evaluated. An assertion rule governs its AssertedControls and is evaluated over the states after the change; a gating rule governs its TargetControls and is evaluated over the GatingControls as they were before the request. ATLEAST needs Threshold controls On, AND needs all, OR needs one, and Inverted negates the result; Threshold is stored but not used for AND and OR. A blocked request returns ConflictException naming the rule and changes nothing. A rule's WaitPeriodMs makes a request that touches its governed controls fail with ConflictException until that many milliseconds of the engine clock have passed after the last change of a governed control; it is evaluated on read with no background task. SafetyRulesToOverride skips both checks for the named rules of the request's control panel. The route53-recovery-cluster:AllowSafetyRulesOverrides condition key is not evaluated: the local policy language does not support it. One request names at most 10 routing controls, all in one control panel. ListRoutingControls lists every routing control of the team, or those of one control panel; it returns 500 entries by default as documented and pages up to 1000. In AWS the data plane is served by five Regional cluster endpoints and the control plane only from us-west-2; the simulator accepts every Region. Authorization, the evaluation order, the wait period semantics and the error codes of blocked updates follow the documentation where it is explicit; the rest are simulator decisions listed in docs/aws-arc.md.",
+   "name": "Amazon Application Recovery Controller - Recovery Cluster"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/route53-recovery-cluster/2019-12-02/service-2.json",
+  "sha256": "6594f79114925c6a92f8e7b6a3b2c3453df266d2d7e092580f92bb428b0e1205",
+  "license": "Apache-2.0"
+ }
+}

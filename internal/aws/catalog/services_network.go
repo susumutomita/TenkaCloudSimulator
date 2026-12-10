@@ -130,7 +130,7 @@ var recoveryControl = &Service{
 	IAMPrefix: "route53-recovery-control-config", Issues: []int{242}, Global: true,
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "uuid", ARN: "arn:{partition}:route53-recovery-control::{account}:cluster/{id}",
-			ARNMember: "ClusterArn", NameMember: "Name", Limit: 10, Aliases: map[string]string{"ClusterName": "Name"},
+			ARNMember: "ClusterArn", NameMember: "Name", Limit: arcClustersPerAccount, Aliases: map[string]string{"ClusterName": "Name"},
 			Generate: map[string]any{"Status": "DEPLOYED", "Owner": "$account", "NetworkType": "IPV4", "ClusterEndpoints": []any{}}},
 	},
 	Ops: []Op{
@@ -139,13 +139,48 @@ var recoveryControl = &Service{
 		{Name: "ListClusters", Kind: List, Resource: "cluster"},
 		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "ClusterArn", Fields: []string{"NetworkType"}},
 		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "ClusterArn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "CreateControlPanel", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DescribeControlPanel", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "ListControlPanels", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "UpdateControlPanel", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DeleteControlPanel", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "CreateRoutingControl", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DescribeRoutingControl", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "ListRoutingControls", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "UpdateRoutingControl", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DeleteRoutingControl", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "CreateSafetyRule", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DescribeSafetyRule", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "ListSafetyRules", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "UpdateSafetyRule", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "DeleteSafetyRule", Kind: Native, Handle: (*request).arcControlPlane},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Handle: (*request).arcControlPlane},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Handle: (*request).arcControlPlane},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn", Handle: (*request).arcControlPlane},
 	},
 	Bounds: []string{
-		"Clusters are global configuration metadata reported DEPLOYED with no ClusterEndpoints: no Regional data-plane cluster is provisioned, and the Route 53 ARC cluster API that reads and changes routing control states is not served.",
-		"Control panels, routing controls and safety rules are not implemented because they are read and changed by their own ARN without naming their parent; CreateControlPanel, CreateRoutingControl, CreateSafetyRule, their other operations and resource policies return UnknownOperationException with HTTP 501. The default control panel of a cluster is therefore not created.",
+		"Clusters, control panels, routing controls and safety rules are global configuration state in this team's SQLite store, reported DEPLOYED at once. No Regional data-plane cluster is provisioned, so ClusterEndpoints stay empty: point the route53-recovery-cluster client at this simulator's endpoint. A new cluster gets one DefaultControlPanel; a cluster created by an earlier release has none, and CreateRoutingControl then names its ControlPanelArn.",
+		"Limits follow the documented quotas: 2 clusters per account, 50 control panels per cluster, 100 routing controls per control panel and 300 per cluster, 20 safety rules per control panel. Only ASCII control panel names are accepted and safety rule names are unique within a control panel. A routing control starts Off (an undocumented simulator choice). The control plane lists return 100 entries by default (undocumented) and at most 1000. Updates change only the cluster NetworkType, the control panel or routing control name, and the safety rule name and WaitPeriodMs.",
+		"Assertion and gating safety rules are stored with their RuleConfig and enforced by the route53-recovery-cluster API. Deleting a cluster that still hosts other control panels, routing controls or safety rules, the default control panel by itself, a control panel with routing controls or rules, and a routing control that a rule names are refused; the official documentation does not state these refusals. Routing controls cannot be tagged; control panels and safety rules keep tags in this service, and aws:ResourceTag policy conditions are not evaluated for them.",
+		"GetResourcePolicy and ListAssociatedRoute53HealthChecks return UnknownOperationException with HTTP 501: there is no cross-account RAM sharing and no Route 53 health check is created or associated with a routing control. Zonal shift, readiness checks and Region switch are other ARC APIs and are not served.",
+	},
+}
+
+// recoveryCluster is the routing control data plane of ARC.
+var recoveryCluster = &Service{
+	Model: "route53-recovery-cluster", Title: "Amazon Application Recovery Controller - Recovery Cluster",
+	IAMPrefix: "route53-recovery-cluster", Issues: []int{242}, Global: true,
+	Ops: []Op{
+		{Name: "GetRoutingControlState", Kind: Native, Handle: (*request).arcDataPlane},
+		{Name: "ListRoutingControls", Kind: Native, Handle: (*request).arcDataPlane},
+		{Name: "UpdateRoutingControlState", Kind: Native, Handle: (*request).arcDataPlane},
+		{Name: "UpdateRoutingControlStates", Kind: Native, Handle: (*request).arcDataPlane},
+	},
+	Bounds: []string{
+		"Reads and changes the routing control states created through route53-recovery-control-config in this team's SQLite store. The simulator serves one endpoint for every Region and there are no five Regional cluster endpoints to try in turn; a request in any simulator Region reads and changes the same state, and the rate limit of 3 mutating calls per second is not enforced.",
+		"A state change is applied atomically after the safety rules of its control panel are evaluated. An assertion rule governs its AssertedControls and is evaluated over the states after the change; a gating rule governs its TargetControls and is evaluated over the GatingControls as they were before the request. ATLEAST needs Threshold controls On, AND needs all, OR needs one, and Inverted negates the result; Threshold is stored but not used for AND and OR. A blocked request returns ConflictException naming the rule and changes nothing.",
+		"A rule's WaitPeriodMs makes a request that touches its governed controls fail with ConflictException until that many milliseconds of the engine clock have passed after the last change of a governed control; it is evaluated on read with no background task. SafetyRulesToOverride skips both checks for the named rules of the request's control panel. The route53-recovery-cluster:AllowSafetyRulesOverrides condition key is not evaluated: the local policy language does not support it.",
+		"One request names at most 10 routing controls, all in one control panel. ListRoutingControls lists every routing control of the team, or those of one control panel; it returns 500 entries by default as documented and pages up to 1000. In AWS the data plane is served by five Regional cluster endpoints and the control plane only from us-west-2; the simulator accepts every Region. Authorization, the evaluation order, the wait period semantics and the error codes of blocked updates follow the documentation where it is explicit; the rest are simulator decisions listed in docs/aws-arc.md.",
 	},
 }
 
