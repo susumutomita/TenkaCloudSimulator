@@ -11,28 +11,28 @@
     },
     {
       "path": "README.md",
-      "sha256": "0c371c0de6b32aff6a47d8867fd50dd09aee2366dc2cb095d11c99f59ea8abf8",
+      "sha256": "9ab3f30907e5f93c008fdd622927452c77e7f0476920dd11be5f25805ab9a9ad",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the AWS License Manager association page (#200).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "9949a91aaa8ca58a30bfae1928fa0e9cdff3d4fdeb668019291c99daed1ece6f",
+      "sha256": "fbb5e816cc79b7fb6f4960f475c78b44919b7e0ec4984b175e3beea69cff8f26",
       "disposition": "documentation",
       "reason": "Regenerated service table with the License Manager bound operations and bounds (#200).",
       "models": []
     },
     {
       "path": "docs/aws-license-manager.md",
-      "sha256": "e028a7d6ed464ecaa9370f703a1adfa795cced38772580df22c2dbc87527fce9",
+      "sha256": "8f5cb9e157f10198916d18aba01bbbd623b5248441d5ccfe935a3391211bc79d",
       "disposition": "documentation",
       "reason": "New page documenting License Manager operations, association rules, quotas, authorization and limits (#200).",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "f999f30f0467c2791795bd3ff74a419caf5e6b12285c1a1bc3c5ca0902a396c1",
+      "sha256": "fd3dd15798d416f0cb79e7ccae1d77574fe4216431b4310477ca58d2f113c543",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on License Manager association storage and limits (#200).",
       "models": []
@@ -85,14 +85,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "82edba0b945606bf6b7b98d2f7358d336ef894b26a57bceb7541869c7c4d0e7d",
+      "sha256": "448e72e59fd89702ad86e8c85a56dc204a73b44c81b896a4724d766042a76839",
       "disposition": "formal-infrastructure",
       "reason": "Registers AWSLicenseManagerAssociations with its properties, limits, source scope and mutants (#200).",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "1008fcf69ceebd0f309e87dbc117d4a9080d7a6202e08a546830c0a05683854b",
+      "sha256": "12e8b62711ba9d382c341bf2f2780f6dded5515b36219344092d29af02a3be76",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -907,7 +907,7 @@
     },
     {
       "path": "internal/aws/catalog/licensemanager.go",
-      "sha256": "36482dbed7aadd1d28b122a86f70b266f76670e06c6501bd5198defc7bc43f9d",
+      "sha256": "93a088a2b66d741b204eec365334d1a193822950f35509e54f26a166593d90c0",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -930,7 +930,7 @@
     },
     {
       "path": "internal/aws/catalog/licensemanager_test.go",
-      "sha256": "e749bc725b98e0310cdd55a7e61af65fa1be283e4a6a731be121f37e943364b7",
+      "sha256": "95cc511d0bbafe94ac3e9914cef86f5f7df88cac7a585327057ce63b5aef066f",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -975,6 +975,142 @@
             "TokenOnce"
           ],
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "d3da31a9992dcbb3e3201c18128a4e3c9a2ba5da2edca9c35567bcc0c60ad2e1",
+      "disposition": "modeled",
+      "reason": "The served License Manager reference drops the default 403 and lists HTTP 400 and 500 as the wire answers (#200).",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         },
         {
           "id": "AWSLicenseManagerAssociations",
@@ -2344,7 +2480,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "96928dd81dba86f61d210493463477fb5dca8799bc5d51bdac32cd6a6fea4a9a",
+      "sha256": "2669aab65e78ce4fa4431c77a03c5430f2db47e2cced900c82762a95e845a72d",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -2812,14 +2948,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/license-manager.json",
-      "sha256": "2d67c65ce97035aa5582a15e92d3fefb6e9ae936392eaf607926d43cc76da34b",
+      "sha256": "033a82f47063a23ff72df8c0f48dccca6ca53fe623d1cc94ba36bb1a25c92f82",
       "disposition": "presentation",
       "reason": "Regenerated License Manager API reference for the new bound operations (#200).",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "71bbad4c07016faaab8ce68fd5be5d9e216d4cc5213d6e7f6b3ac30ea0370a5a",
+      "sha256": "336d52b65afe4cf34bdc932b08f9fbfe7e7599f22f71db5417a03355a5cd44e3",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -4073,7 +4209,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "de721ddee25011b22420d13b1439747a5987ef47e958308e579ad07c74ec9e14",
+      "sha256": "67ce2cd93f419e9216bc42a43089044283577d646ad0a47c8633d029f4ae7217",
       "disposition": "formal-infrastructure",
       "reason": "Registers the AWSLicenseManagerAssociations invariants, mutants and source scope in the gate (#200).",
       "models": []
@@ -4133,7 +4269,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "452be5db3b31a4f733c0685cd63f009db9da69fa42a89f3c1b77e3e9422c2108",
+      "sha256": "198a40568b694a2956622d0486c4c471ff452aa84c62d04f9b9ac1b5b248f625",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -4658,7 +4794,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "91a52a302dcd6a7aa56e8cc7203411d7bcb3473a8b764ae54c51b5f92e100566",
+      "sha256": "1bbb29d3613aa4a1fb29993d614aa56d6a46499eb11fb8097c91213c6d0468de",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -5794,7 +5930,7 @@
     },
     {
       "path": "tools/console/src/license-associations.jsx",
-      "sha256": "13e6a42f8cb8c4a5440a19194c7a61b46937bb7f0dbd254a8b7d585f39d5a652",
+      "sha256": "8b136f059590ecc167287193090d1d02cc2ced6ff3ff7d6c8e5dffe34c4d3fbf",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -5817,7 +5953,7 @@
     },
     {
       "path": "tools/console/src/license-associations.mjs",
-      "sha256": "e0cc7d6c3772b22dbd9ac9efea477cad940b80c716d93eb80886db30239d2e22",
+      "sha256": "ed4487a5324144093e7ee1f3d89ecba2ad64fa7e14f628d38a65f38cac3cf64a",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
@@ -5840,7 +5976,7 @@
     },
     {
       "path": "tools/console/test/license-associations.test.mjs",
-      "sha256": "c5abd68f0f3a2163af05eed7445e8583412fc5f7588a5a30deb55570881b9ffb",
+      "sha256": "fcce841d04a577748c5f1e6f77e010c1d44e9f025012f913d3c8c1abf33fa7cd",
       "disposition": "modeled",
       "reason": "License Manager associations with instances and AMIs, hard license limits, in-use guards and their tests, fixtures, console panel and generated files (#200).",
       "models": [
