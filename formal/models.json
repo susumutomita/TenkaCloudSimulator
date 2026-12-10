@@ -54606,6 +54606,134 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ElastiCacheSnapshotLifecycle",
+      "model": "formal/ElastiCacheSnapshotLifecycle.tla",
+      "config": "formal/ElastiCacheSnapshotLifecycle.cfg",
+      "bounds": "One cache cluster or replication group identifier and one snapshot name, a clock of seven ticks with a transition delay of two, create, modify, snapshot, delete, delete with a final snapshot, snapshot deletion and read.",
+      "properties": [
+        "TypeOK",
+        "WriteOnlyWhenAvailable",
+        "RefusedWriteFrame",
+        "SnapshotNameIsNew",
+        "FinalSnapshotWithDelete",
+        "SnapshotOutlivesSource",
+        "SnapshotDeletedWhenAvailable",
+        "ReadMatchesClock"
+      ],
+      "limits": "The finite model checks that the reported status of a source and of a snapshot is a function of the stored times and the clock, that modify, snapshot and delete are accepted only for an available source and a refused write changes nothing, that a snapshot is stored only under a new name, that a delete with a final snapshot removes the source exactly when the snapshot is taken, that a plain delete leaves snapshots in place, and that a snapshot is deleted only when available. It abstracts the Query wire, SQLite, IAM, tags, quotas, Regions, pagination and the console, which are exercised by native tests and SDK clients. It is a bounded model, not a proof of the implementation, and it does not model a cache engine or a cache protocol, which the simulator does not provide.",
+      "source_scope": [
+        "internal/aws/catalog/elasticache_lifecycle.go",
+        "internal/aws/catalog/elasticache_lifecycle_test.go",
+        "internal/aws/catalog/services_data2.go",
+        "internal/aws/catalog/services_data2_test.go",
+        "internal/aws/catalog/services_records_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/models/elasticache.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/elasticache.json",
+        "test/e2e/elasticache_snapshots.py",
+        "tools/console/src/elasticache-caches.jsx",
+        "tools/console/src/elasticache-caches.mjs",
+        "tools/console/test/elasticache-caches.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/ElastiCacheSnapshotLifecycle.tla",
+        "formal/ElastiCacheSnapshotLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "EscapeClockBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < Last",
+              "new": "Tick == /\\ clock < Last + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AcceptModifyWhileBusy",
+          "edits": [
+            {
+              "old": "LET accepted == Reported=\"available\"\n  IN /\\ exists /\\ Note(\"modify\", accepted)",
+              "new": "LET accepted == Reported # \"creating\"\n  IN /\\ exists /\\ Note(\"modify\", accepted)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WriteOnlyWhenAvailable"
+        },
+        {
+          "id": "RecordTransitionOnRefusedModify",
+          "edits": [
+            {
+              "old": "trans'=IF accepted THEN \"modifying\" ELSE trans",
+              "new": "trans'=\"modifying\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "OverwriteSnapshot",
+          "edits": [
+            {
+              "old": "LET accepted == Reported=\"available\" /\\ ~snap\n  IN /\\ exists /\\ Note(\"snapshot\", accepted)",
+              "new": "LET accepted == Reported=\"available\"\n  IN /\\ exists /\\ Note(\"snapshot\", accepted)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotNameIsNew"
+        },
+        {
+          "id": "KeepSourceAfterFinalSnapshot",
+          "edits": [
+            {
+              "old": "exists'=(exists /\\ ~accepted)\n     /\\ snap'=(snap \\/ accepted)",
+              "new": "exists'=exists\n     /\\ snap'=(snap \\/ accepted)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinalSnapshotWithDelete"
+        },
+        {
+          "id": "CascadeSnapshotOnDelete",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,created,trans,since,snap,snapSince,seen>>",
+              "new": "/\\ snap'=(snap /\\ ~accepted) /\\ UNCHANGED <<clock,created,trans,since,snapSince,seen>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotOutlivesSource"
+        },
+        {
+          "id": "DeleteCreatingSnapshot",
+          "edits": [
+            {
+              "old": "LET accepted == SnapReported=\"available\"",
+              "new": "LET accepted == SnapReported # \"gone\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotDeletedWhenAvailable"
+        },
+        {
+          "id": "ReadStoredTransition",
+          "edits": [
+            {
+              "old": "seen' = <<Reported,SnapReported>>",
+              "new": "seen' = <<IF ~exists THEN \"gone\" ELSE IF trans # \"none\" THEN trans ELSE \"available\",SnapReported>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadMatchesClock"
+        }
+      ]
     }
   ]
 }

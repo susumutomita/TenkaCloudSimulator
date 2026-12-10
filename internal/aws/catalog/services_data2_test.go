@@ -187,8 +187,8 @@ func TestElastiCacheRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	expectFault(t, h.cache("RebootCacheCluster", "CacheClusterId", "c"), 501, "UnknownOperationException")
 	expectFault(t, h.cache("CreateUserGroup", "UserGroupId", "g", "Engine", "redis"), 501, "UnknownOperationException")
 	expectFault(t, h.cache("ModifyCacheParameterGroup", "CacheParameterGroupName", "g"), 501, "UnknownOperationException")
-	// Resource limits are local and per Region.
-	for i := 0; i < 50; i++ {
+	// The documented quota is 300 parameter groups per Region.
+	for i := 0; i < 300; i++ {
 		h.cache("CreateCacheParameterGroup", "CacheParameterGroupName", fmt.Sprintf("p%d", i), "CacheParameterGroupFamily", "redis7", "Description", "d").result(t, "CreateCacheParameterGroup")
 	}
 	expectFault(t, h.cache("CreateCacheParameterGroup", "CacheParameterGroupName", "over", "CacheParameterGroupFamily", "redis7", "Description", "d"), 400, "CacheParameterGroupQuotaExceeded")

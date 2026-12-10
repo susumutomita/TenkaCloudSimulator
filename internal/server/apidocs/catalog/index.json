@@ -457,7 +457,7 @@
  {
   "model": "elasticache",
   "official": 75,
-  "operations": 26,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon ElastiCache"
  },

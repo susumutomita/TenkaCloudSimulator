@@ -45,6 +45,8 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
+	cacheErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -2007,6 +2009,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "elasticache" {
+		q.elastiCacheView(res.Kind, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {

@@ -1235,6 +1235,79 @@
      "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
     }
    },
+   "CreateSnapshotRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^Tags\\.Tag\\.[1-9][0-9]*\\.Key$": {
+      "type": "string"
+     },
+     "^Tags\\.Tag\\.[1-9][0-9]*\\.Value$": {
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "CreateSnapshot",
+      "type": "string"
+     },
+     "CacheClusterId": {
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "ReplicationGroupId": {
+      "type": "string"
+     },
+     "SnapshotName": {
+      "type": "string"
+     },
+     "Tags": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Version": {
+      "const": "2015-02-02",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "SnapshotName"
+    ],
+    "title": "CreateSnapshot",
+    "type": "object"
+   },
+   "CreateSnapshotResponse": {
+    "properties": {
+     "CreateSnapshotResult": {
+      "$ref": "#/components/schemas/CreateSnapshotResult",
+      "xml": {
+       "name": "CreateSnapshotResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "CreateSnapshotResponse",
+    "type": "object",
+    "xml": {
+     "name": "CreateSnapshotResponse",
+     "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
+    }
+   },
+   "CreateSnapshotResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Snapshot": {
+      "$ref": "#/components/schemas/Snapshot"
+     }
+    },
+    "type": "object"
+   },
    "CreateUserRequest": {
     "additionalProperties": false,
     "patternProperties": {
@@ -1580,6 +1653,57 @@
      "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
     }
    },
+   "DeleteSnapshotRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DeleteSnapshot",
+      "type": "string"
+     },
+     "SnapshotName": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2015-02-02",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "SnapshotName"
+    ],
+    "title": "DeleteSnapshot",
+    "type": "object"
+   },
+   "DeleteSnapshotResponse": {
+    "properties": {
+     "DeleteSnapshotResult": {
+      "$ref": "#/components/schemas/DeleteSnapshotResult",
+      "xml": {
+       "name": "DeleteSnapshotResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DeleteSnapshotResponse",
+    "type": "object",
+    "xml": {
+     "name": "DeleteSnapshotResponse",
+     "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
+    }
+   },
+   "DeleteSnapshotResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Snapshot": {
+      "$ref": "#/components/schemas/Snapshot"
+     }
+    },
+    "type": "object"
+   },
    "DeleteUserRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1861,6 +1985,86 @@
     "type": "object",
     "xml": {
      "name": "DescribeServerlessCachesResponse",
+     "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
+    }
+   },
+   "DescribeSnapshotsListMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "Snapshots": {
+      "items": {
+       "$ref": "#/components/schemas/Snapshot",
+       "xml": {
+        "name": "Snapshot"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSnapshotsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DescribeSnapshots",
+      "type": "string"
+     },
+     "CacheClusterId": {
+      "type": "string"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "MaxRecords": {
+      "type": "integer"
+     },
+     "ReplicationGroupId": {
+      "type": "string"
+     },
+     "ShowNodeGroupConfig": {
+      "type": "boolean"
+     },
+     "SnapshotName": {
+      "type": "string"
+     },
+     "SnapshotSource": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2015-02-02",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "DescribeSnapshots",
+    "type": "object"
+   },
+   "DescribeSnapshotsResponse": {
+    "properties": {
+     "DescribeSnapshotsResult": {
+      "$ref": "#/components/schemas/DescribeSnapshotsListMessage",
+      "xml": {
+       "name": "DescribeSnapshotsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribeSnapshotsResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribeSnapshotsResponse",
      "namespace": "http://elasticache.amazonaws.com/doc/2015-02-02/"
     }
    },
@@ -2794,6 +2998,53 @@
     },
     "type": "object"
    },
+   "NodeGroupConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "NodeGroupId": {
+      "maxLength": 4,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrimaryAvailabilityZone": {
+      "type": "string"
+     },
+     "PrimaryOutpostArn": {
+      "type": "string"
+     },
+     "ReplicaAvailabilityZones": {
+      "items": {
+       "type": "string",
+       "xml": {
+        "name": "AvailabilityZone"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "ReplicaCount": {
+      "type": "integer"
+     },
+     "ReplicaOutpostArns": {
+      "items": {
+       "type": "string",
+       "xml": {
+        "name": "OutpostArn"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "Slots": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "NodeGroupMember": {
     "additionalProperties": false,
     "properties": {
@@ -2814,6 +3065,35 @@
      },
      "ReadEndpoint": {
       "$ref": "#/components/schemas/Endpoint"
+     }
+    },
+    "type": "object"
+   },
+   "NodeSnapshot": {
+    "additionalProperties": false,
+    "properties": {
+     "CacheClusterId": {
+      "type": "string"
+     },
+     "CacheNodeCreateTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "CacheNodeId": {
+      "type": "string"
+     },
+     "CacheSize": {
+      "type": "string"
+     },
+     "NodeGroupConfiguration": {
+      "$ref": "#/components/schemas/NodeGroupConfiguration"
+     },
+     "NodeGroupId": {
+      "type": "string"
+     },
+     "SnapshotCreateTime": {
+      "format": "date-time",
+      "type": "string"
      }
     },
     "type": "object"
@@ -3360,6 +3640,116 @@
     },
     "type": "object"
    },
+   "Snapshot": {
+    "additionalProperties": false,
+    "properties": {
+     "ARN": {
+      "type": "string"
+     },
+     "AutoMinorVersionUpgrade": {
+      "type": "boolean"
+     },
+     "AutomaticFailover": {
+      "enum": [
+       "enabled",
+       "disabled",
+       "enabling",
+       "disabling"
+      ],
+      "type": "string"
+     },
+     "CacheClusterCreateTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "CacheClusterId": {
+      "type": "string"
+     },
+     "CacheNodeType": {
+      "type": "string"
+     },
+     "CacheParameterGroupName": {
+      "type": "string"
+     },
+     "CacheSubnetGroupName": {
+      "type": "string"
+     },
+     "DataTiering": {
+      "enum": [
+       "enabled",
+       "disabled"
+      ],
+      "type": "string"
+     },
+     "Engine": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "NodeSnapshots": {
+      "items": {
+       "$ref": "#/components/schemas/NodeSnapshot",
+       "xml": {
+        "name": "NodeSnapshot"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "NumCacheNodes": {
+      "type": "integer"
+     },
+     "NumNodeGroups": {
+      "type": "integer"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "PreferredAvailabilityZone": {
+      "type": "string"
+     },
+     "PreferredMaintenanceWindow": {
+      "type": "string"
+     },
+     "PreferredOutpostArn": {
+      "type": "string"
+     },
+     "ReplicationGroupDescription": {
+      "type": "string"
+     },
+     "ReplicationGroupId": {
+      "type": "string"
+     },
+     "SnapshotName": {
+      "type": "string"
+     },
+     "SnapshotRetentionLimit": {
+      "type": "integer"
+     },
+     "SnapshotSource": {
+      "type": "string"
+     },
+     "SnapshotStatus": {
+      "type": "string"
+     },
+     "SnapshotWindow": {
+      "type": "string"
+     },
+     "TopicArn": {
+      "type": "string"
+     },
+     "VpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Subnet": {
     "additionalProperties": false,
     "properties": {
@@ -3509,7 +3899,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon ElastiCache API (2015-02-02). Every other official operation returns HTTP 501 UnknownOperationException. Cache clusters, replication groups and serverless caches are stored configuration records that stay in the creating state: no cache engine, node, shard, replica, endpoint, address or port exists, no endpoint, address, port, node list or node group is ever returned, and no key is stored or read. Cache parameter groups, cache subnet groups and IAM-authenticated users are stored configuration too. Operations that act on a running cache (RebootCacheCluster, IncreaseReplicaCount, DecreaseReplicaCount, TestFailover, TestMigration, StartMigration, CompleteMigration, snapshots, copies and restores, global datastores, security groups, reserved nodes, service updates) and every other official operation return UnknownOperationException with HTTP 501. The simulator stores no credentials: AuthToken and AuthTokenUpdateStrategy are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created without an auth token (and, like a user, without a password); Port is refused because no listener exists. SnapshotArns, SnapshotName and ServerlessCacheSnapshotName (restores), CacheSecurityGroupNames (EC2-Classic), UserGroupId and UserGroupIds, LogDeliveryConfigurations (the request and description shapes differ), outposts, global replication groups, a cache cluster's ReplicationGroupId and every member the official description does not hold are refused as well. A replication group description holds no engine version, maintenance window, notification topic, parameter group, subnet group, security group, node count or node group, so EngineVersion, CacheParameterGroupName, CacheSubnetGroupName, SecurityGroupIds, PreferredMaintenanceWindow, NotificationTopicArn, NumCacheClusters, NumNodeGroups, ReplicasPerNodeGroup, PreferredCacheClusterAZs and NodeGroupConfiguration are refused for replication groups, which therefore have no MemberClusters. User groups are not implemented: a group references users by ID (a member the engine cannot check against existing users), requires the account's default user, which is not modeled, and must drop a deleted user and keep ReplicationGroups and ServerlessCaches in step, none of which the stored model expresses, so CreateUserGroup, ModifyUserGroup, DescribeUserGroups and DeleteUserGroup return UnknownOperationException with HTTP 501, users always report no UserGroupIds, and records cannot name user groups. A record keeps exactly the settings it was given: engine versions, node types, maintenance and snapshot windows and similar settings are stored without checking them against ElastiCache offerings and no default is filled in. CacheClusterStatus and Status are creating from creation until deletion; Modify operations are accepted in any state and apply immediately (ApplyImmediately is accepted, no pending values exist), and Delete returns the record with status deleting and refuses FinalSnapshotIdentifier and FinalSnapshotName because no snapshot can be taken (RetainPrimaryCluster is accepted and has no effect because a replication group has no member clusters). Identifiers are letters, digits and hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens (1 to 50 characters for cache clusters, 40 for replication groups and serverless caches) and are stored in lowercase; Engine is memcached, redis or valkey (redis or valkey for replication groups); NumCacheNodes is 1 for redis and valkey and 1 to 40 for memcached and for a record that names no engine (the official model does not require Engine, so the widest documented range applies, on create and on modify); AutomaticFailoverEnabled, MultiAZEnabled and DataTieringEnabled are reported as enabled or disabled. At most 50 cache clusters, 50 replication groups and 40 serverless caches exist per Region (local limits); exceeding them answers InvalidParameterValue for cache clusters and serverless caches and NodeGroupsPerReplicationGroupQuotaExceeded, the modeled quota fault the engine selects, for replication groups. A cache cluster reports its parameter group (status in-sync), notification topic (not checked, status active) and security groups (status active) by ID or name only, and names its cache subnet group, which, like the parameter group, need not exist and can be deleted while in use. DescribeCacheClusters refuses ShowCacheNodeInfo true because no node exists, and treats ShowCacheClustersNotInReplicationGroups as having no effect because no cluster belongs to a replication group. Users must use iam authentication and the engine valkey or redis: passwords and NoPasswordRequired are refused so no password is stored, the user name must equal the user ID (the ElastiCache rule for IAM-enabled users), and the default user is refused and not pre-created. Access strings are stored without parsing, and AppendAccessString is not implemented. MinimumEngineVersion is 6.0 for redis and 7.2 for valkey as documented; DeleteUser returns the user with status deleting. Parameter values are not modeled: ModifyCacheParameterGroup, ResetCacheParameterGroup, DescribeCacheParameters, DescribeEngineDefaultParameters and DescribeCacheEngineVersions are not implemented, and default parameter groups and the default cache subnet group are not pre-created. A parameter group family must be one of the documented values and is not checked against engine versions; names are stored as given and IsGlobal is always false. A cache subnet group needs 1 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs that are not resolved, so it reports no VPC, Availability Zone, Outpost or supported network type, and the CacheSubnetQuotaExceededFault limit of 20 is a local limit. Cache subnet group names are 1 to 255 letters, digits or hyphens and are stored in lowercase. Describe operations refuse Marker values that were not issued for the request, accept MaxRecords from 20 to 100 for parameter groups, subnet groups, cache clusters and replication groups (DescribeServerlessCaches takes the official MaxResults) and fail with the operation's not-found fault for an unknown name; DescribeUsers refuses Filters and a MaxRecords below 1. Resource counts per Region (50 parameter groups, 50 subnet groups, 100 users) are local limits. Tags apply to the six resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id and serverlesscache:name). Tag keys are required and must not start with aws:. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
+  "description": "Bounded simulator subset of the official Amazon ElastiCache API (2015-02-02). Every other official operation returns HTTP 501 UnknownOperationException. No cache engine runs and no cache protocol is served: a cache cluster, replication group or serverless cache has no node, shard, replica, endpoint, address or port, none of these is ever returned, and no key is stored or read, so issue #125 is only partly served. Cache clusters and replication groups have a lifecycle that is evaluated on every read against the engine clock, with no timer: creating for 3 seconds after creation, modifying for 3 seconds after a Modify, snapshotting for 3 seconds after CreateSnapshot, otherwise available (the 3 seconds are a simulator choice, not an AWS duration). Serverless caches stay in the creating state. Operations that need a running cache (RebootCacheCluster, IncreaseReplicaCount, DecreaseReplicaCount, TestFailover, TestMigration, StartMigration, CompleteMigration, CopySnapshot and every restore, serverless cache snapshots, global datastores, security groups, reserved nodes, service updates, events) and every other official operation return UnknownOperationException with HTTP 501. A snapshot (CreateSnapshot, DescribeSnapshots, DeleteSnapshot, FinalSnapshotIdentifier) is the stored configuration of its source at the moment it was taken and holds no data file: NodeSnapshots, node group configuration, Port, VpcId and KmsKeyId are never returned, KmsKeyId is refused because nothing is encrypted and no key is checked, and a snapshot cannot be copied, exported or restored. CreateSnapshot needs exactly one of CacheClusterId and ReplicationGroupId (InvalidParameterCombination), an existing source (CacheClusterNotFound, ReplicationGroupNotFoundFault) that is available (InvalidCacheClusterState, InvalidReplicationGroupState) and runs Valkey or Redis OSS on a node type other than cache.t1.micro (SnapshotFeatureNotSupportedFault for Memcached and cache.t1.micro, as the fault documents; a cluster that names no engine is refused with InvalidParameterValue), and a new name (SnapshotAlreadyExistsFault). A snapshot is creating for 3 seconds and then available, SnapshotSource is always manual because no automatic snapshot is taken, and it outlives its source. DeleteSnapshot refuses a snapshot that is still creating with InvalidSnapshotState (the model declares the fault without listing states), removes the snapshot at once and returns it with status deleting. The pinned model states no constraint for a snapshot name: the simulator accepts 1 to 255 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, keeps the case, and refuses anything else with InvalidParameterValue. At most 100 snapshots exist per Region (a simulator limit; the endpoints and quotas page lists none), answered with SnapshotQuotaExceededFault. DescribeSnapshots filters by SnapshotName (SnapshotNotFoundFault when missing), CacheClusterId, ReplicationGroupId and SnapshotSource (user or system), accepts MaxRecords from 20 to 50 with the documented default of 50, and refuses ShowNodeGroupConfig true. The simulator stores no credentials: AuthToken and AuthTokenUpdateStrategy are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created without an auth token (and, like a user, without a password); Port is refused because no listener exists. SnapshotArns, SnapshotName and ServerlessCacheSnapshotName (restores), CacheSecurityGroupNames (EC2-Classic), UserGroupId and UserGroupIds, LogDeliveryConfigurations (the request and description shapes differ), outposts, global replication groups, a cache cluster's ReplicationGroupId and every member the official description does not hold are refused as well. A replication group description holds no engine version, maintenance window, notification topic, parameter group, subnet group, security group, node count or node group, so EngineVersion, CacheParameterGroupName, CacheSubnetGroupName, SecurityGroupIds, PreferredMaintenanceWindow, NotificationTopicArn, NumCacheClusters, NumNodeGroups, ReplicasPerNodeGroup, PreferredCacheClusterAZs and NodeGroupConfiguration are refused for replication groups, which therefore have no MemberClusters. User groups are not implemented: a group references users by ID (a member the engine cannot check against existing users), requires the account's default user, which is not modeled, and must drop a deleted user and keep ReplicationGroups and ServerlessCaches in step, none of which the stored model expresses, so CreateUserGroup, ModifyUserGroup, DescribeUserGroups and DeleteUserGroup return UnknownOperationException with HTTP 501, users always report no UserGroupIds, and records cannot name user groups. A record keeps exactly the settings it was given: engine versions, node types, maintenance and snapshot windows and similar settings are stored without checking them against ElastiCache offerings and no default is filled in. ModifyCacheCluster and ModifyReplicationGroup need an available resource (InvalidCacheClusterState, InvalidReplicationGroupState) and apply every change at once whatever ApplyImmediately says, because no maintenance window ever occurs: no pending value exists (AWS defers some changes when ApplyImmediately is false). DeleteCacheCluster and DeleteReplicationGroup need an available resource too, remove it at once and return it with status deleting, so no deleting period can be observed and the identifier is free immediately; FinalSnapshotIdentifier takes the final snapshot in the same transaction (a delete whose final snapshot is refused deletes nothing), RetainPrimaryCluster true is refused because a replication group has no primary cluster to retain, and DeleteServerlessCache refuses FinalSnapshotName. Identifiers are letters, digits and hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens (1 to 50 characters for cache clusters, 40 for replication groups and serverless caches) and are stored in lowercase; a Describe, Modify, Delete or CreateSnapshot request whose identifier breaks that rule (an ARN, for example) is refused with InvalidParameterValue. Engine is memcached, redis or valkey (redis or valkey for replication groups); NumCacheNodes is 1 for redis and valkey and 1 to 40 for memcached and for a record that names no engine (the official model does not require Engine, so the widest documented range applies, on create and on modify); AutomaticFailoverEnabled, MultiAZEnabled and DataTieringEnabled are reported as enabled or disabled. Quotas: the Amazon ElastiCache endpoints and quotas page gives 300 nodes per Region, counted over the NumCacheNodes of all cache clusters of the Region inside the write transaction (a cluster that names no NumCacheNodes counts as one node) and answered with NodeQuotaForCustomerExceeded on CreateCacheCluster and ModifyCacheCluster; clusters stored by an earlier release count as they are. The same page gives 40 serverless caches, 300 parameter groups, 300 subnet groups and 2,000 users per Region. At most 50 replication groups exist per Region (a simulator limit, because a replication group has no nodes to count), answered with ClusterQuotaForCustomerExceeded. IAM: each operation is authorized as the action of its name before any state is read. Following the service authorization reference, a Create request that carries tags also needs elasticache:AddTagsToResource on the new resource; CreateSnapshot is authorized on the source cluster or replication group and on the new snapshot; DeleteCacheCluster and DeleteReplicationGroup with FinalSnapshotIdentifier are also authorized on the final snapshot and need elasticache:CreateSnapshot on the source and on the final snapshot. Condition keys are not evaluated. A cache cluster reports its parameter group (status in-sync), notification topic (not checked, status active) and security groups (status active) by ID or name only, and names its cache subnet group, which, like the parameter group, need not exist and can be deleted while in use. DescribeCacheClusters refuses ShowCacheNodeInfo true because no node exists, and treats ShowCacheClustersNotInReplicationGroups as having no effect because no cluster belongs to a replication group. Users must use iam authentication and the engine valkey or redis: passwords and NoPasswordRequired are refused so no password is stored, the user name must equal the user ID (the ElastiCache rule for IAM-enabled users), and the default user is refused and not pre-created. Access strings are stored without parsing, and AppendAccessString is not implemented. MinimumEngineVersion is 6.0 for redis and 7.2 for valkey as documented; DeleteUser returns the user with status deleting. Parameter values are not modeled: ModifyCacheParameterGroup, ResetCacheParameterGroup, DescribeCacheParameters, DescribeEngineDefaultParameters and DescribeCacheEngineVersions are not implemented, and default parameter groups and the default cache subnet group are not pre-created. A parameter group family must be one of the documented values and is not checked against engine versions; names are stored as given and IsGlobal is always false. A cache subnet group needs 1 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs that are not resolved, so it reports no VPC, Availability Zone, Outpost or supported network type, and more than 20 subnets (the documented Subnets per subnet group quota) fail with CacheSubnetQuotaExceededFault. Cache subnet group names are 1 to 255 letters, digits or hyphens and are stored in lowercase. Describe operations refuse Marker values that were not issued for the request, accept MaxRecords from 20 to 100 for parameter groups, subnet groups, cache clusters and replication groups (DescribeServerlessCaches takes the official MaxResults) and fail with the operation's not-found fault for an unknown name; DescribeUsers refuses Filters and a MaxRecords below 1. Tags apply to the seven resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id, serverlesscache:name and snapshot:name), in any lifecycle state (AWS documents that ListTagsForResource fails while a cluster is not available). Tag keys are required and must not start with aws:. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
   "title": "Amazon ElastiCache (simulator catalog)",
   "version": "2015-02-02"
  },
@@ -4078,6 +4468,99 @@
     ]
    }
   },
+  "/#Action=CreateSnapshot": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML CreateSnapshotResponse holding the CreateSnapshotResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticacheCreateSnapshot",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon ElastiCache; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticache",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticache",
+       "enum": [
+        "elasticache"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "CreateSnapshot",
+        "SnapshotName": "example",
+        "Version": "2015-02-02"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/CreateSnapshotRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateSnapshotResponse"
+        }
+       }
+      },
+      "description": "XML CreateSnapshotResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "CreateSnapshot",
+    "tags": [
+     "Amazon ElastiCache"
+    ]
+   }
+  },
   "/#Action=CreateUser": {
    "post": {
     "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML CreateUserResponse holding the CreateUserResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
@@ -4639,6 +5122,99 @@
     ]
    }
   },
+  "/#Action=DeleteSnapshot": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeleteSnapshotResponse holding the DeleteSnapshotResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticacheDeleteSnapshot",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon ElastiCache; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticache",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticache",
+       "enum": [
+        "elasticache"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DeleteSnapshot",
+        "SnapshotName": "example",
+        "Version": "2015-02-02"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DeleteSnapshotRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteSnapshotResponse"
+        }
+       }
+      },
+      "description": "XML DeleteSnapshotResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DeleteSnapshot",
+    "tags": [
+     "Amazon ElastiCache"
+    ]
+   }
+  },
   "/#Action=DeleteUser": {
    "post": {
     "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeleteUserResponse holding the DeleteUserResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
@@ -5187,6 +5763,98 @@
      }
     },
     "summary": "DescribeServerlessCaches",
+    "tags": [
+     "Amazon ElastiCache"
+    ]
+   }
+  },
+  "/#Action=DescribeSnapshots": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribeSnapshotsResponse holding the DescribeSnapshotsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticacheDescribeSnapshots",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon ElastiCache; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticache",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticache",
+       "enum": [
+        "elasticache"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribeSnapshots",
+        "Version": "2015-02-02"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeSnapshotsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeSnapshotsResponse"
+        }
+       }
+      },
+      "description": "XML DescribeSnapshotsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribeSnapshots",
     "tags": [
      "Amazon ElastiCache"
     ]
@@ -5944,7 +6612,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon ElastiCache API (2015-02-02). Every other official operation returns HTTP 501 UnknownOperationException. Cache clusters, replication groups and serverless caches are stored configuration records that stay in the creating state: no cache engine, node, shard, replica, endpoint, address or port exists, no endpoint, address, port, node list or node group is ever returned, and no key is stored or read. Cache parameter groups, cache subnet groups and IAM-authenticated users are stored configuration too. Operations that act on a running cache (RebootCacheCluster, IncreaseReplicaCount, DecreaseReplicaCount, TestFailover, TestMigration, StartMigration, CompleteMigration, snapshots, copies and restores, global datastores, security groups, reserved nodes, service updates) and every other official operation return UnknownOperationException with HTTP 501. The simulator stores no credentials: AuthToken and AuthTokenUpdateStrategy are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created without an auth token (and, like a user, without a password); Port is refused because no listener exists. SnapshotArns, SnapshotName and ServerlessCacheSnapshotName (restores), CacheSecurityGroupNames (EC2-Classic), UserGroupId and UserGroupIds, LogDeliveryConfigurations (the request and description shapes differ), outposts, global replication groups, a cache cluster's ReplicationGroupId and every member the official description does not hold are refused as well. A replication group description holds no engine version, maintenance window, notification topic, parameter group, subnet group, security group, node count or node group, so EngineVersion, CacheParameterGroupName, CacheSubnetGroupName, SecurityGroupIds, PreferredMaintenanceWindow, NotificationTopicArn, NumCacheClusters, NumNodeGroups, ReplicasPerNodeGroup, PreferredCacheClusterAZs and NodeGroupConfiguration are refused for replication groups, which therefore have no MemberClusters. User groups are not implemented: a group references users by ID (a member the engine cannot check against existing users), requires the account's default user, which is not modeled, and must drop a deleted user and keep ReplicationGroups and ServerlessCaches in step, none of which the stored model expresses, so CreateUserGroup, ModifyUserGroup, DescribeUserGroups and DeleteUserGroup return UnknownOperationException with HTTP 501, users always report no UserGroupIds, and records cannot name user groups. A record keeps exactly the settings it was given: engine versions, node types, maintenance and snapshot windows and similar settings are stored without checking them against ElastiCache offerings and no default is filled in. CacheClusterStatus and Status are creating from creation until deletion; Modify operations are accepted in any state and apply immediately (ApplyImmediately is accepted, no pending values exist), and Delete returns the record with status deleting and refuses FinalSnapshotIdentifier and FinalSnapshotName because no snapshot can be taken (RetainPrimaryCluster is accepted and has no effect because a replication group has no member clusters). Identifiers are letters, digits and hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens (1 to 50 characters for cache clusters, 40 for replication groups and serverless caches) and are stored in lowercase; Engine is memcached, redis or valkey (redis or valkey for replication groups); NumCacheNodes is 1 for redis and valkey and 1 to 40 for memcached and for a record that names no engine (the official model does not require Engine, so the widest documented range applies, on create and on modify); AutomaticFailoverEnabled, MultiAZEnabled and DataTieringEnabled are reported as enabled or disabled. At most 50 cache clusters, 50 replication groups and 40 serverless caches exist per Region (local limits); exceeding them answers InvalidParameterValue for cache clusters and serverless caches and NodeGroupsPerReplicationGroupQuotaExceeded, the modeled quota fault the engine selects, for replication groups. A cache cluster reports its parameter group (status in-sync), notification topic (not checked, status active) and security groups (status active) by ID or name only, and names its cache subnet group, which, like the parameter group, need not exist and can be deleted while in use. DescribeCacheClusters refuses ShowCacheNodeInfo true because no node exists, and treats ShowCacheClustersNotInReplicationGroups as having no effect because no cluster belongs to a replication group. Users must use iam authentication and the engine valkey or redis: passwords and NoPasswordRequired are refused so no password is stored, the user name must equal the user ID (the ElastiCache rule for IAM-enabled users), and the default user is refused and not pre-created. Access strings are stored without parsing, and AppendAccessString is not implemented. MinimumEngineVersion is 6.0 for redis and 7.2 for valkey as documented; DeleteUser returns the user with status deleting. Parameter values are not modeled: ModifyCacheParameterGroup, ResetCacheParameterGroup, DescribeCacheParameters, DescribeEngineDefaultParameters and DescribeCacheEngineVersions are not implemented, and default parameter groups and the default cache subnet group are not pre-created. A parameter group family must be one of the documented values and is not checked against engine versions; names are stored as given and IsGlobal is always false. A cache subnet group needs 1 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs that are not resolved, so it reports no VPC, Availability Zone, Outpost or supported network type, and the CacheSubnetQuotaExceededFault limit of 20 is a local limit. Cache subnet group names are 1 to 255 letters, digits or hyphens and are stored in lowercase. Describe operations refuse Marker values that were not issued for the request, accept MaxRecords from 20 to 100 for parameter groups, subnet groups, cache clusters and replication groups (DescribeServerlessCaches takes the official MaxResults) and fail with the operation's not-found fault for an unknown name; DescribeUsers refuses Filters and a MaxRecords below 1. Resource counts per Region (50 parameter groups, 50 subnet groups, 100 users) are local limits. Tags apply to the six resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id and serverlesscache:name). Tag keys are required and must not start with aws:. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
+   "description": "Bounded simulator subset of the official Amazon ElastiCache API (2015-02-02). Every other official operation returns HTTP 501 UnknownOperationException. No cache engine runs and no cache protocol is served: a cache cluster, replication group or serverless cache has no node, shard, replica, endpoint, address or port, none of these is ever returned, and no key is stored or read, so issue #125 is only partly served. Cache clusters and replication groups have a lifecycle that is evaluated on every read against the engine clock, with no timer: creating for 3 seconds after creation, modifying for 3 seconds after a Modify, snapshotting for 3 seconds after CreateSnapshot, otherwise available (the 3 seconds are a simulator choice, not an AWS duration). Serverless caches stay in the creating state. Operations that need a running cache (RebootCacheCluster, IncreaseReplicaCount, DecreaseReplicaCount, TestFailover, TestMigration, StartMigration, CompleteMigration, CopySnapshot and every restore, serverless cache snapshots, global datastores, security groups, reserved nodes, service updates, events) and every other official operation return UnknownOperationException with HTTP 501. A snapshot (CreateSnapshot, DescribeSnapshots, DeleteSnapshot, FinalSnapshotIdentifier) is the stored configuration of its source at the moment it was taken and holds no data file: NodeSnapshots, node group configuration, Port, VpcId and KmsKeyId are never returned, KmsKeyId is refused because nothing is encrypted and no key is checked, and a snapshot cannot be copied, exported or restored. CreateSnapshot needs exactly one of CacheClusterId and ReplicationGroupId (InvalidParameterCombination), an existing source (CacheClusterNotFound, ReplicationGroupNotFoundFault) that is available (InvalidCacheClusterState, InvalidReplicationGroupState) and runs Valkey or Redis OSS on a node type other than cache.t1.micro (SnapshotFeatureNotSupportedFault for Memcached and cache.t1.micro, as the fault documents; a cluster that names no engine is refused with InvalidParameterValue), and a new name (SnapshotAlreadyExistsFault). A snapshot is creating for 3 seconds and then available, SnapshotSource is always manual because no automatic snapshot is taken, and it outlives its source. DeleteSnapshot refuses a snapshot that is still creating with InvalidSnapshotState (the model declares the fault without listing states), removes the snapshot at once and returns it with status deleting. The pinned model states no constraint for a snapshot name: the simulator accepts 1 to 255 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, keeps the case, and refuses anything else with InvalidParameterValue. At most 100 snapshots exist per Region (a simulator limit; the endpoints and quotas page lists none), answered with SnapshotQuotaExceededFault. DescribeSnapshots filters by SnapshotName (SnapshotNotFoundFault when missing), CacheClusterId, ReplicationGroupId and SnapshotSource (user or system), accepts MaxRecords from 20 to 50 with the documented default of 50, and refuses ShowNodeGroupConfig true. The simulator stores no credentials: AuthToken and AuthTokenUpdateStrategy are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created without an auth token (and, like a user, without a password); Port is refused because no listener exists. SnapshotArns, SnapshotName and ServerlessCacheSnapshotName (restores), CacheSecurityGroupNames (EC2-Classic), UserGroupId and UserGroupIds, LogDeliveryConfigurations (the request and description shapes differ), outposts, global replication groups, a cache cluster's ReplicationGroupId and every member the official description does not hold are refused as well. A replication group description holds no engine version, maintenance window, notification topic, parameter group, subnet group, security group, node count or node group, so EngineVersion, CacheParameterGroupName, CacheSubnetGroupName, SecurityGroupIds, PreferredMaintenanceWindow, NotificationTopicArn, NumCacheClusters, NumNodeGroups, ReplicasPerNodeGroup, PreferredCacheClusterAZs and NodeGroupConfiguration are refused for replication groups, which therefore have no MemberClusters. User groups are not implemented: a group references users by ID (a member the engine cannot check against existing users), requires the account's default user, which is not modeled, and must drop a deleted user and keep ReplicationGroups and ServerlessCaches in step, none of which the stored model expresses, so CreateUserGroup, ModifyUserGroup, DescribeUserGroups and DeleteUserGroup return UnknownOperationException with HTTP 501, users always report no UserGroupIds, and records cannot name user groups. A record keeps exactly the settings it was given: engine versions, node types, maintenance and snapshot windows and similar settings are stored without checking them against ElastiCache offerings and no default is filled in. ModifyCacheCluster and ModifyReplicationGroup need an available resource (InvalidCacheClusterState, InvalidReplicationGroupState) and apply every change at once whatever ApplyImmediately says, because no maintenance window ever occurs: no pending value exists (AWS defers some changes when ApplyImmediately is false). DeleteCacheCluster and DeleteReplicationGroup need an available resource too, remove it at once and return it with status deleting, so no deleting period can be observed and the identifier is free immediately; FinalSnapshotIdentifier takes the final snapshot in the same transaction (a delete whose final snapshot is refused deletes nothing), RetainPrimaryCluster true is refused because a replication group has no primary cluster to retain, and DeleteServerlessCache refuses FinalSnapshotName. Identifiers are letters, digits and hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens (1 to 50 characters for cache clusters, 40 for replication groups and serverless caches) and are stored in lowercase; a Describe, Modify, Delete or CreateSnapshot request whose identifier breaks that rule (an ARN, for example) is refused with InvalidParameterValue. Engine is memcached, redis or valkey (redis or valkey for replication groups); NumCacheNodes is 1 for redis and valkey and 1 to 40 for memcached and for a record that names no engine (the official model does not require Engine, so the widest documented range applies, on create and on modify); AutomaticFailoverEnabled, MultiAZEnabled and DataTieringEnabled are reported as enabled or disabled. Quotas: the Amazon ElastiCache endpoints and quotas page gives 300 nodes per Region, counted over the NumCacheNodes of all cache clusters of the Region inside the write transaction (a cluster that names no NumCacheNodes counts as one node) and answered with NodeQuotaForCustomerExceeded on CreateCacheCluster and ModifyCacheCluster; clusters stored by an earlier release count as they are. The same page gives 40 serverless caches, 300 parameter groups, 300 subnet groups and 2,000 users per Region. At most 50 replication groups exist per Region (a simulator limit, because a replication group has no nodes to count), answered with ClusterQuotaForCustomerExceeded. IAM: each operation is authorized as the action of its name before any state is read. Following the service authorization reference, a Create request that carries tags also needs elasticache:AddTagsToResource on the new resource; CreateSnapshot is authorized on the source cluster or replication group and on the new snapshot; DeleteCacheCluster and DeleteReplicationGroup with FinalSnapshotIdentifier are also authorized on the final snapshot and need elasticache:CreateSnapshot on the source and on the final snapshot. Condition keys are not evaluated. A cache cluster reports its parameter group (status in-sync), notification topic (not checked, status active) and security groups (status active) by ID or name only, and names its cache subnet group, which, like the parameter group, need not exist and can be deleted while in use. DescribeCacheClusters refuses ShowCacheNodeInfo true because no node exists, and treats ShowCacheClustersNotInReplicationGroups as having no effect because no cluster belongs to a replication group. Users must use iam authentication and the engine valkey or redis: passwords and NoPasswordRequired are refused so no password is stored, the user name must equal the user ID (the ElastiCache rule for IAM-enabled users), and the default user is refused and not pre-created. Access strings are stored without parsing, and AppendAccessString is not implemented. MinimumEngineVersion is 6.0 for redis and 7.2 for valkey as documented; DeleteUser returns the user with status deleting. Parameter values are not modeled: ModifyCacheParameterGroup, ResetCacheParameterGroup, DescribeCacheParameters, DescribeEngineDefaultParameters and DescribeCacheEngineVersions are not implemented, and default parameter groups and the default cache subnet group are not pre-created. A parameter group family must be one of the documented values and is not checked against engine versions; names are stored as given and IsGlobal is always false. A cache subnet group needs 1 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs that are not resolved, so it reports no VPC, Availability Zone, Outpost or supported network type, and more than 20 subnets (the documented Subnets per subnet group quota) fail with CacheSubnetQuotaExceededFault. Cache subnet group names are 1 to 255 letters, digits or hyphens and are stored in lowercase. Describe operations refuse Marker values that were not issued for the request, accept MaxRecords from 20 to 100 for parameter groups, subnet groups, cache clusters and replication groups (DescribeServerlessCaches takes the official MaxResults) and fail with the operation's not-found fault for an unknown name; DescribeUsers refuses Filters and a MaxRecords below 1. Tags apply to the seven resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id, serverlesscache:name and snapshot:name), in any lifecycle state (AWS documents that ListTagsForResource fails while a cluster is not available). Tag keys are required and must not start with aws:. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
    "name": "Amazon ElastiCache"
   }
  ],
