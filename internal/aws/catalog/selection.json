@@ -989,14 +989,19 @@
   "elasticbeanstalk": [
     "CreateApplication",
     "CreateApplicationVersion",
+    "CreateEnvironment",
     "DeleteApplication",
     "DeleteApplicationVersion",
     "DescribeApplicationVersions",
     "DescribeApplications",
+    "DescribeEnvironments",
+    "DescribeEvents",
     "ListTagsForResource",
+    "TerminateEnvironment",
     "UpdateApplication",
     "UpdateApplicationResourceLifecycle",
-    "UpdateApplicationVersion"
+    "UpdateApplicationVersion",
+    "UpdateEnvironment"
   ],
   "emr": [
     "CreateSecurityConfiguration",

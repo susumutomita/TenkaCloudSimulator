@@ -50893,6 +50893,154 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "BeanstalkEnvironmentDeployments",
+      "model": "formal/BeanstalkEnvironmentDeployments.tla",
+      "config": "formal/BeanstalkEnvironmentDeployments.cfg",
+      "bounds": "One environment in one Region and an isolated peer Region, a clock of five ticks with a two-tick deployment window, create, update and terminate requests with every combination of authorization and validation outcome, two application versions.",
+      "properties": [
+        "TypeOK",
+        "NeverHealthy",
+        "FailedUpdateKeepsVersion",
+        "RefusedFrame",
+        "OnlyReadyChanges",
+        "OnlyLegitimateChanges",
+        "FailureNotEarly",
+        "TerminatedUnlisted",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/beanstalk_environments.go",
+        "internal/aws/catalog/beanstalk_environments_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/elasticbeanstalk.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/elasticbeanstalk.json",
+        "test/e2e/beanstalk_environments.py",
+        "tools/console/src/beanstalk-environments.jsx",
+        "tools/console/src/beanstalk-environments.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "ReportHealthyEnvironment",
+          "edits": [
+            {
+              "old": "IF Status=\"Ready\" THEN \"Red\" ELSE \"Grey\"",
+              "new": "IF Status=\"Ready\" THEN \"Green\" ELSE \"Grey\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverHealthy"
+        },
+        {
+          "id": "DeployFailedVersion",
+          "edits": [
+            {
+              "old": "/\\ version'=version /\\ last'=\"accepted\"",
+              "new": "/\\ version'=v /\\ last'=\"accepted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateKeepsVersion"
+        },
+        {
+          "id": "UpdateBusyEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ valid /\\ Status=\"Ready\"",
+              "new": "IF permit /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyReadyChanges"
+        },
+        {
+          "id": "TerminateBusyEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ Status=\"Ready\"",
+              "new": "IF permit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyReadyChanges"
+        },
+        {
+          "id": "TerminateWithoutPermission",
+          "edits": [
+            {
+              "old": "IF permit /\\ Status=\"Ready\"",
+              "new": "IF Status=\"Ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "CreateInvalidEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ valid\n        THEN /\\ op'=\"launch\"",
+              "new": "IF permit\n        THEN /\\ op'=\"launch\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "RefusedCreateStillLaunches",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<op,started,version>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ op'=\"launch\" /\\ started'=clock /\\ version'=version /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ShowFailureEarly",
+          "edits": [
+            {
+              "old": "FailureVisible == clock >= started + Window",
+              "new": "FailureVisible == clock >= started",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureNotEarly"
+        },
+        {
+          "id": "ListTerminatedByDefault",
+          "edits": [
+            {
+              "old": "ListedByDefault == Status \\notin {\"none\",\"Terminated\"}",
+              "new": "ListedByDefault == Status # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedUnlisted"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,before,peer>>",
+              "new": "/\\ UNCHANGED <<clock,before>> /\\ peer'=\"changed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

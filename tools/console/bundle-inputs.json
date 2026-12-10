@@ -38360,6 +38360,87 @@
       ],
       "format": "esm"
     },
+    "src/beanstalk-environments.mjs": {
+      "bytes": 5336,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/beanstalk-environments.jsx": {
+      "bytes": 10004,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/beanstalk-environments.mjs",
+          "kind": "import-statement",
+          "original": "./beanstalk-environments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/cloud9-memberships.mjs": {
       "bytes": 1531,
       "imports": [],
@@ -39408,7 +39489,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 77485,
+      "bytes": 78028,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39531,6 +39612,11 @@
           "original": "./cloud-map-instances.jsx"
         },
         {
+          "path": "src/beanstalk-environments.jsx",
+          "kind": "import-statement",
+          "original": "./beanstalk-environments.jsx"
+        },
+        {
           "path": "src/cloud9-memberships.jsx",
           "kind": "import-statement",
           "original": "./cloud9-memberships.jsx"
@@ -39594,6 +39680,11 @@
           "path": "src/cloud9-memberships.mjs",
           "kind": "import-statement",
           "original": "./cloud9-memberships.mjs"
+        },
+        {
+          "path": "src/beanstalk-environments.mjs",
+          "kind": "import-statement",
+          "original": "./beanstalk-environments.mjs"
         },
         {
           "path": "src/codecommit-content.mjs",
@@ -41612,7 +41703,7 @@
           "bytesInOutput": 359
         },
         "node_modules/@cloudscape-design/components/button/internal.js": {
-          "bytesInOutput": 4709
+          "bytesInOutput": 4712
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
           "bytesInOutput": 398
@@ -41876,7 +41967,7 @@
           "bytesInOutput": 41
         },
         "node_modules/@cloudscape-design/components/button/icon-helper.js": {
-          "bytesInOutput": 549
+          "bytesInOutput": 554
         },
         "node_modules/@cloudscape-design/components/spinner/internal.js": {
           "bytesInOutput": 449
@@ -41897,7 +41988,7 @@
           "bytesInOutput": 12244
         },
         "node_modules/@cloudscape-design/components/button/style.js": {
-          "bytesInOutput": 2431
+          "bytesInOutput": 2432
         },
         "node_modules/@cloudscape-design/components/button/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -41912,7 +42003,7 @@
           "bytesInOutput": 133
         },
         "node_modules/@cloudscape-design/components/internal/components/visual-context/index.js": {
-          "bytesInOutput": 416
+          "bytesInOutput": 419
         },
         "node_modules/@cloudscape-design/components/internal/context/link-default-variant-context.js": {
           "bytesInOutput": 76
@@ -44780,7 +44871,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 53602
+          "bytesInOutput": 53842
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -44865,6 +44956,12 @@
         },
         "src/cloud-map-instances.jsx": {
           "bytesInOutput": 5092
+        },
+        "src/beanstalk-environments.jsx": {
+          "bytesInOutput": 7640
+        },
+        "src/beanstalk-environments.mjs": {
+          "bytesInOutput": 2891
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4233
@@ -45062,7 +45159,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3504296
+      "bytes": 3515079
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -1447,6 +1447,11 @@ func (q *request) remove() (map[string]any, error) {
 				}
 			}
 		}
+		if r.Service == "elasticbeanstalk" {
+			if err := q.beanstalkDeleting(tx, r); err != nil {
+				return err
+			}
+		}
 		if err := q.referenced(tx, res, r); err != nil {
 			return err
 		}

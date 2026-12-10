@@ -22,6 +22,7 @@ import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
+import BeanstalkEnvironments from './beanstalk-environments.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
@@ -35,6 +36,7 @@ import PrivateCAAuthority from './private-ca.jsx';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
+import {environmentOperations as beanstalkOperations} from './beanstalk-environments.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
@@ -761,6 +763,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='billingconductor'&&resource.kind==='billingGroup'&&detail?.Arn&&service.queries?.GetBillingGroupCostReport&&service.queries?.ListAccountAssociations&&
       <ConductorGroupReport key={region+'-'+detail.Arn} arn={detail.Arn} queries={service.queries} call={call} t={t}/>}
+    {service.model==='elasticbeanstalk'&&beanstalkOperations.every(op=>service.operations.includes(op))&&
+      <BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
