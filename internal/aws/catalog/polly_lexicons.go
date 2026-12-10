@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,8 +30,10 @@ const (
 	plsNamespace         = "http://www.w3.org/2005/01/pronunciation-lexicon"
 )
 
-// pollyLanguages are the language codes of the pinned botocore 1.41.6 LanguageCode enum.
-var pollyLanguages = strings.Fields("arb cmn-CN cy-GB da-DK de-DE en-AU en-GB en-GB-WLS en-IN en-US es-ES es-MX es-US fr-CA fr-FR is-IS it-IT ja-JP hi-IN ko-KR nb-NO nl-NL pl-PL pt-BR pt-PT ro-RO ru-RU sv-SE tr-TR en-NZ en-ZA ca-ES de-AT yue-CN ar-AE fi-FI en-IE nl-BE fr-BE cs-CZ de-CH en-SG")
+// pollyLanguages are the language codes of the pinned botocore 1.41.6 LanguageCode
+// enum plus "en": the model's documentation of LexiconAttributes.LanguageCode says
+// that a lexicon with a code such as "en" applies to all English languages.
+var pollyLanguages = strings.Fields("en arb cmn-CN cy-GB da-DK de-DE en-AU en-GB en-GB-WLS en-IN en-US es-ES es-MX es-US fr-CA fr-FR is-IS it-IT ja-JP hi-IN ko-KR nb-NO nl-NL pl-PL pt-BR pt-PT ro-RO ru-RU sv-SE tr-TR en-NZ en-ZA ca-ES de-AT yue-CN ar-AE fi-FI en-IE nl-BE fr-BE cs-CZ de-CH en-SG")
 
 // plsAttributes are the derived attributes of a validated lexicon.
 type plsAttributes struct {
@@ -46,10 +49,14 @@ func plsAlphabetOK(alphabet string) bool { return alphabet == "ipa" || alphabet 
 
 // parsePLS validates a W3C Pronunciation Lexicon Specification 1.0 document
 // with the Amazon Polly limits and returns the attributes Polly derives.
-func parsePLS(content string) (plsAttributes, error) {
+// With legacy set it applies only the rules the previous release enforced
+// (root element, alphabet, language, lexeme content and 100-character texts,
+// read from the first root element only), so a lexicon that release accepted
+// can always be migrated; the stricter checks apply to new PutLexicon calls.
+func parsePLS(content string, legacy bool) (plsAttributes, error) {
 	var out plsAttributes
 	out.size = utf8.RuneCountInString(content)
-	if out.size > pollyMaxLexiconChars {
+	if !legacy && out.size > pollyMaxLexiconChars {
 		return out, plsFailure("LexiconSizeExceededException", "A lexicon may hold at most %d characters.", pollyMaxLexiconChars)
 	}
 	bad := func(format string, args ...any) error { return plsFailure("InvalidLexiconException", format, args...) }
@@ -84,7 +91,7 @@ func parsePLS(content string) (plsAttributes, error) {
 						attributes[a.Name.Local] = a.Value
 					}
 				}
-				if attributes["version"] != "1.0" {
+				if !legacy && attributes["version"] != "1.0" {
 					return out, bad("The lexicon element requires version=\"1.0\".")
 				}
 				if _, ok := attributes["xml:lang"]; !ok {
@@ -99,7 +106,7 @@ func parsePLS(content string) (plsAttributes, error) {
 				out.alphabet, out.language = attributes["alphabet"], attributes["xml:lang"]
 			}
 			local := ""
-			if t.Name.Space == plsNamespace {
+			if t.Name.Space == plsNamespace || legacy {
 				local = t.Name.Local
 			}
 			if local == "lexeme" && len(path) == 1 {
@@ -113,25 +120,29 @@ func parsePLS(content string) (plsAttributes, error) {
 				case "alias", "phoneme":
 					lexeme.pronunciations++
 					for _, a := range t.Attr {
-						if local == "phoneme" && a.Name.Space == "" && a.Name.Local == "alphabet" && !plsAlphabetOK(a.Value) {
+						if !legacy && local == "phoneme" && a.Name.Space == "" && a.Name.Local == "alphabet" && !plsAlphabetOK(a.Value) {
 							return out, plsFailure("UnsupportedPlsAlphabetException", "A phoneme alphabet must be ipa or x-sampa.")
 						}
 					}
 					var text strings.Builder
-					for {
+					for depth := 0; ; {
 						inner, err := decoder.Token()
 						if err != nil {
 							return out, bad("Content is not a well-formed XML document.")
 						}
-						if chars, ok := inner.(xml.CharData); ok {
-							text.Write(chars)
-							continue
+						switch v := inner.(type) {
+						case xml.CharData:
+							text.Write(v)
+						case xml.StartElement:
+							if !legacy {
+								return out, bad("A %s element holds text only.", local)
+							}
+							depth++
+						case xml.EndElement:
+							depth--
 						}
-						if _, ok := inner.(xml.EndElement); ok {
+						if depth < 0 {
 							break
-						}
-						if _, ok := inner.(xml.StartElement); ok {
-							return out, bad("A %s element holds text only.", local)
 						}
 					}
 					if utf8.RuneCountInString(text.String()) > pollyMaxLexemeChars {
@@ -146,6 +157,9 @@ func parsePLS(content string) (plsAttributes, error) {
 				return out, bad("Every lexeme needs at least one grapheme and one phoneme or alias.")
 			}
 			path = path[:len(path)-1]
+			if legacy && len(path) == 0 {
+				return out, nil
+			}
 		case xml.CharData:
 			if len(path) == 0 && len(strings.TrimSpace(string(t))) > 0 {
 				return out, bad("Content has text outside the root element.")
@@ -160,7 +174,7 @@ func parsePLS(content string) (plsAttributes, error) {
 
 // initPolly creates the lexicon table and moves lexicons written by earlier
 // versions, which kept them as shared catalog rows, into it.
-func initPolly(db *sql.DB) error {
+func initPolly(db *sql.DB, now time.Time) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -187,11 +201,11 @@ func initPolly(db *sql.DB) error {
 	}
 	for _, r := range old {
 		content, _ := r.Document["Content"].(string)
-		attrs, err := parsePLS(content)
+		attrs, err := parsePLS(content, true)
 		if err != nil {
 			return fmt.Errorf("polly lexicon %s in %s cannot be migrated: %w", r.Name, r.Region, err)
 		}
-		modified := time.Now()
+		modified := now
 		if nested, ok := r.Document["LexiconAttributes"].(map[string]any); ok {
 			if text, ok := nested["LastModified"].(string); ok {
 				if parsed, err := time.Parse(time.RFC3339Nano, text); err == nil {
@@ -279,7 +293,7 @@ func pollyLexicon(q *request) (map[string]any, error) {
 		})
 	}
 	content, _ := q.input["Content"].(string)
-	attrs, err := parsePLS(content)
+	attrs, err := parsePLS(content, false)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +319,7 @@ func (q *request) listPollyLexicons() (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT "+pollyColumns+" FROM aws_polly_lexicons WHERE region=? ORDER BY name", q.region)
+	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT "+pollyColumns+" FROM aws_polly_lexicons WHERE region=? ORDER BY rowid", q.region)
 	if err != nil {
 		return nil, err
 	}
@@ -321,6 +335,9 @@ func (q *request) listPollyLexicons() (map[string]any, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	sort.Slice(lexicons, func(i, j int) bool {
+		return lexicons[i].(map[string]any)["Name"].(string) < lexicons[j].(map[string]any)["Name"].(string)
+	})
 	return q.pollyOutput(map[string]any{"Lexicons": lexicons})
 }
 

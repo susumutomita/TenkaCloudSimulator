@@ -77,7 +77,7 @@ func TestPollyLexiconLifecycleReportsDerivedAttributes(t *testing.T) {
 
 func TestPollyListIsSortedAndRefusesTokens(t *testing.T) {
 	h := newHarness(t, polly)
-	for _, name := range []string{"b", "a", "B"} {
+	for _, name := range []string{"b", "a", "B"} { // not in sorted order
 		expect(t, pollyPut(h, name, lexicon("ipa", "en-US", "")), 200, "")
 	}
 	items := h.rest("polly", "GET", "/v1/lexicons", nil).body["Lexicons"].([]any)
@@ -119,7 +119,7 @@ func TestPollyRefusedLexiconsChangeNothing(t *testing.T) {
 		"no alphabet":       {`<lexicon version="1.0" ` + ns + ` xml:lang="en-US"></lexicon>`, "UnsupportedPlsAlphabetException"},
 		"bad phoneme alpha": {lexicon("ipa", "en-US", `<lexeme><grapheme>x</grapheme><phoneme alphabet="cmu">x</phoneme></lexeme>`), "UnsupportedPlsAlphabetException"},
 		"unsupported lang":  {lexicon("ipa", "xx-XX", pollyEntry), "UnsupportedPlsLanguageException"},
-		"bare language":     {lexicon("ipa", "en", pollyEntry), "UnsupportedPlsLanguageException"},
+		"bare language":     {lexicon("ipa", "fr", pollyEntry), "UnsupportedPlsLanguageException"},
 		"alias too long":    {lexicon("ipa", "en-US", alias(101)), "MaxLexemeLengthExceededException"},
 		"phoneme too long":  {lexicon("ipa", "en-US", "<lexeme><grapheme>x</grapheme><phoneme>"+strings.Repeat("é", 101)+"</phoneme></lexeme>"), "MaxLexemeLengthExceededException"},
 		"too many chars":    {lexicon("ipa", "en-US", strings.Repeat("<!--"+strings.Repeat("x", 996)+"-->", 40)), "LexiconSizeExceededException"},
@@ -134,7 +134,8 @@ func TestPollyRefusedLexiconsChangeNothing(t *testing.T) {
 		t.Fatal("a refused PutLexicon changed stored state")
 	}
 	for _, name := range []string{"has-dash", strings.Repeat("a", 21), "a%20b"} {
-		expect(t, pollyPut(h, name, lexicon("ipa", "en-US", "")), 400, "")
+		r := pollyPut(h, name, lexicon("ipa", "en-US", ""))
+		expect(t, r, 400, "ValidationException")
 	}
 	// Boundaries that are accepted: 100-character entries and exactly 40,000 characters.
 	expect(t, pollyPut(h, "edge", lexicon("ipa", "en-US", alias(100))), 200, "")
@@ -145,6 +146,16 @@ func TestPollyRefusedLexiconsChangeNothing(t *testing.T) {
 	expect(t, pollyPut(h, "full", exact), 200, "")
 	if got := h.rest("polly", "GET", "/v1/lexicons/full", nil).body["LexiconAttributes"].(map[string]any)["Size"]; got != json.Number("40000") {
 		t.Fatalf("size %v", got)
+	}
+}
+
+// The model documents that a code such as "en" applies to every English variant.
+func TestPollyAcceptsTheDocumentedBareEnglishCode(t *testing.T) {
+	h := newHarness(t, polly)
+	expect(t, pollyPut(h, "en", lexicon("ipa", "en", pollyEntry)), 200, "")
+	got := h.rest("polly", "GET", "/v1/lexicons/en", nil)
+	if got.body["LexiconAttributes"].(map[string]any)["LanguageCode"] != "en" {
+		t.Fatalf("attributes %v", got.body)
 	}
 }
 
@@ -190,32 +201,61 @@ func TestPollyLexiconsSurviveRestartAndStartupStoresNothing(t *testing.T) {
 	}
 }
 
-// Earlier releases kept lexicons as shared catalog rows with no derived attributes.
+// Earlier releases kept lexicons as shared catalog rows with no derived attributes
+// and checked fewer rules, so every lexicon they accepted must still start.
 func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 	h := newHarness(t, polly)
-	content := lexicon("ipa", "en-US", pollyEntry)
-	document, _ := json.Marshal(map[string]any{"Name": "old", "Content": content,
-		"LexiconAttributes": map[string]any{"LexiconArn": "arn:aws:polly:us-east-1:000000000000:lexicon/old", "LastModified": "2026-11-01T00:00:00Z"}})
-	inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
-		VALUES('polly','ap-northeast-1','lexicon','','old','old','arn:aws:polly:ap-northeast-1:000000000000:lexicon/old','%s','{}',7,1)`, document))
+	const ns = `xmlns="http://www.w3.org/2005/01/pronunciation-lexicon"`
+	legacy := map[string]struct {
+		content  string
+		modified any // stored LastModified, nil when the row has none
+		lexemes  string
+	}{
+		"plain":        {lexicon("ipa", "en-US", pollyEntry), "2026-11-01T00:00:00Z", "1"},
+		"noversion":    {`<lexicon ` + ns + ` alphabet="ipa" xml:lang="en-US">` + pollyEntry + `</lexicon>`, "2026-11-01T00:00:00Z", "1"},
+		"trailing":     {lexicon("x-sampa", "en-GB", pollyEntry) + "<unclosed", "2026-11-01T00:00:00Z", "1"},
+		"phonemealpha": {lexicon("ipa", "en-US", `<lexeme><grapheme>x</grapheme><phoneme alphabet="cmu">k</phoneme></lexeme>`), "2026-11-01T00:00:00Z", "1"},
+		"nested":       {lexicon("ipa", "en-US", `<lexeme><grapheme>x</grapheme><alias>a<b>c</b></alias></lexeme>`), "2026-11-01T00:00:00Z", "1"},
+		"nomodified":   {lexicon("ipa", "en-US", ""), nil, "0"},
+	}
+	for name, row := range legacy {
+		arn := "arn:aws:polly:ap-northeast-1:000000000000:lexicon/" + name
+		attributes := map[string]any{"LexiconArn": arn}
+		document := map[string]any{"Name": name, "Content": row.content}
+		if row.modified != nil {
+			attributes["LastModified"] = row.modified
+		}
+		document["LexiconAttributes"], document["Attributes"] = attributes, attributes
+		encoded, _ := json.Marshal(document)
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+			VALUES('polly','ap-northeast-1','lexicon','','%s','%s','%s','%s','{}',%d,1)`, name, name, arn, strings.ReplaceAll(string(encoded), "'", "''"), len(name)+10))
+	}
 	restarted, err := New(h.db, h.engine.cfg, []*Service{polly})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("a lexicon the previous release accepted stopped start-up:", err)
 	}
 	h.engine = restarted
-	got := h.regional("ap-northeast-1", "GET", "/v1/lexicons/old", nil)
-	expect(t, got, 200, "")
-	attrs := got.body["LexiconAttributes"].(map[string]any)
-	if attrs["LexemesCount"] != json.Number("1") || attrs["Alphabet"] != "ipa" || attrs["LastModified"] != json.Number("1793491200") {
-		t.Fatalf("migrated %v", attrs)
+	for name, row := range legacy {
+		got := h.regional("ap-northeast-1", "GET", "/v1/lexicons/"+name, nil)
+		expect(t, got, 200, "")
+		attrs := got.body["LexiconAttributes"].(map[string]any)
+		wantTime := json.Number("1793491200")
+		if row.modified == nil {
+			wantTime = json.Number("1793966400") // the engine clock, not the wall clock
+		}
+		if got.body["Lexicon"].(map[string]any)["Content"] != row.content || attrs["LexemesCount"] != json.Number(row.lexemes) || attrs["LastModified"] != wantTime {
+			t.Fatalf("%s migrated as %v", name, got.body)
+		}
 	}
+	// Served as stored; a new PutLexicon applies the current rules.
+	expect(t, h.regional("ap-northeast-1", "PUT", "/v1/lexicons/noversion", map[string]any{"Content": legacy["noversion"].content}), 400, "InvalidLexiconException")
 	var left int
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='polly'").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("legacy rows left: %d %v", left, err)
 	}
-	// A legacy row that no longer validates stops start-up instead of vanishing.
+	// A row the previous release could not have written stops start-up and is kept.
 	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
-		VALUES('polly','us-east-1','lexicon','','bad','bad','arn:x','{"Content":"nope"}','{}',8,1)`)
+		VALUES('polly','us-east-1','lexicon','','bad','bad','arn:x','{"Content":"nope"}','{}',99,1)`)
 	if _, err := New(h.db, h.engine.cfg, []*Service{polly}); err == nil {
 		t.Fatal("an unreadable legacy lexicon was dropped silently")
 	}
@@ -298,6 +338,6 @@ func TestPollyMigrationStorageFailuresAreAtomic(t *testing.T) {
 			VALUES('polly','us-east-1','lexicon','','old','old','arn:x',?,'{}',3,1)`, string(document)); err != nil {
 			t.Fatal(err)
 		}
-		return func(context.Context) error { return initPolly(db) }
+		return func(context.Context) error { return initPolly(db, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)) }
 	})
 }

@@ -43,6 +43,10 @@ def main():
             }.items():
                 refused('UnknownOperationException', run, 501)
 
+            s3 = team.client('s3')
+            assert call(s3, 'list_buckets')['Buckets'] == [], 'a refused synthesis task created an S3 bucket'
+            refused('NoSuchBucket', lambda: call(s3, 'list_objects_v2', Bucket='bucket'), 404)
+
             other = team.client('polly', region='ap-northeast-1')
             assert call(other, 'list_lexicons')['Lexicons'] == []
             refused('LexiconNotFoundException', lambda: call(other, 'get_lexicon', Name='W3C'), 404)

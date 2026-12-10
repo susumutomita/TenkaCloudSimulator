@@ -8422,10 +8422,12 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
 BASE_MODELS.add('PollyLexicons')
 BASE_INVARIANTS['PollyLexicons'] = {
     'TypeOK',
+    'MigrationComplete',
+    'LegacyMoved',
     'DerivedAttributes',
+    'RegionFrame',
     'LexiconCap',
     'RefusedFrame',
-    'RegionIsolation',
     'NoSynthesis',
 }
 REQUIRED_MUTANTS['PollyLexicons'] = {
@@ -8437,7 +8439,9 @@ REQUIRED_MUTANTS['PollyLexicons'] = {
     'DeleteKeepsAttributes',
     'DeleteIgnoringDeny',
     'SynthesizeProducesAudio',
-    'LeakIntoPeerRegion',
+    'WriteReachesOtherRegion',
+    'MigrationKeepsLegacyRows',
+    'MigrationDropsRows',
 }
 REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
     'internal/aws/catalog/polly_lexicons.go',
