@@ -11,28 +11,28 @@
     },
     {
       "path": "README.md",
-      "sha256": "c684d979ecf5924b5ba1c23b710a287fa30935907145dd8e57deb7c660e0121a",
+      "sha256": "cad129683a537946e283b5bd5c396872ae88fce9468f535bbe617200e7846731",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Global Accelerator listener and endpoint group page and its limits (#243).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f465a7be7a368271e2b2a5fdae9cd6fe241b4173fa62968ee92d68b6a744b023",
+      "sha256": "2f2541e2920616f8897f2e437d7e53081f772019ef7b4012bdb4db2eb2f3665b",
       "disposition": "documentation",
       "reason": "Regenerated service table row with the new Global Accelerator bounds (#243).",
       "models": []
     },
     {
       "path": "docs/aws-global-accelerator.md",
-      "sha256": "eb4b367f72e20d1cd894fc0a263c0bc45a5460ff25f568a5d4aefc10a092cdff",
+      "sha256": "d6e0bc20cde39af2e39b6d273d45acf96e622c0e9dd0505ed1df5675a7ac0fa5",
       "disposition": "documentation",
       "reason": "Documents the Global Accelerator listeners, endpoint groups, quotas, IAM, errors and what is not implemented (#243).",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0d0726119e4164d7eb7809f2925e23db703cf7cecd62f95c2dee710a703e92c1",
+      "sha256": "9d89a4b0554a7531557dbdabe0d8eebe186acb5595239f3d0c51c1d792ad5440",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Global Accelerator listener and endpoint group state (#243).",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "0a29aacd068c66697dd563e5c3ff8eef059a59d15608044109efe128dcba6953",
+      "sha256": "2768411910cffa730b0240d372ef91867eb23253ea17c5827335631c03b8045f",
       "disposition": "formal-infrastructure",
       "reason": "Registers the GlobalAcceleratorListeners model, its properties, limits, scope and mutants (#243).",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "dec7cb228dd55cb111ce1dd852cb685a1d4985c6d769b2b6fe2c2ae7df61766e",
+      "sha256": "3464ff202c777caf694628a42bd50961e6349ff9ecc6b16b4f5cf3222d3e9f6c",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -904,7 +904,7 @@
     },
     {
       "path": "internal/aws/catalog/globalaccelerator.go",
-      "sha256": "293814ee4d5207bed4e291df143ab4b202cbccbe8715db3d8c4c44f8b0226da8",
+      "sha256": "8a2128710622f959628db99935003c6d7e11cc2188a7595da6277479e0637e01",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -926,7 +926,7 @@
     },
     {
       "path": "internal/aws/catalog/globalaccelerator_test.go",
-      "sha256": "22ba7f6e379b03d13b04a9c4e7ffa899be5bde7f7bc7fd889cdf70a1f86deaa8",
+      "sha256": "2d5bee50faeeb20412d844322b4ce4b1a4070e25d51246f2de3ec2df74d87fef",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -970,6 +970,141 @@
             "TokenOnce"
           ],
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "43976e57d6aa88768a43215fcf82ad45ef6a432e05b7c4ca993a79adc0f868d4",
+      "disposition": "modeled",
+      "reason": "The Global Accelerator reference documents AccessDeniedException as HTTP 400, as the wire answers (#243).",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         },
         {
           "id": "GlobalAcceleratorListeners",
@@ -1627,7 +1762,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "52eb12f4aef349ec08f83a16e7ac4924c69c9bf85fa0d9625872c8c042448dd4",
+      "sha256": "6307a364d6fe8125165d969296aa57f57de15f63b154508f7a2b6bc0d2231929",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -1694,8 +1829,66 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/services_network_test.go",
+      "sha256": "57345667ffb2ca597291244583b7d65facdd31ac401a1e88d302a8ebd25143f6",
+      "disposition": "modeled",
+      "reason": "Sends Global Accelerator requests in us-west-2, the only Region its API is served in (#243).",
+      "models": [
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/shield_test.go",
+      "sha256": "9efccd199c706267055199fabfe3104c5973e6772c86cce0132185cfab8a0ac0",
+      "disposition": "modeled",
+      "reason": "Sends Global Accelerator requests in us-west-2, the only Region its API is served in (#243).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        }
+      ]
+    },
+    {
       "path": "internal/server/apidocs/catalog/globalaccelerator.json",
-      "sha256": "201cd09704aa44ffb65dea845b074f31274a3d38101dd0bb15092d586807fbd9",
+      "sha256": "3953119bb2433ded56479b1cb37b868d39f56872a30235f53d4b1e98892ac2fc",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -1978,7 +2171,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4f087dfb4cec26a78005e7ca280774d457c09d0954d6f75fb09a26c4911cada1",
+      "sha256": "b5a4cb7f5541ee343a00496d66b2eae51ff6a96ab2161b8fa2f613ed7c56961a",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -3231,7 +3424,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "51fad30d1b353a9a03b59c08c21374a982128726e35d55742d9810ec488372d3",
+      "sha256": "2ffaaebcdafd36dd82962548a08412bf3867d0c5eabe2adbb971ce38ccf068ee",
       "disposition": "formal-infrastructure",
       "reason": "Requires the GlobalAcceleratorListeners invariants, mutants and source scope (#243).",
       "models": []
@@ -3244,8 +3437,30 @@
       "models": []
     },
     {
+      "path": "test/e2e/aws_catalog.py",
+      "sha256": "040381db66b04cdc20429154e0a4ca42a141cee01837f3c003e4489edd9e1c21",
+      "disposition": "modeled",
+      "reason": "Sends Global Accelerator requests in us-west-2, the only Region its API is served in (#243).",
+      "models": [
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/catalog_fixtures/globalaccelerator.json",
-      "sha256": "04a7615c2fdc781620134fae283e47ce16fa1f491fc7935231b71e74bf13b59c",
+      "sha256": "3164c43c48dcc2ce26da85234fffdfe9861a6012e2edfd18d879a6f7aa34b8bd",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -3267,7 +3482,7 @@
     },
     {
       "path": "test/e2e/global_accelerator_listeners.py",
-      "sha256": "1a5652258a410ecdcc86251dfd5eae36f273875975dcb3746dd8ff1d4b318df4",
+      "sha256": "7acdd1ca343f0c9943fd61ae1c7cd183396fdf9cd3b7e7a97b3671c5e3e5c67b",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -3289,7 +3504,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "c2226d5b63a5db1f67f88c50f2092715d15a81c40e081ca73bf3966ffc299cca",
+      "sha256": "ccaf37e5ddca48a5adaec662c9bb4a1431487b0c3128cea0db4528f39a550d7d",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -3813,7 +4028,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b63975a1798e5e0d3d6fa43b909c18580128126733346174323c444ec12183bc",
+      "sha256": "d7ded8946d9c6e50b7d464c68c165ec92f66c7e973ac133727efb22f923129a3",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -4337,7 +4552,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ba6aa3725e4b7f7ccfd50b996ec2ec9b5ee08500cc187753f903728216eb077e",
+      "sha256": "b5d0d75870a7a6fe615dd2100bf8a0060fb131594d6d6b95b8685725b6ab11f2",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -4947,7 +5162,7 @@
     },
     {
       "path": "tools/console/src/global-accelerator.jsx",
-      "sha256": "c28d7c2c3d1d352c11614374d0e313881a80db5b9cb925c1bbe3a0c22a27eac8",
+      "sha256": "d63947df33aafab4e7e220af697337e6fe5b7f82525e14f417b86139289d4bbb",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -4969,7 +5184,7 @@
     },
     {
       "path": "tools/console/src/global-accelerator.mjs",
-      "sha256": "234943e3b9a8dc030253607cc8056ae571b0b1fc471a9d2f3b03ca1f72b5b286",
+      "sha256": "4b401ce5911204b3c9066d3f187d0dff29a11c86b771f70d9113a0617b67634c",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
@@ -4991,7 +5206,7 @@
     },
     {
       "path": "tools/console/test/global-accelerator.test.mjs",
-      "sha256": "ed26aa941a8efdb560dffb4f37355a4a4154c4cb5022c5147c76d176315fab7b",
+      "sha256": "3b3ce805da923ea14e63fbf9dfc5c32d29f9f836f34e871f7e5f3cdbda6f15ea",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
