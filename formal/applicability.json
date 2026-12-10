@@ -316,7 +316,7 @@
     {
       "path": "tools/console/test/polly-lexicons.test.mjs",
       "sha256": "e85982fcfe20b36eeab3b216916254b585eb57c582b03e2e67b768981ccc4162",
-      "disposition": "test-support",
+      "disposition": "presentation",
       "reason": "Unit test of the lexicon panel helpers.",
       "models": []
     }
