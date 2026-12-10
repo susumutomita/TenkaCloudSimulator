@@ -52,7 +52,7 @@ func b2biTransform(input []byte) ([]byte, error) {
 		return nil, fmt.Errorf("The file does not start with a 106-character ISA segment.")
 	}
 	element, terminator := text[3], text[105]
-	if element == terminator || strings.ContainsRune("\r\n", rune(terminator)) {
+	if element == terminator {
 		return nil, fmt.Errorf("The ISA segment declares unusable delimiters.")
 	}
 	var segments [][]string
@@ -126,6 +126,9 @@ func b2biTransform(input []byte) ([]byte, error) {
 			ship = nil
 			line = nil
 			if field(s, 1) == "ST" {
+				if order.ShipTo != nil {
+					return nil, fmt.Errorf("The purchase order has more than one N1*ST ship-to loop.")
+				}
 				ship = &b2biAddress{Name: field(s, 2)}
 				order.ShipTo = ship
 			}

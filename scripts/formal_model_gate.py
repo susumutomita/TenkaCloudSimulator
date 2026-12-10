@@ -9021,6 +9021,7 @@ BASE_INVARIANTS['B2BITransformerJob'] = {
     'Retention',
 }
 REQUIRED_MUTANTS['B2BITransformerJob'] = {
+    'RunWithoutOutputBucket',
     'IgnoreDenial',
     'RunIneligibleTransformer',
     'RunWithoutInput',

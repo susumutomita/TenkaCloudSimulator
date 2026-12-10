@@ -56,7 +56,14 @@ type b2biLab struct {
 func newB2BILab(t *testing.T) *b2biLab {
 	t.Helper()
 	h := businessHarness(t, b2bi)
-	h.engine.cfg.B2BI = B2BIObjects{Read: core.ReadObjectSnapshot, Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+	bucketHome := func(ctx context.Context, tx *sql.Tx, region, bucket string) error {
+		var home string
+		if err := tx.QueryRowContext(ctx, "SELECT region FROM buckets WHERE name=?", bucket).Scan(&home); err != nil || home != region {
+			return &ObjectRefusal{Message: "The output bucket must exist in this Region."}
+		}
+		return nil
+	}
+	h.engine.cfg.B2BI = B2BIObjects{Read: core.ReadObjectSnapshot, Bucket: bucketHome, Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
 		var home string
 		if err := tx.QueryRowContext(ctx, "SELECT region FROM buckets WHERE name=?", bucket).Scan(&home); err != nil || home != region {
 			return &ObjectRefusal{Message: "The output bucket must exist in this Region."}
@@ -424,5 +431,67 @@ func TestB2BIUnsupportedOperationsAreNotImplemented(t *testing.T) {
 		if r := l.in("us-east-1", op, map[string]any{}); r.status != 501 || r.code() != "UnknownOperationException" {
 			t.Errorf("%s: %d %s", op, r.status, r.raw)
 		}
+	}
+}
+
+func TestB2BIOutputBucketIsCheckedBeforeParsing(t *testing.T) {
+	l := newB2BILab(t)
+	l.object("inbox", "in/bad.edi", "not edi")
+	l.object("inbox", "in/ok.edi", b2biSampleInput)
+	for _, bucket := range []string{"nosuchbucket", "remote"} {
+		for _, key := range []string{"in/bad.edi", "in/ok.edi"} {
+			r := l.in("us-east-1", "StartTransformerJob", map[string]any{"transformerId": l.transformer,
+				"inputFile": map[string]any{"bucketName": "inbox", "key": key}, "outputLocation": map[string]any{"bucketName": bucket, "key": ""}})
+			expect(t, r, 400, "ValidationException")
+		}
+	}
+	if l.count("aws_b2bi_jobs") != 0 {
+		t.Fatal("a refused start stored a job")
+	}
+}
+
+func TestB2BIAcceptsNewlineTerminatorsAndRefusesASecondShipTo(t *testing.T) {
+	l := newB2BILab(t)
+	// ISA16 is followed by a newline as the segment terminator.
+	newline := strings.ReplaceAll(strings.ReplaceAll(b2biSampleInput, ">~", ">\n"), "~", "\n")
+	l.object("inbox", "in/nl.edi", newline)
+	r := l.start("in/nl.edi", "")
+	expect(t, r, 200, "")
+	if got := l.get("us-east-1", l.transformer, str(r.body["transformerJobId"])); got.body["status"] != "succeeded" {
+		t.Fatalf("newline terminator: %v", got.body)
+	}
+	two := strings.Replace(strings.Replace(b2biSampleInput, "N3*123", "N1*ST*SECOND~\nN3*123", 1), "SE*8*", "SE*9*", 1)
+	l.object("inbox", "in/two.edi", two)
+	r = l.start("in/two.edi", "")
+	expect(t, r, 200, "")
+	got := l.get("us-east-1", l.transformer, str(r.body["transformerJobId"]))
+	if got.body["status"] != "failed" || !strings.Contains(str(got.body["message"]), "more than one") {
+		t.Fatalf("second ship-to: %v", got.body)
+	}
+}
+
+func TestB2BIPruneBoundaryIsThirtyDays(t *testing.T) {
+	l := newB2BILab(t)
+	l.object("inbox", "in/a.edi", b2biSampleInput)
+	expect(t, l.start("in/a.edi", ""), 200, "")
+	start := l.now
+	for _, step := range []struct {
+		after time.Duration
+		rows  int
+	}{{30*24*time.Hour - time.Second, 2}, {30 * 24 * time.Hour, 1}, {30*24*time.Hour + time.Second, 1}} {
+		l.now = start.Add(step.after)
+		if _, err := l.db.Exec("DELETE FROM aws_b2bi_jobs WHERE job_id<>(SELECT min(job_id) FROM aws_b2bi_jobs)"); err != nil {
+			t.Fatal(err)
+		}
+		// One surviving job of age "after"; the new start prunes it only from 30 days.
+		expect(t, l.start("in/a.edi", ""), 200, "")
+		if got := l.count("aws_b2bi_jobs"); got != step.rows {
+			t.Fatalf("after %s: %d rows, want %d", step.after, got, step.rows)
+		}
+		l.now = start
+		if _, err := l.db.Exec("DELETE FROM aws_b2bi_jobs"); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, l.start("in/a.edi", ""), 200, "")
 	}
 }

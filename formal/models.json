@@ -52375,7 +52375,7 @@
       "id": "B2BITransformerJob",
       "model": "formal/B2BITransformerJob.tla",
       "config": "formal/B2BITransformerJob.cfg",
-      "bounds": "One job start with independent authorization, transformer eligibility, input presence, EDI validity and S3 write outcomes, two Regions, two transformers, two input documents and a three-step clock with a one-step retention, followed by one read.",
+      "bounds": "One job start with independent authorization, transformer eligibility, input presence, output bucket presence, EDI validity and S3 write outcomes, two Regions, two transformers, two input documents and a three-step clock with a one-step retention, followed by one read.",
       "properties": [
         "TypeOK",
         "AcceptedOnlyIfPermitted",
@@ -52385,7 +52385,7 @@
         "ReadScope",
         "Retention"
       ],
-      "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts.",
+      "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts.",
       "source_scope": [
         "internal/aws/catalog/b2bi_jobs.go",
         "internal/aws/catalog/b2bi_x12.go",
@@ -52437,8 +52437,8 @@
           "id": "RunWithoutInput",
           "edits": [
             {
-              "old": "\\/ ~exists \\/ (valid",
-              "new": "\\/ (valid",
+              "old": "\\/ ~exists \\/ ~bucketOk",
+              "new": "\\/ ~bucketOk",
               "count": 1
             }
           ],
@@ -52542,6 +52542,17 @@
             }
           ],
           "expect_invariant": "Retention"
+        },
+        {
+          "id": "RunWithoutOutputBucket",
+          "edits": [
+            {
+              "old": "\\/ ~exists \\/ ~bucketOk \\/ (valid",
+              "new": "\\/ ~exists \\/ (valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
         }
       ]
     }

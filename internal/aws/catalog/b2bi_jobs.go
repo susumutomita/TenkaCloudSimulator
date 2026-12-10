@@ -23,6 +23,9 @@ type B2BIObjects struct {
 	// Read returns a complete same-Region object of at most max bytes, or
 	// sql.ErrNoRows.
 	Read func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
+	// Bucket checks, before any parsing, that the output bucket exists in the
+	// Region. A missing bucket is an *ObjectRefusal.
+	Bucket func(ctx context.Context, tx *sql.Tx, region, bucket string) error
 	// Write stores one JSON object in a same-Region bucket. A correctable refusal is
 	// an *ObjectRefusal.
 	Write func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error
@@ -133,7 +136,7 @@ func (q *request) startTransformerJob(transformerID string) (map[string]any, err
 	if inKey == "" || strings.HasSuffix(inKey, "/") {
 		return nil, invalid("The input file key must name an object.")
 	}
-	if q.e.cfg.B2BI.Read == nil || q.e.cfg.B2BI.Write == nil {
+	if q.e.cfg.B2BI.Read == nil || q.e.cfg.B2BI.Write == nil || q.e.cfg.B2BI.Bucket == nil {
 		return nil, invalid("This provider has no S3 source for transformer jobs.")
 	}
 	now := q.now()
@@ -174,6 +177,15 @@ func (q *request) startTransformerJob(transformerID string) (map[string]any, err
 			return invalid("The input file must be an existing object of up to %d bytes in a bucket of this Region.", b2biMaxInput)
 		}
 		if err != nil {
+			return err
+		}
+		// The output bucket is checked for every file, valid or not, so a job
+		// never reports a result for a destination that cannot take output.
+		if err := q.e.cfg.B2BI.Bucket(q.ctx, tx, q.region, outBucket); err != nil {
+			var refused *ObjectRefusal
+			if errors.As(err, &refused) {
+				return invalid("%s", refused)
+			}
 			return err
 		}
 		jobID, err := b2biJobID()

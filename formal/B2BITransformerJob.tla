@@ -11,11 +11,11 @@ Tick == /\ now<2 /\ phase \in {"init","started"} /\ now'=now+1
         /\ UNCHANGED <<phase,input,job,store,accepted,permit,reqRegion,reqTr,shown>>
 
 \* One StartTransformerJob. A refused call (denied, ineligible transformer, missing
-\* input, or an output write that the S3 store cannot take) changes nothing.
-Start(allowed,eligible,exists,valid,storeOk,r,t) ==
-  LET refused == ~allowed \/ ~eligible \/ ~exists \/ (valid /\ ~storeOk)
+\* input, a missing output bucket whatever the file holds, or an output write that the S3 store cannot take) changes nothing.
+Start(allowed,eligible,exists,bucketOk,valid,storeOk,r,t) ==
+  LET refused == ~allowed \/ ~eligible \/ ~exists \/ ~bucketOk \/ (valid /\ ~storeOk)
   IN /\ phase="init" /\ phase'="started"
-     /\ accepted'=~refused /\ permit'=(allowed /\ eligible /\ exists)
+     /\ accepted'=~refused /\ permit'=(allowed /\ eligible /\ exists /\ bucketOk)
      /\ job'=IF refused THEN job
              ELSE IF valid THEN [st |-> "succeeded", out |-> input, reg |-> r, tr |-> t, at |-> now]
              ELSE [st |-> "failed", out |-> "none", reg |-> r, tr |-> t, at |-> now]
@@ -30,7 +30,7 @@ Read(r,t) ==
      /\ UNCHANGED <<now,input,job,store,accepted,permit>>
 
 Next == Tick
-        \/ (\E a,e,x,v,s \in BOOLEAN, r \in {"east","west"}, t \in {"t1","t2"} : Start(a,e,x,v,s,r,t))
+        \/ (\E a,e,x,b,v,s \in BOOLEAN, r \in {"east","west"}, t \in {"t1","t2"} : Start(a,e,x,b,v,s,r,t))
         \/ (\E r \in {"east","west"}, t \in {"t1","t2"} : Read(r,t))
         \/ UNCHANGED vars
 
