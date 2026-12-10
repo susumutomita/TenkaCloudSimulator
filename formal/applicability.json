@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d491744cf7a1022d08b7a9aafe622efbf04686c05e147d1d9a6645645f40e97f",
+      "sha256": "32b9ae84c4b01667e0ea024830623b769a8a77f024133eb7256c21918b9b45ec",
       "disposition": "documentation",
       "reason": "Regenerated service table rows for xray, glacier, acm-pca and dsql from their reviewed specifications.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "docs/aws-private-ca.md",
-      "sha256": "505f92168bf7b0441c1d00837194a7b195b9a31873d94d8fea9c3d90736a752f",
+      "sha256": "f30bfd0c40c199c1116d321879b9080e79170fcf23a06bfae4a52bb1eb476e53",
       "disposition": "documentation",
       "reason": "Service page for the local Private CA workflow, with every limit and difference from AWS (#118).",
       "models": []
@@ -53,7 +53,7 @@
     },
     {
       "path": "docs/closing-a-service-issue.md",
-      "sha256": "a487fdd8401a2d6752ebcf67e1f9a42363357e2a9070eeb353da631f6e105963",
+      "sha256": "b4f57e2c86713515129218c660ff2c6ac46a13a436603abd7f1d4ed9b5554a5f",
       "disposition": "documentation",
       "reason": "New contributor guide: the files, regeneration commands, formal registration and tests a catalog service change needs.",
       "models": []
@@ -269,7 +269,7 @@
     },
     {
       "path": "internal/aws/catalog/acmpca_pki.go",
-      "sha256": "ab39caa06689e22f3c5d49a03b44d3bd2efe278ea9e4c598a580f15b20340379",
+      "sha256": "0b78dcf359a2e123211eac2d127e003421354205c6e8b75aa9767ef60079b42d",
       "disposition": "modeled",
       "reason": "Private CA key generation, CSR, issuance, import, revocation and update handlers with their tests (#118).",
       "models": [
@@ -295,7 +295,7 @@
     },
     {
       "path": "internal/aws/catalog/acmpca_pki_test.go",
-      "sha256": "17ab21023d29c006bdc340a512146d6d29653fa55c7b40f80f6db0aa91e130b7",
+      "sha256": "3d14256c729177e59bdf6fca9dbd4fc8ebf3eb0a3e8ba35353c6c895add5cd6f",
       "disposition": "modeled",
       "reason": "Private CA key generation, CSR, issuance, import, revocation and update handlers with their tests (#118).",
       "models": [
@@ -2055,7 +2055,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "10ea23401442b37a25fd058ebd9db24ef4a8d3604d984ba513d71bb800932815",
+      "sha256": "8edca8c325b76e149552aff6e48c3113f80bc533facc25728203fbb30d65bac0",
       "disposition": "modeled",
       "reason": "Binds fourteen Private CA operations, the create check and the Private CA bounds (#118).",
       "models": [
@@ -2349,7 +2349,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/acm-pca.json",
-      "sha256": "b3e194cfea67d68b191ab3ee993ae9eb90765f6da68a76fff104840981d372ba",
+      "sha256": "ad1ecb81df025166d38c3d6353eb8f1bf6caf2125d9a9da80de030130484bac8",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the newly bound operations and bounds.",
       "models": []
