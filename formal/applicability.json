@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "5987ea8f44e63e4c7f9291f60367c53539af640d",
+  "base_sha": "0e5f45a661ca3df3f4cb47a4288ce393a977744e",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c78426b698afa41ed76c492ca799d77a644be09460233e1a5be7bc7511b72062",
+      "sha256": "377f21920d01498382f70dbe4e6622a9c0e5cb30349b085ebb34f225b01bcb73",
       "disposition": "formal-infrastructure",
       "reason": "Adds the Image Builder panel unit test to the existing native panel step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "17de2c50b566f105be25a8c5221034d54fefca6e66a680c55ea1025399673eaa",
+      "sha256": "5515e2dc1a1860201c1801a5183ef426aba251b1ee96284a254ed7e27c72f92a",
       "disposition": "documentation",
       "reason": "Adds one line that names the EC2 Image Builder local lifecycle and its limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "41267864b16b5ede97c3a8d294c3dde99217089dcb4c4461780e258a2787115b",
+      "sha256": "18cf5e40d49d4f2838ed9a07a4bc71b65537b8583b4f2dc18a7253684318de0a",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Image Builder operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ff3a0d05b937ee8a8facaf9956743e69d4eb8f4240d15b7b74cccc9ea8c2ddef",
+      "sha256": "9661e5ce8b8f0add3a60379cf644d27b8ffcb529a47d788de4dc5fd93050d476",
       "disposition": "documentation",
       "reason": "Adds the Japanese design paragraph for the Image Builder local lifecycle.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "03354ec4abbd69eb45efd063457b6a7d2de1cdd29d7ce84ab123accc16498d1d",
+      "sha256": "3f5aee54968e790e01114e9323d314093f0e3379444f02beebe4c31ac148eb62",
       "disposition": "formal-infrastructure",
       "reason": "Registers ImageBuilderLifecycle with its properties, limits, scope and mutants.",
       "models": []
@@ -191,10 +191,25 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "3c743a565bfe9def5d72783ab131fe8498d52dd98cae1649f22c7655e3dceed1",
+      "sha256": "a01b1141100972a46a969cd345625ecba5efb54e9639779951a107700bbe997c",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ARCSafetyRules",
           "properties": [
@@ -399,6 +414,21 @@
           "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "KinesisStreamRecords",
           "properties": [
             "TypeOK",
@@ -510,6 +540,20 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
           "id": "TimestreamRecordLifecycle",
@@ -651,10 +695,25 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "6a4bf91368b5d128b6b15fc159e33fc39c52f14a72a8594e2296367ff46a8afb",
+      "sha256": "0afcc30726456c9d6a68b9754a7de0fd2ec69cc2b0fccb2584d96e5780c718b3",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -732,6 +791,21 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "MigrationHubTracking",
           "properties": [
             "TypeOK",
@@ -793,6 +867,20 @@
           "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "XRayTraceStore",
           "properties": [
             "TypeOK",
@@ -814,10 +902,25 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "652d1d4046f4f7b048988d89a677af9356292481ea7c0a96c41299af7563e469",
+      "sha256": "7e43f37d4d4ca9b28984590c65ec87ca58ffdb9c7e34486cada558fe74f02c70",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ALBConsoleWorkflow",
           "properties": [
@@ -1467,6 +1570,21 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "KMSAliasesViewEpoch",
           "properties": [
             "TypeOK",
@@ -1550,6 +1668,20 @@
             "ExactReplay"
           ],
           "limits": "Read and mutation trials separately check the shared component control rules; they do not enumerate concurrent browser tasks. Unknown Create can use only explicit replay with the original inputs in the same mount. An exact refresh of a known ARN resolves current state without proving the original write committed. Current denial on a list continuation clears both the previously visible page and its continuation. A retryable failure may retain the acknowledged page; a retired request cannot clear current state. A known-ARN read or definitive response unlocks a new user command; a new Create uses a fresh symbolic token. Accepted response shapes and matching fields represent the native client decoder and Describe readback; a native Update acknowledgement is empty and retains the submitted ARN. Tokens and ARNs are symbolic: no proof of token generation, idempotent server storage, exact HTTP/React execution, CSS/keyboard accessibility, SDK interoperability, native queue delivery or wall-clock behavior. Navigation/capability and embedded bundle bindings cover only entry into and retirement of a scoped view."
+        },
+        {
+          "id": "PollyLexicons",
+          "properties": [
+            "TypeOK",
+            "MigrationComplete",
+            "LegacyMoved",
+            "DerivedAttributes",
+            "RegionFrame",
+            "LexiconCap",
+            "RefusedFrame",
+            "NoSynthesis"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
           "id": "PrivateCALifecycle",
@@ -1721,6 +1853,20 @@
           "limits": "Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "SimpleDBConsoleEpoch",
           "properties": [
             "TypeOK",
@@ -1780,6 +1926,21 @@
           "limits": "Finite client lifecycle contract, not JS/React/browser/fetch/WebSocket refinement. Single abstract remote lifecycle does not represent arbitrary concurrent sessions. Assumes authentic native response and component/channel identity checks; parsing, transport, DOM, token cryptography and guest termination are independent. Operation epoch is defense in depth under busy/permanent-disposal guards; no impossible overlapping operation is invented to produce an epoch-only counterexample."
         },
         {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        },
+        {
           "id": "WellArchitectedReviewView",
           "properties": [
             "TypeOK",
@@ -1815,14 +1976,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "55f6f2de4af6d327ba74f51b315bafca0c8c4d0abb383e26ae6e31f8e28a13f4",
+      "sha256": "3443fd49194f68817fca36f67bba64df17d9028a4a2961fb975404a818076fe5",
       "disposition": "formal-infrastructure",
       "reason": "Independently inventories the ImageBuilderLifecycle invariants, mutants and scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "4739ec7e75cccfb82058f64eab429e4b82fe6904366aefaff32575a96725fdb2",
+      "sha256": "a18c8bd7425fc8b30dad86c1fb92ad4f780ae73ba293553f8cde5dfb7b280bb1",
       "disposition": "formal-infrastructure",
       "reason": "Adds ImageBuilderLifecycle to the expected registry ids.",
       "models": []
@@ -1871,10 +2032,25 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0de3fdfc38c8eeed9107dd6d29afc927260c98f709081dc98d7197d79b6fe336",
+      "sha256": "69b39ea28961575959e271f7ee50181ce19a8ad21b0fe8009247a9b95cab810e",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -2024,6 +2200,21 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "KinesisStreamRecords",
           "properties": [
             "TypeOK",
@@ -2047,6 +2238,20 @@
             "BoundWrite"
           ],
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
+        },
+        {
+          "id": "PollyLexicons",
+          "properties": [
+            "TypeOK",
+            "MigrationComplete",
+            "LegacyMoved",
+            "DerivedAttributes",
+            "RegionFrame",
+            "LexiconCap",
+            "RefusedFrame",
+            "NoSynthesis"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
           "id": "PrivateCALifecycle",
@@ -2093,6 +2298,20 @@
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "TypeOK",
@@ -2106,6 +2325,21 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
         },
         {
           "id": "WellArchitectedReviewView",
@@ -2143,10 +2377,25 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c5b73808d13034d83f0c24ee2fb2122be0bc9716ad33bda71ba8589c0bf7ddeb",
+      "sha256": "33320c238e7865b93bc3f2b73cf1e39f3531c8bd62c2f905a6f4bd78b143d565",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "BedrockFoundationCatalog",
           "properties": [
@@ -2296,6 +2545,21 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "KinesisStreamRecords",
           "properties": [
             "TypeOK",
@@ -2319,6 +2583,20 @@
             "BoundWrite"
           ],
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
+        },
+        {
+          "id": "PollyLexicons",
+          "properties": [
+            "TypeOK",
+            "MigrationComplete",
+            "LegacyMoved",
+            "DerivedAttributes",
+            "RegionFrame",
+            "LexiconCap",
+            "RefusedFrame",
+            "NoSynthesis"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
           "id": "PrivateCALifecycle",
@@ -2365,6 +2643,20 @@
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "TypeOK",
@@ -2378,6 +2670,21 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
         },
         {
           "id": "WellArchitectedReviewView",
@@ -2422,10 +2729,25 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "177e396be0b91ec04e583cc1b90a091f2346215e0f82a44a71d60d87bf9a31e0",
+      "sha256": "43ebfbf02e58d4bdc6804981541231a6b12b1fa7789f4d9ee6c2ace78836b537",
       "disposition": "modeled",
       "reason": "Image Builder: Shared file in this model's scope; it carries the Image Builder operations, panel or limits and no change to the modeled behavior. ImageBuilderLifecycle governs the local image lifecycle.",
       "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
         {
           "id": "ApplicationScalingWorker",
           "properties": [
@@ -2634,6 +2956,21 @@
           "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
           "id": "KinesisStreamRecords",
           "properties": [
             "TypeOK",
@@ -2675,6 +3012,20 @@
             "BoundWrite"
           ],
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
+        },
+        {
+          "id": "PollyLexicons",
+          "properties": [
+            "TypeOK",
+            "MigrationComplete",
+            "LegacyMoved",
+            "DerivedAttributes",
+            "RegionFrame",
+            "LexiconCap",
+            "RefusedFrame",
+            "NoSynthesis"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise."
         },
         {
           "id": "PrivateCALifecycle",
@@ -2730,6 +3081,20 @@
           "limits": "Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
         },
         {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
           "id": "StandaloneAccountProfile",
           "properties": [
             "TypeOK",
@@ -2743,6 +3108,21 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
         },
         {
           "id": "WellArchitectedReviewView",
