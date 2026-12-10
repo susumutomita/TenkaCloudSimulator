@@ -148,7 +148,6 @@ func TestMQCreateBrokerReplayComparesEveryNonSecretMember(t *testing.T) {
 	rabbit := map[string]any{"engineType": "RABBITMQ"}
 	// Each compared member: the first request's changes to mqBrokerInput, then the replay's.
 	compared := map[string][2]map[string]any{
-		"AuthenticationStrategy":     {nil, {"authenticationStrategy": "SIMPLE"}},
 		"AutoMinorVersionUpgrade":    {{"autoMinorVersionUpgrade": true}, {"autoMinorVersionUpgrade": false}},
 		"BrokerName":                 {nil, {"brokerName": "renamed"}},
 		"Configuration":              {nil, {"configuration": map[string]any{"id": str(cfg.body["id"])}}},
@@ -157,7 +156,6 @@ func TestMQCreateBrokerReplayComparesEveryNonSecretMember(t *testing.T) {
 		"EngineType":                 {nil, rabbit},
 		"EngineVersion":              {nil, {"engineVersion": "5.17.7"}},
 		"HostInstanceType":           {nil, {"hostInstanceType": "mq.m5.large"}},
-		"Logs":                       {{"logs": map[string]any{"general": false}}, {"logs": map[string]any{"audit": false}}},
 		"MaintenanceWindowStartTime": {nil, {"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "01:00"}}},
 		"PubliclyAccessible":         {nil, {"publiclyAccessible": true}},
 		"SecurityGroups":             {nil, {"securityGroups": []string{"sg-1"}}},
@@ -176,11 +174,15 @@ func TestMQCreateBrokerReplayComparesEveryNonSecretMember(t *testing.T) {
 		status int
 	}
 	left := map[string]omission{
+		"AuthenticationStrategy": {"SIMPLE, its only accepted value and the documented default, stores nothing and is always reported, the same as an omitted member; LDAP and CONFIG_MANAGED are refused before the comparison",
+			map[string]any{"authenticationStrategy": "SIMPLE"}, 200},
 		"CreatorRequestId": {reason: "it is the replay key itself"},
 		"DataReplicationMode": {"NONE, its only accepted value, stores nothing, the same as an omitted member; CRDR is refused before the comparison",
 			map[string]any{"dataReplicationMode": "NONE"}, 200},
 		"DataReplicationPrimaryBrokerArn": {"refused before the comparison",
 			map[string]any{"dataReplicationPrimaryBrokerArn": "arn:aws:mq:us-east-1:000000000000:broker:primary:b-1"}, 400},
+		"Logs": {"an accepted Logs turns no logging on, stores nothing and is not reported, the same as an omitted member; a flag set to true is refused before the comparison",
+			map[string]any{"logs": map[string]any{"general": false, "audit": false}}, 200},
 		"LdapServerMetadata": {"secret: it carries the LDAP service account password, and it is refused before the comparison",
 			map[string]any{"ldapServerMetadata": map[string]any{"hosts": []string{"ldap.example.com"}, "roleBase": "ou=roles", "roleSearchMatching": "(member={0})",
 				"serviceAccountUsername": "svc", "serviceAccountPassword": mqOtherPassword, "userBase": "ou=users", "userSearchMatching": "(uid={0})"}}, 400},
@@ -238,6 +240,54 @@ func TestMQCreateBrokerReplayComparesEveryNonSecretMember(t *testing.T) {
 			}
 		default:
 			expect(t, got, skip.status, "BadRequestException")
+		}
+	}
+	// Compared members whose documented default, or whose empty value, is
+	// stored and reported exactly as an omitted member: naming it in either
+	// request repeats the request, and any other value is a different one.
+	publicCluster := map[string]any{"engineType": "RABBITMQ", "deploymentMode": "CLUSTER_MULTI_AZ", "publiclyAccessible": true, "subnetIds": nil}
+	defaults := map[string]struct{ first, same, other map[string]any }{
+		"AutoMinorVersionUpgrade": {nil, map[string]any{"autoMinorVersionUpgrade": true}, map[string]any{"autoMinorVersionUpgrade": false}},
+		"SubnetIds":               {publicCluster, map[string]any{"subnetIds": []string{}}, map[string]any{"subnetIds": []string{"subnet-2"}}},
+		"Tags":                    {nil, map[string]any{"tags": map[string]any{}}, map[string]any{"tags": map[string]any{"team": "a"}}},
+		"Users.ConsoleAccess":     {nil, map[string]any{"users": users(map[string]any{"consoleAccess": false})}, map[string]any{"users": users(map[string]any{"consoleAccess": true})}},
+		"Users.Groups":            {nil, map[string]any{"users": users(map[string]any{"groups": []string{}})}, map[string]any{"users": users(map[string]any{"groups": []string{"admins"}})}},
+	}
+	for name, c := range defaults {
+		if _, ok := compared[name]; !ok {
+			t.Fatalf("%s is not a compared member", name)
+		}
+		input := func(token string, changes ...map[string]any) map[string]any {
+			in := mqBrokerInput("dflt"+strings.ReplaceAll(token, ".", ""), map[string]any{"creatorRequestId": token})
+			for _, change := range changes {
+				for k, v := range change {
+					in[k] = v
+				}
+			}
+			for k, v := range in {
+				if v == nil {
+					delete(in, k)
+				}
+			}
+			return in
+		}
+		for _, direction := range []struct {
+			token         string
+			first, replay map[string]any
+		}{
+			{"omitted-" + name, input("omitted-"+name, c.first), input("omitted-"+name, c.first, c.same)},
+			{"named-" + name, input("named-"+name, c.first, c.same), input("named-"+name, c.first)},
+		} {
+			created := l.call("POST", "/v1/brokers", direction.first)
+			expect(t, created, 200, "")
+			got := l.call("POST", "/v1/brokers", direction.replay)
+			if expect(t, got, 200, ""); got.body["brokerId"] != created.body["brokerId"] {
+				t.Fatalf("%s: the replay that only names or drops the default created another broker", direction.token)
+			}
+			other := l.call("POST", "/v1/brokers", input(direction.token, c.first, c.other))
+			if expect(t, other, 409, "ConflictException"); !strings.Contains(other.raw, "CreatorRequestId") {
+				t.Fatalf("%s: the conflict is not the replay comparison: %s", direction.token, other.raw)
+			}
 		}
 	}
 }

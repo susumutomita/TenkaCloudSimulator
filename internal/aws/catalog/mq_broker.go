@@ -633,6 +633,14 @@ func mqTags(q *request) (map[string]any, error) {
 // mqReplayIdentity lists the CreateBroker members that identify a replay. It
 // names members explicitly and copies only the non-secret parts of each user,
 // so nothing derived from a password is ever hashed or stored.
+//
+// A value that the simulator accepts and then stores and reports exactly as
+// it does an omitted member counts as omitted, so a replay that adds or drops
+// it repeats the same request: AuthenticationStrategy SIMPLE and
+// AutoMinorVersionUpgrade true (the defaults the model documents), a Logs
+// that turns no logging on, empty Tags and SubnetIds, DataReplicationMode
+// NONE, and a user's ConsoleAccess false and empty Groups. Values that are
+// refused never reach the comparison.
 func mqReplayIdentity(input map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, member := range []string{"BrokerName", "EngineType", "EngineVersion", "HostInstanceType", "DeploymentMode", "PubliclyAccessible",
@@ -642,16 +650,32 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 			out[member] = v
 		}
 	}
-	// DataReplicationMode NONE stores nothing, exactly like an omitted member,
-	// so a replay that adds or drops it repeats the same request.
-	if out["DataReplicationMode"] == "NONE" {
-		delete(out, "DataReplicationMode")
+	for member, omitted := range map[string]any{"AuthenticationStrategy": "SIMPLE", "AutoMinorVersionUpgrade": true, "DataReplicationMode": "NONE"} {
+		if out[member] == omitted {
+			delete(out, member)
+		}
+	}
+	if logs, ok := out["Logs"].(map[string]any); ok && logs["General"] != true && logs["Audit"] != true {
+		delete(out, "Logs")
+	}
+	if tags, ok := out["Tags"].(map[string]any); ok && len(tags) == 0 {
+		delete(out, "Tags")
+	}
+	if subnets, ok := out["SubnetIds"].([]any); ok && len(subnets) == 0 {
+		delete(out, "SubnetIds")
 	}
 	users := []any{}
 	list, _ := input["Users"].([]any)
 	for _, item := range list {
 		user := item.(map[string]any)
-		users = append(users, map[string]any{"Username": user["Username"], "ConsoleAccess": user["ConsoleAccess"], "Groups": user["Groups"]})
+		entry := map[string]any{"Username": user["Username"]}
+		if console, _ := user["ConsoleAccess"].(bool); console {
+			entry["ConsoleAccess"] = true
+		}
+		if groups, _ := user["Groups"].([]any); len(groups) > 0 {
+			entry["Groups"] = groups
+		}
+		users = append(users, entry)
 	}
 	out["Users"] = users
 	return out
