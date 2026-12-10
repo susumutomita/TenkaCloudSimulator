@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-elasticache.md",
-      "sha256": "8c96de7619b87e15640c57282da0cc622f01064e8c5037f9709b76de000775de",
+      "sha256": "e5b122cb88a7d63ab9319dbeba2a8be432535268c1709bcbe05fc03f4f874c9c",
       "disposition": "documentation",
       "reason": "#125: New page: operations, lifecycle, snapshots, IAM, quotas, limits and upgrade behaviour of Amazon ElastiCache.",
       "models": []
