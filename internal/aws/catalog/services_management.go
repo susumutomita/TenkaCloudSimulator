@@ -209,29 +209,18 @@ var dataLifecycleManager = &Service{
 		{Name: "GetLifecyclePolicy", Kind: Read, Resource: "lifecyclePolicy", Lookup: "PolicyId"},
 		{Name: "GetLifecyclePolicies", Kind: List, Resource: "lifecyclePolicy", Names: "PolicyIds", Filters: map[string]string{"State": "State"}},
 		{Name: "UpdateLifecyclePolicy", Kind: Update, Resource: "lifecyclePolicy", Lookup: "PolicyId", Touch: []string{"DateModified"},
-			Fields: []string{"ExecutionRoleArn", "State", "Description", "PolicyDetails"}},
+			Fields: []string{"ExecutionRoleArn", "State", "Description", "PolicyDetails"}, Check: updatedLifecyclePolicy, CheckReplacement: replacedLifecyclePolicy},
 		{Name: "DeleteLifecyclePolicy", Kind: Delete, Resource: "lifecyclePolicy", Lookup: "PolicyId"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Custom lifecycle policies are stored metadata: their schedules never run, so no EBS snapshot, EBS-backed AMI or cross-Region or cross-account copy is created, retained or deleted, and the execution role is not assumed.",
-		"Default policies (DefaultPolicy and its CreateInterval, RetainInterval, CopyTags, ExtendDeletion, CrossRegionCopyTargets and Exclusions request members) are refused; PolicyDetails is required.",
-		"GetLifecyclePolicies filters by PolicyIds and State only; the policy type is not repeated in list summaries.",
+		"Custom lifecycle policies are stored metadata and their schedules never run: the simulator has no EBS volume, so no EBS snapshot, EBS-backed AMI or cross-Region or cross-account copy is created, retained or deleted, no policy state moves to ERROR, and the execution role is not assumed or checked. The native EC2 implementation has no snapshot support, so a policy references no snapshot and none is reported as created.",
+		"PolicyDetails accepts PolicyType EBS_SNAPSHOT_MANAGEMENT or IMAGE_MANAGEMENT, PolicyLanguage STANDARD, ResourceTypes, ResourceLocations CLOUD, TargetTags and one to four Schedules. A schedule takes Name, a RetainRule (Count of at least 1, or Interval with IntervalUnit) and a CreateRule with Location CLOUD and either Interval (1, 2, 3, 4, 6, 8, 12 or 24) with IntervalUnit HOURS and one Times value, or a six-field cron expression that matches one minute. Times is required with Interval: the service accepts an Interval without Times and selects a start time, which the simulator cannot choose, so that earlier-accepted form is now refused. Whether IMAGE_MANAGEMENT may target VOLUME is unverified and not refused. TargetTags select no resource. Every other PolicyDetails, Schedule and CreateRule member (Parameters, TagsToAdd, VariableTags, CopyTags, CrossRegionCopyRules, DeprecateRule, FastRestoreRule, ShareRules, ArchiveRule, Scripts, Actions, EventSource, Exclusions and the default-policy members) is refused, as are PolicyLanguage SIMPLIFIED, DefaultPolicy, event-based policies and a policy without a schedule. UpdateLifecyclePolicy cannot change the policy type or the resource type, as the model documents.",
+		"GET /_simulator/v1/dlm/schedules?region=<Region>&policy=<PolicyId>&count=<1-24> is a simulator read, not an AWS API member: for an ENABLED policy it lists the next start times of each schedule strictly after the engine clock, computed on read from the stored policy with no background task, and states executes=false. The listed times are schedule slots, not run times: for an interval schedule the service starts the run within one hour after the slot (windowMinutes), and the model states no window for cron. The calendar search is bounded to 1830 days (searchedUntil), and a schedule with fewer than count times reports horizonReached. A DISABLED policy lists none, and a row stored before these checks that no longer validates reports why instead. The call needs dlm:GetLifecyclePolicy on the policy. Cron fields accept *, ?, lists, ranges, steps, month and weekday names; L, W, # and reversed ranges are refused, and the service's one-year upper bound on the interval is not enforced.",
+		"DeleteLifecyclePolicy removes the policy and its tags in one transaction. The policy owns no snapshot or schedule state of its own, so nothing else is left to clean up, and a later evaluation answers ResourceNotFoundException. GetLifecyclePolicies filters by PolicyIds and State only; the policy type is not repeated in list summaries.",
 	},
-}
-
-// customLifecyclePolicy requires the PolicyDetails of a custom policy and
-// refuses the default-policy form, which the simulator does not model.
-func customLifecyclePolicy(input map[string]any) error {
-	if _, ok := input["DefaultPolicy"]; ok {
-		return Failure("InvalidRequestException", "Default policies are not supported by the simulator.")
-	}
-	if _, ok := input["PolicyDetails"]; !ok {
-		return Failure("InvalidRequestException", "A custom lifecycle policy requires PolicyDetails.")
-	}
-	return nil
 }
 
 var managedPrometheus = &Service{

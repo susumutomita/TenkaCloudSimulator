@@ -229,6 +229,7 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Private CA.** Create a root or subordinate certificate authority with a real local key pair, sign its request, issue certificates from three templates and record revocations. The keys are simulator-only software keys, and no CRL or OCSP response is produced. [Local PKI workflow and limits](docs/aws-private-ca.md)
 - **Amazon Aurora DSQL.** Create single-Region clusters and peer two clusters across Regions with a witness Region. Deletion protection, a customer managed key from the local KMS and a versioned resource-based policy are checked and stored. No SQL endpoint runs. [Cluster workflow and limits](docs/aws-aurora-dsql.md)
 - **Amazon Application Recovery Controller routing control.** Clusters, control panels, routing controls and safety rules can be created, and routing control states change atomically under assertion and gating rules, wait periods and overrides. Zonal shift is not implemented. [Routing control](docs/aws-arc.md)
+- **Amazon Data Lifecycle Manager.** Lifecycle policies are stored and validated, and the console shows when each schedule of an enabled policy is next due. No snapshot is ever created. [Policies and schedules](docs/aws-dlm.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
