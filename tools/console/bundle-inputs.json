@@ -37471,6 +37471,72 @@
       ],
       "format": "esm"
     },
+    "src/b2bi-jobs.mjs": {
+      "bytes": 2434,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/b2bi-jobs.jsx": {
+      "bytes": 5954,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/b2bi-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./b2bi-jobs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -40773,7 +40839,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 84720,
+      "bytes": 84940,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40814,6 +40880,11 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/b2bi-jobs.jsx",
+          "kind": "import-statement",
+          "original": "./b2bi-jobs.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -43029,22 +43100,22 @@
           "bytesInOutput": 775
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/focus-visible/index.js": {
-          "bytesInOutput": 755
+          "bytesInOutput": 760
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/keycode.js": {
           "bytesInOutput": 498
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/single-tab-stop/index.js": {
-          "bytesInOutput": 1795
+          "bytesInOutput": 1799
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/use-effect-on-update/index.js": {
-          "bytesInOutput": 125
+          "bytesInOutput": 126
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/focus-lock-utils/utils.js": {
           "bytesInOutput": 231
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/portal/index.js": {
-          "bytesInOutput": 789
+          "bytesInOutput": 791
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/use-merge-refs/index.js": {
           "bytesInOutput": 159
@@ -46290,7 +46361,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 57484
+          "bytesInOutput": 57642
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46309,6 +46380,12 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5436
+        },
+        "src/b2bi-jobs.jsx": {
+          "bytesInOutput": 4531
+        },
+        "src/b2bi-jobs.mjs": {
+          "bytesInOutput": 1376
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -46692,7 +46769,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3642011
+      "bytes": 3648088
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
