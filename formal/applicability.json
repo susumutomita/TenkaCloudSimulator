@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-appfabric.md",
-      "sha256": "57a06958bef3ecabce984ca063502b28d83d1c4ac8fa8bf77f4a1bdafcd0d2c8",
+      "sha256": "03713ec3f0e77df041d5a03a20d374007711079002932c0c4bdea30330552971",
       "disposition": "documentation",
       "reason": "#88: New page recording the AppFabric operations, quotas, dependency rules, IAM decisions and the items that could not be verified.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4c493d910d18058f15de6036629f2e9c14a9f96cb7a9dca90b8ff9eaa0c3271c",
+      "sha256": "3ac6c8356e3b9f38d68277918436f5b0b36ca2f3c5763b2075362cb2d77262a4",
       "disposition": "documentation",
       "reason": "#88: Regenerated from the AppFabric service specification and Bounds.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/AppFabricResources.cfg",
-      "sha256": "4f0e4453d1a9cce41257ff643ac4483513f87d9c31ae1240f415fa895b50e610",
+      "sha256": "0df56a4e120dbe90eaf35ed35edffb55b327c928abe9fc7630c88fec310acbdd",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -53,16 +53,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/AppFabricResources.tla",
-      "sha256": "ca720fde4b27ab297c88dd9ab61243b61833c405843e5f99d56881e02f45ad88",
+      "sha256": "f152aad945196eef695b9a8af542476a96a4f4a530fc88ee9f8bb3f730cbdfa7",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -76,23 +75,22 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "029e9b1e76493de6b4565d72b5d1dc5778ed7e06ca10503af807ad96d6d13e38",
+      "sha256": "e4d23dd68e7ce7ba4b61780e8cc67211b5624ed8ab01e7f520a07eb1ab4ee571",
       "disposition": "formal-infrastructure",
       "reason": "#88: Registers the AppFabricResources model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/appfabric.go",
-      "sha256": "49d8a819b75b5c641828fe8fb5ef64ef6e90f68b006c2aca274416549d26ac8b",
+      "sha256": "aabfeeb4eb3aea2e96f646a1698a9460794e0f5555a2bfa7498bc4a404a6ea3e",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -106,16 +104,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/appfabric_test.go",
-      "sha256": "edd9d45959a6a87bfc240f209e4dfe2f539bef7659c728e64d20c41308d1b4b1",
+      "sha256": "1a4569110699c7cf1375766a190d8fe08d31a8b5a8ddb5ecda35016c5e4d0b91",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -129,16 +126,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "2a6647601fe84caabc9b682581fa102ca5089704afb76ef6d8726988abd5b329",
+      "sha256": "89ac54f9ab447477fb718028d3a1997e0b608dd4235cae1b7a27f6cb38870d97",
       "disposition": "modeled",
       "reason": "#88: Shared catalog engine change that lets a child resource be reached through its grandparent and authorized against its parent ARN; AppFabric destinations use it. Other services are unchanged.",
       "models": [
@@ -703,10 +699,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -745,10 +740,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -1118,16 +1112,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "6eaa50e3eb10fdebeec931cd9fcca7ce62de51b7388aa2c77414766633a62db8",
+      "sha256": "c235f5b7f0596d171cede2d7224a51b765a7fe217f689f887629772e88364481",
       "disposition": "modeled",
       "reason": "#88: Shared catalog engine change that lets a child resource be reached through its grandparent and authorized against its parent ARN; AppFabric destinations use it. Other services are unchanged.",
       "models": [
@@ -1605,16 +1598,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "0907137016b2ab06b18bf5fd635b66538f0d347f8475f11305af6fdf121628ab",
+      "sha256": "67c232b2c4d3441de910981b24a590251168e491a587c837e216502e5ca27bc8",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -1664,16 +1656,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/spec.go",
-      "sha256": "722e54c2ba08c8a8cf257622475e7fc63c74bd2f36f7250f4b467fc72713fa81",
+      "sha256": "fc9c5cf1fe5100a47bec84c446455d00d7e41d137bde56424cb5309c723b6dce",
       "disposition": "modeled",
       "reason": "#88: Shared catalog engine change that lets a child resource be reached through its grandparent and authorized against its parent ARN; AppFabric destinations use it. Other services are unchanged.",
       "models": [
@@ -1786,16 +1777,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/appfabric.json",
-      "sha256": "b33ee9da72b20e9f36cd7cf84ef2b0ca6e5b432528c4d93f19a15318bd48c0e8",
+      "sha256": "f6c1b2feb76f732c08a7d93eab7d13c92bf41300bebeee580adb55a578620108",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -1809,10 +1799,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -1987,10 +1976,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3003,16 +2991,15 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5b031dd7e91c19c26d863e6837a5167854fe198917481bbf6e1f7de96e6d7a0e",
+      "sha256": "2dca4e38a84e39c2c4e7b915bc928305a53508ecf1fda30c5a70f6c39bbd26b7",
       "disposition": "formal-infrastructure",
       "reason": "#88: Registers the AppFabricResources invariants, required mutants and source scope in the gate.",
       "models": []
@@ -3040,10 +3027,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3063,10 +3049,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3350,10 +3335,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3637,10 +3621,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3660,10 +3643,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -3683,10 +3665,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -4056,10 +4037,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     },
@@ -4079,10 +4059,9 @@
             "AuthorizationNeverConnected",
             "IngestionStaysDisabled",
             "DestinationQuota",
-            "CredentialsNotStored",
-            "PeerFrame"
+            "CredentialsNotStored"
           ],
-          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion follows the dependency order, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, that credentials are never stored and that a peer Region is unchanged. It abstracts the HTTP wire, IAM, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
         }
       ]
     }
