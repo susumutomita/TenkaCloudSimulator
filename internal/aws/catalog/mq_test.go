@@ -3,14 +3,28 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 )
+
+// Passwords are generated for each test process so no credential-shaped
+// literal is stored in the repository.
+var mqPassword, mqOtherPassword = mqSecret(), mqSecret()
+
+func mqSecret() string {
+	raw := make([]byte, 12)
+	if _, err := rand.Read(raw); err != nil {
+		panic(err)
+	}
+	return "Pw" + hex.EncodeToString(raw)
+}
 
 type mqLab struct {
 	*harness
@@ -41,7 +55,7 @@ func mqXML(extra string) string {
 func mqBrokerInput(name string, extra map[string]any) map[string]any {
 	in := map[string]any{"brokerName": name, "engineType": "ACTIVEMQ", "engineVersion": "5.17.6", "hostInstanceType": "mq.t3.micro",
 		"deploymentMode": "SINGLE_INSTANCE", "publiclyAccessible": false, "subnetIds": []string{"subnet-1"},
-		"users": []any{map[string]any{"username": "alice1", "password": "correct-horse-1"}}}
+		"users": []any{map[string]any{"username": "alice1", "password": mqPassword}}}
 	for k, v := range extra {
 		if v == nil {
 			delete(in, k)
@@ -283,14 +297,14 @@ func TestMQUsersAreActiveMQOnlyAndPasswordsAreNeverStored(t *testing.T) {
 	l := newMQLab(t)
 	id, _ := l.broker("u", nil)
 	l.running(id)
-	user := map[string]any{"password": "s3cret-pass-xyz", "consoleAccess": true, "groups": []string{"admin"}}
+	user := map[string]any{"password": mqPassword, "consoleAccess": true, "groups": []string{"admin"}}
 	expect(t, l.call("POST", "/v1/brokers/"+id+"/users/bob", user), 200, "")
 	expect(t, l.call("POST", "/v1/brokers/"+id+"/users/bob", user), 409, "ConflictException")
 	got := l.call("GET", "/v1/brokers/"+id+"/users/bob", nil)
-	if got.body["consoleAccess"] != true || got.body["groups"].([]any)[0] != "admin" || strings.Contains(got.raw, "s3cret") || got.body["password"] != nil {
+	if got.body["consoleAccess"] != true || got.body["groups"].([]any)[0] != "admin" || strings.Contains(got.raw, mqPassword) || got.body["password"] != nil {
 		t.Fatalf("user %v", got.raw)
 	}
-	expect(t, l.call("PUT", "/v1/brokers/"+id+"/users/bob", map[string]any{"password": "another-pass-123", "groups": []string{}}), 200, "")
+	expect(t, l.call("PUT", "/v1/brokers/"+id+"/users/bob", map[string]any{"password": mqOtherPassword, "groups": []string{}}), 200, "")
 	got = l.call("GET", "/v1/brokers/"+id+"/users/bob", nil)
 	if got.body["consoleAccess"] != true || len(got.body["groups"].([]any)) != 0 {
 		t.Fatalf("partial update must keep unsent members: %v", got.body)
@@ -302,16 +316,16 @@ func TestMQUsersAreActiveMQOnlyAndPasswordsAreNeverStored(t *testing.T) {
 	for rows.Next() {
 		var text string
 		_ = rows.Scan(&text)
-		if strings.Contains(text, "s3cret") || strings.Contains(text, "correct-horse") || strings.Contains(text, "another-pass") {
+		if strings.Contains(text, mqPassword) || strings.Contains(text, mqOtherPassword) {
 			t.Fatal("a password reached storage")
 		}
 	}
 	rows.Close()
-	for _, bad := range []map[string]any{{"password": "short"}, {"password": "has,comma-123456"}, {"password": "aaaaaaaaaaaaaaaa"}, {"password": "valid-password-1", "replicationUser": true},
-		{"password": "valid-password-1", "groups": []string{"x"}}, {"password": "valid-password-1", "groups": make([]string, 21)}} {
+	for _, bad := range []map[string]any{{"password": mqPassword[:5]}, {"password": mqPassword + ",x"}, {"password": strings.Repeat("a", 16)}, {"password": mqPassword, "replicationUser": true},
+		{"password": mqPassword, "groups": []string{"x"}}, {"password": mqPassword, "groups": make([]string, 21)}} {
 		expect(t, l.call("POST", "/v1/brokers/"+id+"/users/carol", bad), 400, "BadRequestException")
 	}
-	expect(t, l.call("POST", "/v1/brokers/"+id+"/users/a", map[string]any{"password": "valid-password-1"}), 400, "BadRequestException")
+	expect(t, l.call("POST", "/v1/brokers/"+id+"/users/a", map[string]any{"password": mqPassword}), 400, "BadRequestException")
 	list := l.call("GET", "/v1/brokers/"+id+"/users?maxResults=5", nil).body
 	if len(list["users"].([]any)) != 2 || list["nextToken"] != nil {
 		t.Fatalf("users %v", list)
@@ -321,7 +335,7 @@ func TestMQUsersAreActiveMQOnlyAndPasswordsAreNeverStored(t *testing.T) {
 	expect(t, l.call("GET", "/v1/brokers/"+id+"/users/bob", nil), 404, "NotFoundException")
 	expect(t, l.call("PUT", "/v1/brokers/"+id+"/users/bob", user), 404, "NotFoundException")
 	for i := 0; i < 8; i++ {
-		expect(t, l.call("POST", "/v1/brokers/"+id+"/users/user"+string(rune('a'+i)), map[string]any{"password": "valid-password-1"}), 200, "")
+		expect(t, l.call("POST", "/v1/brokers/"+id+"/users/user"+string(rune('a'+i)), map[string]any{"password": mqPassword}), 200, "")
 	}
 	page := l.call("GET", "/v1/brokers/"+id+"/users?maxResults=5", nil).body
 	next := l.call("GET", "/v1/brokers/"+id+"/users?maxResults=5&nextToken="+str(page["nextToken"]), nil).body
@@ -330,15 +344,15 @@ func TestMQUsersAreActiveMQOnlyAndPasswordsAreNeverStored(t *testing.T) {
 	}
 	// RabbitMQ brokers take one administrative user and refuse the user operations.
 	rb := l.call("POST", "/v1/brokers", map[string]any{"brokerName": "rb", "engineType": "RABBITMQ", "engineVersion": "3.13", "hostInstanceType": "mq.m5.large",
-		"deploymentMode": "SINGLE_INSTANCE", "publiclyAccessible": true, "subnetIds": []string{"s"}, "users": []any{map[string]any{"username": "guest", "password": "valid-password-1"}}})
+		"deploymentMode": "SINGLE_INSTANCE", "publiclyAccessible": true, "subnetIds": []string{"s"}, "users": []any{map[string]any{"username": "guest", "password": mqPassword}}})
 	expect(t, rb, 400, "BadRequestException")
 	rb = l.call("POST", "/v1/brokers", map[string]any{"brokerName": "rb", "engineType": "RABBITMQ", "engineVersion": "3.12.13", "hostInstanceType": "mq.m5.large",
-		"deploymentMode": "SINGLE_INSTANCE", "publiclyAccessible": true, "subnetIds": []string{"s"}, "users": []any{map[string]any{"username": "admin", "password": "valid-password-1"}}})
+		"deploymentMode": "SINGLE_INSTANCE", "publiclyAccessible": true, "subnetIds": []string{"s"}, "users": []any{map[string]any{"username": "admin", "password": mqPassword}}})
 	expect(t, rb, 200, "")
 	rid := str(rb.body["brokerId"])
 	l.running(rid)
 	expect(t, l.call("GET", "/v1/brokers/"+rid+"/users", nil), 400, "BadRequestException")
-	expect(t, l.call("POST", "/v1/brokers/"+rid+"/users/x2", map[string]any{"password": "valid-password-1"}), 400, "BadRequestException")
+	expect(t, l.call("POST", "/v1/brokers/"+rid+"/users/x2", map[string]any{"password": mqPassword}), 400, "BadRequestException")
 	if users := l.call("GET", "/v1/brokers/"+rid, nil).body["users"].([]any); len(users) != 1 {
 		t.Fatal(users)
 	}
@@ -349,7 +363,7 @@ func TestMQRefusesInputTheSimulatorCannotHonour(t *testing.T) {
 	cases := []map[string]any{
 		{"ldapServerMetadata": map[string]any{}}, {"dataReplicationMode": "CRDR"}, {"authenticationStrategy": "LDAP"},
 		{"logs": map[string]any{"general": true}}, {"encryptionOptions": map[string]any{"useAwsOwnedKey": false, "kmsKeyId": "k"}},
-		{"engineVersion": "5.18.0", "autoMinorVersionUpgrade": false}, {"storageType": "EFS", "engineType": "RABBITMQ", "engineVersion": "3.12", "users": []any{map[string]any{"username": "adm1", "password": "valid-password-1"}}},
+		{"engineVersion": "5.18.0", "autoMinorVersionUpgrade": false}, {"storageType": "EFS", "engineType": "RABBITMQ", "engineVersion": "3.12", "users": []any{map[string]any{"username": "adm1", "password": mqPassword}}},
 		{"deploymentMode": "ACTIVE_STANDBY_MULTI_AZ"}, {"subnetIds": []string{}}, {"securityGroups": []string{}},
 		{"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "25:00"}},
 		{"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "01:00", "timeZone": "Asia/Tokyo"}},
@@ -419,7 +433,7 @@ func TestMQAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		{"mq:UpdateBroker", arn, "PUT", "/v1/brokers/" + id, map[string]any{"autoMinorVersionUpgrade": true}},
 		{"mq:RebootBroker", arn, "POST", "/v1/brokers/" + id + "/reboot", nil},
 		{"mq:DeleteBroker", arn, "DELETE", "/v1/brokers/" + id, nil},
-		{"mq:CreateUser", arn, "POST", "/v1/brokers/" + id + "/users/dave", map[string]any{"password": "valid-password-1"}},
+		{"mq:CreateUser", arn, "POST", "/v1/brokers/" + id + "/users/dave", map[string]any{"password": mqPassword}},
 		{"mq:DescribeUser", arn, "GET", "/v1/brokers/" + id + "/users/alice1", nil},
 		{"mq:ListUsers", arn, "GET", "/v1/brokers/" + id + "/users", nil},
 		{"mq:UpdateUser", arn, "PUT", "/v1/brokers/" + id + "/users/alice1", map[string]any{"consoleAccess": true}},

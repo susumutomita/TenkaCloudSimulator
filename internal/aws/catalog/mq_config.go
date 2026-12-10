@@ -325,10 +325,12 @@ func mqUpdateConfiguration(q *request) (map[string]any, error) {
 		r.Document["LatestRevision"] = map[string]any{"Created": now, "Revision": next}
 	}
 	err = q.commit(func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_mq_revisions(config,revision,description,data,created) VALUES(?,?,?,?,?)", r.ARN, next, description, data, now); err != nil {
+		// The generation check comes first: of several concurrent updates only
+		// one wins and the others answer ConflictException before any insert.
+		if err := updateRow(tx, r); err != nil {
 			return err
 		}
-		return updateRow(tx, r)
+		return exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_mq_revisions(config,revision,description,data,created) VALUES(?,?,?,?,?)", r.ARN, next, description, data, now))
 	})
 	if err != nil {
 		return nil, err

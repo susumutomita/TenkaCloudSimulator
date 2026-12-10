@@ -21,7 +21,7 @@ func TestMQEveryOperationReportsStorageFaults(t *testing.T) {
 		body         func(c string) any
 		write        bool
 	}
-	user := map[string]any{"password": "fault-password-1", "groups": []string{"ops"}}
+	user := map[string]any{"password": mqPassword, "groups": []string{"ops"}}
 	steps := []step{
 		{"DescribeBroker", "GET", func(_, b, _ string) string { return "/v1/brokers/" + b }, nil, false},
 		{"ListBrokers", "GET", func(_, _, _ string) string { return "/v1/brokers" }, nil, false},

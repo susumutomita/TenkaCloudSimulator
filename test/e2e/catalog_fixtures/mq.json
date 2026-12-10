@@ -103,7 +103,7 @@
     "Users": [
      {
       "Username": "admin1",
-      "Password": "fixture-password-1",
+      "Password": "${password}",
       "ConsoleAccess": true
      }
     ],
@@ -163,7 +163,7 @@
    "args": {
     "BrokerId": "${broker}",
     "Username": "worker1",
-    "Password": "fixture-password-2",
+    "Password": "${password2}",
     "Groups": [
      "workers"
     ]

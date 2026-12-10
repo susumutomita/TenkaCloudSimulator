@@ -8587,6 +8587,7 @@ REQUIRED_SOURCE_SCOPES['MQBrokerLifecycle'] = {
     'internal/aws/catalog/mq_user.go',
     'internal/aws/catalog/mq_test.go',
     'internal/aws/catalog/mq_faults_test.go',
+    'internal/aws/catalog/mq_review_test.go',
     'formal/MQBrokerLifecycle.tla',
     'formal/MQBrokerLifecycle.cfg',
     'internal/aws/catalog/models/mq.json',

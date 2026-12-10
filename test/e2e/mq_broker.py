@@ -6,12 +6,14 @@ checks that a participant is refused before any change, and that passwords are
 never returned. It needs dist/tenkacloud-simulator and the pinned boto3.
 """
 import base64
+import secrets
 import tempfile
 import time
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
+PASSWORD = secrets.token_urlsafe(16)
 XML = base64.b64encode(b'<broker xmlns="http://activemq.apache.org/schema/core"><destinationPolicy/></broker>').decode()
 
 
@@ -36,7 +38,7 @@ def main():
             created = mq.create_broker(BrokerName='lifecycle', EngineType='ACTIVEMQ', EngineVersion='5.17.6',
                 HostInstanceType='mq.t3.micro', DeploymentMode='SINGLE_INSTANCE', PubliclyAccessible=False,
                 SubnetIds=['subnet-0123456789abcdef0'], Configuration={'Id': cfg['Id'], 'Revision': 2},
-                Users=[{'Username': 'admin1', 'Password': 'lifecycle-password-1'}])
+                Users=[{'Username': 'admin1', 'Password': PASSWORD}])
             broker = created['BrokerId']
             assert 'BrokerInstances' not in mq.describe_broker(BrokerId=broker), 'no endpoint is served'
             try:
@@ -51,7 +53,11 @@ def main():
             mq = team.client('mq')
             described = mq.describe_broker(BrokerId=broker)
             assert described['EngineVersion'] == '5.17.6' and described['PendingEngineVersion'] == '5.17.7', described
-            assert 'Password' not in str(mq.describe_user(BrokerId=broker, Username='admin1'))
+            raw = []
+            mq.meta.events.register('before-parse.mq.DescribeUser', lambda response_dict, **kw: raw.append(response_dict['body']))
+            mq.describe_user(BrokerId=broker, Username='admin1')
+            assert raw and b'admin1' in raw[0], 'the raw DescribeUser body was not captured'
+            assert PASSWORD.encode() not in raw[0] and b'assword' not in raw[0], raw[0]
             mq.reboot_broker(BrokerId=broker)
             assert wait_for(mq, broker, 'RUNNING')['EngineVersion'] == '5.17.7'
             mq.delete_broker(BrokerId=broker)

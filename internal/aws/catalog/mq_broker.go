@@ -22,6 +22,9 @@ func mqVersionAtLeast(version string, major, minor int) bool {
 // mqUpgradeRule is the documented rule that automatic minor version upgrades
 // must stay enabled from ActiveMQ 5.18 and RabbitMQ 3.13.
 func mqUpgradeRule(engine, version string, auto bool) error {
+	if !auto && version == "" {
+		return invalid("EngineVersion is required when AutoMinorVersionUpgrade is false: the simulator does not know the default latest version, which may require the upgrade.")
+	}
 	if !auto && (engine == "ACTIVEMQ" && mqVersionAtLeast(version, 5, 18) || engine == "RABBITMQ" && mqVersionAtLeast(version, 3, 13)) {
 		return invalid("AutoMinorVersionUpgrade must be true for ActiveMQ 5.18 and above and RabbitMQ 3.13 and above.")
 	}
@@ -194,7 +197,10 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	if err := mqRefused(q, "LdapServerMetadata", "DataReplicationMode", "DataReplicationPrimaryBrokerArn"); err != nil {
+	if err := mqRefused(q, "LdapServerMetadata", "DataReplicationPrimaryBrokerArn"); err != nil {
+		return nil, err
+	}
+	if err := mqNoReplication(q); err != nil {
 		return nil, err
 	}
 	if s, _ := q.input["AuthenticationStrategy"].(string); s != "" && s != "SIMPLE" {
@@ -238,6 +244,9 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 		b.EncryptionOwned = &owned
 	}
 	b.SubnetIds = mqStrings(q.input["SubnetIds"])
+	if b.DeploymentMode == "CLUSTER_MULTI_AZ" && b.EngineType != "RABBITMQ" || b.DeploymentMode == "ACTIVE_STANDBY_MULTI_AZ" && b.EngineType != "ACTIVEMQ" {
+		return nil, invalid("%s is a deployment mode of %s brokers only.", b.DeploymentMode, map[string]string{"CLUSTER_MULTI_AZ": "RabbitMQ", "ACTIVE_STANDBY_MULTI_AZ": "ActiveMQ"}[b.DeploymentMode])
+	}
 	switch {
 	case b.DeploymentMode == "SINGLE_INSTANCE" && len(b.SubnetIds) != 1:
 		return nil, invalid("A SINGLE_INSTANCE deployment requires one subnet.")
@@ -281,7 +290,9 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 		seen[name] = true
 		users = append(users, u)
 	}
-	b.Fingerprint = fingerprint(q.input, "CreatorRequestId")
+	// Passwords are left out so no digest of one is stored; a replay that
+	// differs only in a password therefore returns the existing broker.
+	b.Fingerprint = fingerprint(mqWithoutPasswords(q.input), "CreatorRequestId")
 	b.CreatedMS = q.now().UnixMilli()
 	b.Since = b.CreatedMS
 	var out map[string]any
@@ -464,8 +475,14 @@ func mqUpdateBroker(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := mqRefused(q, "AuthenticationStrategy", "DataReplicationMode", "LdapServerMetadata"); err != nil {
+	if err := mqRefused(q, "LdapServerMetadata"); err != nil {
 		return nil, err
+	}
+	if err := mqNoReplication(q); err != nil {
+		return nil, err
+	}
+	if s, _ := q.input["AuthenticationStrategy"].(string); s != "" && s != "SIMPLE" {
+		return nil, &fault{kind: "unsupported", message: "Only the SIMPLE authentication strategy is supported."}
 	}
 	if err := mqCheckLogs(q.input["Logs"]); err != nil {
 		return nil, err
@@ -611,4 +628,34 @@ func mqTags(q *request) (map[string]any, error) {
 		return q.listTags()
 	}
 	return q.tag()
+}
+
+func mqWithoutPasswords(input map[string]any) map[string]any {
+	out := make(map[string]any, len(input))
+	for k, v := range input {
+		out[k] = v
+	}
+	users := []any{}
+	list, _ := input["Users"].([]any)
+	for _, item := range list {
+		user := map[string]any{}
+		for k, v := range item.(map[string]any) {
+			if k != "Password" {
+				user[k] = v
+			}
+		}
+		users = append(users, user)
+	}
+	if list != nil {
+		out["Users"] = users
+	}
+	return out
+}
+
+// mqNoReplication accepts the documented default NONE and refuses CRDR.
+func mqNoReplication(q *request) error {
+	if m, _ := q.input["DataReplicationMode"].(string); m != "" && m != "NONE" {
+		return &fault{kind: "unsupported", message: "Data replication is not supported; only DataReplicationMode NONE is accepted."}
+	}
+	return nil
 }
