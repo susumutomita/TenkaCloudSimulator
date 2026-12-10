@@ -8,7 +8,10 @@ import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
+import CloudSearchIndex from './cloudsearch-domain.jsx';
 import ArcRoutingControls from './arc-routing.jsx';
+import AppRunnerServices from './apprunner-services.jsx';
+import {appRunnerOperations} from './apprunner-services.mjs';
 import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import IncidentManager from './incident-manager.jsx';
@@ -19,8 +22,11 @@ import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
+import ImageBuilderBuilds from './imagebuilder-builds.jsx';
+import {imageBuilderService} from './imagebuilder-builds.mjs';
 import PollyLexicons from './polly-lexicons.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import SageMakerStudio from './sagemaker-studio.jsx';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -879,9 +885,15 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
+    <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
+    return project?.operations.list&&domain?.operations.list&&domain.operations.read&&<SageMakerStudio key={region} region={region} call={call} projects={{list:project.operations.list}} domains={{list:domain.operations.list,read:domain.operations.read}}/>})()}
+   {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
+   {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}

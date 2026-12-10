@@ -85,7 +85,7 @@ func (h *harness) deliveries() []EventDelivery {
 }
 
 func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
-	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1},"grid":[["x",1],["y"]],"deep":[[{"sku":"c"}]],"mixed":[{"a":1},"m"]}}`
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1},"grid":[["x",1],["y"]],"deep":[[{"sku":"c"}]],"mixed":[{"a":1},"m"],"lines":[{"code":"a","tier":1,"meta":{"k":"v"}},{"code":"b","color":"red","tier":2,"meta-x":1,"meta_x":1}],"boxes":[[{"code":"a"}],[{"code":"b","color":"red"}]],"groups":[{"id":"g1","lines":[{"code":"a"},{"code":"b","color":"red"}]},{"id":"g2","lines":[{"code":"c"}]}]}}`
 	cases := []struct {
 		pattern string
 		want    bool
@@ -179,6 +179,40 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 		{`{"detail":{"mixed":{"b":[{"exists":false}]}}}`, true},
 		{`{"detail":{"items":{"sku":["b"],"qty":[{"numeric":[">",5]}]}}}`, true},
 		{`{"detail":{"items":{"sku":["a"],"qty":[{"numeric":[">",5]}]}}}`, false},
+		// exists over an array of objects, as event-ruler matches it: fields of
+		// one match come from one element of each array, and a key is checked
+		// for absence against the elements bound so far by the value matches of
+		// keys that sort before it. While no such match has bound an element,
+		// the key is present if any element has it.
+		{`{"detail":{"lines":{"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"items":{"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"items":{"color":[{"exists":true}]}}}`, false},
+		{`{"detail":{"items":{"sku":[{"exists":false}]}}}`, false},
+		{`{"detail":{"items":{"sku":[{"exists":true}]}}}`, true},
+		{`{"detail":{"boxes":{"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"boxes":{"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"lines":{"code":["a"],"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"lines":{"code":["b"],"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"code":["a"],"color":[{"exists":true}]}}}`, false},
+		{`{"detail":{"lines":{"code":["b"],"color":[{"exists":true}]}}}`, true},
+		{`{"detail":{"lines":{"code":[{"exists":true}],"color":[{"exists":false}]}}}`, true},
+		{`{"detail":{"boxes":{"code":["a"],"color":[{"exists":false}]}}}`, true},
+		// "color" sorts before "tier", so no element is bound when color is
+		// checked, and the second element's color makes the key present.
+		{`{"detail":{"lines":{"tier":[1],"color":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"tier":[1],"color":["red"]}}}`, false},
+		// Keys sort as Ruler's flattened paths do: lines.meta-x comes before
+		// lines.meta.k, and lines.meta_x after it.
+		{`{"detail":{"lines":{"meta":{"k":["v"]},"meta-x":[{"exists":false}]}}}`, false},
+		{`{"detail":{"lines":{"meta":{"k":["v"]},"meta_x":[{"exists":false}]}}}`, true},
+		// The bound outer element limits the check to its own inner array.
+		{`{"detail":{"groups":{"lines":{"color":[{"exists":false}]}}}}`, false},
+		{`{"detail":{"groups":{"id":["g2"],"lines":{"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"id":["g1"],"lines":{"color":[{"exists":false}]}}}}`, false},
+		{`{"detail":{"groups":{"lines":{"code":["a"],"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"lines":{"code":["c"],"color":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"groups":{"id":["g2"],"lines":{"code":["a"]}}}}`, false},
 		{`{"detail":{"file":[{"suffix":".png"}]}}`, false},
 		{`{"detail":{"big":[{"numeric":[">",1]}]}}`, false},
 	}
@@ -227,6 +261,44 @@ func TestEventPatternRefusesOperatorsOutsideTheSubset(t *testing.T) {
 	expect(t, h.json1("events", "CreateArchive", map[string]any{"ArchiveName": "a", "EventSourceArn": evAccount + "event-bus/orders", "EventPattern": `{"a":[{"cidr":"10.0.0.0/24"}]}`}), 400, "InvalidEventPatternException")
 	if rows := h.deliveries(); len(rows) != 0 {
 		t.Fatal(rows)
+	}
+}
+
+// A pattern or a Detail with text after its one JSON value is malformed:
+// Decoder.More stops at a closing bracket, so only reaching the end of the
+// input proves the value is whole.
+func TestEventBridgeRefusesJSONWithTrailingText(t *testing.T) {
+	h, _ := newEventsHarness(t)
+	h.bus("orders")
+	trailing := []string{`{"source":["shop"]}]`, `{"source":["shop"]}}`, `{"source":["shop"]} {"source":["shop"]}`, `{"source":["shop"]}x`}
+	for _, text := range trailing {
+		if _, err := parseEventPattern(text); err == nil {
+			t.Errorf("parseEventPattern accepted %s", text)
+		}
+		expect(t, h.json1("events", "PutRule", map[string]any{"Name": "r", "EventBusName": "orders", "EventPattern": text}), 400, "InvalidEventPatternException")
+	}
+	expect(t, h.json1("events", "DescribeRule", map[string]any{"Name": "r", "EventBusName": "orders"}), 400, "ResourceNotFoundException")
+	// A refused update keeps the stored pattern.
+	h.rule("orders", "r", `{"source":["shop"]}`)
+	expect(t, h.json1("events", "PutRule", map[string]any{"Name": "r", "EventBusName": "orders", "EventPattern": `{"source":["other"]}]`}), 400, "InvalidEventPatternException")
+	if got := h.json1("events", "DescribeRule", map[string]any{"Name": "r", "EventBusName": "orders"}); got.body["EventPattern"] != `{"source":["shop"]}` {
+		t.Fatalf("stored pattern changed: %v", got.body)
+	}
+	expect(t, h.target("orders", "r", map[string]any{"Id": "q", "Arn": evQueue}), 200, "")
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":[],"detail-type":"Order","detail":{}}`
+	expect(t, h.json1("events", "TestEventPattern", map[string]any{"EventPattern": `{"source":["shop"]}`, "Event": event + "]"}), 400, "InvalidEventPatternException")
+	put := h.put(entry("orders", "shop", "Order", `{}]`), entry("orders", "shop", "Order", `{} {}`), entry("orders", "shop", "Order", `{"a":1}}`))
+	expect(t, put, 200, "")
+	if fmt.Sprint(put.body["FailedEntryCount"]) != "3" {
+		t.Fatalf("failed %v", put.body)
+	}
+	for i, item := range put.body["Entries"].([]any) {
+		if got := item.(map[string]any); got["ErrorCode"] != "MalformedDetail" || got["EventId"] != nil {
+			t.Errorf("entry %d: %v", i, got)
+		}
+	}
+	if rows := h.deliveries(); len(rows) != 0 {
+		t.Fatalf("a malformed Detail was routed: %v", rows)
 	}
 }
 
@@ -303,6 +375,38 @@ func TestPutTargetsRefusesWhatCannotBeDeliveredAndKeepsTheRule(t *testing.T) {
 	h.engine.cfg.EventQueueSend = nil
 	refused := h.target("orders", "paid", map[string]any{"Id": "n", "Arn": evQueue + "2"})
 	expect(t, refused, 400, "")
+}
+
+// Two target Ids of one rule may name the same ARN; the rule is still
+// listed once, and pages do not repeat it.
+func TestListRuleNamesByTargetListsEachRuleOnce(t *testing.T) {
+	h, _ := newEventsHarness(t)
+	h.bus("orders")
+	h.rule("orders", "paid", `{"source":["shop"]}`)
+	h.rule("orders", "other", `{"source":["shop"]}`)
+	expect(t, h.target("orders", "paid", map[string]any{"Id": "a", "Arn": evQueue}, map[string]any{"Id": "b", "Arn": evQueue}), 200, "")
+	expect(t, h.target("orders", "other", map[string]any{"Id": "c", "Arn": evQueue}), 200, "")
+	names := h.json1("events", "ListRuleNamesByTarget", map[string]any{"TargetArn": evQueue, "EventBusName": "orders"})
+	expect(t, names, 200, "")
+	if got := fmt.Sprint(names.body["RuleNames"]); got != "[paid other]" || names.body["NextToken"] != nil {
+		t.Fatalf("rule names %v", names.body)
+	}
+	listed := []string{}
+	input := map[string]any{"TargetArn": evQueue, "EventBusName": "orders", "Limit": 1}
+	for page := 0; page < 4; page++ {
+		r := h.json1("events", "ListRuleNamesByTarget", input)
+		expect(t, r, 200, "")
+		for _, name := range r.body["RuleNames"].([]any) {
+			listed = append(listed, fmt.Sprint(name))
+		}
+		if r.body["NextToken"] == nil {
+			break
+		}
+		input["NextToken"] = r.body["NextToken"]
+	}
+	if fmt.Sprint(listed) != "[paid other]" {
+		t.Fatalf("pages of one listed %v", listed)
+	}
 }
 
 func TestPutTargetsLimitsListingsAndRuleDeletion(t *testing.T) {

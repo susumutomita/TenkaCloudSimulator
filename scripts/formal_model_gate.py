@@ -8614,6 +8614,39 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'tools/console/bundle-inputs.json',
 }
 
+BASE_MODELS.add('ImageBuilderLifecycle')
+BASE_INVARIANTS['ImageBuilderLifecycle'] = {
+    'TypeOK',
+    'StatusMonotone',
+    'CancelledIsFinal',
+    'AvailableIsFinal',
+    'DeleteNeedsTerminal',
+    'TestsOffNeverTesting',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ImageBuilderLifecycle'] = {
+    'TickBeyondBound',
+    'RestartLifecycleOnTick',
+    'ForgetCancellation',
+    'CancelFinishedImage',
+    'DeleteRunningImage',
+    'PeerDeleteTouchesImage',
+    'TestAlthoughDisabled',
+    'CancelTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ImageBuilderLifecycle'] = {
+    'internal/aws/catalog/imagebuilder_build.go',
+    'internal/aws/catalog/imagebuilder_image.go',
+    'internal/aws/catalog/imagebuilder_build_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/imagebuilder.json',
+    'formal/ImageBuilderLifecycle.tla',
+    'formal/ImageBuilderLifecycle.cfg',
+    'test/e2e/catalog_fixtures/imagebuilder.json',
+    'test/e2e/imagebuilder_build.py',
+}
+
 BASE_MODELS.add('VerifiedPermissionsDecision')
 BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
     'TypeOK',
@@ -9139,4 +9172,114 @@ REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
     'internal/aws/catalog/mwaa.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
+}
+
+
+# App Runner services: derived status, documented transitions, delete finality, configuration use and Region isolation.
+BASE_MODELS.add('AppRunnerServiceLifecycle')
+BASE_INVARIANTS['AppRunnerServiceLifecycle'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'DeleteIsFinal',
+    'DocumentedTransitions',
+    'WindowRespected',
+    'ConfigInUseProtected',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['AppRunnerServiceLifecycle'] = {
+    'AcceptUnknownOperation',
+    'CommitRefusedOperation',
+    'DeleteTwice',
+    'ResumeRunningService',
+    'InstantOperation',
+    'DeleteConfigInUse',
+    'TouchPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['AppRunnerServiceLifecycle'] = {
+    'internal/aws/catalog/apprunner_service.go',
+    'internal/aws/catalog/apprunner_service_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/apprunner.json',
+    'test/e2e/catalog_fixtures/apprunner.json',
+    'test/e2e/apprunner_service.py',
+    'formal/AppRunnerServiceLifecycle.tla',
+    'formal/AppRunnerServiceLifecycle.cfg',
+}
+
+BASE_MODELS.add('SageMakerStudio')
+BASE_INVARIANTS['SageMakerStudio'] = {
+    'TypeOK',
+    'UniqueName',
+    'UniqueId',
+    'NothingProvisioned',
+    'FailedWriteFrame',
+    'DeleteIsScoped',
+    'RegionIsolation',
+    'DeniedListDisclosesNothing',
+}
+REQUIRED_MUTANTS['SageMakerStudio'] = {
+    'IgnoreExplicitDeny',
+    'CreateDuplicateName',
+    'AcceptProvisioning',
+    'ReuseProjectId',
+    'DeleteAcrossRegions',
+    'ListAcrossRegions',
+    'ListWhenDenied',
+    'DeleteByIdOrName',
+}
+REQUIRED_SOURCE_SCOPES['SageMakerStudio'] = {
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/sagemaker_studio_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/sagemaker.json',
+    'formal/SageMakerStudio.tla',
+    'formal/SageMakerStudio.cfg',
+    'test/e2e/catalog_fixtures/sagemaker.json',
+    'test/e2e/sagemaker_studio.py',
+}
+
+BASE_MODELS.add('CloudSearchIndex')
+BASE_INVARIANTS['CloudSearchIndex'] = {
+    'TypeOK',
+    'DeployOnlyByIndex',
+    'RefusedUploadChangesNothing',
+    'AdmittedUpload',
+    'SearchSeesDeployedOnly',
+    'StaleEndpointRefused',
+    'RecreatedDomainEmpty',
+}
+REQUIRED_MUTANTS['CloudSearchIndex'] = {
+    'DeployOnDefine',
+    'StorePartialBatch',
+    'DeleteWhenRefused',
+    'AcceptStaleGeneration',
+    'AcceptUndeployedField',
+    'IgnoreDeniedUpload',
+    'SearchPendingFields',
+    'SearchStaleEndpoint',
+    'SearchWithoutAuthorization',
+    'KeepDocumentsOnRecreate',
+}
+REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
+    'internal/aws/catalog/cloudsearch.go',
+    'internal/aws/catalog/cloudsearch_domain.go',
+    'internal/aws/catalog/cloudsearch_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/cloudsearch.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/cloudsearch.json',
+    'test/e2e/cloudsearch_documents.py',
+    'tools/console/src/cloudsearch-domain.jsx',
+    'tools/console/src/cloudsearch-domain.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
 }

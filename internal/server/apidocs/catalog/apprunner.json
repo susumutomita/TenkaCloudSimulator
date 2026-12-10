@@ -1,6 +1,22 @@
 {
  "components": {
   "schemas": {
+   "AuthenticationConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessRoleArn": {
+      "maxLength": 1024,
+      "minLength": 29,
+      "type": "string"
+     },
+     "ConnectionArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "AutoScalingConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -96,6 +112,105 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "CodeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CodeConfigurationValues": {
+      "$ref": "#/components/schemas/CodeConfigurationValues"
+     },
+     "ConfigurationSource": {
+      "enum": [
+       "REPOSITORY",
+       "API"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConfigurationSource"
+    ],
+    "type": "object"
+   },
+   "CodeConfigurationValues": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildCommand": {
+      "type": "string"
+     },
+     "Port": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Runtime": {
+      "enum": [
+       "PYTHON_3",
+       "NODEJS_12",
+       "NODEJS_14",
+       "CORRETTO_8",
+       "CORRETTO_11",
+       "NODEJS_16",
+       "GO_1",
+       "DOTNET_6",
+       "PHP_81",
+       "RUBY_31",
+       "PYTHON_311",
+       "NODEJS_18",
+       "NODEJS_22"
+      ],
+      "type": "string"
+     },
+     "RuntimeEnvironmentSecrets": {
+      "additionalProperties": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RuntimeEnvironmentVariables": {
+      "additionalProperties": {
+       "maxLength": 51200,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "StartCommand": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Runtime"
+    ],
+    "type": "object"
+   },
+   "CodeRepository": {
+    "additionalProperties": false,
+    "properties": {
+     "CodeConfiguration": {
+      "$ref": "#/components/schemas/CodeConfiguration"
+     },
+     "RepositoryUrl": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SourceCodeVersion": {
+      "$ref": "#/components/schemas/SourceCodeVersion"
+     },
+     "SourceDirectory": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RepositoryUrl",
+     "SourceCodeVersion"
+    ],
     "type": "object"
    },
    "Connection": {
@@ -297,6 +412,68 @@
     ],
     "type": "object"
    },
+   "CreateServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingConfigurationArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EncryptionConfiguration": {
+      "$ref": "#/components/schemas/EncryptionConfiguration"
+     },
+     "HealthCheckConfiguration": {
+      "$ref": "#/components/schemas/HealthCheckConfiguration"
+     },
+     "InstanceConfiguration": {
+      "$ref": "#/components/schemas/InstanceConfiguration"
+     },
+     "NetworkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "ObservabilityConfiguration": {
+      "$ref": "#/components/schemas/ServiceObservabilityConfiguration"
+     },
+     "ServiceName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "SourceConfiguration": {
+      "$ref": "#/components/schemas/SourceConfiguration"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ServiceName",
+     "SourceConfiguration"
+    ],
+    "type": "object"
+   },
+   "CreateServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service",
+     "OperationId"
+    ],
+    "type": "object"
+   },
    "CreateVpcConnectorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -424,6 +601,38 @@
     ],
     "type": "object"
    },
+   "DeleteServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "DeleteServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service",
+     "OperationId"
+    ],
+    "type": "object"
+   },
    "DeleteVpcConnectorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -502,6 +711,32 @@
     ],
     "type": "object"
    },
+   "DescribeServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "DescribeServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service"
+    ],
+    "type": "object"
+   },
    "DescribeVpcConnectorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -526,6 +761,160 @@
     "required": [
      "VpcConnector"
     ],
+    "type": "object"
+   },
+   "EgressConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "EgressType": {
+      "enum": [
+       "DEFAULT",
+       "VPC"
+      ],
+      "type": "string"
+     },
+     "VpcConnectorArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EncryptionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "KmsKey": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "KmsKey"
+    ],
+    "type": "object"
+   },
+   "HealthCheckConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "HealthyThreshold": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Interval": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Path": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Protocol": {
+      "enum": [
+       "TCP",
+       "HTTP"
+      ],
+      "type": "string"
+     },
+     "Timeout": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "UnhealthyThreshold": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ImageConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Port": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "RuntimeEnvironmentSecrets": {
+      "additionalProperties": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RuntimeEnvironmentVariables": {
+      "additionalProperties": {
+       "maxLength": 51200,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "StartCommand": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageRepository": {
+    "additionalProperties": false,
+    "properties": {
+     "ImageConfiguration": {
+      "$ref": "#/components/schemas/ImageConfiguration"
+     },
+     "ImageIdentifier": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImageRepositoryType": {
+      "enum": [
+       "ECR",
+       "ECR_PUBLIC"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ImageIdentifier",
+     "ImageRepositoryType"
+    ],
+    "type": "object"
+   },
+   "IngressConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "IsPubliclyAccessible": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Cpu": {
+      "maxLength": 9,
+      "minLength": 3,
+      "type": "string"
+     },
+     "InstanceRoleArn": {
+      "maxLength": 1024,
+      "minLength": 29,
+      "type": "string"
+     },
+     "Memory": {
+      "maxLength": 6,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ListAutoScalingConfigurationsRequest": {
@@ -657,6 +1046,83 @@
     ],
     "type": "object"
    },
+   "ListOperationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "ListOperationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "OperationSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/OperationSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListServicesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ServiceSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceSummary"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ServiceSummaryList"
+    ],
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -717,6 +1183,25 @@
     "required": [
      "VpcConnectors"
     ],
+    "type": "object"
+   },
+   "NetworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "EgressConfiguration": {
+      "$ref": "#/components/schemas/EgressConfiguration"
+     },
+     "IngressConfiguration": {
+      "$ref": "#/components/schemas/IngressConfiguration"
+     },
+     "IpAddressType": {
+      "enum": [
+       "IPV4",
+       "DUAL_STACK"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ObservabilityConfiguration": {
@@ -782,6 +1267,354 @@
       "type": "integer"
      }
     },
+    "type": "object"
+   },
+   "OperationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "EndedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "StartedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "IN_PROGRESS",
+       "FAILED",
+       "SUCCEEDED",
+       "ROLLBACK_IN_PROGRESS",
+       "ROLLBACK_FAILED",
+       "ROLLBACK_SUCCEEDED"
+      ],
+      "type": "string"
+     },
+     "TargetArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "START_DEPLOYMENT",
+       "CREATE_SERVICE",
+       "PAUSE_SERVICE",
+       "RESUME_SERVICE",
+       "DELETE_SERVICE",
+       "UPDATE_SERVICE"
+      ],
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "PauseServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "PauseServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service"
+    ],
+    "type": "object"
+   },
+   "ResumeServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "ResumeServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service"
+    ],
+    "type": "object"
+   },
+   "Service": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingConfigurationSummary": {
+      "$ref": "#/components/schemas/AutoScalingConfigurationSummary"
+     },
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DeletedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EncryptionConfiguration": {
+      "$ref": "#/components/schemas/EncryptionConfiguration"
+     },
+     "HealthCheckConfiguration": {
+      "$ref": "#/components/schemas/HealthCheckConfiguration"
+     },
+     "InstanceConfiguration": {
+      "$ref": "#/components/schemas/InstanceConfiguration"
+     },
+     "NetworkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "ObservabilityConfiguration": {
+      "$ref": "#/components/schemas/ServiceObservabilityConfiguration"
+     },
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 32,
+      "minLength": 32,
+      "type": "string"
+     },
+     "ServiceName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "ServiceUrl": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SourceConfiguration": {
+      "$ref": "#/components/schemas/SourceConfiguration"
+     },
+     "Status": {
+      "enum": [
+       "CREATE_FAILED",
+       "RUNNING",
+       "DELETED",
+       "DELETE_FAILED",
+       "PAUSED",
+       "OPERATION_IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "ServiceName",
+     "ServiceId",
+     "ServiceArn",
+     "CreatedAt",
+     "UpdatedAt",
+     "Status",
+     "SourceConfiguration",
+     "InstanceConfiguration",
+     "AutoScalingConfigurationSummary",
+     "NetworkConfiguration"
+    ],
+    "type": "object"
+   },
+   "ServiceObservabilityConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "ObservabilityConfigurationArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ObservabilityEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ObservabilityEnabled"
+    ],
+    "type": "object"
+   },
+   "ServiceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceId": {
+      "maxLength": 32,
+      "minLength": 32,
+      "type": "string"
+     },
+     "ServiceName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "ServiceUrl": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATE_FAILED",
+       "RUNNING",
+       "DELETED",
+       "DELETE_FAILED",
+       "PAUSED",
+       "OPERATION_IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "UpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SourceCodeVersion": {
+    "additionalProperties": false,
+    "properties": {
+     "Type": {
+      "enum": [
+       "BRANCH"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 51200,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "SourceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AuthenticationConfiguration": {
+      "$ref": "#/components/schemas/AuthenticationConfiguration"
+     },
+     "AutoDeploymentsEnabled": {
+      "type": "boolean"
+     },
+     "CodeRepository": {
+      "$ref": "#/components/schemas/CodeRepository"
+     },
+     "ImageRepository": {
+      "$ref": "#/components/schemas/ImageRepository"
+     }
+    },
+    "type": "object"
+   },
+   "StartDeploymentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "StartDeploymentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OperationId"
+    ],
     "type": "object"
    },
    "Tag": {
@@ -869,6 +1702,58 @@
     "properties": {},
     "type": "object"
    },
+   "UpdateServiceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingConfigurationArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "HealthCheckConfiguration": {
+      "$ref": "#/components/schemas/HealthCheckConfiguration"
+     },
+     "InstanceConfiguration": {
+      "$ref": "#/components/schemas/InstanceConfiguration"
+     },
+     "NetworkConfiguration": {
+      "$ref": "#/components/schemas/NetworkConfiguration"
+     },
+     "ObservabilityConfiguration": {
+      "$ref": "#/components/schemas/ServiceObservabilityConfiguration"
+     },
+     "ServiceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SourceConfiguration": {
+      "$ref": "#/components/schemas/SourceConfiguration"
+     }
+    },
+    "required": [
+     "ServiceArn"
+    ],
+    "type": "object"
+   },
+   "UpdateServiceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "OperationId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Service": {
+      "$ref": "#/components/schemas/Service"
+     }
+    },
+    "required": [
+     "Service",
+     "OperationId"
+    ],
+    "type": "object"
+   },
    "VpcConnector": {
     "additionalProperties": false,
     "properties": {
@@ -928,7 +1813,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS App Runner API (2020-05-15). Every other official operation returns HTTP 501 UnknownOperationException. Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. The AWS-provided DefaultConfiguration is not listed. Connections stay PENDING_HANDSHAKE: no GitHub or Bitbucket handshake is performed. VPC connectors store subnet and security group identifiers without checking them or creating network interfaces. Services, custom domains, deployments, VPC ingress connections and operations are not implemented: CreateService, StartDeployment, PauseService and other workload APIs return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS App Runner API (2020-05-15). Every other official operation returns HTTP 501 UnknownOperationException. Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. Tag keys on these creates, on CreateService and on TagResource must be present, unique and not start with aws:. The AWS-provided DefaultConfiguration is not listed. Connections stay PENDING_HANDSHAKE: no GitHub or Bitbucket handshake is performed, and no service can use one because code repositories are refused. VPC connectors store subnet and security group identifiers without checking them or creating network interfaces. Services are control-plane records only. CreateService, DescribeService, ListServices, UpdateService, PauseService, ResumeService, DeleteService, StartDeployment and ListOperations are native: no source is fetched, no image is pulled, nothing is built or run, and ServiceUrl is a generated name that resolves nowhere. Only ImageRepository sources are accepted; CodeRepository is refused with InvalidRequestException because it would need a Git fetch and a build. Image identifiers are validated by the official pattern and are never resolved, and role, KMS key and secret ARNs are stored without being checked or used. Each service operation (CREATE_SERVICE, UPDATE_SERVICE, PAUSE_SERVICE, RESUME_SERVICE, DELETE_SERVICE, START_DEPLOYMENT) is IN_PROGRESS for a fixed 3 seconds of the engine clock (the simulator's choice; the official API documents no duration) and SUCCEEDED afterwards; FAILED and rollback statuses never occur. The service status is derived on read from the newest operation: OPERATION_IN_PROGRESS, then RUNNING, PAUSED or DELETED. CREATE_FAILED and DELETE_FAILED never occur. Pause and delete follow the documented rules (PAUSED refuses UpdateService and StartDeployment but accepts DeleteService and tags); a call from a status that does not allow it answers InvalidStateException (InvalidRequestException for StartDeployment, which models no state exception). Delete from OPERATION_IN_PROGRESS, Update with no member, and wholesale replacement of each supplied configuration member by UpdateService are the simulator's rules, not verified against AWS. A Region holds at most 30 services whose deletion has not finished (the documented default quota; ServiceQuotaExceededException) and service names are unique among them. Deleted services stay describable with Status DELETED and their operations, are not listed, and their names can be reused; their rows and operation records are never removed, so repeated create and delete grows the database until the metadata budget refuses new writes. ListServices and ListOperations return everything when MaxResults is absent, as the API documents; ListOperations keeps the newest 100 operations per service (simulator retention), newest first. Auto scaling, observability and VPC connector references must name an active configuration of the same Region and account (by name, name and revision, or full ARN) and cannot be deleted while a live service uses them; HasAssociatedService reports that use. Without AutoScalingConfigurationArn the built-in DefaultConfiguration summary is served from code. The pinned model no longer reserves that name: a stored configuration named DefaultConfiguration is bound by a name or name-and-revision reference, and only the built-in default's full ARN still names the built-in default. Condition keys such as apprunner:VpcConnectorArn are not evaluated; CreateService and UpdateService are authorized on the service and on each configuration ARN the request names. Custom domains, VPC ingress connections, ListServicesForAutoScalingConfiguration and UpdateDefaultAutoScalingConfiguration are not implemented and return UnknownOperationException with HTTP 501.",
   "title": "AWS App Runner (simulator catalog)",
   "version": "2020-05-15"
  },
@@ -948,21 +1833,30 @@
         "AppRunner.CreateAutoScalingConfiguration",
         "AppRunner.CreateConnection",
         "AppRunner.CreateObservabilityConfiguration",
+        "AppRunner.CreateService",
         "AppRunner.CreateVpcConnector",
         "AppRunner.DeleteAutoScalingConfiguration",
         "AppRunner.DeleteConnection",
         "AppRunner.DeleteObservabilityConfiguration",
+        "AppRunner.DeleteService",
         "AppRunner.DeleteVpcConnector",
         "AppRunner.DescribeAutoScalingConfiguration",
         "AppRunner.DescribeObservabilityConfiguration",
+        "AppRunner.DescribeService",
         "AppRunner.DescribeVpcConnector",
         "AppRunner.ListAutoScalingConfigurations",
         "AppRunner.ListConnections",
         "AppRunner.ListObservabilityConfigurations",
+        "AppRunner.ListOperations",
+        "AppRunner.ListServices",
         "AppRunner.ListTagsForResource",
         "AppRunner.ListVpcConnectors",
+        "AppRunner.PauseService",
+        "AppRunner.ResumeService",
+        "AppRunner.StartDeployment",
         "AppRunner.TagResource",
-        "AppRunner.UntagResource"
+        "AppRunner.UntagResource",
+        "AppRunner.UpdateService"
        ],
        "type": "string"
       }
@@ -984,6 +1878,10 @@
          "summary": "X-Amz-Target: AppRunner.CreateObservabilityConfiguration",
          "value": {}
         },
+        "CreateService": {
+         "summary": "X-Amz-Target: AppRunner.CreateService",
+         "value": {}
+        },
         "CreateVpcConnector": {
          "summary": "X-Amz-Target: AppRunner.CreateVpcConnector",
          "value": {}
@@ -1000,6 +1898,10 @@
          "summary": "X-Amz-Target: AppRunner.DeleteObservabilityConfiguration",
          "value": {}
         },
+        "DeleteService": {
+         "summary": "X-Amz-Target: AppRunner.DeleteService",
+         "value": {}
+        },
         "DeleteVpcConnector": {
          "summary": "X-Amz-Target: AppRunner.DeleteVpcConnector",
          "value": {}
@@ -1010,6 +1912,10 @@
         },
         "DescribeObservabilityConfiguration": {
          "summary": "X-Amz-Target: AppRunner.DescribeObservabilityConfiguration",
+         "value": {}
+        },
+        "DescribeService": {
+         "summary": "X-Amz-Target: AppRunner.DescribeService",
          "value": {}
         },
         "DescribeVpcConnector": {
@@ -1028,6 +1934,14 @@
          "summary": "X-Amz-Target: AppRunner.ListObservabilityConfigurations",
          "value": {}
         },
+        "ListOperations": {
+         "summary": "X-Amz-Target: AppRunner.ListOperations",
+         "value": {}
+        },
+        "ListServices": {
+         "summary": "X-Amz-Target: AppRunner.ListServices",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: AppRunner.ListTagsForResource",
          "value": {}
@@ -1036,12 +1950,28 @@
          "summary": "X-Amz-Target: AppRunner.ListVpcConnectors",
          "value": {}
         },
+        "PauseService": {
+         "summary": "X-Amz-Target: AppRunner.PauseService",
+         "value": {}
+        },
+        "ResumeService": {
+         "summary": "X-Amz-Target: AppRunner.ResumeService",
+         "value": {}
+        },
+        "StartDeployment": {
+         "summary": "X-Amz-Target: AppRunner.StartDeployment",
+         "value": {}
+        },
         "TagResource": {
          "summary": "X-Amz-Target: AppRunner.TagResource",
          "value": {}
         },
         "UntagResource": {
          "summary": "X-Amz-Target: AppRunner.UntagResource",
+         "value": {}
+        },
+        "UpdateService": {
+         "summary": "X-Amz-Target: AppRunner.UpdateService",
          "value": {}
         }
        },
@@ -1088,7 +2018,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS App Runner API (2020-05-15). Every other official operation returns HTTP 501 UnknownOperationException. Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. The AWS-provided DefaultConfiguration is not listed. Connections stay PENDING_HANDSHAKE: no GitHub or Bitbucket handshake is performed. VPC connectors store subnet and security group identifiers without checking them or creating network interfaces. Services, custom domains, deployments, VPC ingress connections and operations are not implemented: CreateService, StartDeployment, PauseService and other workload APIs return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS App Runner API (2020-05-15). Every other official operation returns HTTP 501 UnknownOperationException. Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. Tag keys on these creates, on CreateService and on TagResource must be present, unique and not start with aws:. The AWS-provided DefaultConfiguration is not listed. Connections stay PENDING_HANDSHAKE: no GitHub or Bitbucket handshake is performed, and no service can use one because code repositories are refused. VPC connectors store subnet and security group identifiers without checking them or creating network interfaces. Services are control-plane records only. CreateService, DescribeService, ListServices, UpdateService, PauseService, ResumeService, DeleteService, StartDeployment and ListOperations are native: no source is fetched, no image is pulled, nothing is built or run, and ServiceUrl is a generated name that resolves nowhere. Only ImageRepository sources are accepted; CodeRepository is refused with InvalidRequestException because it would need a Git fetch and a build. Image identifiers are validated by the official pattern and are never resolved, and role, KMS key and secret ARNs are stored without being checked or used. Each service operation (CREATE_SERVICE, UPDATE_SERVICE, PAUSE_SERVICE, RESUME_SERVICE, DELETE_SERVICE, START_DEPLOYMENT) is IN_PROGRESS for a fixed 3 seconds of the engine clock (the simulator's choice; the official API documents no duration) and SUCCEEDED afterwards; FAILED and rollback statuses never occur. The service status is derived on read from the newest operation: OPERATION_IN_PROGRESS, then RUNNING, PAUSED or DELETED. CREATE_FAILED and DELETE_FAILED never occur. Pause and delete follow the documented rules (PAUSED refuses UpdateService and StartDeployment but accepts DeleteService and tags); a call from a status that does not allow it answers InvalidStateException (InvalidRequestException for StartDeployment, which models no state exception). Delete from OPERATION_IN_PROGRESS, Update with no member, and wholesale replacement of each supplied configuration member by UpdateService are the simulator's rules, not verified against AWS. A Region holds at most 30 services whose deletion has not finished (the documented default quota; ServiceQuotaExceededException) and service names are unique among them. Deleted services stay describable with Status DELETED and their operations, are not listed, and their names can be reused; their rows and operation records are never removed, so repeated create and delete grows the database until the metadata budget refuses new writes. ListServices and ListOperations return everything when MaxResults is absent, as the API documents; ListOperations keeps the newest 100 operations per service (simulator retention), newest first. Auto scaling, observability and VPC connector references must name an active configuration of the same Region and account (by name, name and revision, or full ARN) and cannot be deleted while a live service uses them; HasAssociatedService reports that use. Without AutoScalingConfigurationArn the built-in DefaultConfiguration summary is served from code. The pinned model no longer reserves that name: a stored configuration named DefaultConfiguration is bound by a name or name-and-revision reference, and only the built-in default's full ARN still names the built-in default. Condition keys such as apprunner:VpcConnectorArn are not evaluated; CreateService and UpdateService are authorized on the service and on each configuration ARN the request names. Custom domains, VPC ingress connections, ListServicesForAutoScalingConfiguration and UpdateDefaultAutoScalingConfiguration are not implemented and return UnknownOperationException with HTTP 501.",
    "name": "AWS App Runner"
   }
  ],

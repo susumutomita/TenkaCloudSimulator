@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {countLabel, searchInput, searchPage, tagText} from '../src/resource-explorer-search.mjs';
+import {countLabel, pageToken, pageTokens, searchInput, searchPage, tagText} from '../src/resource-explorer-search.mjs';
 
 const page = (overrides = {}) => ({ViewArn: 'arn:aws:resource-explorer-2:us-east-1:000000000000:view/all/1', Count: {TotalResources: 1, Complete: true},
   Resources: [{Arn: 'arn:aws:codeconnections:us-east-1:000000000000:connection/x', Region: 'us-east-1', ResourceType: 'codeconnections:connection', Service: 'codeconnections',
@@ -29,4 +29,28 @@ test('tags appear only from the tags property and the count shows a reached cap'
   assert.equal(countLabel({total: 1000, complete: false}), '1000+');
   assert.equal(countLabel({total: 3, complete: true}), '3');
   assert.equal(searchPage(page({NextToken: 'n'})).next, 'n');
+});
+
+test('Next and Previous send the token of the page they open', () => {
+  // The NextToken each page returns: the first page is fetched without one.
+  const server = {'': 'n1', n1: 'n2', n2: 'n3', n3: ''};
+  let tokens = [];
+  const sent = [];
+  const open = index => {
+    const token = pageToken(tokens, index);
+    sent.push(token);
+    tokens = pageTokens(tokens, index, server[token]);
+  };
+  open(0);
+  open(1);
+  open(2);
+  open(1);
+  open(0);
+  assert.deepEqual(sent, ['', 'n1', 'n2', 'n1', '']);
+  assert.deepEqual(tokens, ['', 'n1']);
+  open(1);
+  open(2);
+  open(3);
+  assert.equal(sent.at(-1), 'n3');
+  assert.deepEqual(tokens, ['', 'n1', 'n2', 'n3'], 'the last page adds no token for Next');
 });

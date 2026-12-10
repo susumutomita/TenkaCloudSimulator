@@ -1,6 +1,54 @@
 {
  "components": {
   "schemas": {
+   "AdditionalInstanceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "systemsManagerAgent": {
+      "$ref": "#/components/schemas/SystemsManagerAgent"
+     },
+     "userDataOverride": {
+      "maxLength": 21847,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Ami": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "image": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "region": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImageState"
+     }
+    },
+    "type": "object"
+   },
    "AmiDistributionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -42,6 +90,374 @@
     },
     "type": "object"
    },
+   "AutoDisablePolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "failureCount": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "failureCount"
+    ],
+    "type": "object"
+   },
+   "Component": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "changeDescription": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "data": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "encrypted": {
+      "type": "boolean"
+     },
+     "kmsKeyId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "obfuscate": {
+      "type": "boolean"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parameters": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentParameterDetail"
+      },
+      "type": "array"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "productCodes": {
+      "items": {
+       "$ref": "#/components/schemas/ProductCodeListItem"
+      },
+      "type": "array"
+     },
+     "publisher": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ComponentState"
+     },
+     "supportedOsVersions": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "BUILD",
+       "TEST"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "componentArn": {
+      "type": "string"
+     },
+     "parameters": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentParameter"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "componentArn"
+    ],
+    "type": "object"
+   },
+   "ComponentParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "items": {
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "ComponentParameterDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultValue": {
+      "items": {
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "type": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "type"
+    ],
+    "type": "object"
+   },
+   "ComponentState": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "DEPRECATED",
+       "DISABLED",
+       "ACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "changeDescription": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "obfuscate": {
+      "type": "boolean"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "publisher": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ComponentState"
+     },
+     "supportedOsVersions": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "BUILD",
+       "TEST"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ComponentVersion": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "productCodes": {
+      "items": {
+       "$ref": "#/components/schemas/ProductCodeListItem"
+      },
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "DEPRECATED",
+       "DISABLED",
+       "ACTIVE"
+      ],
+      "type": "string"
+     },
+     "supportedOsVersions": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "type": {
+      "enum": [
+       "BUILD",
+       "TEST"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Container": {
+    "additionalProperties": false,
+    "properties": {
+     "imageUris": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "region": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ContainerDistributionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -65,6 +481,91 @@
     "required": [
      "targetRepository"
     ],
+    "type": "object"
+   },
+   "ContainerRecipe": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "components": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentConfiguration"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "containerType": {
+      "enum": [
+       "DOCKER"
+      ],
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "dockerfileTemplateData": {
+      "type": "string"
+     },
+     "encrypted": {
+      "type": "boolean"
+     },
+     "instanceConfiguration": {
+      "$ref": "#/components/schemas/InstanceConfiguration"
+     },
+     "kmsKeyId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentImage": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "targetRepository": {
+      "$ref": "#/components/schemas/TargetContainerRepository"
+     },
+     "version": {
+      "type": "string"
+     },
+     "workingDirectory": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "Distribution": {
@@ -206,6 +707,74 @@
     },
     "type": "object"
    },
+   "EbsInstanceBlockDeviceSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "deleteOnTermination": {
+      "type": "boolean"
+     },
+     "encrypted": {
+      "type": "boolean"
+     },
+     "iops": {
+      "maximum": 64000,
+      "minimum": 100,
+      "type": "integer"
+     },
+     "kmsKeyId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "snapshotId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "throughput": {
+      "maximum": 1000,
+      "minimum": 125,
+      "type": "integer"
+     },
+     "volumeSize": {
+      "maximum": 16000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "volumeType": {
+      "enum": [
+       "standard",
+       "io1",
+       "io2",
+       "gp2",
+       "gp3",
+       "sc1",
+       "st1"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EcrConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "containerTags": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "repositoryName": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "FastLaunchConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -274,6 +843,822 @@
       "maxItems": 10,
       "minItems": 1,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Image": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "buildType": {
+      "enum": [
+       "USER_INITIATED",
+       "SCHEDULED",
+       "IMPORT",
+       "IMPORT_ISO"
+      ],
+      "type": "string"
+     },
+     "containerRecipe": {
+      "$ref": "#/components/schemas/ContainerRecipe"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "deprecationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "distributionConfiguration": {
+      "$ref": "#/components/schemas/DistributionConfiguration"
+     },
+     "enhancedImageMetadataEnabled": {
+      "type": "boolean"
+     },
+     "executionRole": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "imageRecipe": {
+      "$ref": "#/components/schemas/ImageRecipe"
+     },
+     "imageScanningConfiguration": {
+      "$ref": "#/components/schemas/ImageScanningConfiguration"
+     },
+     "imageSource": {
+      "enum": [
+       "AMAZON_MANAGED",
+       "AWS_MARKETPLACE",
+       "IMPORTED",
+       "CUSTOM"
+      ],
+      "type": "string"
+     },
+     "imageTestsConfiguration": {
+      "$ref": "#/components/schemas/ImageTestsConfiguration"
+     },
+     "infrastructureConfiguration": {
+      "$ref": "#/components/schemas/InfrastructureConfiguration"
+     },
+     "lifecycleExecutionId": {
+      "type": "string"
+     },
+     "loggingConfiguration": {
+      "$ref": "#/components/schemas/ImageLoggingConfiguration"
+     },
+     "name": {
+      "type": "string"
+     },
+     "osVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "outputResources": {
+      "$ref": "#/components/schemas/OutputResources"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "scanState": {
+      "$ref": "#/components/schemas/ImageScanState"
+     },
+     "sourcePipelineArn": {
+      "type": "string"
+     },
+     "sourcePipelineName": {
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImageState"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "AMI",
+       "DOCKER"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "workflows": {
+      "items": {
+       "$ref": "#/components/schemas/WorkflowConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ImageLoggingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "logGroupName": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImagePipeline": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "consecutiveFailures": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "containerRecipeArn": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "dateLastRun": {
+      "type": "string"
+     },
+     "dateNextRun": {
+      "type": "string"
+     },
+     "dateUpdated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "distributionConfigurationArn": {
+      "type": "string"
+     },
+     "enhancedImageMetadataEnabled": {
+      "type": "boolean"
+     },
+     "executionRole": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "imageRecipeArn": {
+      "type": "string"
+     },
+     "imageScanningConfiguration": {
+      "$ref": "#/components/schemas/ImageScanningConfiguration"
+     },
+     "imageTestsConfiguration": {
+      "$ref": "#/components/schemas/ImageTestsConfiguration"
+     },
+     "infrastructureConfigurationArn": {
+      "type": "string"
+     },
+     "lastRunStatus": {
+      "enum": [
+       "PENDING",
+       "CREATING",
+       "BUILDING",
+       "TESTING",
+       "DISTRIBUTING",
+       "INTEGRATING",
+       "AVAILABLE",
+       "CANCELLED",
+       "FAILED",
+       "DEPRECATED",
+       "DELETED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "loggingConfiguration": {
+      "$ref": "#/components/schemas/PipelineLoggingConfiguration"
+     },
+     "name": {
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "schedule": {
+      "$ref": "#/components/schemas/Schedule"
+     },
+     "status": {
+      "enum": [
+       "DISABLED",
+       "ENABLED"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "workflows": {
+      "items": {
+       "$ref": "#/components/schemas/WorkflowConfiguration"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ImageRecipe": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalInstanceConfiguration": {
+      "$ref": "#/components/schemas/AdditionalInstanceConfiguration"
+     },
+     "amiTags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "arn": {
+      "type": "string"
+     },
+     "blockDeviceMappings": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceBlockDeviceMapping"
+      },
+      "type": "array"
+     },
+     "components": {
+      "items": {
+       "$ref": "#/components/schemas/ComponentConfiguration"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentImage": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "AMI",
+       "DOCKER"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "workingDirectory": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageRecipeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentImage": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ImageScanState": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "SCANNING",
+       "COLLECTING",
+       "COMPLETED",
+       "ABANDONED",
+       "FAILED",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageScanningConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "ecrConfiguration": {
+      "$ref": "#/components/schemas/EcrConfiguration"
+     },
+     "imageScanningEnabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ImageState": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "CREATING",
+       "BUILDING",
+       "TESTING",
+       "DISTRIBUTING",
+       "INTEGRATING",
+       "AVAILABLE",
+       "CANCELLED",
+       "FAILED",
+       "DEPRECATED",
+       "DELETED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "buildType": {
+      "enum": [
+       "USER_INITIATED",
+       "SCHEDULED",
+       "IMPORT",
+       "IMPORT_ISO"
+      ],
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "deprecationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "imageSource": {
+      "enum": [
+       "AMAZON_MANAGED",
+       "AWS_MARKETPLACE",
+       "IMPORTED",
+       "CUSTOM"
+      ],
+      "type": "string"
+     },
+     "lifecycleExecutionId": {
+      "type": "string"
+     },
+     "loggingConfiguration": {
+      "$ref": "#/components/schemas/ImageLoggingConfiguration"
+     },
+     "name": {
+      "type": "string"
+     },
+     "osVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "outputResources": {
+      "$ref": "#/components/schemas/OutputResources"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ImageState"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "AMI",
+       "DOCKER"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImageTestsConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "imageTestsEnabled": {
+      "type": "boolean"
+     },
+     "timeoutMinutes": {
+      "maximum": 1440,
+      "minimum": 60,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ImageVersion": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "buildType": {
+      "enum": [
+       "USER_INITIATED",
+       "SCHEDULED",
+       "IMPORT",
+       "IMPORT_ISO"
+      ],
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "imageSource": {
+      "enum": [
+       "AMAZON_MANAGED",
+       "AWS_MARKETPLACE",
+       "IMPORTED",
+       "CUSTOM"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "osVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "owner": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "Windows",
+       "Linux",
+       "macOS"
+      ],
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "AMI",
+       "DOCKER"
+      ],
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InfrastructureConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "dateUpdated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "instanceMetadataOptions": {
+      "$ref": "#/components/schemas/InstanceMetadataOptions"
+     },
+     "instanceProfileName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "instanceTypes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "keyPair": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "logging": {
+      "$ref": "#/components/schemas/Logging"
+     },
+     "name": {
+      "type": "string"
+     },
+     "placement": {
+      "$ref": "#/components/schemas/Placement"
+     },
+     "resourceTags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 30,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "securityGroupIds": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "snsTopicArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "subnetId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "terminateInstanceOnFailure": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InfrastructureConfigurationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "dateCreated": {
+      "type": "string"
+     },
+     "dateUpdated": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "instanceProfileName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "instanceTypes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "placement": {
+      "$ref": "#/components/schemas/Placement"
+     },
+     "resourceTags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 30,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceBlockDeviceMapping": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceName": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ebs": {
+      "$ref": "#/components/schemas/EbsInstanceBlockDeviceSpecification"
+     },
+     "noDevice": {
+      "maxLength": 0,
+      "minLength": 0,
+      "type": "string"
+     },
+     "virtualName": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "blockDeviceMappings": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceBlockDeviceMapping"
+      },
+      "type": "array"
+     },
+     "image": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceMetadataOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "httpPutResponseHopLimit": {
+      "maximum": 64,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "httpTokens": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LatestVersionReferences": {
+    "additionalProperties": false,
+    "properties": {
+     "latestMajorVersionArn": {
+      "type": "string"
+     },
+     "latestMinorVersionArn": {
+      "type": "string"
+     },
+     "latestPatchVersionArn": {
+      "type": "string"
+     },
+     "latestVersionArn": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -687,6 +2072,97 @@
     },
     "type": "object"
    },
+   "Logging": {
+    "additionalProperties": false,
+    "properties": {
+     "s3Logs": {
+      "$ref": "#/components/schemas/S3Logs"
+     }
+    },
+    "type": "object"
+   },
+   "OutputResources": {
+    "additionalProperties": false,
+    "properties": {
+     "amis": {
+      "items": {
+       "$ref": "#/components/schemas/Ami"
+      },
+      "type": "array"
+     },
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/Container"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PipelineLoggingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "imageLogGroupName": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineLogGroupName": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Placement": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZone": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "hostId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "hostResourceGroupArn": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tenancy": {
+      "enum": [
+       "default",
+       "dedicated",
+       "host"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProductCodeListItem": {
+    "additionalProperties": false,
+    "properties": {
+     "productCodeId": {
+      "type": "string"
+     },
+     "productCodeType": {
+      "enum": [
+       "marketplace"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "productCodeId",
+     "productCodeType"
+    ],
+    "type": "object"
+   },
    "S3ExportConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -721,6 +2197,48 @@
     ],
     "type": "object"
    },
+   "S3Logs": {
+    "additionalProperties": false,
+    "properties": {
+     "s3BucketName": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "s3KeyPrefix": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Schedule": {
+    "additionalProperties": false,
+    "properties": {
+     "autoDisablePolicy": {
+      "$ref": "#/components/schemas/AutoDisablePolicy"
+     },
+     "pipelineExecutionStartCondition": {
+      "enum": [
+       "EXPRESSION_MATCH_ONLY",
+       "EXPRESSION_MATCH_AND_DEPENDENCY_UPDATES_AVAILABLE"
+      ],
+      "type": "string"
+     },
+     "scheduleExpression": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "timezone": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SsmParameterConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -745,6 +2263,15 @@
     ],
     "type": "object"
    },
+   "SystemsManagerAgent": {
+    "additionalProperties": false,
+    "properties": {
+     "uninstallAfterBuild": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "TargetContainerRepository": {
     "additionalProperties": false,
     "properties": {
@@ -765,16 +2292,293 @@
      "repositoryName"
     ],
     "type": "object"
+   },
+   "WorkflowConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "onFailure": {
+      "enum": [
+       "CONTINUE",
+       "ABORT"
+      ],
+      "type": "string"
+     },
+     "parallelGroup": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parameters": {
+      "items": {
+       "$ref": "#/components/schemas/WorkflowParameter"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "workflowArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowArn"
+    ],
+    "type": "object"
+   },
+   "WorkflowParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "items": {
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official EC2 Image Builder API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Distribution configurations and lifecycle policies are configuration metadata: no AMI or container image is copied, distributed, deprecated or deleted, and lifecycle policies never run. Names must be lowercase letters, digits, hyphens and underscores so the ARN keeps the name unchanged. Update client tokens are accepted but not recorded. List filters are refused. Components, recipes, workflows, infrastructure configurations, image pipelines and images are not implemented; CreateImage, StartImagePipelineExecution and other build APIs return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official EC2 Image Builder API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Distribution configurations and lifecycle policies are configuration metadata: no AMI or container image is copied, distributed, deprecated or deleted, and lifecycle policies never run. Names must be lowercase letters, digits, hyphens and underscores so the ARN keeps the name unchanged. Components, image recipes, infrastructure configurations, image pipelines and images are stored configuration plus a local lifecycle. Nothing launches an instance, runs a component document, copies a distribution or produces an AMI: an image steps through PENDING, CREATING, BUILDING, TESTING, DISTRIBUTING and INTEGRATING and then reads AVAILABLE with no outputResources and a reason saying that no image was built. Each stage lasts two seconds of the engine clock (a simulator choice, not an AWS timing), the status is computed when read, testing is skipped when imageTestsEnabled is false, and CancelImageCreation takes effect immediately. DeleteImage is refused while the build is not finished. Component documents are checked against the AWSTOE schema of the user guide (schemaVersion, phases with at least one of build, validate or test, unique step names, inputs, timeoutSeconds, onFailure, maxAttempts); action modules and {{ }} references are not checked, parameters and other top-level fields are refused, and TEST means a document with no build or validate phase (unverified). Only data is accepted: uri, kmsKeyId and dryRun are refused. Version nodes must be plain integers up to 2^30-1, wildcard (x) versions are refused, and the build number is always 1 because a name and version can be created once. A recipe lists up to 20 distinct components of one platform (none is also accepted, following the API reference); component parameters, parent images, block device mappings and instance configuration are stored but not resolved or applied. Pipelines take an image recipe and an infrastructure configuration; schedules, workflows, scanning, execution roles and logging configuration are refused, a DISABLED pipeline refuses StartImagePipelineExecution (unverified), and images keep copies of the recipe and configurations they were built from. Update client tokens are accepted but not recorded. List filters, owners other than Self, byName and container recipes are refused, latestVersionReferences are not returned, and lists show new resources at once. A missing resource answers InvalidRequestException where the official operation models no ResourceNotFoundException. UpdateImagePipeline, UpdateInfrastructureConfiguration, workflows, container recipes, imports, policies, scans, lifecycle executions and the other build APIs return UnknownOperationException with HTTP 501. IAM tag condition keys and imagebuilder:Ec2MetadataHttpTokens and imagebuilder:StatusTopicArn are not evaluated, the pipeline limit of 100 exceeds the AWS default quota of 75, and instance profiles, subnets, security groups, KMS keys and parent images are not checked against other services.",
   "title": "EC2 Image Builder (simulator catalog)",
   "version": "2019-12-02"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/CancelImageCreation": {
+   "put": {
+    "operationId": "imagebuilderCancelImageCreation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "imageBuildVersionArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "clientToken",
+         "imageBuildVersionArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "imageBuildVersionArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CancelImageCreation",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/CreateComponent": {
+   "put": {
+    "operationId": "imagebuilderCreateComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "changeDescription": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "data": {
+          "maxLength": 16000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "dryRun": {
+          "type": "boolean"
+         },
+         "kmsKeyId": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "platform": {
+          "enum": [
+           "Windows",
+           "Linux",
+           "macOS"
+          ],
+          "type": "string"
+         },
+         "semanticVersion": {
+          "type": "string"
+         },
+         "supportedOsVersions": {
+          "items": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "type": "array"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "uri": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "clientToken",
+         "name",
+         "platform",
+         "semanticVersion"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "componentBuildVersionArn": {
+           "type": "string"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateComponent",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
   "/CreateDistributionConfiguration": {
    "put": {
     "operationId": "imagebuilderCreateDistributionConfiguration",
@@ -873,6 +2677,563 @@
      }
     },
     "summary": "CreateDistributionConfiguration",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/CreateImage": {
+   "put": {
+    "operationId": "imagebuilderCreateImage",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "containerRecipeArn": {
+          "type": "string"
+         },
+         "distributionConfigurationArn": {
+          "type": "string"
+         },
+         "enhancedImageMetadataEnabled": {
+          "type": "boolean"
+         },
+         "executionRole": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "imageRecipeArn": {
+          "type": "string"
+         },
+         "imageScanningConfiguration": {
+          "$ref": "#/components/schemas/ImageScanningConfiguration"
+         },
+         "imageTestsConfiguration": {
+          "$ref": "#/components/schemas/ImageTestsConfiguration"
+         },
+         "infrastructureConfigurationArn": {
+          "type": "string"
+         },
+         "loggingConfiguration": {
+          "$ref": "#/components/schemas/ImageLoggingConfiguration"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "workflows": {
+          "items": {
+           "$ref": "#/components/schemas/WorkflowConfiguration"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "clientToken",
+         "infrastructureConfigurationArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "imageBuildVersionArn": {
+           "type": "string"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateImage",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/CreateImagePipeline": {
+   "put": {
+    "operationId": "imagebuilderCreateImagePipeline",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "containerRecipeArn": {
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "distributionConfigurationArn": {
+          "type": "string"
+         },
+         "enhancedImageMetadataEnabled": {
+          "type": "boolean"
+         },
+         "executionRole": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+         },
+         "imageRecipeArn": {
+          "type": "string"
+         },
+         "imageScanningConfiguration": {
+          "$ref": "#/components/schemas/ImageScanningConfiguration"
+         },
+         "imageTestsConfiguration": {
+          "$ref": "#/components/schemas/ImageTestsConfiguration"
+         },
+         "infrastructureConfigurationArn": {
+          "type": "string"
+         },
+         "loggingConfiguration": {
+          "$ref": "#/components/schemas/PipelineLoggingConfiguration"
+         },
+         "name": {
+          "type": "string"
+         },
+         "schedule": {
+          "$ref": "#/components/schemas/Schedule"
+         },
+         "status": {
+          "enum": [
+           "DISABLED",
+           "ENABLED"
+          ],
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "workflows": {
+          "items": {
+           "$ref": "#/components/schemas/WorkflowConfiguration"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "clientToken",
+         "infrastructureConfigurationArn",
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "imagePipelineArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateImagePipeline",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/CreateImageRecipe": {
+   "put": {
+    "operationId": "imagebuilderCreateImageRecipe",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "additionalInstanceConfiguration": {
+          "$ref": "#/components/schemas/AdditionalInstanceConfiguration"
+         },
+         "amiTags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "blockDeviceMappings": {
+          "items": {
+           "$ref": "#/components/schemas/InstanceBlockDeviceMapping"
+          },
+          "type": "array"
+         },
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "components": {
+          "items": {
+           "$ref": "#/components/schemas/ComponentConfiguration"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "description": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "parentImage": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "semanticVersion": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "workingDirectory": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "clientToken",
+         "name",
+         "parentImage",
+         "semanticVersion"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "imageRecipeArn": {
+           "type": "string"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateImageRecipe",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/CreateInfrastructureConfiguration": {
+   "put": {
+    "operationId": "imagebuilderCreateInfrastructureConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "instanceMetadataOptions": {
+          "$ref": "#/components/schemas/InstanceMetadataOptions"
+         },
+         "instanceProfileName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "instanceTypes": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "keyPair": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "logging": {
+          "$ref": "#/components/schemas/Logging"
+         },
+         "name": {
+          "type": "string"
+         },
+         "placement": {
+          "$ref": "#/components/schemas/Placement"
+         },
+         "resourceTags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 30,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "securityGroupIds": {
+          "items": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "snsTopicArn": {
+          "type": "string"
+         },
+         "subnetId": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "terminateInstanceOnFailure": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "clientToken",
+         "instanceProfileName",
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "infrastructureConfigurationArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateInfrastructureConfiguration",
     "tags": [
      "EC2 Image Builder"
     ]
@@ -1004,6 +3365,67 @@
     ]
    }
   },
+  "/DeleteComponent": {
+   "delete": {
+    "operationId": "imagebuilderDeleteComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "componentBuildVersionArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentBuildVersionArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteComponent",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
   "/DeleteDistributionConfiguration": {
    "delete": {
     "operationId": "imagebuilderDeleteDistributionConfiguration",
@@ -1065,6 +3487,250 @@
     ]
    }
   },
+  "/DeleteImage": {
+   "delete": {
+    "operationId": "imagebuilderDeleteImage",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imageBuildVersionArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageBuildVersionArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteImage",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/DeleteImagePipeline": {
+   "delete": {
+    "operationId": "imagebuilderDeleteImagePipeline",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imagePipelineArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imagePipelineArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteImagePipeline",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/DeleteImageRecipe": {
+   "delete": {
+    "operationId": "imagebuilderDeleteImageRecipe",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imageRecipeArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageRecipeArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteImageRecipe",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/DeleteInfrastructureConfiguration": {
+   "delete": {
+    "operationId": "imagebuilderDeleteInfrastructureConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "infrastructureConfigurationArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "infrastructureConfigurationArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteInfrastructureConfiguration",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
   "/DeleteLifecyclePolicy": {
    "delete": {
     "operationId": "imagebuilderDeleteLifecyclePolicy",
@@ -1118,6 +3784,70 @@
      }
     },
     "summary": "DeleteLifecyclePolicy",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/GetComponent": {
+   "get": {
+    "operationId": "imagebuilderGetComponent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "componentBuildVersionArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "component": {
+           "$ref": "#/components/schemas/Component"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetComponent",
     "tags": [
      "EC2 Image Builder"
     ]
@@ -1184,6 +3914,256 @@
     ]
    }
   },
+  "/GetImage": {
+   "get": {
+    "operationId": "imagebuilderGetImage",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imageBuildVersionArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "image": {
+           "$ref": "#/components/schemas/Image"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetImage",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/GetImagePipeline": {
+   "get": {
+    "operationId": "imagebuilderGetImagePipeline",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imagePipelineArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imagePipeline": {
+           "$ref": "#/components/schemas/ImagePipeline"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetImagePipeline",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/GetImageRecipe": {
+   "get": {
+    "operationId": "imagebuilderGetImageRecipe",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imageRecipeArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageRecipe": {
+           "$ref": "#/components/schemas/ImageRecipe"
+          },
+          "latestVersionReferences": {
+           "$ref": "#/components/schemas/LatestVersionReferences"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetImageRecipe",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/GetInfrastructureConfiguration": {
+   "get": {
+    "operationId": "imagebuilderGetInfrastructureConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "infrastructureConfigurationArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "infrastructureConfiguration": {
+           "$ref": "#/components/schemas/InfrastructureConfiguration"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetInfrastructureConfiguration",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
   "/GetLifecyclePolicy": {
    "get": {
     "operationId": "imagebuilderGetLifecyclePolicy",
@@ -1236,6 +4216,196 @@
      }
     },
     "summary": "GetLifecyclePolicy",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListComponentBuildVersions": {
+   "post": {
+    "operationId": "imagebuilderListComponentBuildVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "componentVersionArn": {
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponentBuildVersions",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListComponents": {
+   "post": {
+    "operationId": "imagebuilderListComponents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "byName": {
+          "type": "boolean"
+         },
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         },
+         "owner": {
+          "enum": [
+           "Self",
+           "Shared",
+           "Amazon",
+           "ThirdParty",
+           "AWSMarketplace"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "componentVersionList": {
+           "items": {
+            "$ref": "#/components/schemas/ComponentVersion"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListComponents",
     "tags": [
      "EC2 Image Builder"
     ]
@@ -1332,6 +4502,587 @@
     ]
    }
   },
+  "/ListImageBuildVersions": {
+   "post": {
+    "operationId": "imagebuilderListImageBuildVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "imageVersionArn": {
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ImageSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImageBuildVersions",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListImagePipelineImages": {
+   "post": {
+    "operationId": "imagebuilderListImagePipelineImages",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "imagePipelineArn": {
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "imagePipelineArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ImageSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImagePipelineImages",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListImagePipelines": {
+   "post": {
+    "operationId": "imagebuilderListImagePipelines",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imagePipelineList": {
+           "items": {
+            "$ref": "#/components/schemas/ImagePipeline"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImagePipelines",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListImageRecipes": {
+   "post": {
+    "operationId": "imagebuilderListImageRecipes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         },
+         "owner": {
+          "enum": [
+           "Self",
+           "Shared",
+           "Amazon",
+           "ThirdParty",
+           "AWSMarketplace"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageRecipeSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ImageRecipeSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImageRecipes",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListImages": {
+   "post": {
+    "operationId": "imagebuilderListImages",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "byName": {
+          "type": "boolean"
+         },
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "includeDeprecated": {
+          "type": "boolean"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         },
+         "owner": {
+          "enum": [
+           "Self",
+           "Shared",
+           "Amazon",
+           "ThirdParty",
+           "AWSMarketplace"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "imageVersionList": {
+           "items": {
+            "$ref": "#/components/schemas/ImageVersion"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListImages",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/ListInfrastructureConfigurations": {
+   "post": {
+    "operationId": "imagebuilderListInfrastructureConfigurations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/Filter"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 65535,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "infrastructureConfigurationSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/InfrastructureConfigurationSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 65535,
+           "minLength": 1,
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListInfrastructureConfigurations",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
   "/ListLifecyclePolicies": {
    "post": {
     "operationId": "imagebuilderListLifecyclePolicies",
@@ -1413,6 +5164,97 @@
      }
     },
     "summary": "ListLifecyclePolicies",
+    "tags": [
+     "EC2 Image Builder"
+    ]
+   }
+  },
+  "/StartImagePipelineExecution": {
+   "put": {
+    "operationId": "imagebuilderStartImagePipelineExecution",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "imagebuilder"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         },
+         "imagePipelineArn": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "clientToken",
+         "imagePipelineArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "imageBuildVersionArn": {
+           "type": "string"
+          },
+          "requestId": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartImagePipelineExecution",
     "tags": [
      "EC2 Image Builder"
     ]
@@ -1836,7 +5678,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official EC2 Image Builder API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Distribution configurations and lifecycle policies are configuration metadata: no AMI or container image is copied, distributed, deprecated or deleted, and lifecycle policies never run. Names must be lowercase letters, digits, hyphens and underscores so the ARN keeps the name unchanged. Update client tokens are accepted but not recorded. List filters are refused. Components, recipes, workflows, infrastructure configurations, image pipelines and images are not implemented; CreateImage, StartImagePipelineExecution and other build APIs return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official EC2 Image Builder API (2019-12-02). Every other official operation returns HTTP 501 UnknownOperationException. Distribution configurations and lifecycle policies are configuration metadata: no AMI or container image is copied, distributed, deprecated or deleted, and lifecycle policies never run. Names must be lowercase letters, digits, hyphens and underscores so the ARN keeps the name unchanged. Components, image recipes, infrastructure configurations, image pipelines and images are stored configuration plus a local lifecycle. Nothing launches an instance, runs a component document, copies a distribution or produces an AMI: an image steps through PENDING, CREATING, BUILDING, TESTING, DISTRIBUTING and INTEGRATING and then reads AVAILABLE with no outputResources and a reason saying that no image was built. Each stage lasts two seconds of the engine clock (a simulator choice, not an AWS timing), the status is computed when read, testing is skipped when imageTestsEnabled is false, and CancelImageCreation takes effect immediately. DeleteImage is refused while the build is not finished. Component documents are checked against the AWSTOE schema of the user guide (schemaVersion, phases with at least one of build, validate or test, unique step names, inputs, timeoutSeconds, onFailure, maxAttempts); action modules and {{ }} references are not checked, parameters and other top-level fields are refused, and TEST means a document with no build or validate phase (unverified). Only data is accepted: uri, kmsKeyId and dryRun are refused. Version nodes must be plain integers up to 2^30-1, wildcard (x) versions are refused, and the build number is always 1 because a name and version can be created once. A recipe lists up to 20 distinct components of one platform (none is also accepted, following the API reference); component parameters, parent images, block device mappings and instance configuration are stored but not resolved or applied. Pipelines take an image recipe and an infrastructure configuration; schedules, workflows, scanning, execution roles and logging configuration are refused, a DISABLED pipeline refuses StartImagePipelineExecution (unverified), and images keep copies of the recipe and configurations they were built from. Update client tokens are accepted but not recorded. List filters, owners other than Self, byName and container recipes are refused, latestVersionReferences are not returned, and lists show new resources at once. A missing resource answers InvalidRequestException where the official operation models no ResourceNotFoundException. UpdateImagePipeline, UpdateInfrastructureConfiguration, workflows, container recipes, imports, policies, scans, lifecycle executions and the other build APIs return UnknownOperationException with HTTP 501. IAM tag condition keys and imagebuilder:Ec2MetadataHttpTokens and imagebuilder:StatusTopicArn are not evaluated, the pipeline limit of 100 exceeds the AWS default quota of 75, and instance profiles, subnets, security groups, KMS keys and parent images are not checked against other services.",
    "name": "EC2 Image Builder"
   }
  ],

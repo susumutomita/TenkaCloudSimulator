@@ -45,6 +45,332 @@
      "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
     }
    },
+   "DateArrayOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SourceFields": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DateOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DefineIndexFieldRequest": {
+    "additionalProperties": false,
+    "description": "Required list or structure members: IndexField.",
+    "properties": {
+     "Action": {
+      "const": "DefineIndexField",
+      "type": "string"
+     },
+     "DomainName": {
+      "maxLength": 28,
+      "minLength": 3,
+      "type": "string"
+     },
+     "IndexField.DateArrayOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.DateArrayOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateArrayOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateArrayOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateArrayOptions.SourceFields": {
+      "type": "string"
+     },
+     "IndexField.DateOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.DateOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DateOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.DoubleArrayOptions.DefaultValue": {
+      "type": "number"
+     },
+     "IndexField.DoubleArrayOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleArrayOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleArrayOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleArrayOptions.SourceFields": {
+      "type": "string"
+     },
+     "IndexField.DoubleOptions.DefaultValue": {
+      "type": "number"
+     },
+     "IndexField.DoubleOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.DoubleOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.IndexFieldName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.IndexFieldType": {
+      "enum": [
+       "int",
+       "double",
+       "literal",
+       "text",
+       "date",
+       "latlon",
+       "int-array",
+       "double-array",
+       "literal-array",
+       "text-array",
+       "date-array"
+      ],
+      "type": "string"
+     },
+     "IndexField.IntArrayOptions.DefaultValue": {
+      "type": "integer"
+     },
+     "IndexField.IntArrayOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntArrayOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntArrayOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntArrayOptions.SourceFields": {
+      "type": "string"
+     },
+     "IndexField.IntOptions.DefaultValue": {
+      "type": "integer"
+     },
+     "IndexField.IntOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.IntOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.LatLonOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.LatLonOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LatLonOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LatLonOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LatLonOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LatLonOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.LiteralArrayOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.LiteralArrayOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralArrayOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralArrayOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralArrayOptions.SourceFields": {
+      "type": "string"
+     },
+     "IndexField.LiteralOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.LiteralOptions.FacetEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralOptions.SearchEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.LiteralOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexField.TextArrayOptions.AnalysisScheme": {
+      "type": "string"
+     },
+     "IndexField.TextArrayOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.TextArrayOptions.HighlightEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.TextArrayOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.TextArrayOptions.SourceFields": {
+      "type": "string"
+     },
+     "IndexField.TextOptions.AnalysisScheme": {
+      "type": "string"
+     },
+     "IndexField.TextOptions.DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IndexField.TextOptions.HighlightEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.TextOptions.ReturnEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.TextOptions.SortEnabled": {
+      "type": "boolean"
+     },
+     "IndexField.TextOptions.SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2013-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "DomainName"
+    ],
+    "title": "DefineIndexField",
+    "type": "object"
+   },
+   "DefineIndexFieldResponse": {
+    "properties": {
+     "DefineIndexFieldResult": {
+      "$ref": "#/components/schemas/DefineIndexFieldResponse",
+      "xml": {
+       "name": "DefineIndexFieldResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DefineIndexFieldResponse",
+    "type": "object",
+    "xml": {
+     "name": "DefineIndexFieldResponse",
+     "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
+    }
+   },
    "DeleteDomainRequest": {
     "additionalProperties": false,
     "properties": {
@@ -86,6 +412,56 @@
     "type": "object",
     "xml": {
      "name": "DeleteDomainResponse",
+     "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
+    }
+   },
+   "DeleteIndexFieldRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DeleteIndexField",
+      "type": "string"
+     },
+     "DomainName": {
+      "maxLength": 28,
+      "minLength": 3,
+      "type": "string"
+     },
+     "IndexFieldName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2013-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "DomainName",
+     "IndexFieldName"
+    ],
+    "title": "DeleteIndexField",
+    "type": "object"
+   },
+   "DeleteIndexFieldResponse": {
+    "properties": {
+     "DeleteIndexFieldResult": {
+      "$ref": "#/components/schemas/DeleteIndexFieldResponse",
+      "xml": {
+       "name": "DeleteIndexFieldResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DeleteIndexFieldResponse",
+    "type": "object",
+    "xml": {
+     "name": "DeleteIndexFieldResponse",
      "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
     }
    },
@@ -136,6 +512,65 @@
     "type": "object",
     "xml": {
      "name": "DescribeDomainsResponse",
+     "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
+    }
+   },
+   "DescribeIndexFieldsRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^FieldNames\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "DescribeIndexFields",
+      "type": "string"
+     },
+     "Deployed": {
+      "type": "boolean"
+     },
+     "DomainName": {
+      "maxLength": 28,
+      "minLength": 3,
+      "type": "string"
+     },
+     "FieldNames": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "Version": {
+      "const": "2013-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "DomainName"
+    ],
+    "title": "DescribeIndexFields",
+    "type": "object"
+   },
+   "DescribeIndexFieldsResponse": {
+    "properties": {
+     "DescribeIndexFieldsResult": {
+      "$ref": "#/components/schemas/DescribeIndexFieldsResponse",
+      "xml": {
+       "name": "DescribeIndexFieldsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribeIndexFieldsResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribeIndexFieldsResponse",
      "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
     }
    },
@@ -195,6 +630,53 @@
     ],
     "type": "object"
    },
+   "DoubleArrayOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "type": "number"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SourceFields": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DoubleOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "type": "number"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ErrorResponse": {
     "properties": {
      "Error": {
@@ -225,6 +707,205 @@
      "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
     }
    },
+   "IndexDocumentsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "IndexDocuments",
+      "type": "string"
+     },
+     "DomainName": {
+      "maxLength": 28,
+      "minLength": 3,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2013-01-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "DomainName"
+    ],
+    "title": "IndexDocuments",
+    "type": "object"
+   },
+   "IndexDocumentsResponse": {
+    "properties": {
+     "IndexDocumentsResult": {
+      "$ref": "#/components/schemas/IndexDocumentsResponse",
+      "xml": {
+       "name": "IndexDocumentsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "IndexDocumentsResponse",
+    "type": "object",
+    "xml": {
+     "name": "IndexDocumentsResponse",
+     "namespace": "http://cloudsearch.amazonaws.com/doc/2013-01-01/"
+    }
+   },
+   "IndexField": {
+    "additionalProperties": false,
+    "properties": {
+     "DateArrayOptions": {
+      "$ref": "#/components/schemas/DateArrayOptions"
+     },
+     "DateOptions": {
+      "$ref": "#/components/schemas/DateOptions"
+     },
+     "DoubleArrayOptions": {
+      "$ref": "#/components/schemas/DoubleArrayOptions"
+     },
+     "DoubleOptions": {
+      "$ref": "#/components/schemas/DoubleOptions"
+     },
+     "IndexFieldName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IndexFieldType": {
+      "enum": [
+       "int",
+       "double",
+       "literal",
+       "text",
+       "date",
+       "latlon",
+       "int-array",
+       "double-array",
+       "literal-array",
+       "text-array",
+       "date-array"
+      ],
+      "type": "string"
+     },
+     "IntArrayOptions": {
+      "$ref": "#/components/schemas/IntArrayOptions"
+     },
+     "IntOptions": {
+      "$ref": "#/components/schemas/IntOptions"
+     },
+     "LatLonOptions": {
+      "$ref": "#/components/schemas/LatLonOptions"
+     },
+     "LiteralArrayOptions": {
+      "$ref": "#/components/schemas/LiteralArrayOptions"
+     },
+     "LiteralOptions": {
+      "$ref": "#/components/schemas/LiteralOptions"
+     },
+     "TextArrayOptions": {
+      "$ref": "#/components/schemas/TextArrayOptions"
+     },
+     "TextOptions": {
+      "$ref": "#/components/schemas/TextOptions"
+     }
+    },
+    "required": [
+     "IndexFieldName",
+     "IndexFieldType"
+    ],
+    "type": "object"
+   },
+   "IndexFieldStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "Options": {
+      "$ref": "#/components/schemas/IndexField"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/OptionStatus"
+     }
+    },
+    "required": [
+     "Options",
+     "Status"
+    ],
+    "type": "object"
+   },
+   "IntArrayOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "type": "integer"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SourceFields": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IntOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "type": "integer"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LatLonOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Limits": {
     "additionalProperties": false,
     "properties": {
@@ -240,6 +921,92 @@
     "required": [
      "MaximumReplicationCount",
      "MaximumPartitionCount"
+    ],
+    "type": "object"
+   },
+   "LiteralArrayOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SourceFields": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LiteralOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FacetEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SearchEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OptionStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationDate": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "PendingDeletion": {
+      "type": "boolean"
+     },
+     "State": {
+      "enum": [
+       "RequiresIndexDocuments",
+       "Processing",
+       "Active",
+       "FailedToValidate"
+      ],
+      "type": "string"
+     },
+     "UpdateDate": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "UpdateVersion": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "CreationDate",
+     "UpdateDate",
+     "State"
     ],
     "type": "object"
    },
@@ -259,11 +1026,62 @@
      }
     },
     "type": "object"
+   },
+   "TextArrayOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "AnalysisScheme": {
+      "type": "string"
+     },
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HighlightEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SourceFields": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TextOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "AnalysisScheme": {
+      "type": "string"
+     },
+     "DefaultValue": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HighlightEnabled": {
+      "type": "boolean"
+     },
+     "ReturnEnabled": {
+      "type": "boolean"
+     },
+     "SortEnabled": {
+      "type": "boolean"
+     },
+     "SourceField": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon CloudSearch API (2013-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Search domains are stored records: no search instance, index, document or search exists, no DocService or SearchService endpoint is ever returned, and the instance type, partition count and replication limits are never reported. Every other official operation returns UnknownOperationException with HTTP 501, including all index field, expression, suggester, analysis scheme, access policy, scaling, availability and endpoint option APIs, IndexDocuments, BuildSuggesters and ListDomainNames. A domain is Created at once, never Processing and never RequiresIndexDocuments; DomainId is the account ID and the name joined by a slash as AWS reports it. DeleteDomain returns the domain with Deleted true and removes it, so DescribeDomains no longer lists it, whereas AWS keeps it listed for several minutes. CloudSearch has no tagging API, so no tags are stored. DescribeDomains with DomainNames fails for a name that does not exist, with InvalidParameterValue because the official operation models no not-found exception, instead of omitting it. DeleteDomain of an unknown name fails the same way. The limit of 100 domains per Region is local.",
+  "description": "Bounded simulator subset of the official Amazon CloudSearch API (2013-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Search domains, text index fields and uploaded documents are stored records served by a bounded local index. Implemented are CreateDomain, DescribeDomains, DeleteDomain, DefineIndexField, DescribeIndexFields, DeleteIndexField and IndexDocuments, plus the CloudSearch Domain data plane (UploadDocuments and a simple Search) at the endpoints DescribeDomains returns. Every other official operation returns UnknownOperationException with HTTP 501, including expressions, suggesters, analysis schemes, access policies, scaling, availability, endpoint options, BuildSuggesters, tags and ListDomainNames. No search instance exists and the instance type, partition count and replication limits are never reported. Only text index fields are served; IndexFieldName is 3 to 64 characters of a-z, 0-9 and underscore beginning with a letter and not the reserved name score (the 3 character minimum is from the developer guide, the model only states 1). Other field types, dynamic field names and every text option except ReturnEnabled (default true) are refused with ValidationException, so Describe output can always be sent back to DefineIndexField. A domain holds at most 8 index fields, then LimitExceededException; that limit is the simulator's own. DefineIndexField replaces a field of the same name and is pending: State is RequiresIndexDocuments until IndexDocuments deploys it. DeleteIndexField of a deployed field is pending (PendingDeletion true) until IndexDocuments; a field that was never deployed is removed at once and reported with State Active and PendingDeletion false, because nothing is left to deploy. IndexDocuments completes inside the call, so Processing is never reported and FailedToValidate never occurs. It returns the names of the fields whose change it deployed, so a second call returns an empty list; whether AWS lists fields that did not change is unverified. Unknown domains and fields fail with ResourceNotFoundException (HTTP 409). DocService and SearchService are reported only after IndexDocuments, as http://127.0.0.1:PORT/_cloudsearch/REGION/DOMAIN/CREATION/doc and /search, from the numeric loopback socket that accepted the request and never from a client Host header. Unlike AWS, the endpoint carries a scheme and a path because a local port has no host name; a SDK client uses it as its endpoint_url. The path names the Region, the domain and its creation, so an endpoint of a deleted or recreated domain, of another Region, or used for the other purpose is refused. DescribeDomains reports RequiresIndexDocuments true while any field differs from its deployed copy. A deleted domain is returned with Deleted true and no longer listed, whereas AWS keeps it listed for several minutes, and its fields and documents are removed with it. A domain created before this release has no fields and no endpoints. UploadDocuments accepts only application/json: one array of 1 to 64 add and delete operations (a simulator limit), at most 262144 bytes, each field value a string of at most 4096 UTF-8 bytes, each add carrying 1 to 8 deployed text fields, and a domain holds at most 1024 documents; all five limits are the simulator's own, AWS allows 5 MB batches. Ids are 1 to 128 characters of letters, digits and _ / # : = ; ? @ \u0026 -. The version and lang members, arrays, numbers, XML, repeated members and fields that are not deployed are refused with DocumentServiceException (HTTP 400, 413 for an oversize body); a refused batch stores nothing. Data plane requests that are not UploadDocuments or Search, such as Suggest, get HTTP 404 with the SearchException or DocumentServiceException type, a wrong method gets 405, a request with credentials other than the dummy TCSIM ones 403, and one for another Region 400, and a denial 403. Operations apply in order, an add replaces every field of the document, and the response reports the submitted add and delete counts. Documents keep their values when a field leaves the index, but only deployed fields are searched or returned. Search takes its parameters in a GET query string or, as botocore sends it, in a form-encoded POST body of at most 16 KiB, and serves the simple parser for one alphanumeric word (1 to 128 characters) matched case-insensitively against whole words of every deployed text field, a word being a run of Unicode letters and digits. Unlike AWS, whose text fields use the _en_default_ analysis scheme, there is no stemming, stop word removal or synonym handling: heist does not match heists and the matches. Hits are ordered by id, found counts all matches, start is 0 to 1024 and size is 0 to 100 with a default of 10 (the caps are the simulator's own; the default is documented by AWS). return takes _all_fields (default), _no_fields or distinct returnable deployed field names, and fields are returned as lists of strings. Phrases, prefixes, operators, other query parsers, cursor, sort, filters, facets, highlights, expressions, statistics and partial results are refused with SearchException (HTTP 400), and the response carries no status member because no timing is measured. Data plane calls are authorized as cloudsearch:document and cloudsearch:search on the domain ARN before any domain is looked up; every refused call changes nothing.",
   "title": "Amazon CloudSearch (simulator catalog)",
   "version": "2013-01-01"
  },
@@ -362,6 +1180,99 @@
     ]
    }
   },
+  "/#Action=DefineIndexField": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DefineIndexFieldResponse holding the DefineIndexFieldResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "cloudsearchDefineIndexField",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon CloudSearch; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "cloudsearch",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "cloudsearch",
+       "enum": [
+        "cloudsearch"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DefineIndexField",
+        "DomainName": "example",
+        "Version": "2013-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DefineIndexFieldRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DefineIndexFieldResponse"
+        }
+       }
+      },
+      "description": "XML DefineIndexFieldResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DefineIndexField",
+    "tags": [
+     "Amazon CloudSearch"
+    ]
+   }
+  },
   "/#Action=DeleteDomain": {
    "post": {
     "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeleteDomainResponse holding the DeleteDomainResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
@@ -450,6 +1361,100 @@
      }
     },
     "summary": "DeleteDomain",
+    "tags": [
+     "Amazon CloudSearch"
+    ]
+   }
+  },
+  "/#Action=DeleteIndexField": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DeleteIndexFieldResponse holding the DeleteIndexFieldResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "cloudsearchDeleteIndexField",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon CloudSearch; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "cloudsearch",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "cloudsearch",
+       "enum": [
+        "cloudsearch"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DeleteIndexField",
+        "DomainName": "example",
+        "IndexFieldName": "example",
+        "Version": "2013-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DeleteIndexFieldRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteIndexFieldResponse"
+        }
+       }
+      },
+      "description": "XML DeleteIndexFieldResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DeleteIndexField",
     "tags": [
      "Amazon CloudSearch"
     ]
@@ -546,6 +1551,192 @@
      "Amazon CloudSearch"
     ]
    }
+  },
+  "/#Action=DescribeIndexFields": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribeIndexFieldsResponse holding the DescribeIndexFieldsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "cloudsearchDescribeIndexFields",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon CloudSearch; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "cloudsearch",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "cloudsearch",
+       "enum": [
+        "cloudsearch"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribeIndexFields",
+        "DomainName": "example",
+        "Version": "2013-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeIndexFieldsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeIndexFieldsResponse"
+        }
+       }
+      },
+      "description": "XML DescribeIndexFieldsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribeIndexFields",
+    "tags": [
+     "Amazon CloudSearch"
+    ]
+   }
+  },
+  "/#Action=IndexDocuments": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML IndexDocumentsResponse holding the IndexDocumentsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "cloudsearchIndexDocuments",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to Amazon CloudSearch; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "cloudsearch",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "cloudsearch",
+       "enum": [
+        "cloudsearch"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "IndexDocuments",
+        "DomainName": "example",
+        "Version": "2013-01-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/IndexDocumentsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/IndexDocumentsResponse"
+        }
+       }
+      },
+      "description": "XML IndexDocumentsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "IndexDocuments",
+    "tags": [
+     "Amazon CloudSearch"
+    ]
+   }
   }
  },
  "servers": [
@@ -556,7 +1747,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon CloudSearch API (2013-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Search domains are stored records: no search instance, index, document or search exists, no DocService or SearchService endpoint is ever returned, and the instance type, partition count and replication limits are never reported. Every other official operation returns UnknownOperationException with HTTP 501, including all index field, expression, suggester, analysis scheme, access policy, scaling, availability and endpoint option APIs, IndexDocuments, BuildSuggesters and ListDomainNames. A domain is Created at once, never Processing and never RequiresIndexDocuments; DomainId is the account ID and the name joined by a slash as AWS reports it. DeleteDomain returns the domain with Deleted true and removes it, so DescribeDomains no longer lists it, whereas AWS keeps it listed for several minutes. CloudSearch has no tagging API, so no tags are stored. DescribeDomains with DomainNames fails for a name that does not exist, with InvalidParameterValue because the official operation models no not-found exception, instead of omitting it. DeleteDomain of an unknown name fails the same way. The limit of 100 domains per Region is local.",
+   "description": "Bounded simulator subset of the official Amazon CloudSearch API (2013-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Search domains, text index fields and uploaded documents are stored records served by a bounded local index. Implemented are CreateDomain, DescribeDomains, DeleteDomain, DefineIndexField, DescribeIndexFields, DeleteIndexField and IndexDocuments, plus the CloudSearch Domain data plane (UploadDocuments and a simple Search) at the endpoints DescribeDomains returns. Every other official operation returns UnknownOperationException with HTTP 501, including expressions, suggesters, analysis schemes, access policies, scaling, availability, endpoint options, BuildSuggesters, tags and ListDomainNames. No search instance exists and the instance type, partition count and replication limits are never reported. Only text index fields are served; IndexFieldName is 3 to 64 characters of a-z, 0-9 and underscore beginning with a letter and not the reserved name score (the 3 character minimum is from the developer guide, the model only states 1). Other field types, dynamic field names and every text option except ReturnEnabled (default true) are refused with ValidationException, so Describe output can always be sent back to DefineIndexField. A domain holds at most 8 index fields, then LimitExceededException; that limit is the simulator's own. DefineIndexField replaces a field of the same name and is pending: State is RequiresIndexDocuments until IndexDocuments deploys it. DeleteIndexField of a deployed field is pending (PendingDeletion true) until IndexDocuments; a field that was never deployed is removed at once and reported with State Active and PendingDeletion false, because nothing is left to deploy. IndexDocuments completes inside the call, so Processing is never reported and FailedToValidate never occurs. It returns the names of the fields whose change it deployed, so a second call returns an empty list; whether AWS lists fields that did not change is unverified. Unknown domains and fields fail with ResourceNotFoundException (HTTP 409). DocService and SearchService are reported only after IndexDocuments, as http://127.0.0.1:PORT/_cloudsearch/REGION/DOMAIN/CREATION/doc and /search, from the numeric loopback socket that accepted the request and never from a client Host header. Unlike AWS, the endpoint carries a scheme and a path because a local port has no host name; a SDK client uses it as its endpoint_url. The path names the Region, the domain and its creation, so an endpoint of a deleted or recreated domain, of another Region, or used for the other purpose is refused. DescribeDomains reports RequiresIndexDocuments true while any field differs from its deployed copy. A deleted domain is returned with Deleted true and no longer listed, whereas AWS keeps it listed for several minutes, and its fields and documents are removed with it. A domain created before this release has no fields and no endpoints. UploadDocuments accepts only application/json: one array of 1 to 64 add and delete operations (a simulator limit), at most 262144 bytes, each field value a string of at most 4096 UTF-8 bytes, each add carrying 1 to 8 deployed text fields, and a domain holds at most 1024 documents; all five limits are the simulator's own, AWS allows 5 MB batches. Ids are 1 to 128 characters of letters, digits and _ / # : = ; ? @ \u0026 -. The version and lang members, arrays, numbers, XML, repeated members and fields that are not deployed are refused with DocumentServiceException (HTTP 400, 413 for an oversize body); a refused batch stores nothing. Data plane requests that are not UploadDocuments or Search, such as Suggest, get HTTP 404 with the SearchException or DocumentServiceException type, a wrong method gets 405, a request with credentials other than the dummy TCSIM ones 403, and one for another Region 400, and a denial 403. Operations apply in order, an add replaces every field of the document, and the response reports the submitted add and delete counts. Documents keep their values when a field leaves the index, but only deployed fields are searched or returned. Search takes its parameters in a GET query string or, as botocore sends it, in a form-encoded POST body of at most 16 KiB, and serves the simple parser for one alphanumeric word (1 to 128 characters) matched case-insensitively against whole words of every deployed text field, a word being a run of Unicode letters and digits. Unlike AWS, whose text fields use the _en_default_ analysis scheme, there is no stemming, stop word removal or synonym handling: heist does not match heists and the matches. Hits are ordered by id, found counts all matches, start is 0 to 1024 and size is 0 to 100 with a default of 10 (the caps are the simulator's own; the default is documented by AWS). return takes _all_fields (default), _no_fields or distinct returnable deployed field names, and fields are returned as lists of strings. Phrases, prefixes, operators, other query parsers, cursor, sort, filters, facets, highlights, expressions, statistics and partial results are refused with SearchException (HTTP 400), and the response carries no status member because no timing is measured. Data plane calls are authorized as cloudsearch:document and cloudsearch:search on the domain ARN before any domain is looked up; every refused call changes nothing.",
    "name": "Amazon CloudSearch"
   }
  ],

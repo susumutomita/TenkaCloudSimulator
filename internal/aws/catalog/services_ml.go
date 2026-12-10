@@ -650,6 +650,14 @@ var sageMaker = &Service{
 			ARN:       "arn:{partition}:sagemaker:{region}:{account}:code-repository/{name}",
 			ARNMember: "CodeRepositoryArn", NameMember: "CodeRepositoryName", Unique: true, Limit: 100,
 			Generate: map[string]any{"CreationTime": "$now", "LastModifiedTime": "$now"}},
+		{Kind: "project", Shape: "DescribeProjectOutput", Summary: "ProjectSummary", ID: "alnum:12:p-",
+			ARN:       "arn:{partition}:sagemaker:{region}:{account}:project/{name}",
+			ARNMember: "ProjectArn", NameMember: "ProjectName", IDMember: "ProjectId", Unique: true, Limit: 500,
+			Generate: map[string]any{"ProjectStatus": "CreateCompleted", "CreationTime": "$now", "LastModifiedTime": "$now"}},
+		{Kind: "domain", Shape: "DescribeDomainResponse", Summary: "DomainDetails", ID: "alnum:12:d-",
+			ARN:       "arn:{partition}:sagemaker:{region}:{account}:domain/{id}",
+			ARNMember: "DomainArn", NameMember: "DomainName", IDMember: "DomainId", Limit: 10,
+			Generate: map[string]any{"Status": "InService", "AppNetworkAccessType": "PublicInternetOnly", "TagPropagation": "DISABLED", "CreationTime": "$now", "LastModifiedTime": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateHumanTaskUi", Kind: Create, Resource: "humanTaskUi", Check: humanTaskTemplate},
@@ -675,6 +683,18 @@ var sageMaker = &Service{
 		{Name: "DescribeCodeRepository", Kind: Read, Resource: "codeRepository", Lookup: "CodeRepositoryName"},
 		{Name: "ListCodeRepositories", Kind: List, Resource: "codeRepository"},
 		{Name: "DeleteCodeRepository", Kind: Delete, Resource: "codeRepository", Lookup: "CodeRepositoryName"},
+		{Name: "CreateProject", Kind: Create, Resource: "project", Check: sageMakerProject},
+		{Name: "DescribeProject", Kind: Read, Resource: "project", Lookup: "ProjectName", By: "name"},
+		{Name: "ListProjects", Kind: List, Resource: "project", ListRequiresWildcard: true, Accept: []string{"SortBy", "SortOrder"}, Check: sageMakerProjectList},
+		{Name: "UpdateProject", Kind: Update, Resource: "project", Lookup: "ProjectName", By: "name", Hide: []string{"Tags", "ServiceCatalogProvisioningUpdateDetails", "TemplateProvidersToUpdate"}, Fields: []string{"ProjectDescription"}, Touch: []string{"LastModifiedTime"}, Check: sageMakerProjectUpdate},
+		{Name: "DeleteProject", Kind: Delete, Resource: "project", Lookup: "ProjectName", By: "name"},
+		{Name: "CreateDomain", Kind: Create, Resource: "domain", Check: sageMakerDomain},
+		{Name: "DescribeDomain", Kind: Read, Resource: "domain", Lookup: "DomainId", By: "id"},
+		{Name: "ListDomains", Kind: List, Resource: "domain", ListRequiresWildcard: true, DefaultPage: 10},
+		{Name: "UpdateDomain", Kind: Update, Resource: "domain", Lookup: "DomainId", By: "id", Hide: []string{"DomainSettingsForUpdate", "DefaultSpaceSettings"}, Touch: []string{"LastModifiedTime"}, Check: sageMakerDomain,
+			Merged: sageMakerDomainConnection, CheckReplacement: sageMakerDomainVPC,
+			Fields: []string{"DefaultUserSettings", "SubnetIds", "AppNetworkAccessType", "AppSecurityGroupManagement", "VpcId", "TagPropagation"}},
+		{Name: "DeleteDomain", Kind: Delete, Resource: "domain", Lookup: "DomainId", By: "id", Accept: []string{"RetentionPolicy"}},
 		{Name: "AddTags", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
@@ -683,7 +703,9 @@ var sageMaker = &Service{
 		"Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url.",
 		"Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged.",
 		"List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400.",
-		"Training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, Studio domains and apps, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
+		"Projects are stored metadata with ProjectStatus CreateCompleted: no AWS Service Catalog product or template provider is provisioned, so ServiceCatalogProvisioningDetails, ServiceCatalogProvisioningUpdateDetails, TemplateProviders, TemplateProvidersToUpdate and Tags on UpdateProject are refused with ValidationException (tags change through AddTags and DeleteTags), and no ServiceCatalogProvisionedProductDetails, TemplateProviderDetails, CreatedBy or LastModifiedBy is returned. ProjectId is p- and 12 lowercase letters or digits. A duplicate name returns ConflictException, which CreateProject does not model, and a missing project returns ResourceNotFoundException with HTTP 400. At most 500 projects per Region, as the SageMaker endpoints and quotas page lists (not read by the author; taken from review), returns ResourceLimitExceeded beyond it. A project is found by ProjectName only, never by its ID or ARN, and the ARN keeps the name's case (SageMaker's own ARN casing was not verified).",
+		"Domains hold identity and connection metadata only, with Status InService: DomainName, AuthMode IAM, VpcId, SubnetIds, AppNetworkAccessType, AppSecurityGroupManagement and DefaultUserSettings ExecutionRole and SecurityGroups. The VPC, subnets, security groups, role and ARNs are not checked against Amazon EC2 or IAM, and no Amazon EFS volume, Studio application, user profile, space or Url exists, so none is returned. AuthMode SSO (no IAM Identity Center), DomainSettings, DomainSettingsForUpdate, DefaultSpaceSettings, KmsKeyId, HomeEfsFileSystemKmsKeyId, TagPropagation ENABLED and every other DefaultUserSettings member are refused with ValidationException. UpdateDomain replaces each supplied member, applies at once and does not merge settings; DeleteDomain accepts RetentionPolicy because no file system exists and removes the domain. A domain name need not be unique; DomainId is d- and 12 lowercase letters or digits and is the only way to find a domain; a missing domain returns ResourceNotFound with HTTP 400; at most 10 domains per Region returns ResourceLimitExceeded beyond it (the quotas page also lists 2 in some Regions, which the simulator does not apply). AppNetworkAccessType defaults to PublicInternetOnly and TagPropagation to DISABLED, and AppNetworkAccessType VpcOnly needs VpcId and SubnetIds at creation and after every update. VpcId and SubnetIds are otherwise optional, which is the simulator's choice: the pinned model states that only for PublicInternetOnly domains created from SageMaker Unified Studio, and whether other domains need them is not verified. UpdateDomain may add a VpcId to a domain that has none and never changes an existing one. The pinned UpdateDomain text does not say how DefaultUserSettings merges, so a supplied DefaultUserSettings replaces the stored one and SecurityGroups not sent again are dropped.",
+		"ListProjects and ListDomains return pages in creation order with the simulator's NextToken; the project list filters (NameContains, CreationTimeAfter, CreationTimeBefore) are refused, and SortBy and SortOrder are accepted only at their defaults (CreationTime, Ascending). The ListDomains default page size is 10, as the pinned model documents; it equals the domain limit, so one page holds every domain the simulator accepts. CreatePresignedDomainUrl, user profiles, spaces, apps, training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -733,6 +755,87 @@ func lifecycleScripts(input map[string]any) error {
 				return Failure("ValidationException", hook+" Content must be a base64-encoded script.")
 			}
 		}
+	}
+	return nil
+}
+
+// sageMakerProject refuses provisioning members: no AWS Service Catalog
+// product or template is provisioned, so a project holds metadata only.
+func sageMakerProject(input map[string]any) error {
+	if err := refuseMembers(input, "ValidationException", "the simulator provisions no AWS Service Catalog product or template provider.",
+		"ServiceCatalogProvisioningDetails", "ServiceCatalogProvisioningUpdateDetails", "TemplateProviders", "TemplateProvidersToUpdate"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// sageMakerProjectUpdate also refuses Tags: the official update needs tag
+// update constraints from Service Catalog, so tags change through AddTags
+// and DeleteTags only.
+func sageMakerProjectUpdate(input map[string]any) error {
+	if err := sageMakerProject(input); err != nil {
+		return err
+	}
+	return refuseMembers(input, "ValidationException", "change tags with AddTags and DeleteTags.", "Tags")
+}
+
+// sageMakerDomain keeps a domain to identity and connection metadata. The
+// members refused here would configure Studio applications, storage
+// encryption or tag propagation that nothing in the simulator performs.
+func sageMakerDomain(input map[string]any) error {
+	if mode, supplied := input["AuthMode"]; supplied && mode != "IAM" {
+		return Failure("ValidationException", "AuthMode SSO is not supported: the simulator has no IAM Identity Center.")
+	}
+	if err := refuseMembers(input, "ValidationException", "the simulator runs no Studio application and creates no Amazon EFS or encryption.",
+		"DomainSettings", "DomainSettingsForUpdate", "DefaultSpaceSettings", "KmsKeyId", "HomeEfsFileSystemKmsKeyId"); err != nil {
+		return err
+	}
+	if value, supplied := input["TagPropagation"]; supplied && value != "DISABLED" {
+		return Failure("ValidationException", "TagPropagation ENABLED is not supported: no resource is created in the domain.")
+	}
+	if input["AppNetworkAccessType"] == "VpcOnly" && (input["VpcId"] == nil || input["SubnetIds"] == nil) {
+		if _, update := input["DomainId"]; !update {
+			return Failure("ValidationException", "AppNetworkAccessType VpcOnly needs VpcId and SubnetIds.")
+		}
+	}
+	settings, _ := input["DefaultUserSettings"].(map[string]any)
+	for member := range settings {
+		if member != "ExecutionRole" && member != "SecurityGroups" {
+			return Failure("ValidationException", "DefaultUserSettings."+member+" is not supported: only ExecutionRole and SecurityGroups are stored.")
+		}
+	}
+	return nil
+}
+
+// sageMakerProjectList accepts only the documented defaults of the sort
+// members: the list is always in creation order, ascending.
+func sageMakerProjectList(input map[string]any) error {
+	if by, ok := input["SortBy"]; ok && by != "CreationTime" {
+		return Failure("ValidationException", "SortBy Name is not supported: projects are listed by CreationTime.")
+	}
+	if order, ok := input["SortOrder"]; ok && order != "Ascending" {
+		return Failure("ValidationException", "SortOrder Descending is not supported: projects are listed in Ascending order.")
+	}
+	return nil
+}
+
+// sageMakerDomainConnection requires the VPC settings that VpcOnly relies on,
+// both when a domain is created and after an update.
+func sageMakerDomainConnection(document, _ map[string]any) error {
+	if document["AppNetworkAccessType"] != "VpcOnly" {
+		return nil
+	}
+	if document["VpcId"] == nil || document["SubnetIds"] == nil {
+		return Failure("ValidationException", "AppNetworkAccessType VpcOnly needs VpcId and SubnetIds.")
+	}
+	return nil
+}
+
+// sageMakerDomainVPC lets UpdateDomain add a VpcId to a domain created
+// without VPC settings, and never change one that is already set.
+func sageMakerDomainVPC(previous, next map[string]any) error {
+	if previous["VpcId"] != nil && previous["VpcId"] != next["VpcId"] {
+		return Failure("ValidationException", "VpcId can only be added to a domain created without VPC settings.")
 	}
 	return nil
 }

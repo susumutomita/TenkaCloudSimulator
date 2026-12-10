@@ -109,6 +109,9 @@ type Op struct {
 	// CheckDelete validates the authorized row's matching generation and can
 	// read related rows in the same delete transaction.
 	CheckDelete func(querier, row) error
+	// CheckInUse refuses deleting a row that live rows of the service still
+	// use. It runs in the delete transaction with the request's engine clock.
+	CheckInUse func(*request, querier, row) error
 	// Total names a numeric output member that reports how many resources
 	// match the list request, across all pages.
 	Total string
@@ -119,6 +122,16 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
+	// Hide lists update members the operation always refuses, so the
+	// published edit form does not offer them; Check still refuses them.
+	Hide []string
+	// By restricts the lookup to the stored "name" or "id" only, for an
+	// operation whose official lookup member is exactly that one value.
+	By string
+	// DefaultPage is the page size of a list request that sends no limit
+	// member, for an operation whose official documentation states a default
+	// below the catalog's own 100.
+	DefaultPage int
 	// Match lists input members that, when supplied, must equal the stored
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).

@@ -134,6 +134,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "cloudsearch" {
+			if _, err := db.Exec(cloudSearchSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "firehose" {
 			if _, err := db.Exec(firehoseSchema); err != nil {
 				return nil, err
@@ -190,6 +195,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "signer" {
 			if _, err := db.Exec(signerSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "apprunner" {
+			if _, err := db.Exec(appRunnerSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -528,7 +538,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -620,6 +630,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	}
 	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()
+	if err == nil && q.useErr != nil {
+		err = q.useErr
+	}
 	if err != nil {
 		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {
 			return

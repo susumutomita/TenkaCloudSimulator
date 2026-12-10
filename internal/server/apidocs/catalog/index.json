@@ -79,7 +79,7 @@
  {
   "model": "apprunner",
   "official": 37,
-  "operations": 18,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS App Runner"
  },
@@ -261,7 +261,7 @@
  {
   "model": "cloudsearch",
   "official": 26,
-  "operations": 3,
+  "operations": 7,
   "protocol": "query",
   "title": "Amazon CloudSearch"
  },
@@ -618,7 +618,7 @@
  {
   "model": "imagebuilder",
   "official": 77,
-  "operations": 13,
+  "operations": 38,
   "protocol": "rest-json",
   "title": "EC2 Image Builder"
  },
@@ -1059,7 +1059,7 @@
  {
   "model": "sagemaker",
   "official": 373,
-  "operations": 25,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon SageMaker"
  },

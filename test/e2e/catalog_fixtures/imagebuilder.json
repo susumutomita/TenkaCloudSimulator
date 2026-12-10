@@ -168,12 +168,255 @@
    }
   },
   {
+   "op": "create_component",
+   "args": {
+    "name": "fixture-web",
+    "semanticVersion": "1.0.0",
+    "platform": "Linux",
+    "data": "name: fixture\nschemaVersion: 1.0\nphases:\n  - name: build\n    steps:\n      - name: hello\n        action: ExecuteBash\n        inputs:\n          commands:\n            - echo hello\n",
+    "description": "web",
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "component": "componentBuildVersionArn"
+   }
+  },
+  {
+   "op": "get_component",
+   "args": {
+    "componentBuildVersionArn": "${component}"
+   },
+   "expect": {
+    "component.type": "BUILD",
+    "component.platform": "Linux",
+    "component.version": "1.0.0",
+    "component.state.status": "ACTIVE",
+    "component.tags.team": "a"
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {},
+   "expect": {
+    "componentVersionList#count": 1
+   }
+  },
+  {
+   "op": "list_component_build_versions",
+   "args": {
+    "componentVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:component/fixture-web/1.0.0"
+   },
+   "expect": {
+    "componentSummaryList#count": 1
+   }
+  },
+  {
+   "op": "create_component",
+   "args": {
+    "name": "fixture-web",
+    "semanticVersion": "1.0.0",
+    "platform": "Linux",
+    "data": "name: fixture\nschemaVersion: 1.0\nphases:\n  - name: build\n    steps:\n      - name: hello\n        action: ExecuteBash\n        inputs:\n          commands:\n            - echo hello\n"
+   },
+   "error": "ResourceInUseException"
+  },
+  {
+   "op": "create_image_recipe",
+   "args": {
+    "name": "fixture-recipe",
+    "semanticVersion": "1.0.0",
+    "parentImage": "ami-0123456789abcdef0",
+    "components": [
+     {
+      "componentArn": "${component}"
+     }
+    ]
+   },
+   "save": {
+    "recipe": "imageRecipeArn"
+   }
+  },
+  {
+   "op": "get_image_recipe",
+   "args": {
+    "imageRecipeArn": "${recipe}"
+   },
+   "expect": {
+    "imageRecipe.platform": "Linux",
+    "imageRecipe.version": "1.0.0"
+   }
+  },
+  {
+   "op": "list_image_recipes",
+   "args": {},
+   "expect": {
+    "imageRecipeSummaryList#count": 1
+   }
+  },
+  {
+   "op": "delete_component",
+   "args": {
+    "componentBuildVersionArn": "${component}"
+   },
+   "error": "ResourceDependencyException"
+  },
+  {
+   "op": "create_infrastructure_configuration",
+   "args": {
+    "name": "fixture-infra",
+    "instanceProfileName": "fixture-profile"
+   },
+   "save": {
+    "infra": "infrastructureConfigurationArn"
+   }
+  },
+  {
+   "op": "get_infrastructure_configuration",
+   "args": {
+    "infrastructureConfigurationArn": "${infra}"
+   },
+   "expect": {
+    "infrastructureConfiguration.instanceProfileName": "fixture-profile"
+   }
+  },
+  {
+   "op": "list_infrastructure_configurations",
+   "args": {},
+   "expect": {
+    "infrastructureConfigurationSummaryList#count": 1
+   }
+  },
+  {
+   "op": "create_image_pipeline",
+   "args": {
+    "name": "fixture-pipeline",
+    "imageRecipeArn": "${recipe}",
+    "infrastructureConfigurationArn": "${infra}",
+    "distributionConfigurationArn": "${dist}"
+   },
+   "save": {
+    "pipeline": "imagePipelineArn"
+   }
+  },
+  {
+   "op": "create_image_pipeline",
+   "args": {
+    "name": "fixture-scheduled",
+    "imageRecipeArn": "${recipe}",
+    "infrastructureConfigurationArn": "${infra}",
+    "schedule": {
+     "scheduleExpression": "cron(0 0 * * ? *)"
+    }
+   },
+   "error": "InvalidRequestException"
+  },
+  {
+   "op": "get_image_pipeline",
+   "args": {
+    "imagePipelineArn": "${pipeline}"
+   },
+   "expect": {
+    "imagePipeline.platform": "Linux",
+    "imagePipeline.status": "ENABLED",
+    "imagePipeline.imageRecipeArn": "${recipe}"
+   }
+  },
+  {
+   "op": "list_image_pipelines",
+   "args": {},
+   "expect": {
+    "imagePipelineList#count": 1
+   }
+  },
+  {
+   "op": "delete_distribution_configuration",
+   "args": {
+    "distributionConfigurationArn": "${dist}"
+   },
+   "error": "ResourceDependencyException"
+  },
+  {
+   "op": "start_image_pipeline_execution",
+   "args": {
+    "imagePipelineArn": "${pipeline}"
+   },
+   "save": {
+    "image": "imageBuildVersionArn"
+   }
+  },
+  {
+   "op": "get_image",
+   "args": {
+    "imageBuildVersionArn": "${image}"
+   },
+   "expect": {
+    "image.name": "fixture-recipe",
+    "image.sourcePipelineName": "fixture-pipeline"
+   }
+  },
+  {
+   "op": "list_image_pipeline_images",
+   "args": {
+    "imagePipelineArn": "${pipeline}"
+   },
+   "expect": {
+    "imageSummaryList#count": 1
+   }
+  },
+  {
+   "op": "list_images",
+   "args": {},
+   "expect": {
+    "imageVersionList#count": 1
+   }
+  },
+  {
+   "op": "list_image_build_versions",
+   "args": {
+    "imageVersionArn": "arn:aws:imagebuilder:us-east-1:000000000000:image/fixture-recipe/1.0.0"
+   },
+   "expect": {
+    "imageSummaryList#count": 1
+   }
+  },
+  {
    "op": "create_image",
    "args": {
-    "infrastructureConfigurationArn": "arn:aws:imagebuilder:us-east-1:000000000000:infrastructure-configuration/fixture"
+    "imageRecipeArn": "${recipe}",
+    "infrastructureConfigurationArn": "${infra}"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "save": {
+    "cancelled": "imageBuildVersionArn"
+   }
+  },
+  {
+   "op": "cancel_image_creation",
+   "args": {
+    "imageBuildVersionArn": "${cancelled}"
+   },
+   "expect": {
+    "imageBuildVersionArn": "${cancelled}"
+   }
+  },
+  {
+   "op": "get_image",
+   "args": {
+    "imageBuildVersionArn": "${cancelled}"
+   },
+   "expect": {
+    "image.state.status": "CANCELLED"
+   }
+  },
+  {
+   "op": "delete_image",
+   "args": {
+    "imageBuildVersionArn": "${cancelled}"
+   },
+   "expect": {
+    "imageBuildVersionArn": "${cancelled}"
+   }
   },
   {
    "op": "get_lifecycle_policy",
@@ -189,6 +432,20 @@
    "args": {},
    "expect": {
     "lifecyclePolicySummaryList#count": 0
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {},
+   "expect": {
+    "componentVersionList#count": 0
+   }
+  },
+  {
+   "op": "list_images",
+   "args": {},
+   "expect": {
+    "imageVersionList#count": 0
    }
   }
  ],
@@ -210,9 +467,91 @@
    "expect": {
     "lifecyclePolicy.status": "DISABLED"
    }
+  },
+  {
+   "op": "get_component",
+   "args": {
+    "componentBuildVersionArn": "${component}"
+   },
+   "expect": {
+    "component.name": "fixture-web"
+   }
+  },
+  {
+   "op": "get_image",
+   "args": {
+    "imageBuildVersionArn": "${image}"
+   },
+   "expect": {
+    "image.name": "fixture-recipe"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "get_image",
+   "args": {
+    "imageBuildVersionArn": "${image}"
+   },
+   "until": {
+    "image.state.status": "AVAILABLE"
+   },
+   "expect": {
+    "image.state.status": "AVAILABLE"
+   }
+  },
+  {
+   "op": "delete_image",
+   "args": {
+    "imageBuildVersionArn": "${image}"
+   },
+   "expect": {
+    "imageBuildVersionArn": "${image}"
+   }
+  },
+  {
+   "op": "delete_image_pipeline",
+   "args": {
+    "imagePipelineArn": "${pipeline}"
+   },
+   "expect": {
+    "imagePipelineArn": "${pipeline}"
+   }
+  },
+  {
+   "op": "delete_image_recipe",
+   "args": {
+    "imageRecipeArn": "${recipe}"
+   },
+   "expect": {
+    "imageRecipeArn": "${recipe}"
+   }
+  },
+  {
+   "op": "delete_component",
+   "args": {
+    "componentBuildVersionArn": "${component}"
+   },
+   "expect": {
+    "componentBuildVersionArn": "${component}"
+   }
+  },
+  {
+   "op": "delete_infrastructure_configuration",
+   "args": {
+    "infrastructureConfigurationArn": "${infra}"
+   },
+   "expect": {
+    "infrastructureConfigurationArn": "${infra}"
+   }
+  },
+  {
+   "op": "list_images",
+   "args": {},
+   "expect": {
+    "imageVersionList#count": 0
+   }
+  },
   {
    "op": "delete_distribution_configuration",
    "args": {

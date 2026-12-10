@@ -40,3 +40,16 @@ export function tagText(item) {
 export function countLabel(page) {
   return page.total + (page.complete ? '' : '+');
 }
+
+// Page tokens of the panel: tokens[i] is the NextToken that fetches page i,
+// so the first page has none. pageToken is the token to send for a page, and
+// pageTokens keeps the tokens up to the page just shown and stores the token
+// that page returned at index + 1, where Next reads it.
+export function pageToken(tokens, index) {
+  return index > 0 && typeof tokens[index] === 'string' ? tokens[index] : '';
+}
+
+export function pageTokens(tokens, index, next) {
+  const kept = ['', ...tokens.slice(1, index + 1)];
+  return next ? [...kept, next] : kept;
+}

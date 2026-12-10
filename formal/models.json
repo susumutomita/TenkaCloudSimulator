@@ -52795,6 +52795,502 @@
           "expect_invariant": "VersionFamilyStable"
         }
       ]
+    },
+    {
+      "id": "AppRunnerServiceLifecycle",
+      "model": "formal/AppRunnerServiceLifecycle.tla",
+      "config": "formal/AppRunnerServiceLifecycle.cfg",
+      "bounds": "One App Runner service with its creation operation, a same-named peer service in another Region with up to two further operations, five operations from every status, a clock of four ticks with a one-tick operation window, and one configuration the service may use.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "DeleteIsFinal",
+        "DocumentedTransitions",
+        "WindowRespected",
+        "ConfigInUseProtected",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "source_scope": [
+        "internal/aws/catalog/apprunner_service.go",
+        "internal/aws/catalog/apprunner_service_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/apprunner.json",
+        "test/e2e/catalog_fixtures/apprunner.json",
+        "test/e2e/apprunner_service.py",
+        "formal/AppRunnerServiceLifecycle.tla",
+        "formal/AppRunnerServiceLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptUnknownOperation",
+          "edits": [
+            {
+              "old": "Operations == {\"pause\",\"resume\",\"update\",\"deploy\",\"delete\"}",
+              "new": "Operations == {\"pause\",\"resume\",\"update\",\"deploy\",\"delete\",\"freeze\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitRefusedOperation",
+          "edits": [
+            {
+              "old": "ops' = IF ok THEN Append(ops, [type |-> k, start |-> clock]) ELSE ops",
+              "new": "ops' = Append(ops, [type |-> k, start |-> clock])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteTwice",
+          "edits": [
+            {
+              "old": "[] k = \"delete\" -> s \\in {\"RUNNING\",\"PAUSED\"}",
+              "new": "[] k = \"delete\" -> s \\in {\"RUNNING\",\"PAUSED\",\"DELETED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsFinal"
+        },
+        {
+          "id": "ResumeRunningService",
+          "edits": [
+            {
+              "old": "[] k = \"resume\" -> s = \"PAUSED\"",
+              "new": "[] k = \"resume\" -> s \\in {\"PAUSED\",\"RUNNING\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocumentedTransitions"
+        },
+        {
+          "id": "InstantOperation",
+          "edits": [
+            {
+              "old": "Window == 1",
+              "new": "Window == 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WindowRespected"
+        },
+        {
+          "id": "DeleteConfigInUse",
+          "edits": [
+            {
+              "old": "inUse == usesCfg /\\ Status(ops,clock) # \"DELETED\"",
+              "new": "inUse == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigInUseProtected"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,usesCfg,cfgGone,peer>>",
+              "new": "/\\ UNCHANGED <<clock,usesCfg,cfgGone>> /\\ peer' = Append(peer, [type |-> \"update\", start |-> clock])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
+    },
+    {
+      "id": "SageMakerStudio",
+      "model": "formal/SageMakerStudio.tla",
+      "config": "formal/SageMakerStudio.cfg",
+      "bounds": "Two Regions, two project names where one equals the first generated project ID, at most four created projects, an authorization decision, a request with or without provisioning members, create, delete and list.",
+      "properties": [
+        "TypeOK",
+        "UniqueName",
+        "UniqueId",
+        "NothingProvisioned",
+        "FailedWriteFrame",
+        "DeleteIsScoped",
+        "RegionIsolation",
+        "DeniedListDisclosesNothing"
+      ],
+      "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/sagemaker_studio_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/sagemaker.json",
+        "formal/SageMakerStudio.tla",
+        "formal/SageMakerStudio.cfg",
+        "test/e2e/catalog_fixtures/sagemaker.json",
+        "test/e2e/sagemaker_studio.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == TRUE /\\ supported /\\ ~found /\\ nextId<4",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CreateDuplicateName",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == allowed /\\ supported /\\ nextId<4",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueName"
+        },
+        {
+          "id": "AcceptProvisioning",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == allowed /\\ TRUE /\\ ~found /\\ nextId<4",
+              "count": 1
+            },
+            {
+              "old": "provisioned|->FALSE",
+              "new": "provisioned|->~supported",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingProvisioned"
+        },
+        {
+          "id": "ReuseProjectId",
+          "edits": [
+            {
+              "old": "nextId'=IF ok THEN nextId+1 ELSE nextId",
+              "new": "nextId'=nextId",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueId"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "gone == {x \\in rows : x.region=r /\\ x.name=n}",
+              "new": "gone == {x \\in rows : x.name=n}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsScoped"
+        },
+        {
+          "id": "ListAcrossRegions",
+          "edits": [
+            {
+              "old": "IF allowed THEN {x \\in rows : x.region=r} ELSE {}",
+              "new": "IF allowed THEN rows ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "ListWhenDenied",
+          "edits": [
+            {
+              "old": "IF allowed THEN {x \\in rows : x.region=r} ELSE {}",
+              "new": "{x \\in rows : x.region=r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedListDisclosesNothing"
+        },
+        {
+          "id": "DeleteByIdOrName",
+          "edits": [
+            {
+              "old": "gone == {x \\in rows : x.region=r /\\ x.name=n}",
+              "new": "gone == {x \\in rows : x.region=r /\\ (x.name=n \\/ x.id=n)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsScoped"
+        }
+      ]
+    },
+    {
+      "id": "ImageBuilderLifecycle",
+      "model": "formal/ImageBuilderLifecycle.tla",
+      "config": "formal/ImageBuilderLifecycle.cfg",
+      "bounds": "One image built from a recipe, an image of another Region addressed by its own requests, a clock of eight ticks, tests enabled or disabled, and read, cancel and delete at any point.",
+      "properties": [
+        "TypeOK",
+        "PeerFrame",
+        "StatusMonotone",
+        "CancelledIsFinal",
+        "AvailableIsFinal",
+        "DeleteNeedsTerminal",
+        "TestsOffNeverTesting"
+      ],
+      "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/imagebuilder_build.go",
+        "internal/aws/catalog/imagebuilder_image.go",
+        "internal/aws/catalog/imagebuilder_build_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/imagebuilder.json",
+        "formal/ImageBuilderLifecycle.tla",
+        "formal/ImageBuilderLifecycle.cfg",
+        "test/e2e/catalog_fixtures/imagebuilder.json",
+        "test/e2e/imagebuilder_build.py"
+      ],
+      "mutants": [
+        {
+          "id": "TickBeyondBound",
+          "edits": [
+            {
+              "old": "clock < MaxClock",
+              "new": "clock < MaxClock + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "RestartLifecycleOnTick",
+          "edits": [
+            {
+              "old": "/\\ clock'=clock+1",
+              "new": "/\\ clock'=IF clock = 3 THEN 0 ELSE clock+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMonotone"
+        },
+        {
+          "id": "ForgetCancellation",
+          "edits": [
+            {
+              "old": "Name == IF cancelled THEN",
+              "new": "Name == IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelledIsFinal"
+        },
+        {
+          "id": "CancelFinishedImage",
+          "edits": [
+            {
+              "old": "/\\ ~deleted /\\ ~Terminal /\\ cancelled'=TRUE",
+              "new": "/\\ ~deleted /\\ cancelled'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableIsFinal"
+        },
+        {
+          "id": "DeleteRunningImage",
+          "edits": [
+            {
+              "old": "/\\ ~deleted /\\ Terminal /\\ deleted'=TRUE",
+              "new": "/\\ ~deleted /\\ deleted'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteNeedsTerminal"
+        },
+        {
+          "id": "TestAlthoughDisabled",
+          "edits": [
+            {
+              "old": "Stages == IF testsOn",
+              "new": "Stages == IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TestsOffNeverTesting"
+        },
+        {
+          "id": "CancelTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ ~deleted /\\ ~Terminal /\\ cancelled'=TRUE /\\ selfCancelAsked'=TRUE\n          /\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,selfDeleteAsked,peerCancelled,peerDeleted,peerCancelAsked,peerDeleteAsked>>",
+              "new": "/\\ ~deleted /\\ ~Terminal /\\ cancelled'=TRUE /\\ selfCancelAsked'=TRUE /\\ peerCancelled'=TRUE\n          /\\ UNCHANGED <<clock,testsOn,deleted,delRank,seen,sawTesting,selfDeleteAsked,peerDeleted,peerCancelAsked,peerDeleteAsked>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "PeerDeleteTouchesImage",
+          "edits": [
+            {
+              "old": "/\\ ~peerDeleted /\\ peerDeleted'=TRUE /\\ peerDeleteAsked'=TRUE\n              /\\ UNCHANGED <<clock,testsOn,cancelled,deleted,",
+              "new": "/\\ ~peerDeleted /\\ peerDeleted'=TRUE /\\ peerDeleteAsked'=TRUE /\\ deleted'=TRUE\n              /\\ UNCHANGED <<clock,testsOn,cancelled,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
+    },
+    {
+      "id": "CloudSearchIndex",
+      "model": "formal/CloudSearchIndex.tla",
+      "config": "formal/CloudSearchIndex.cfg",
+      "bounds": "One domain with two index fields, two documents, two creations of the domain, a stale or current endpoint, an allow or deny decision, a validation outcome and a capacity outcome, configure, index, upload, delete and search.",
+      "properties": [
+        "TypeOK",
+        "DeployOnlyByIndex",
+        "RefusedUploadChangesNothing",
+        "AdmittedUpload",
+        "SearchSeesDeployedOnly",
+        "StaleEndpointRefused",
+        "RecreatedDomainEmpty"
+      ],
+      "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/cloudsearch.go",
+        "internal/aws/catalog/cloudsearch_domain.go",
+        "internal/aws/catalog/cloudsearch_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/cloudsearch.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/cloudsearch.json",
+        "test/e2e/cloudsearch_documents.py",
+        "tools/console/src/cloudsearch-domain.jsx",
+        "tools/console/src/cloudsearch-domain.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeployOnDefine",
+          "edits": [
+            {
+              "old": "Define(f) == /\\ pend'=pend \\cup {f}\n             /\\ last'=[Idle EXCEPT !.kind=\"config\", !.prevDep=dep]\n             /\\ UNCHANGED <<dep,indexed,docs,cur,shown>>",
+              "new": "Define(f) == /\\ pend'=pend \\cup {f} /\\ dep'=dep \\cup {f}\n             /\\ last'=[Idle EXCEPT !.kind=\"config\", !.prevDep=dep]\n             /\\ UNCHANGED <<indexed,docs,cur,shown>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployOnlyByIndex"
+        },
+        {
+          "id": "StorePartialBatch",
+          "edits": [
+            {
+              "old": "docs'=IF ok THEN docs \\cup {d} ELSE docs",
+              "new": "docs'=docs \\cup {d}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedUploadChangesNothing"
+        },
+        {
+          "id": "DeleteWhenRefused",
+          "edits": [
+            {
+              "old": "docs'=IF ok THEN docs \\ {d} ELSE docs",
+              "new": "docs'=docs \\ {d}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedUploadChangesNothing"
+        },
+        {
+          "id": "AcceptStaleGeneration",
+          "edits": [
+            {
+              "old": "within /\\ gen=cur /\\ indexed",
+              "new": "within /\\ indexed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedUpload"
+        },
+        {
+          "id": "AcceptUndeployedField",
+          "edits": [
+            {
+              "old": "within /\\ gen=cur /\\ indexed /\\ FieldOf(d) \\in dep",
+              "new": "within /\\ gen=cur /\\ indexed /\\ FieldOf(d) \\in pend",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedUpload"
+        },
+        {
+          "id": "IgnoreDeniedUpload",
+          "edits": [
+            {
+              "old": "ok == auth /\\ valid",
+              "new": "ok == TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedUpload"
+        },
+        {
+          "id": "SearchPendingFields",
+          "edits": [
+            {
+              "old": "IF ok THEN {d \\in docs : FieldOf(d) \\in dep}",
+              "new": "IF ok THEN {d \\in docs : FieldOf(d) \\in pend}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SearchSeesDeployedOnly"
+        },
+        {
+          "id": "SearchStaleEndpoint",
+          "edits": [
+            {
+              "old": "ok == auth /\\ gen=cur /\\ indexed\n  IN /\\ shown'",
+              "new": "ok == auth /\\ indexed\n  IN /\\ shown'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleEndpointRefused"
+        },
+        {
+          "id": "SearchWithoutAuthorization",
+          "edits": [
+            {
+              "old": "ok == auth /\\ gen=cur /\\ indexed\n  IN /\\ shown'",
+              "new": "ok == gen=cur /\\ indexed\n  IN /\\ shown'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleEndpointRefused"
+        },
+        {
+          "id": "KeepDocumentsOnRecreate",
+          "edits": [
+            {
+              "old": "/\\ indexed'=FALSE /\\ docs'={}",
+              "new": "/\\ indexed'=FALSE /\\ docs'=docs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecreatedDomainEmpty"
+        }
+      ]
     }
   ]
 }

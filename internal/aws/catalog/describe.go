@@ -501,7 +501,7 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 	q := &request{b: b, op: op}
 	var out []string
 	for _, name := range input.sortedMembers() {
-		if q.passive(name) || op.Fixed[name] != nil {
+		if q.passive(name) || op.Fixed[name] != nil || slices.Contains(op.Hide, name) {
 			continue
 		}
 		target := name
