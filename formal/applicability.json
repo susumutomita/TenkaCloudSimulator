@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "2b8a6a41326430d834a6518ba4978fec4ad8ebe030c513fec2c8b6d6e1d3187a",
+      "sha256": "add57ec540665b310224299a0b4e1f4cdafe92ea22639d6159a140bc640b767a",
       "disposition": "documentation",
       "reason": "Regenerated service table with the AWS End User Messaging Social row.",
       "models": []
     },
     {
       "path": "docs/aws-socialmessaging.md",
-      "sha256": "410f60381014007165b899c31d4f90f17ab778158cc1b7ebc2d0d43a8d29474b",
+      "sha256": "1b3be204c20511a935da17f537b6c3dd051f9e4a795a96ee29e9954346667bb0",
       "disposition": "documentation",
       "reason": "Operations, local signup fixture, limits and sources of AWS End User Messaging Social.",
       "models": []
@@ -1860,7 +1860,7 @@
     },
     {
       "path": "internal/aws/catalog/socialmessaging.go",
-      "sha256": "45d3065e0a2c1797def782946b926473ac63ae788e49935f3ea9568eaded1838",
+      "sha256": "1beddddfd5fb95f3dd199b23635c2774ddac008b0f252dc32f5b12ff2461d573",
       "disposition": "modeled",
       "reason": "Native handlers and tables of the signup fixture, linked accounts, phone numbers, event destinations and tags.",
       "models": [
@@ -1881,7 +1881,7 @@
     },
     {
       "path": "internal/aws/catalog/socialmessaging_test.go",
-      "sha256": "b75dfd48a58f081da79bdb344b3103aa7932009a7a4bbbb514c6c9550c9c5e8b",
+      "sha256": "85e75c28945cb45f35663f6af66968a8d7a7eb9544621883c43a15163655955a",
       "disposition": "modeled",
       "reason": "Native tests of the signup, quota, pending limit, tokens, Regions, authorization, restart and faults.",
       "models": [
@@ -2163,14 +2163,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/socialmessaging.json",
-      "sha256": "84dc882dd28d7546c175cb0fe39d70da3287b291f82986208c5d476adfe6948f",
+      "sha256": "157d341305a0b07d57bc02d3059776ee737cae64a6bb0b7c8cfe9a42baa8d3ea",
       "disposition": "presentation",
       "reason": "Generated API reference for the bound socialmessaging operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "eed73e3ad9c8835db88cdadf46c3afd8917124fc2e83eb55abfaa6101f8a0e41",
+      "sha256": "e216057a5511faf6e127b295ab90df34e95cad2a333574573ffc2f98e7b616c6",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the social messaging panel.",
       "models": [
@@ -3651,7 +3651,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d03841ae4b8cc82a496c3f1e45b23d8e8a77d41be49520c75d81c3b24175c34d",
+      "sha256": "cd0f0b3b05ccdaff41adbb62054f3ba2a4d733888a6e6ac96e1230400d385363",
       "disposition": "modeled",
       "reason": "Rebuilt bundle digests.",
       "models": [
@@ -4191,7 +4191,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "7b18ca199fe44a800f150c25ba7bb9c1bb207460a2189bc2136e85354e67a752",
+      "sha256": "94513dc17cecb7b52db45d6040893041de989949475d39a78c6f8f84e8f95479",
       "disposition": "modeled",
       "reason": "Rebuilt bundle inputs with the social messaging panel files.",
       "models": [
@@ -5364,21 +5364,21 @@
     },
     {
       "path": "tools/console/src/social-messaging.jsx",
-      "sha256": "d9959f80973748957eedda3841273ee8d444479d438c9bc03d748552309b2ecc",
+      "sha256": "c55b84daf5434db84cfa28681ab59f3c3bfad437ef6f8323ec8496eba3912f3b",
       "disposition": "presentation",
       "reason": "Read-only console panel listing linked WABAs and the selected WABA phone numbers.",
       "models": []
     },
     {
       "path": "tools/console/src/social-messaging.mjs",
-      "sha256": "8c48e4e3593058e2c04a416b2d5d58ef348171bea747a1a7947a4f71f703dbcc",
+      "sha256": "3ce9f6ed8e822677dd438e5ab7dfbc753cc40e364ff337cc48d0962415927a05",
       "disposition": "presentation",
       "reason": "Pure helpers of the social messaging panel: paths, paging, rows and stale-response guard.",
       "models": []
     },
     {
       "path": "tools/console/test/social-messaging.test.mjs",
-      "sha256": "16f3f8985a4aeb4d195a82789f519fa5609d9baae71d72743f22b8e44e945fb3",
+      "sha256": "5f8ddb9338aeef21f0f182e1f943d6f7a13bd5e4d3701fcd13771c1fdb6508df",
       "disposition": "presentation",
       "reason": "Unit test of the social messaging panel helpers.",
       "models": []
