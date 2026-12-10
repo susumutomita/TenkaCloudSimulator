@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-appfabric.md",
-      "sha256": "03713ec3f0e77df041d5a03a20d374007711079002932c0c4bdea30330552971",
+      "sha256": "629f987cbaf44a24796a2eb899e708abc96be532197b9a55c571148411964c90",
       "disposition": "documentation",
       "reason": "#88: New page recording the AppFabric operations, quotas, dependency rules, IAM decisions and the items that could not be verified.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "3ac6c8356e3b9f38d68277918436f5b0b36ca2f3c5763b2075362cb2d77262a4",
+      "sha256": "36c026c5f50652be3d2a8b185c70a4eef9e7d210d0d2e4eda8dc8e4cd2db3352",
       "disposition": "documentation",
       "reason": "#88: Regenerated from the AppFabric service specification and Bounds.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e4d23dd68e7ce7ba4b61780e8cc67211b5624ed8ab01e7f520a07eb1ab4ee571",
+      "sha256": "7f98798bd61b5b979fc6a6a6c55744ead131673b1b6f3f1bfae05450feabd7d8",
       "disposition": "formal-infrastructure",
       "reason": "#88: Registers the AppFabricResources model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/appfabric.go",
-      "sha256": "aabfeeb4eb3aea2e96f646a1698a9460794e0f5555a2bfa7498bc4a404a6ea3e",
+      "sha256": "98db56fa945c112e0587247c92a70d339370edf9ec76d2f3899911906a8590b9",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -112,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/appfabric_test.go",
-      "sha256": "1a4569110699c7cf1375766a190d8fe08d31a8b5a8ddb5ecda35016c5e4d0b91",
+      "sha256": "58bcbb4eb8be439b22cbf5daafb60243c993c7ef9ce49585d0ad5c1a574eda12",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
@@ -1120,7 +1120,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "c235f5b7f0596d171cede2d7224a51b765a7fe217f689f887629772e88364481",
+      "sha256": "692788619ebf3a608cfbb3db2fdd9053cc6d1d3cb78fc8513e454b8e582eb183",
       "disposition": "modeled",
       "reason": "#88: Shared catalog engine change that lets a child resource be reached through its grandparent and authorized against its parent ARN; AppFabric destinations use it. Other services are unchanged.",
       "models": [
@@ -1785,7 +1785,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/appfabric.json",
-      "sha256": "f6c1b2feb76f732c08a7d93eab7d13c92bf41300bebeee580adb55a578620108",
+      "sha256": "b9af8a33c91e299c762f4788db25cf45df228a07d6ba2d9cf95a0689bc62e22f",
       "disposition": "modeled",
       "reason": "#88: Implements, tests or generates the AppFabric authorization, ingestion and destination workflow checked by AppFabricResources.",
       "models": [
