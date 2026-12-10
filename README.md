@@ -222,6 +222,7 @@ console, CloudFormation adapter or Challenge integration.
 - **Google Cloud Interconnect locations.** Browse published Dedicated Interconnect facilities and matching Cross-Cloud Interconnect provider locations through Compute v1. [Location discovery](docs/gcp-interconnect-locations.md)
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **AWS Account Management.** The console and SDK can rename the local account, replace its primary contact, and manage its three alternate contacts. Each team keeps its own account data. [Account operations](docs/aws-account-management.md)
+- **Amazon Application Recovery Controller routing control.** Clusters, control panels, routing controls and safety rules can be created, and routing control states change atomically under assertion and gating rules, wait periods and overrides. Zonal shift is not implemented. [Routing control](docs/aws-arc.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
