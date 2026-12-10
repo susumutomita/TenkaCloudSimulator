@@ -83,7 +83,7 @@ var savingsPlans = &Service{
 		"CreateSavingsPlan checks commitment (0.001 to 1,000,000, at most five decimal places) and, for the Partial Upfront payment option only, requires a whole-number upfrontPaymentAmount of 50 to 99 percent of commitment times the term in hours; other payment options refuse it. The API reference does not say whether the amount is required for Partial Upfront, so the simulator requires it rather than choose a default. upfrontPaymentAmount and recurringPaymentAmount of a plan are derived from commitment and term (All Upfront pays the whole term up front, No Upfront pays the commitment hourly, Partial Upfront pays the remainder per hour) and are printed with at most five decimals; the exact AWS formatting and meaning of recurringPaymentAmount are not verified. start and end are written as UTC timestamps with milliseconds; their exact AWS format is not verified. returnableUntil is the earlier of seven days after start and the end of start's UTC month for an hourly commitment of 100 or less, otherwise start.",
 		"ClientToken makes CreateSavingsPlan and ReturnSavingsPlan idempotent for 24 hours per operation: the same token with the same parameters answers the first result and a different request answers ValidationException (the pinned model has no idempotency exception). At most 10,000 tokens are kept. At most 200 plans exist per team database including queued-deleted and returned ones, which stay listed (a local limit that answers ServiceQuotaExceededException), and at most 50 tags per plan; tag keys are 1 to 128 and values at most 256 characters (local limits).",
 		"DescribeSavingsPlans combines savingsPlanArns, savingsPlanIds, states and filters with AND and the values of each with OR; the AWS combination rule is not documented. Filter names region, ec2-instance-family, savings-plan-type, payment-option and term (seconds) match exactly; commitment, upfront, start and end are refused with ValidationException because their matching rules are not documented. maxResults is 1 to 1,000 and defaults to 100 (a simulator choice); a page token is bound to its operation and filters. Offering and rate listings treat maxResults 0 as the default page size and filter name productId of the rate listing is refused because the simulator holds no product identifier.",
-		"The service is global with ARNs without a Region and is served at us-east-1 only: a request signed for another Region answers HTTP 400 ValidationException, whereas the AWS global endpoint most likely answers a signature error (not verified); plan state is not isolated per Region because it does not exist per Region. IAM actions are checked as the service authorization reference lists them: CreateSavingsPlan and the two offering operations on *, with savingsplans:TagResource also checked on the new plan when a purchase carries tags, and every other operation on a savingsplan resource. DescribeSavingsPlans is checked on each plan named by savingsPlanArns or savingsPlanIds (at most 100 IDs, a local limit), or on arn:aws:savingsplans::<account>:savingsplan/* when it names none, so a policy that allows only some plans lists only requests that name them. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. A plan ID longer than 128 characters is refused with ValidationException. DeleteQueuedSavingsPlan, TagResource and UntagResource answer HTTP 200 with an empty body, as the API reference documents. An offering rate in the operator file must use the service code and unit that fit its product type (EC2: AmazonEC2 and Hrs; Fargate: AmazonECS or AmazonEKS and Hrs; Lambda: AWSLambda with Lambda-GB-Second or Request; SageMaker: AmazonSageMaker and Hrs), which the simulator derived from the user guide and the model enums. A path that names no official operation answers HTTP 404 UnknownOperationException.",
+		"The service is global with ARNs without a Region and is served at us-east-1 only: a request signed for another Region answers HTTP 400 ValidationException, whereas the AWS global endpoint most likely answers a signature error (not verified); plan state is not isolated per Region because it does not exist per Region. IAM actions are checked as the service authorization reference lists them: CreateSavingsPlan and the two offering operations on *, with savingsplans:TagResource also checked on the new plan when a purchase carries tags, and every other operation on a savingsplan resource. DescribeSavingsPlans is checked on each plan named by savingsPlanArns or savingsPlanIds (at most 100 IDs, a local limit), or on arn:aws:savingsplans::<account>:savingsplan/* when it names none (the simulator's interpretation, not verified against AWS), so a policy that allows only some plans lists only requests that name them. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. A plan ID longer than 128 characters is refused with ValidationException. DeleteQueuedSavingsPlan, TagResource and UntagResource answer HTTP 200 with an empty body, as the API reference documents. An offering rate in the operator file must use the service code and unit that fit its product type (EC2: AmazonEC2 and Hrs; Fargate: AmazonECS or AmazonEKS and Hrs; Lambda: AWSLambda with Lambda-GB-Second or Request; SageMaker: AmazonSageMaker and Hrs), which the simulator derived from the user guide and the model enums. A path that names no official operation answers HTTP 404 UnknownOperationException.",
 	},
 }
 
@@ -541,27 +541,47 @@ func (q *request) spCreate() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(tags) > 0 {
-		// The service authorization reference lists TagResource for a tagged
-		// purchase, on the plan the request creates (or, for a replayed client
-		// token, on the plan the first request created).
-		if replayed := q.spReplayedID(); replayed != "" {
-			id = replayed
+	// The service authorization reference lists TagResource for a tagged
+	// purchase, on the plan the request creates (or, for a replayed client
+	// token, on the plan the first request created). The authorizer cannot run
+	// in the write transaction, so the token is read before it to pick the ARN
+	// and again inside it to decide. When the two disagree (the token expired,
+	// or another request stored it, in between), nothing is written and the
+	// plan the transaction would answer is authorized instead.
+	for attempt := 0; ; attempt++ {
+		authorized := ""
+		if len(tags) > 0 {
+			authorized = id
+			if replayed := q.spReplayedID(); replayed != "" {
+				authorized = replayed
+			}
+			if err := q.authorizeAction("savingsplans:TagResource", q.spARN(authorized)); err != nil {
+				return nil, err
+			}
 		}
-		if err := q.authorizeAction("savingsplans:TagResource", q.spARN(id)); err != nil {
-			return nil, err
+		var out map[string]any
+		err = q.commit(func(tx *sql.Tx) error {
+			var err error
+			out, err = q.spOnce(tx, func() (map[string]any, error) {
+				return q.spInsert(tx, id, commitment, commitmentText, upfrontText, hasUpfront, tags)
+			})
+			if err == nil && authorized != "" && out["savingsPlanId"] != authorized {
+				return errSPTokenMoved
+			}
+			return err
+		})
+		if !errors.Is(err, errSPTokenMoved) {
+			return out, err
+		}
+		if attempt == 2 {
+			return nil, &fault{kind: "internal", message: "The client token changed while the purchase was authorized; retry the request."}
 		}
 	}
-	var out map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
-		var err error
-		out, err = q.spOnce(tx, func() (map[string]any, error) {
-			return q.spInsert(tx, id, commitment, commitmentText, upfrontText, hasUpfront, tags)
-		})
-		return err
-	})
-	return out, err
 }
+
+// errSPTokenMoved rolls back a tagged purchase whose client token answers a
+// different plan in the write transaction than the one authorized before it.
+var errSPTokenMoved = errors.New("savings plans client token moved during authorization")
 
 // spReplayedID is the plan an earlier request with the same client token and
 // parameters created, or "" when there is none.
@@ -655,7 +675,8 @@ func (q *request) spInsert(tx *sql.Tx, id string, commitment *big.Rat, commitmen
 // spAuthorizeDescribe evaluates DescribeSavingsPlans on the savingsplan
 // resource type, as the service authorization reference lists it. A request
 // that names plans (by ARN or ID) is checked on each named plan; one that names
-// none is checked on every plan, arn:...:savingsplan/*.
+// none is checked on every plan, arn:...:savingsplan/*; that target is the
+// simulator's interpretation and is not verified against AWS.
 func (q *request) spAuthorizeDescribe(arns, ids []string) error {
 	targets := append([]string{}, arns...)
 	for _, id := range ids {

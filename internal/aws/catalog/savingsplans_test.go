@@ -156,7 +156,6 @@ func TestSavingsPlansCatalogFileIsValidatedWhole(t *testing.T) {
 		"upper plan type":     replace(`"planType":"EC2Instance"`, `"PLANTYPE":"EC2Instance"`),
 		"upper offerings":     strings.Replace(good, `"offerings"`, `"Offerings"`, 1),
 		"misplaced member":    replace(`"currency":"USD","serviceCode":"ComputeSavingsPlans"`, `"currency":"USD","unit":"Hrs","serviceCode":"ComputeSavingsPlans"`),
-		"deep nesting":        `{"offerings":` + strings.Repeat("[", 50) + strings.Repeat("]", 50) + `}`,
 		"ec2 with sagemaker":  replace(`"unit":"Hrs","productType":"EC2","serviceCode":"AmazonEC2"`, `"unit":"Lambda-GB-Second","productType":"EC2","serviceCode":"AmazonSageMaker"`),
 		"ec2 with lambda":     replace(`"unit":"Hrs","productType":"EC2","serviceCode":"AmazonEC2"`, `"unit":"Request","productType":"EC2","serviceCode":"AmazonEC2"`),
 		"fargate with ec2":    replace(`"productType":"Fargate","serviceCode":"AmazonECS"`, `"productType":"Fargate","serviceCode":"AmazonEC2"`),
@@ -165,6 +164,13 @@ func TestSavingsPlansCatalogFileIsValidatedWhole(t *testing.T) {
 		if _, err := ParseSavingsPlansCatalog([]byte(text)); err == nil {
 			t.Errorf("%s: an invalid file was accepted", name)
 		}
+	}
+	// The token walk bounds nesting before the struct decoder sees the file.
+	// Every key below is an exact member name and none repeats, so within the
+	// walk only the depth refuses it (a valid file nests seven levels deep).
+	deep := `{"offerings":[{"rates":[{"properties":[{"offerings":[{"rates":[{"properties":[]}]}]}]}]}]}`
+	if _, err := ParseSavingsPlansCatalog([]byte(deep)); err == nil || !strings.Contains(err.Error(), "nested too deeply") {
+		t.Errorf("deep nesting: %v, want the depth refusal", err)
 	}
 	many := make([]string, savingsPlansMaxOfferings+1)
 	for i := range many {
@@ -1025,6 +1031,105 @@ func TestSavingsPlansTaggedPurchaseReplayChecksTheFirstPlan(t *testing.T) {
 	}
 	h.policy.deny["savingsplans:TagResource"] = true
 	expect(t, h.sp("CreateSavingsPlan", in), 403, "AccessDeniedException")
+}
+
+// A tagged purchase whose client token expires while TagResource is being
+// authorized buys a new plan, as any purchase with an expired token does, and
+// is authorized on that new plan, not on the plan the token used to answer.
+func TestSavingsPlansTokenExpiringDuringAuthorizationBuysANewPlan(t *testing.T) {
+	h := spHarness(t)
+	in := map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1", "clientToken": "edge", "tags": map[string]string{"k": "v"}}
+	first := h.sp("CreateSavingsPlan", in)
+	expect(t, first, 200, "")
+	// Half a second before the token expires the replay is still found; the
+	// clock then passes the 24 hours during the TagResource authorization.
+	h.now = h.now.Add(24*time.Hour - 500*time.Millisecond)
+	authorize := h.engine.cfg.Authorize
+	var tagged []string
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "savingsplans:TagResource" {
+			tagged = append(tagged, resource)
+			if len(tagged) == 1 {
+				h.now = h.now.Add(time.Second)
+			}
+		}
+		return authorize(ctx, principal, action, resource)
+	}
+	second := h.sp("CreateSavingsPlan", in)
+	expect(t, second, 200, "")
+	id := str(second.body["savingsPlanId"])
+	if id == str(first.body["savingsPlanId"]) || spCount(t, h) != 2 {
+		t.Fatalf("an expired token did not buy a new plan: %s %s", first.raw, second.raw)
+	}
+	want := "arn:aws:savingsplans::000000000000:savingsplan/" + id
+	if len(tagged) == 0 || tagged[len(tagged)-1] != want {
+		t.Fatalf("TagResource was checked on %v, want the new plan %s last", tagged, want)
+	}
+	if tags := spPlanState(t, h, id)["tags"]; fmt.Sprint(tags) != "map[k:v]" {
+		t.Fatalf("new plan tags %v", tags)
+	}
+	// The token now answers the new plan.
+	h.engine.cfg.Authorize = authorize
+	third := h.sp("CreateSavingsPlan", in)
+	expect(t, third, 200, "")
+	if str(third.body["savingsPlanId"]) != id || spCount(t, h) != 2 {
+		t.Fatalf("the token did not replay the new plan: %s", third.raw)
+	}
+}
+
+// A tagged purchase whose client token is stored by another request while
+// TagResource is being authorized answers that request's plan, authorized on
+// it. A token that keeps changing ends the purchase with nothing written.
+func TestSavingsPlansTokenStoredDuringAuthorizationIsAuthorizedAgain(t *testing.T) {
+	h := spHarness(t)
+	in := map[string]any{"savingsPlanOfferingId": spNoUpfront, "commitment": "1", "clientToken": "race", "tags": map[string]string{"k": "v"}}
+	authorize := h.engine.cfg.Authorize
+	var tagged []string
+	var during func(n int)
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "savingsplans:TagResource" && during != nil {
+			tagged = append(tagged, resource)
+			hook := during
+			during = nil
+			hook(len(tagged))
+			during = hook
+		}
+		return authorize(ctx, principal, action, resource)
+	}
+	var other string
+	during = func(n int) {
+		if n == 1 {
+			other = spBuy(t, h, spNoUpfront, "1", in)
+		}
+	}
+	r := h.sp("CreateSavingsPlan", in)
+	expect(t, r, 200, "")
+	want := "arn:aws:savingsplans::000000000000:savingsplan/" + other
+	if str(r.body["savingsPlanId"]) != other || spCount(t, h) != 1 || len(tagged) != 2 || tagged[1] != want {
+		t.Fatalf("answered %s, checked %v; want %s on %s", r.raw, tagged, other, want)
+	}
+	// Expired during the first check, stored again during the second, expired
+	// again during the third: the purchase gives up without writing.
+	in["clientToken"] = "flaky"
+	during = nil
+	spBuy(t, h, spNoUpfront, "1", in)
+	h.now = h.now.Add(24*time.Hour - 500*time.Millisecond)
+	tagged = nil
+	during = func(n int) {
+		switch n {
+		case 1:
+			h.now = h.now.Add(time.Second)
+		case 2:
+			spBuy(t, h, spNoUpfront, "1", in)
+		case 3:
+			h.now = h.now.Add(24*time.Hour + time.Second)
+		}
+	}
+	before := spCount(t, h)
+	expect(t, h.sp("CreateSavingsPlan", in), 500, "InternalServerException")
+	if len(tagged) != 3 || spCount(t, h) != before+1 {
+		t.Fatalf("checked %v; plans %d, want %d (only the other request's)", tagged, spCount(t, h), before+1)
+	}
 }
 
 func TestSavingsPlansAnswerAnEmptyBodyWhereTheAPIReferenceDoes(t *testing.T) {
