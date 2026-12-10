@@ -32,6 +32,6 @@ The conflict conditions of StartIngestion and StopIngestion, whether an ingestio
 
 ## Console and checks
 
-Open **AWS service catalog**, select **AWS AppFabric** and open an ingestion: the **Destinations** table lists its destinations from the native API. Everything else uses the generic catalog forms.
+Open **AWS service catalog**, select **AWS AppFabric** and open an ingestion: the **Destinations** table lists its destinations from the native API. Everything else uses the generic catalog forms; on the **Ingestion destinations** tab the app bundle and then the ingestion are chosen first, and every destination request names both.
 
 The catalog fixture `test/e2e/catalog_fixtures/appfabric.json` runs in `make e2e`. `test/e2e/appfabric_destinations.py` (boto3, with a restart) is run by hand: `python test/e2e/appfabric_destinations.py` against `dist/tenkacloud-simulator`. The finite model `formal/AppFabricResources.tla` checks parent existence, deletion order, the quota, the fixed statuses and the decision not to keep credentials; Region isolation, IAM and pagination are covered by tests only. It does not prove the implementation.

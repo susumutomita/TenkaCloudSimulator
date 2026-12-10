@@ -39201,7 +39201,7 @@
       "format": "esm"
     },
     "src/catalog-input.mjs": {
-      "bytes": 10765,
+      "bytes": 11782,
       "imports": [],
       "format": "esm"
     },
@@ -41214,7 +41214,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 86961,
+      "bytes": 88507,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43404,7 +43404,7 @@
       "cssBundle": "../../internal/server/web/app.css",
       "inputs": {
         "node_modules/react/cjs/react.production.js": {
-          "bytesInOutput": 8073
+          "bytesInOutput": 8085
         },
         "node_modules/react/index.js": {
           "bytesInOutput": 54
@@ -43422,10 +43422,10 @@
           "bytesInOutput": 56
         },
         "node_modules/@cloudscape-design/components/i18n/messages/all.en.js": {
-          "bytesInOutput": 46117
+          "bytesInOutput": 46118
         },
         "node_modules/@cloudscape-design/components/i18n/messages/all.ja.js": {
-          "bytesInOutput": 64172
+          "bytesInOutput": 64173
         },
         "node_modules/scheduler/cjs/scheduler.production.js": {
           "bytesInOutput": 3692
@@ -45156,7 +45156,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60329
+          "bytesInOutput": 60333
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46776,7 +46776,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 58801
+          "bytesInOutput": 59795
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46941,7 +46941,7 @@
           "bytesInOutput": 7757
         },
         "src/catalog-input.mjs": {
-          "bytesInOutput": 5366
+          "bytesInOutput": 5679
         },
         "src/appstream-app-block.mjs": {
           "bytesInOutput": 1800
@@ -47214,7 +47214,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3695676
+      "bytes": 3697005
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

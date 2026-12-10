@@ -1013,9 +1013,10 @@ func TestQueryReferenceExamplesFillRequiredScalars(t *testing.T) {
 const consoleFixture = "../../../tools/console/tests/fixtures/catalog-descriptors.json"
 
 // The console unit tests run against real descriptors of one service per
-// protocol family; regenerate with CATALOG_WRITE_DOCS=1.
+// protocol family, and of AppFabric for a resource whose parent has a parent;
+// regenerate with CATALOG_WRITE_DOCS=1.
 func TestConsoleDescriptorFixtureIsFresh(t *testing.T) {
-	h := newHarness(t, rds, elastiCache, redshift, ecr, amplify, memoryDB, outposts)
+	h := newHarness(t, rds, elastiCache, redshift, ecr, amplify, memoryDB, outposts, appFabric)
 	data, err := json.MarshalIndent(map[string]any{"services": h.engine.Describe()}, "", " ")
 	if err != nil {
 		t.Fatal(err)
