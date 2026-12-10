@@ -476,14 +476,22 @@ var glacier = &Service{
 		{Name: "CreateVault", Kind: Put, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierVaultName},
 		{Name: "DescribeVault", Kind: Read, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
 		{Name: "ListVaults", Kind: List, Resource: "vault", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierListVaults},
-		{Name: "DeleteVault", Kind: Delete, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
+		{Name: "DeleteVault", Kind: Delete, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount, CheckDelete: glacierVaultDeletable},
+		{Name: "UploadArchive", Kind: Native, Handle: glacierUploadArchive, Check: glacierVaultName, BodyLimit: glacierArchiveBytes},
+		{Name: "DeleteArchive", Kind: Native, Handle: glacierDeleteArchive, Check: glacierVaultName},
+		{Name: "InitiateJob", Kind: Native, Handle: glacierInitiateJob, Check: glacierVaultName},
+		{Name: "DescribeJob", Kind: Native, Handle: glacierDescribeJob, Check: glacierVaultName},
+		{Name: "ListJobs", Kind: Native, Handle: glacierListJobs, Check: glacierVaultName},
+		{Name: "GetJobOutput", Kind: Native, Handle: glacierGetJobOutput, Check: glacierVaultName},
 		{Name: "GetDataRetrievalPolicy", Kind: Read, Resource: "dataRetrievalPolicy", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
 		{Name: "SetDataRetrievalPolicy", Kind: Put, Resource: "dataRetrievalPolicy", From: "Policy", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierRetrievalPolicy},
 	},
 	Bounds: []string{
-		"Vaults are empty configuration records: no archive is uploaded, stored, inventoried or retrieved, NumberOfArchives and SizeInBytes stay zero, and UploadArchive, InitiateJob, multipart upload and provisioned capacity APIs return UnknownOperationException with HTTP 501.",
-		"accountId must be - or the simulator account. CreateVault is idempotent for an existing vault. ListVaults returns vaults in creation order rather than ASCII order, up to 100 per page, and its limit member is refused.",
-		"Vault tags, access policies, notifications and Vault Lock are not implemented. Before SetDataRetrievalPolicy, GetDataRetrievalPolicy returns a policy without rules instead of the account default, and the stored policy limits no retrieval.",
+		"UploadArchive stores the request body in the vault and returns a new 138-character archive ID each time. x-amz-sha256-tree-hash is required and must equal the SHA-256 tree hash of the body; x-amz-content-sha256 is compared with the body when it is sent, and a request without it is accepted because the simulator does not verify request signatures. An archive description has at most 1,024 printable ASCII characters. Simulator limits, not AWS quotas: an archive holds 1 byte to 4 MiB, a vault 100 archives and 50 jobs, and a Region 32 MiB of archives and held job output together. A request beyond a limit is refused with InvalidParameterValueException. DeleteArchive succeeds for any archive ID that is not in the vault.",
+		"InitiateJob starts an archive-retrieval or an inventory-retrieval job. No job runs in the background: a job is InProgress until the simulator clock passes a simulator delay (Expedited 2 seconds, Standard 5, Bulk 10, inventory 5; not AWS timings), then Succeeded, and 24 hours later the job and its output are gone. No local job fails. An archive retrieval copies the requested bytes when it is initiated, so deleting the archive afterwards changes neither a job in progress nor a completed one, and a job for an archive that is not in the vault is refused with ResourceNotFoundException. RetrievalByteRange must be megabyte aligned. Select jobs, CSV inventories, InventoryRetrievalParameters, SNSTopic, OutputLocation and members that belong to the other job type are refused. GetJobOutput is refused with InvalidParameterValueException until the job has succeeded; Range accepts only bytes=start-end inside the output, and x-amz-sha256-tree-hash is returned only for tree-hash aligned ranges. ListJobs returns jobs in creation order with limit 1 to 50, and a marker continues only the same vault and filters.",
+		"The vault inventory is taken when an inventory-retrieval job is initiated, not daily: after an upload or delete, or the first time, DescribeVault and ListVaults then report its date, NumberOfArchives and SizeInBytes, where SizeInBytes is the sum of archive sizes without per-archive overhead. Without a write since the last inventory its date is kept. DeleteVault is refused with InvalidParameterValueException while the vault holds an archive or was written since its last inventory; deleting a vault removes its jobs.",
+		"A BytesPerHour data retrieval policy is enforced for Standard archive retrievals: InitiateJob is refused with PolicyEnforcedException when the bytes of Standard retrievals initiated in the last hour of the simulator clock by jobs that still exist, plus the new job, exceed it. FreeTier and None limit nothing because the simulator has no free tier allowance. Before SetDataRetrievalPolicy, GetDataRetrievalPolicy returns a policy without rules instead of the account default.",
+		"accountId must be - or the simulator account. CreateVault is idempotent for an existing vault. ListVaults returns vaults in creation order rather than ASCII order, up to 100 per page, and its limit member is refused. Multipart upload, vault tags, access policies, notifications, Vault Lock and provisioned capacity return UnknownOperationException with HTTP 501. Vault archives are separate from Amazon S3 objects: an S3 storage class never creates a vault archive, and a vault archive never appears in a bucket.",
 	},
 }
 
@@ -530,8 +538,8 @@ func glacierRetrievalPolicy(input map[string]any) error {
 	_, bytes := rule["BytesPerHour"]
 	switch rule["Strategy"] {
 	case "BytesPerHour":
-		if !bytes {
-			return Failure("InvalidParameterValueException", "The BytesPerHour strategy requires BytesPerHour.")
+		if limit, _ := rule["BytesPerHour"].(int64); limit < 1 {
+			return Failure("InvalidParameterValueException", "The BytesPerHour strategy requires a BytesPerHour of at least 1.")
 		}
 	case "FreeTier", "None":
 		if bytes {
