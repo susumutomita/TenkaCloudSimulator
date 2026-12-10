@@ -46,7 +46,7 @@ IamRoleArn of StartBackupJob, StartRestoreJob and CreateBackupSelection must be 
 | StartRestoreJob | `backup:StartRestoreJob` on the recovery point ARN, then `iam:PassRole` on IamRoleArn when given |
 | ListBackupVaults, ListBackupPlans, ListBackupJobs, DescribeBackupJob, ListRestoreJobs, DescribeRestoreJob, ListRecoveryPointsByResource | `backup:<Operation>` on `*` (the reference lists no resource type) |
 
-CreateBackupPlan and UpdateBackupPlan list `iam:PassRole` for `malware-protection.guardduty.amazonaws.com`; it applies to scan settings, which the simulator refuses, so no role is passed. Authorization precedes every lookup, and a denied or refused request changes nothing. The API reference documents every modeled exception with HTTP 400 except ServiceUnavailableException (HTTP 500); the simulator answers them so. AccessDeniedException is HTTP 403 (common errors). A limit answers LimitExceededException where the operation models it and InvalidParameterValueException on UpdateBackupPlan and StartRestoreJob, which do not.
+CreateBackupPlan and UpdateBackupPlan list `iam:PassRole` for `malware-protection.guardduty.amazonaws.com`; it applies to scan settings, which the simulator refuses, so no role is passed. Authorization precedes every lookup, and a denied or refused request changes nothing. The API reference documents every modeled client exception with HTTP 400, and the simulator answers them so; an internal failure answers HTTP 500. AccessDeniedException is HTTP 403 (common errors). A limit answers LimitExceededException where the operation models it and InvalidParameterValueException on UpdateBackupPlan and StartRestoreJob, which do not.
 
 ## Limits
 

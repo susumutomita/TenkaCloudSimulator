@@ -650,6 +650,7 @@ func TestBackupDamagedRowsFailWithoutChange(t *testing.T) {
 	expect(t, h.bk("GET", "/backup/plans/"+plan+"/selections/", nil), 500, "")
 	before := h.bkCatalogRows()
 	expect(t, h.bk("GET", "/backup-vaults/vault-a/recovery-points/"+bkPath(point), nil), 500, "")
+	expect(t, h.bk("GET", "/tags/"+bkPath(point)+"/", nil), 500, "")
 	expect(t, h.bk("GET", "/backup-vaults/vault-a", nil), 500, "")
 	expect(t, h.bk("GET", "/backup-jobs/"+str(started.body["BackupJobId"]), nil), 500, "")
 	expect(t, h.bk("GET", "/backup-jobs/", nil), 500, "")

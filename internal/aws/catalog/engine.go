@@ -978,12 +978,10 @@ func (b *binding) status(code, kind string) int {
 	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
-	// The AWS Backup API reference documents every modeled exception as
-	// HTTP 400 except ServiceUnavailableException (HTTP 500).
+	// The AWS Backup API reference documents every modeled client exception
+	// as HTTP 400. ServiceUnavailableException (HTTP 500) is never chosen: an
+	// internal failure answers the internal family.
 	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
-		if code == "ServiceUnavailableException" {
-			return http.StatusInternalServerError
-		}
 		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
