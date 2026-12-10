@@ -315,7 +315,7 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 			}
 			live++
 			if b.CreatorRequestId != "" && old.CreatorRequestId == b.CreatorRequestId {
-				if old.Fingerprint != b.Fingerprint {
+				if old.Fingerprint != b.Fingerprint && old.Fingerprint != mqLegacyFingerprint(q.input) {
 					return mqConflict("The CreatorRequestId was used with different parameters.")
 				}
 				out = map[string]any{"BrokerArn": r.ARN, "BrokerId": r.ID}
@@ -679,6 +679,36 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 	}
 	out["Users"] = users
 	return out
+}
+
+// mqLegacyFingerprint is the replay fingerprint a broker created before the
+// omitted-value rule above carries: every member as sent except
+// DataReplicationMode NONE, and each user's Username, ConsoleAccess and Groups
+// as sent, absent ones included. Such a row keeps answering an identical
+// replay with the same broker, so this form stays as it was even when the
+// members above change. Accepting this match on a newer row widens
+// nothing: a request whose legacy identity equals a normalised identity sends
+// no omitted-like value, so its own normalised identity is the same.
+func mqLegacyFingerprint(input map[string]any) string {
+	out := map[string]any{}
+	for _, member := range []string{"BrokerName", "EngineType", "EngineVersion", "HostInstanceType", "DeploymentMode", "PubliclyAccessible",
+		"AutoMinorVersionUpgrade", "AuthenticationStrategy", "StorageType", "SubnetIds", "SecurityGroups", "MaintenanceWindowStartTime",
+		"Configuration", "EncryptionOptions", "Logs", "Tags", "DataReplicationMode"} {
+		if v, ok := input[member]; ok {
+			out[member] = v
+		}
+	}
+	if out["DataReplicationMode"] == "NONE" {
+		delete(out, "DataReplicationMode")
+	}
+	users := []any{}
+	list, _ := input["Users"].([]any)
+	for _, item := range list {
+		user := item.(map[string]any)
+		users = append(users, map[string]any{"Username": user["Username"], "ConsoleAccess": user["ConsoleAccess"], "Groups": user["Groups"]})
+	}
+	out["Users"] = users
+	return fingerprint(out)
 }
 
 // mqNoReplication accepts DataReplicationMode NONE, which stores nothing, and

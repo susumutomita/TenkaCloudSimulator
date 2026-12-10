@@ -326,3 +326,38 @@ func TestMQReplayCountsDataReplicationModeNoneAsOmitted(t *testing.T) {
 	crdr := mqBrokerInput("added", map[string]any{"creatorRequestId": "r-added", "dataReplicationMode": "CRDR"})
 	expect(t, l.call("POST", "/v1/brokers", crdr), 400, "BadRequestException")
 }
+
+// TestMQReplayStillMatchesABrokerStoredBeforeTheOmittedValueRule pins that a
+// broker row written before the replay identity counted stored-like-omitted
+// values as omitted still answers an identical replay with the same broker.
+// Each document is the stored broker row exactly as commit 3d95f00 wrote it
+// for the same request (read back from the table after CreateBroker); its
+// Fingerprint hashed every member as sent and each user's ConsoleAccess and
+// Groups even when absent. A replay that really differs still conflicts.
+func TestMQReplayStillMatchesABrokerStoredBeforeTheOmittedValueRule(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		extra map[string]any
+		doc   string
+	}{
+		{"legacy-plain", map[string]any{"creatorRequestId": "legacy-plain"},
+			`{"AutoMinorVersionUpgrade":true,"CreatedMS":1793966400000,"CreatorRequestId":"legacy-plain","DeploymentMode":"SINGLE_INSTANCE","EngineType":"ACTIVEMQ","EngineVersion":"5.17.6","Fingerprint":"edf8a19f69a62ea86285a157a47775b74d84fab8bb77defa35dc94bc93c3b322","HostInstanceType":"mq.t3.micro","Phase":"creating","PubliclyAccessible":false,"Since":1793966400000,"SubnetIds":["subnet-1"]}`},
+		{"legacy-defaults", map[string]any{"creatorRequestId": "legacy-defaults", "authenticationStrategy": "SIMPLE", "autoMinorVersionUpgrade": true,
+			"users": []any{map[string]any{"username": "alice1", "password": mqPassword, "consoleAccess": false}}},
+			`{"AutoMinorVersionUpgrade":true,"CreatedMS":1793966400000,"CreatorRequestId":"legacy-defaults","DeploymentMode":"SINGLE_INSTANCE","EngineType":"ACTIVEMQ","EngineVersion":"5.17.6","Fingerprint":"173993b7e270bfe3a42bf344f741643529fdb8738051e0f1f4992385e967b5da","HostInstanceType":"mq.t3.micro","Phase":"creating","PubliclyAccessible":false,"Since":1793966400000,"SubnetIds":["subnet-1"]}`},
+	} {
+		l := newMQLab(t)
+		created := l.call("POST", "/v1/brokers", mqBrokerInput(c.name, c.extra))
+		expect(t, created, 200, "")
+		if _, err := l.db.Exec("UPDATE aws_catalog_resources SET document=? WHERE kind='broker'", c.doc); err != nil {
+			t.Fatal(err)
+		}
+		again := l.call("POST", "/v1/brokers", mqBrokerInput(c.name, c.extra))
+		if expect(t, again, 200, ""); again.body["brokerId"] != created.body["brokerId"] {
+			t.Fatalf("%s: the replay created another broker", c.name)
+		}
+		changed := mqBrokerInput(c.name, c.extra)
+		changed["hostInstanceType"] = "mq.m5.large"
+		expect(t, l.call("POST", "/v1/brokers", changed), 409, "ConflictException")
+	}
+}
