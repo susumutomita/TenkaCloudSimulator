@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pcsGrantOnly(h *harness, action string, resources ...string) {
@@ -35,7 +36,7 @@ func pcsIAMSeed(t *testing.T, h *harness) (string, string, string) {
 }
 
 func TestPCSOfficialActionResourceTable(t *testing.T) {
-	actions := []string{"CreateCluster", "ListClusters", "GetCluster", "DeleteCluster", "CreateComputeNodeGroup", "ListComputeNodeGroups", "GetComputeNodeGroup", "UpdateComputeNodeGroup", "DeleteComputeNodeGroup", "CreateQueue", "ListQueues", "GetQueue", "UpdateQueue", "DeleteQueue", "TagResource", "UntagResource", "ListTagsForResource"}
+	actions := []string{"CreateCluster", "ListClusters", "GetCluster", "UpdateCluster", "DeleteCluster", "CreateComputeNodeGroup", "ListComputeNodeGroups", "GetComputeNodeGroup", "UpdateComputeNodeGroup", "DeleteComputeNodeGroup", "CreateQueue", "ListQueues", "GetQueue", "UpdateQueue", "DeleteQueue", "TagResource", "UntagResource", "ListTagsForResource"}
 	expected := map[string]bool{}
 	for _, action := range actions {
 		expected[action] = true
@@ -53,6 +54,7 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 			h := newPCSHarness(t)
 			cluster, group, queue := pcsIAMSeed(t, h)
 			other, _ := pcsAssociationSeed(t, h, "other-real")
+			h.now = h.now.Add(pcsSettleInterval)
 			parent := "arn:aws:pcs:us-east-1:000000000000:cluster/" + cluster
 			groupARN := parent + "/computenodegroup/" + group
 			queueARN := parent + "/queue/" + queue
@@ -66,6 +68,8 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 				targets = []string{"*"}
 			case "GetCluster", "DeleteCluster":
 				input["clusterIdentifier"] = cluster
+			case "UpdateCluster":
+				input = map[string]any{"clusterIdentifier": cluster, "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}
 			case "CreateComputeNodeGroup":
 				input = map[string]any{"clusterIdentifier": cluster, "computeNodeGroupName": "new-compute", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"}
 			case "ListComputeNodeGroups", "ListQueues":
@@ -124,16 +128,7 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 				}
 			}
 			pcsGrantOnly(h, operation, targets...)
-			got := h.json1("pcs", operation, input)
-			switch operation {
-			case "CreateComputeNodeGroup", "CreateQueue", "UpdateComputeNodeGroup":
-				expect(t, got, 400, "ConflictException")
-				if got.body["resourceId"] != cluster || got.body["resourceType"] != "cluster" {
-					t.Fatal("wrong availability target", got.body)
-				}
-			default:
-				expect(t, got, 200, "")
-			}
+			expect(t, h.json1("pcs", operation, input), 200, "")
 
 		})
 	}
@@ -214,12 +209,28 @@ func TestPCSLegacyFlatARNCanonicalPoliciesAndReopen(t *testing.T) {
 	}
 	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
 	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 400, "ConflictException")
+	// Rows of the earlier release were never checked against the current rules,
+	// so they stay CREATING however long the clock runs. Only the console's
+	// cleanup is admitted on a queue: an explicit empty association list.
+	h.now = h.now.Add(24 * time.Hour)
 	pcsGrantOnly(h, "UpdateQueue", parent, canonicalQueue)
-	expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}}), 200, "")
-	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
-	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 200, "")
+	other := map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "slurmConfiguration": map[string]any{"slurmCustomSettings": []any{map[string]any{"parameterName": "A", "parameterValue": "1"}}}}
+	expect(t, h.json1("pcs", "UpdateQueue", other), 400, "ConflictException")
+	other["computeNodeGroupConfigurations"] = []any{}
+	expect(t, h.json1("pcs", "UpdateQueue", other), 400, "ConflictException")
+	detached := h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}})
+	expect(t, detached, 200, "")
+	if entries, ok := detached.body["queue"].(map[string]any)["computeNodeGroupConfigurations"].([]any); !ok || len(entries) != 0 || detached.body["queue"].(map[string]any)["arn"] != flatQueue {
+		t.Fatalf("detachment %v", detached.body)
+	}
+	pcsGrantOnly(h, "GetQueue", parent, canonicalQueue)
+	if got := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue}); got.body["queue"].(map[string]any)["status"] != "CREATING" {
+		t.Fatal("a row of the earlier release was promoted")
+	}
 	pcsGrantOnly(h, "DeleteQueue", parent, canonicalQueue)
 	expect(t, h.json1("pcs", "DeleteQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue}), 200, "")
+	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
+	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 200, "")
 	pcsGrantOnly(h, "DeleteCluster", parent)
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": cluster}), 200, "")
 }

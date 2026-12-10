@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,8 +28,12 @@ type Config struct {
 
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
-	CloudControl       func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
-	FirehoseS3         FirehoseSink
+	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	FirehoseS3   FirehoseSink
+	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
+	// of the simulator account inside the caller's transaction and returns the
+	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
+	EventQueueSend     func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -61,6 +66,9 @@ type Config struct {
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
+	// ValidatePCS checks the subnets, security groups and instance profile of a
+	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
+	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -85,6 +93,11 @@ type Engine struct {
 	cePageKey        [32]byte
 	waPageKey        [32]byte
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
+	// reOnce guards the Resource Explorer inventory description derived from
+	// the bound specifications.
+	reOnce  sync.Once
+	reKinds map[[2]string]string
+	reTypes []reTypeEntry
 }
 
 // New validates every reviewed specification against its embedded official
@@ -113,6 +126,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	for _, spec := range services {
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "events" {
+			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -150,6 +168,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == reModel {
+			if _, err := db.Exec(reDefaultsSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
 				return nil, err
@@ -162,6 +185,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm" {
 			if _, err := db.Exec(acmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "signer" {
+			if _, err := db.Exec(signerSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -192,6 +220,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "serverlessrepo" {
+			if _, err := db.Exec(sarSchema); err != nil {
 				return nil, err
 			}
 		}

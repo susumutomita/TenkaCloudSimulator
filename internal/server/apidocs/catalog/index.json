@@ -499,7 +499,7 @@
  {
   "model": "events",
   "official": 57,
-  "operations": 24,
+  "operations": 30,
   "protocol": "json",
   "title": "Amazon EventBridge"
  },
@@ -926,7 +926,7 @@
  {
   "model": "pcs",
   "official": 19,
-  "operations": 17,
+  "operations": 18,
   "protocol": "json",
   "title": "AWS Parallel Computing Service"
  },
@@ -1024,7 +1024,7 @@
  {
   "model": "resource-explorer-2",
   "official": 32,
-  "operations": 13,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "AWS Resource Explorer"
  },
@@ -1087,7 +1087,7 @@
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 7,
+  "operations": 9,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },
@@ -1129,7 +1129,7 @@
  {
   "model": "signer",
   "official": 19,
-  "operations": 7,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Signer"
  },

@@ -9,6 +9,8 @@ AWS Account Management は、チームごとの SQLite に単一のアカウン�
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
+AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)
+
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
 
 AWS Security Incident Response は、メンバーシップに加えて自己管理ケースだけを、チームごとの SQLite にリージョン別に保存する。AWS 対応者が必要な `resolverType` が `AWS` のケース、コメント、添付、変更履歴は扱わず 501 または検証エラーで拒否する。状態遷移は UpdateCaseStatus のリファレンスにある自己管理用の表に従い(終了は CloseCase のみ)、終了したケースは読み取り専用で残る。アクティブなケースの上限は 100 件で、認可は実在するケース ARN に対して行う。[仕様と未確認事項](../aws-security-incident-response.md)
@@ -16,6 +18,8 @@ AWS Security Incident Response は、メンバーシップに加えて自己管�
 [AWS X-Ray](../aws-xray.md) は、セグメントドキュメントをリージョンごとにチームの SQLite へ保存し、同じリクエスト内の文書を1件ずつ検証する。拒否した文書は何も保存せず、上限を超える書き込みは古いトレースを削除せずに拒否する。トレース ID の時刻から30日を過ぎたトレースは返さない。サンプリングルールは設定として保存するだけで、サンプリングの判定、サービスマップ、インサイトは実装しない。
 
 [AWS Systems Manager Incident Manager](../aws-incident-manager.md) は、レプリケーションセット、インシデントレコード、タイムラインイベント、関連アイテムをチームの SQLite に保存する。レプリケーションセットが存在しない間、StartIncident は何も保存せずに拒否する。インシデントは対応計画のテンプレートから作り、テンプレートの dedupeString が OPEN のインシデントと同じなら新しいインシデントを作らず既存の ARN を返す。時刻はすべてエンジンの時計から付け、RESOLVED のインシデントは再開しない。連絡先への通知、SNS への発行、チャットへの投稿、Automation ランブックの実行、OpsItem の作成は行わず、エンゲージメントとランブックは参照として保存するだけである。調査結果とリソースポリシーは実装せず HTTP 501 を返す。
+
+[Amazon EventBridge](../aws-eventbridge.md) は、カスタムイベントバスへの `PutEvents` を有効なルールのイベントパターンと照合し、同一トランザクション内で標準 SQS キューまたは同じリージョンの別のカスタムバスへ配信する。パターンは文書化した演算子の部分集合だけを受け付け、それ以外は `PutRule` と `TestEventPattern` で拒否するため、保存されたルールが黙って無視されることはない。配信の成否は1件ずつ記録し、失敗を配信済みとして数えない。スケジュールルール、デフォルトバス、API 送信先、アーカイブへの保存、リプレイ、Pipes、Scheduler、Schemas は実装しない。
 
 Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジョブをチームの SQLite に保存する。UploadArchive は本文の SHA-256 ツリーハッシュを照合し、ジョブの状態は常駐処理を置かずにエンジンの時計から求める。インベントリは inventory-retrieval ジョブの開始時に確定する。DeleteVault は、アーカイブが残るボールトと、前回のインベントリ以降に書き込みのあったボールトを拒否する。S3 の Glacier 系ストレージクラスとは状態を共有しない。[操作と上限の仕様](../aws-glacier.md)
 
@@ -273,7 +277,7 @@ The local SimpleDB Query reference also offers explicit PutAttributes and
 DeleteDomain practice examples. Put replaces one named attribute; whole-domain
 cleanup must target only a disposable domain owned by the caller.
 
-[PCS queue associations](../pcs-queue-associations.md) resolve local group IDs in the same persisted cluster and Region inside queue write transactions. Group deletion checks referring queues in its deletion transaction. PCS IAM uses the official action/resource table, including wildcard-only actions. Parent and child checks share the existing request-scoped policy evaluator; a missing snapshot refuses the compound operation. New child ARNs include the cluster ID. Earlier flat rows are not migrated; exact canonical aliases resolve their tag operations and their IAM grants use only canonical targets derived from the actual persisted parent. These records remain configuration metadata in `CREATING`; native child admission refuses an unprovisioned parent with modeled `ConflictException`. Explicit empty queue detachment without other changed settings, plus saved-resource reads, tags and deletion, remain available. A stored `ACTIVE` label cannot certify an unavailable provisioning backend. No Slurm scheduler, instance provisioning or job execution is supplied.
+[PCS queue associations](../pcs-queue-associations.md) resolve local group IDs in the same persisted cluster and Region inside queue write transactions. Group deletion checks referring queues in its deletion transaction. PCS IAM uses the official action/resource table, including wildcard-only actions. Parent and child checks share the existing request-scoped policy evaluator; a missing snapshot refuses the compound operation. New child ARNs include the cluster ID. Earlier flat rows are not migrated; exact canonical aliases resolve their tag operations and their IAM grants use only canonical targets derived from the actual persisted parent. These records are configuration metadata: a resource created now is `CREATING` for a simulator interval on the engine clock and `ACTIVE` afterwards, and a group or queue is admitted only into an `ACTIVE` cluster. Rows saved by an earlier release carry no lifecycle mark: they stay `CREATING`, admit nothing, do not count against the one-`CREATING`-cluster limit, and keep reads, tags, deletion and empty-list queue detachment. No Slurm scheduler, instance provisioning or job execution is supplied.
 
 
 ### Application Load Balancer placement
@@ -331,6 +335,14 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 ### AWS Billing Conductor の料金設定
 
 料金プランと既存の顧客ルールは同じ SQLite に保存する。複数ルールの関連付けは一つの IAM 判定スナップショットを使い、所属・プランのルール数・各ルールの関連プラン数を同じトランザクションで公開する。既存のルールは関連付けるまで件数 0 のまま読み取れる。請求グループと固定額の明細を実 Organizations の世代に結び付け、当月の対象となる CUR 観測と料金プランからグループの訓練用 USD を計算する。[操作と検証範囲](../billing-conductor-pricing.md)
+
+### Resource Explorer の検索
+
+Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3・DynamoDB・IAM・EC2 など独自ストアを持つサービスは索引対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
+
+### Serverless Application Repository のバージョン
+
+AWS catalog は SAR のアプリケーション行に加え、SQLite の `aws_sar_versions` にアプリケーションごとのバージョンを保存する。`CreateApplication` は最初のバージョンを同じトランザクションで作成し、`CreateApplicationVersion` は SemVer と JSON/YAML の `TemplateBody` を検証してから `ParameterDefinitions` と `RequiredCapabilities` を導出して保存する（本文は保持しない）。解釈できないテンプレート、S3 URL、重複バージョン、上限超過は何も保存せず拒否する。アプリケーション削除はバージョンを連鎖削除する。シミュレーターの CloudFormation には change set もテンプレート URL もないため、`CreateCloudFormationChangeSet` / `CreateCloudFormationTemplate` / `GetCloudFormationTemplate` は 501 のままで、実在しない識別子は返さない。[範囲と制限](../aws-serverlessrepo.md)
 
 ### Well-Architected workload reviews
 

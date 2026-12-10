@@ -23,7 +23,11 @@ A CloudFormation instance must use a subnet and security groups declared by that
 
 [Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
+AWS Serverless Application Repository can publish, read and list application versions from a SAM template and report the derived parameters and capabilities; it deploys nothing and does not hand templates to CloudFormation. [Versions and limits](docs/aws-serverlessrepo.md)
+
 AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+
+AWS Resource Explorer searches the resources stored in your simulator at request time, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
 
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
@@ -225,9 +229,11 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Budgets.** Evaluate a monthly S3 usage budget against the bytes stored by your team. Read actual threshold notifications and the approval status of a manual budget action locally. [Budget workflow and permissions](docs/aws-budgets.md)
 - **AWS Account Management.** The console and SDK can rename the local account, replace its primary contact, and manage its three alternate contacts. Each team keeps its own account data. [Account operations](docs/aws-account-management.md)
 - **Amazon Verified Permissions.** Policy stores keep a schema and static Cedar policies, and the console, SDK and Scalar evaluate authorization requests with a documented bounded Cedar subset. [Policies and limits](docs/aws-verifiedpermissions.md)
+- **AWS Signer (part of the service).** Notation signing profiles sign a payload with a local ECDSA P-384 key, and the jobs can be described, listed and revoked. The returned signature verifies offline. StartSigningJob is not implemented. [Signer operations and limits](docs/aws-signer.md)
 - **AWS Security Incident Response.** Create, update, move through the documented statuses and close self-managed cases from the console or SDK. AWS responders and AWS-supported cases are not simulated. [Case workflow and limits](docs/aws-security-incident-response.md)
 - **AWS X-Ray.** `PutTraceSegments` stores segment documents locally, and `BatchGetTraces` and `GetTraceSummaries` read them back for up to 30 days. Sampling rules are stored but never applied. Service maps, insights and sampling targets return HTTP 501. [Trace workflow and limits](docs/aws-xray.md)
 - **AWS Systems Manager Incident Manager.** A replication set, incident records started from a response plan's template (with deduplication into an open incident), updates and resolution, timeline events and related items, with timestamps from the simulator clock. Nothing is paged, engaged, posted or run; engagements and runbooks stay stored references. Findings and resource policies return HTTP 501. [Incident workflow and limits](docs/aws-incident-manager.md)
+- **Amazon EventBridge.** `PutEvents` matches each entry against the enabled rules of a custom event bus with a documented subset of the event-pattern operators and delivers it to a Standard SQS queue or another custom bus, recording every delivered and failed attempt. Targets, input paths and input transformers are applied for real or refused. Scheduled rules, the default bus, API destinations, replays and Pipes, Scheduler and Schemas return an error. [Routing workflow and limits](docs/aws-eventbridge.md)
 - **Amazon S3 Glacier vault archives.** Upload an archive to a vault with its SHA-256 tree hash, start an archive or inventory retrieval job, and download the output once the simulator clock completes the job. Vault archives share no state with S3 objects or their Glacier storage classes. [Vault workflow and limits](docs/aws-glacier.md)
 - **AWS Private CA.** Create a root or subordinate certificate authority with a real local key pair, sign its request, issue certificates from three templates and record revocations. The keys are simulator-only software keys, and no CRL or OCSP response is produced. [Local PKI workflow and limits](docs/aws-private-ca.md)
 - **AWS Certificate Manager.** Request private certificates signed by a local Private CA authority, import certificates with their keys, read them with GetCertificate and export them with an encrypted private key. Public requests stay PENDING_VALIDATION: the simulator validates no domain and issues no public certificate. [Local certificate workflow and limits](docs/aws-acm.md)
@@ -240,12 +246,13 @@ console, CloudFormation adapter or Challenge integration.
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
-  [PCS queue associations](docs/pcs-queue-associations.md) validate local group IDs
-  within their stored cluster and protect referenced group deletion. New child
-  ARNs follow the official hierarchy; old saved rows retain their identities
-  while IAM uses canonical targets. Native child admission refuses the unavailable
-  scheduler with `ConflictException`; saved queues remain readable, detachable
-  and deletable. No PCS provisioning or Slurm execution is supplied.
+  AWS Parallel Computing Service stores clusters, compute node groups and queues
+  with a lifecycle on the engine clock, validates subnets, security groups and
+  instance profiles against the native EC2 and IAM stores, and keeps the
+  documented Slurm settings and size limits readable and mergeable with
+  `UpdateCluster`. No Slurm scheduler runs, no instance is launched and no node
+  or job exists. [Lifecycle, limits and references](docs/aws-pcs.md);
+  [queue associations and IAM](docs/pcs-queue-associations.md).
   Google Compute stores empty Cross-Site networks with a name and description.
   [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision

@@ -291,7 +291,7 @@ func TestResourceExplorerIndexesAndViews(t *testing.T) {
 	if got.body["View"].(map[string]any)["Filters"].(map[string]any)["FilterString"] != "region:us-east-1" {
 		t.Fatalf("view update %v", got.body)
 	}
-	expect(t, h.rest("resource-explorer-2", "POST", "/Search", map[string]any{"QueryString": "*"}), 501, "UnknownOperationException")
+	expect(t, h.rest("resource-explorer-2", "POST", "/Search", map[string]any{"QueryString": "*"}), 400, "ValidationException")
 	expect(t, h.rest("resource-explorer-2", "POST", "/DeleteView", map[string]any{"ViewArn": viewArn}), 200, "")
 	if deleted := h.rest("resource-explorer-2", "POST", "/DeleteIndex", map[string]any{"Arn": indexArn}); deleted.body["State"] != "DELETED" {
 		t.Fatalf("deleted index %v", deleted.body)

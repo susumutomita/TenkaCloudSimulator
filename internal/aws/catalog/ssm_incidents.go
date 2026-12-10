@@ -120,10 +120,23 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	setARN := q.incidentsARN("replication-set/" + id)
+	// The service authorization reference maps CreateReplicationSet to
+	// CreateReplicationSet and TagResource, whose resource is the replication
+	// set: the new one, or the existing one a client-token replay returns.
+	tagged := ""
 	if tags, _ := q.input["tags"].(map[string]any); len(tags) > 0 {
-		// The service authorization reference maps CreateReplicationSet to
-		// CreateReplicationSet and TagResource, whose resource is the replication set.
-		if err := q.authorizeAction("ssm-incidents:TagResource", setARN); err != nil {
+		tagged = setARN
+		existing, err := q.incidentsSet(q.e.store.db)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			// A token used with other details is refused in the transaction.
+			if replay, _ := q.incidentsReplay([]row{*existing}); replay != nil {
+				tagged = replay.ARN
+			}
+		}
+		if err := q.authorizeAction("ssm-incidents:TagResource", tagged); err != nil {
 			return nil, err
 		}
 	}
@@ -156,9 +169,16 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 				return &fault{kind: "limit", message: "An account has at most one replication set."}
 			}
 			arn = replay.ARN
+		} else {
+			arn = setARN
+		}
+		if tagged != "" && arn != tagged {
+			// The set changed after TagResource was evaluated on another ARN.
+			return &fault{kind: "conflict", message: "The replication set changed while the request was authorized; retry the request."}
+		}
+		if existing != nil {
 			return nil
 		}
-		arn = setARN
 		regionMap := map[string]any{}
 		for _, name := range names {
 			info := map[string]any{"status": "ACTIVE", "statusUpdateDateTime": now}

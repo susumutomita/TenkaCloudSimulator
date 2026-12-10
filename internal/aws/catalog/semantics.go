@@ -19,6 +19,7 @@ import (
 )
 
 type request struct {
+	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
@@ -80,9 +81,6 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if handled, out, err := q.pcsWireAvailability(); handled {
-		return out, err
-	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}
@@ -91,6 +89,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "dsql" {
 		return q.dsqlWorkflow()
+	}
+	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
+		return q.sarApplication()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -324,6 +325,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.checkPCSLifecycle(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSQueueReferences(db, res, document); err != nil {
 		return err
 	}
@@ -589,7 +593,7 @@ func (q *request) lookup() (row, *row, error) {
 	if err := q.authorizeTarget(target, parent); err != nil {
 		return row{}, nil, err
 	}
-	return found, parent, nil
+	return pcsEffective(found, q.now()), parent, nil
 }
 
 // matches reports whether every supplied Match member equals the stored value.
@@ -1108,6 +1112,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "serverlessrepo" && r.Kind == "application" {
+		if err := q.sarCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == arcConfigModel && r.Kind == "cluster" {
 		if err := q.arcClusterCreated(tx, r); err != nil {
 			return nil, err
@@ -1228,6 +1237,15 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		allowed[f] = true
 	}
 	members := q.members()
+	var before map[string]any
+	if q.op.Patch != nil {
+		before = map[string]any{}
+		if raw, err := json.Marshal(r.Document); err != nil {
+			return row{}, err
+		} else if err := json.Unmarshal(raw, &before); err != nil {
+			return row{}, err
+		}
+	}
 	for key, value := range members {
 		if q.passive(key) {
 			continue
@@ -1240,6 +1258,11 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 			return row{}, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 		r.Document[target] = stored(value)
+	}
+	if q.op.Patch != nil {
+		if err := q.op.Patch(before, r.Document); err != nil {
+			return row{}, err
+		}
 	}
 	for _, key := range q.op.Touch {
 		r.Document[key] = q.now().Format(time.RFC3339Nano)
@@ -1306,6 +1329,11 @@ func (q *request) update() (map[string]any, error) {
 				if err := q.op.CheckReplacement(previous.Document, r.Document); err != nil {
 					return err
 				}
+			}
+		}
+		if r.Service == reModel && q.op.Name == "UpdateIndexType" {
+			if err := reSingleAggregator(tx, r); err != nil {
+				return err
 			}
 		}
 		if r.Service == "budgets" && q.op.Name == "UpdateBudget" {
@@ -1478,6 +1506,12 @@ func (q *request) remove() (map[string]any, error) {
 		}
 		if r.Service == "billingconductor" {
 			if err := q.checkConductorDelete(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == reModel && r.Kind == "view" {
+			// A view that is gone cannot stay the Region's default view.
+			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
 				return err
 			}
 		}
@@ -1759,6 +1793,7 @@ func (q *request) listOutput(page []row, parent *row, outputToken, next string) 
 
 // responseDocument derives an output-only record including its stored tags.
 func (q *request) responseDocument(res *Resource, r row, shapeName string) map[string]any {
+	r = pcsEffective(r, q.now())
 	doc := map[string]any{}
 	for k, v := range r.Document {
 		doc[k] = v

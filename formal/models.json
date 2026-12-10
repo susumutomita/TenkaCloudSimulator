@@ -51668,6 +51668,708 @@
           "expect_invariant": "RefusalFrame"
         }
       ]
+    },
+    {
+      "id": "ResourceExplorerSearch",
+      "model": "formal/ResourceExplorerSearch.tla",
+      "config": "formal/ResourceExplorerSearch.cfg",
+      "bounds": "Two Regions with no, LOCAL or AGGREGATOR indexes (at most one aggregator), three stored resources (one per Region and one global), a view filter of all resources or Region a, a default view that can be associated and deleted, and one Search by an allowed or denied principal with a supported or unsupported query, with or without an explicit view.",
+      "properties": [
+        "TypeOK",
+        "Stored",
+        "RegionIsolation",
+        "IndexedRegionsOnly",
+        "FilterHonoured",
+        "Complete",
+        "NoIndexNoAnswer",
+        "NoDisclosure",
+        "UnsupportedRefused",
+        "DefaultNeedsView",
+        "SingleAggregator"
+      ],
+      "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those.",
+      "source_scope": [
+        "internal/aws/catalog/resource_explorer.go",
+        "internal/aws/catalog/resource_explorer_query.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/resource-explorer-2.json",
+        "formal/ResourceExplorerSearch.tla",
+        "formal/ResourceExplorerSearch.cfg",
+        "internal/aws/catalog/resource_explorer_test.go",
+        "test/e2e/catalog_fixtures/resource-explorer-2.json",
+        "test/e2e/resource_explorer_search.py",
+        "internal/aws/catalog/resource_explorer_formats.go",
+        "tools/resource-explorer-types/generate.py"
+      ],
+      "mutants": [
+        {
+          "id": "InventStoredResource",
+          "edits": [
+            {
+              "old": "Matching(exists, idx, filter, region)",
+              "new": "Matching(exists \\cup {\"rb\"}, idx, filter, region)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Stored"
+        },
+        {
+          "id": "LocalSeesEveryRegion",
+          "edits": [
+            {
+              "old": "ELSE {region}",
+              "new": "ELSE Regions",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "AggregatorIgnoresIndex",
+          "edits": [
+            {
+              "old": "{x \\in Regions : i[x] # \"none\"}",
+              "new": "Regions",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexedRegionsOnly"
+        },
+        {
+          "id": "IgnoreViewFilter",
+          "edits": [
+            {
+              "old": ": f = \"all\" \\/ Reg(r) = \"a\"}",
+              "new": ": TRUE}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FilterHonoured"
+        },
+        {
+          "id": "DropGlobalResources",
+          "edits": [
+            {
+              "old": "r \\in e : Reg(r) = \"g\" \\/ Reg(r) \\in Covered(i, region)",
+              "new": "r \\in e : Reg(r) \\in Covered(i, region)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Complete"
+        },
+        {
+          "id": "AnswerWithoutIndex",
+          "edits": [
+            {
+              "old": "ELSE IF idx[region] = \"none\" THEN \"notfound\"",
+              "new": "ELSE IF FALSE THEN \"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoIndexNoAnswer"
+        },
+        {
+          "id": "DeniedStillAnswers",
+          "edits": [
+            {
+              "old": "ans |-> IF out = \"ok\" THEN",
+              "new": "ans |-> IF out # \"refused\" /\\ out # \"notfound\" /\\ out # \"unauthorized\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDisclosure"
+        },
+        {
+          "id": "AnswerUnsupportedQuery",
+          "edits": [
+            {
+              "old": "ELSE IF kind = \"unsupported\" THEN \"refused\"",
+              "new": "ELSE IF FALSE THEN \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsupportedRefused"
+        },
+        {
+          "id": "KeepDefaultAfterDelete",
+          "edits": [
+            {
+              "old": "view' = \"gone\" /\\ dflt' = FALSE",
+              "new": "view' = \"gone\" /\\ dflt' = dflt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultNeedsView"
+        },
+        {
+          "id": "AllowSecondAggregator",
+          "edits": [
+            {
+              "old": "/\\ (t = \"AGG\" => \\A y \\in Regions \\ {x} : idx[y] # \"AGG\")",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAggregator"
+        }
+      ]
+    },
+    {
+      "id": "SignerRevocation",
+      "model": "formal/SignerRevocation.tla",
+      "config": "formal/SignerRevocation.cfg",
+      "bounds": "One signing profile with at most two signatures, one tracked signing job, a clock of five steps with a three-step job retention (two of validity and one after expiry), and every combination of authorization, validation and storage outcome for sign, revoke-job, revoke-profile (first and repeated, with every effective time) and cancel.",
+      "properties": [
+        "TypeOK",
+        "KeyStable",
+        "SignOnlyActive",
+        "RevocationRecordKept",
+        "RevokedOnlyFromActive",
+        "RevokedStays",
+        "EffectiveNotFuture",
+        "EffectiveNeverLater",
+        "FailedWriteFrame",
+        "StatusMatchesState",
+        "ExpiredNotShown"
+      ],
+      "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "formal/SignerRevocation.tla",
+        "formal/SignerRevocation.cfg",
+        "internal/aws/catalog/signer_jobs.go",
+        "internal/aws/catalog/signer_jobs_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/signer.json",
+        "test/e2e/catalog_fixtures/signer.json",
+        "test/e2e/signer_signature.py",
+        "tools/console/src/signer-jobs.jsx",
+        "tools/console/src/signer-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RegenerateKeyPerSignature",
+          "edits": [
+            {
+              "old": "key'=IF ok /\\ signs=0 THEN 1 ELSE key",
+              "new": "key'=IF ok THEN signs+1 ELSE key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyStable"
+        },
+        {
+          "id": "SignWithCanceledProfile",
+          "edits": [
+            {
+              "old": "profile=\"active\" /\\ signs < 2",
+              "new": "profile # \"revoked\" /\\ signs < 2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignOnlyActive"
+        },
+        {
+          "id": "OverwriteRevocationRecord",
+          "edits": [
+            {
+              "old": "job=\"signed\" /\\ Visible",
+              "new": "job # \"none\" /\\ Visible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevocationRecordKept"
+        },
+        {
+          "id": "CancelRevokedProfile",
+          "edits": [
+            {
+              "old": "profile=\"active\"\n  IN /\\ op'=\"cancel\"",
+              "new": "profile # \"canceled\"\n  IN /\\ op'=\"cancel\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedStays"
+        },
+        {
+          "id": "SignDespiteRefusal",
+          "edits": [
+            {
+              "old": "job'=IF ok /\\ job=\"none\" THEN \"signed\" ELSE job",
+              "new": "job'=IF job=\"none\" THEN \"signed\" ELSE job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportRevocationAtTheEffectiveTime",
+          "edits": [
+            {
+              "old": "t > effective), job|->(job=\"revoked\" /\\ Visible)]\n",
+              "new": "t >= effective), job|->(job=\"revoked\" /\\ Visible)]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMatchesState"
+        },
+        {
+          "id": "ShowExpiredJob",
+          "edits": [
+            {
+              "old": "shown'=IF Visible THEN",
+              "new": "shown'=IF job # \"none\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredNotShown"
+        },
+        {
+          "id": "RevokeCanceledProfile",
+          "edits": [
+            {
+              "old": "fresh == profile=\"active\"",
+              "new": "fresh == profile # \"revoked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedOnlyFromActive"
+        },
+        {
+          "id": "AcceptFutureEffectiveTime",
+          "edits": [
+            {
+              "old": "/\\ durable /\\ e <= clock /\\ (fresh",
+              "new": "/\\ durable /\\ (fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EffectiveNotFuture"
+        },
+        {
+          "id": "MoveEffectiveTimeLater",
+          "edits": [
+            {
+              "old": "repeat == profile=\"revoked\" /\\ e <= effective",
+              "new": "repeat == profile=\"revoked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EffectiveNeverLater"
+        }
+      ]
+    },
+    {
+      "id": "ServerlessRepoVersions",
+      "model": "formal/ServerlessRepoVersions.tla",
+      "config": "formal/ServerlessRepoVersions.cfg",
+      "bounds": "One application in one Region, three semantic versions, a limit of two versions, create with or without a first version, add, delete, read of the latest version and reopen, each with an independent validation and authorization outcome.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "AtomicCreate",
+        "NoDuplicates",
+        "BoundedVersions",
+        "NoOrphans",
+        "LatestIsNewest"
+      ],
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/serverlessrepo_versions.go",
+        "internal/aws/catalog/serverlessrepo_versions_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/serverlessrepo.json",
+        "internal/server/apidocs/catalog/serverlessrepo.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/serverlessrepo.json",
+        "test/e2e/serverlessrepo_versions.py",
+        "tools/console/src/serverlessrepo-versions.jsx",
+        "tools/console/src/serverlessrepo-versions.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/serverlessrepo-versions.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CommitRefusedAdd",
+          "edits": [
+            {
+              "old": "vs'=IF ok THEN Append(vs, v) ELSE vs",
+              "new": "vs'=Append(vs, v)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptDuplicateVersion",
+          "edits": [
+            {
+              "old": "/\\ v \\notin Range(vs) /\\ Len(vs) < Limit",
+              "new": "/\\ Len(vs) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDuplicates"
+        },
+        {
+          "id": "ExceedVersionLimit",
+          "edits": [
+            {
+              "old": "/\\ v \\notin Range(vs) /\\ Len(vs) < Limit",
+              "new": "/\\ v \\notin Range(vs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundedVersions"
+        },
+        {
+          "id": "KeepVersionsAfterDelete",
+          "edits": [
+            {
+              "old": "vs'=IF ok THEN <<>> ELSE vs",
+              "new": "vs'=vs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CreateWithoutFirstVersion",
+          "edits": [
+            {
+              "old": "vs'=IF ok /\\ withVersion THEN <<v>> ELSE vs",
+              "new": "vs'=vs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AtomicCreate"
+        },
+        {
+          "id": "CreateApplicationDespiteInvalidTemplate",
+          "edits": [
+            {
+              "old": "app'=IF ok THEN TRUE ELSE app",
+              "new": "app'=IF allowed THEN TRUE ELSE app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportOldestAsLatest",
+          "edits": [
+            {
+              "old": "shown'=IF Len(vs)=0 THEN \"none\" ELSE vs[Len(vs)]",
+              "new": "shown'=IF Len(vs)=0 THEN \"none\" ELSE vs[1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LatestIsNewest"
+        },
+        {
+          "id": "StoreWhenDenied",
+          "edits": [
+            {
+              "old": "LET ok == AddOk(v, valid, allowed)",
+              "new": "LET ok == AddOk(v, valid, TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
+      "id": "EventBridgeRouting",
+      "model": "formal/EventBridgeRouting.tla",
+      "config": "formal/EventBridgeRouting.cfg",
+      "bounds": "Two rules, three targets whose queues exist or not from the start, at most two targets per rule, at most two PutEvents calls, and every subset of rules as the rules whose pattern matches the event.",
+      "properties": [
+        "TypeOK",
+        "TargetCap",
+        "NoOrphanTargets",
+        "QueueHoldsDelivered",
+        "RecordsCoverAttempts",
+        "FailedNeverDelivered",
+        "OnlyEnabledRoutes",
+        "OnlyMatchingRoutes"
+      ],
+      "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/events_delivery.go",
+        "internal/aws/catalog/events_input.go",
+        "internal/aws/catalog/events_pattern.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/events.json",
+        "internal/aws/catalog/events_delivery_test.go",
+        "internal/aws/catalog/services_integration_test.go",
+        "internal/aws/events_sqs.go",
+        "internal/aws/events_sqs_test.go",
+        "internal/server/event_deliveries.go",
+        "internal/server/event_deliveries_test.go",
+        "internal/server/server.go",
+        "test/e2e/events_routing.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/events.json",
+        "internal/server/apidocs/catalog/events.json",
+        "internal/server/apidocs/catalog/index.json",
+        "tools/console/src/event-deliveries.jsx",
+        "tools/console/src/event-deliveries.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/event-deliveries.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteRuleWithTargets",
+          "edits": [
+            {
+              "old": "/\\ state[r] # \"none\" /\\ targets[r] = {}\n                 /\\ state'",
+              "new": "/\\ state[r] # \"none\"\n                 /\\ state'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanTargets"
+        },
+        {
+          "id": "ExceedTargetLimit",
+          "edits": [
+            {
+              "old": "/\\ t \\in targets[r] \\/ Cardinality(targets[r]) < TargetLimit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TargetCap"
+        },
+        {
+          "id": "RouteDisabledRules",
+          "edits": [
+            {
+              "old": "Hit(m) == {r \\in Rules : state[r] = \"enabled\" /\\ r \\in m}",
+              "new": "Hit(m) == {r \\in Rules : state[r] # \"none\" /\\ r \\in m}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyEnabledRoutes"
+        },
+        {
+          "id": "RouteNonMatchingRules",
+          "edits": [
+            {
+              "old": "Hit(m) == {r \\in Rules : state[r] = \"enabled\" /\\ r \\in m}",
+              "new": "Hit(m) == {r \\in Rules : state[r] = \"enabled\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyMatchingRoutes"
+        },
+        {
+          "id": "CountFailedAsDelivered",
+          "edits": [
+            {
+              "old": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueHoldsDelivered"
+        },
+        {
+          "id": "MessageWithoutQueue",
+          "edits": [
+            {
+              "old": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueHoldsDelivered"
+        },
+        {
+          "id": "SkipFailureRecord",
+          "edits": [
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = failed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsCoverAttempts"
+        },
+        {
+          "id": "DeliverToMissingQueue",
+          "edits": [
+            {
+              "old": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = [t \\in Targets |-> failed[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedNeverDelivered"
+        }
+      ]
+    },
+    {
+      "id": "PCSClusterLifecycle",
+      "model": "formal/PCSClusterLifecycle.tla",
+      "config": "formal/PCSClusterLifecycle.cfg",
+      "bounds": "Two cluster slots of one Region, two compute node group slots of the first cluster, node counts up to a node limit of two, one rule decision for every request and the clock step that ends every creation at once.",
+      "properties": [
+        "TypeOK",
+        "OneCreating",
+        "ChildNeedsCluster",
+        "CapRespected",
+        "AdmittedIntoActive",
+        "UpdatedSettled",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage.",
+      "source_scope": [
+        "internal/aws/catalog/pcs_lifecycle.go",
+        "internal/aws/catalog/pcs_lifecycle_helpers_test.go",
+        "internal/aws/catalog/pcs_references_test.go",
+        "internal/aws/catalog/pcs_availability.go",
+        "internal/aws/catalog/pcs_availability_test.go",
+        "internal/aws/catalog/pcs_authorization_test.go",
+        "internal/aws/catalog/pcs_queue_contract_test.go",
+        "internal/aws/catalog/pcs_queue_references_test.go",
+        "internal/aws/catalog/pcs_saved_identity_refusal_test.go",
+        "internal/aws/catalog/pcs_transaction_context_test.go",
+        "internal/aws/catalog/pcs_legacy_fixture_test.go",
+        "internal/aws/catalog/engine_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/pcs.json",
+        "internal/aws/pcs_references.go",
+        "internal/aws/pcs_references_test.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/pcs.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/pcs_queue_associations.py",
+        "test/e2e/catalog_fixtures/pcs.json",
+        "tools/console/src/pcs-cluster.jsx",
+        "tools/console/src/pcs-cluster.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/pcs-cluster.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SecondCreatingCluster",
+          "edits": [
+            {
+              "old": " /\\ Creating={}",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneCreating"
+        },
+        {
+          "id": "AdmitIntoCreatingCluster",
+          "edits": [
+            {
+              "old": "valid == cl[1]=\"ACTIVE\" /\\ grp[g].status=\"absent\"",
+              "new": "valid == cl[1] # \"absent\" /\\ grp[g].status=\"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdmittedIntoActive"
+        },
+        {
+          "id": "CreateBeyondNodeCount",
+          "edits": [
+            {
+              "old": " /\\ Total(grp)+m <= Cap",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapRespected"
+        },
+        {
+          "id": "UpdateBeyondNodeCount",
+          "edits": [
+            {
+              "old": " /\\ Total(grp)-grp[g].max+m <= Cap",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CapRespected"
+        },
+        {
+          "id": "UpdateClusterWhileChildCreating",
+          "edits": [
+            {
+              "old": "LET valid == Settled",
+              "new": "LET valid == cl[1]=\"ACTIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdatedSettled"
+        },
+        {
+          "id": "DeleteClusterWithGroup",
+          "edits": [
+            {
+              "old": " /\\ (k=1 => \\A g \\in Groups : grp[g].status=\"absent\")",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChildNeedsCluster"
+        },
+        {
+          "id": "RefusedFrameNotKept",
+          "edits": [
+            {
+              "old": "/\\ prior'=Frame /\\ ok'=valid",
+              "new": "/\\ prior'=[cl |-> nextCl, grp |-> nextGrp, upd |-> nextUpd] /\\ ok'=valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
     }
   ]
 }

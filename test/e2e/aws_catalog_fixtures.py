@@ -15,7 +15,8 @@ separate pair of binaries so they cannot disturb the model's own fixture.
 
 A fixture may also list in "not_exercised" single bound operations that can
 never succeed in a real-time run, each with a non-empty reason (the Shield
-fixture exempts DeleteSubscription, whose one-year commitment cannot complete).
+fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
+and DescribeAttack, because no attack ever happens).
 An exempt operation must not succeed in the run; every other bound operation
 still must.
 """
