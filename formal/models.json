@@ -50259,6 +50259,179 @@
       ]
     },
     {
+      "id": "SecurityIRCases",
+      "model": "formal/SecurityIRCases.tla",
+      "config": "formal/SecurityIRCases.cfg",
+      "bounds": "Three case identifiers, an active-case quota of two, an active, cancelled or absent membership, three independent authorization outcomes, validation and storage outcomes, the Self and AWS resolver types, the four self-managed statuses plus Closed, and an isolated peer team.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "QuotaBound",
+        "CreateNeedsActiveMembership",
+        "ClosedIsFinal",
+        "DocumentedTransitions",
+        "CloseIsClosed",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/security-ir.json",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/securityir_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/value.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/security-ir.json",
+        "test/e2e/securityir_cases.py",
+        "test/e2e/securityir_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/security-ir-cases.jsx",
+        "tools/console/src/security-ir-cases.mjs",
+        "tools/console/test/security-ir-cases.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptAwsResolver",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ resolver=\"Self\" /\\ member=\"active\" /\\ cases[c]=\"none\" /\\ ActiveCount(cases) < Quota",
+              "new": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ TRUE /\\ member=\"active\" /\\ cases[c]=\"none\" /\\ ActiveCount(cases) < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "IgnoreExplicitDenyOnCreate",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ resolver=\"Self\" /\\ member=\"active\" /\\ cases[c]=\"none\" /\\ ActiveCount(cases) < Quota",
+              "new": "ok == TRUE /\\ valid /\\ durable /\\ resolver=\"Self\" /\\ member=\"active\" /\\ cases[c]=\"none\" /\\ ActiveCount(cases) < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CreateWithoutMembershipCheck",
+          "edits": [
+            {
+              "old": "/\\ member=\"active\" /\\ cases[c]=\"none\"",
+              "new": "/\\ cases[c]=\"none\"",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "CreateNeedsActiveMembership"
+        },
+        {
+          "id": "ExceedActiveQuota",
+          "edits": [
+            {
+              "old": "/\\ ActiveCount(cases) < Quota",
+              "new": "/\\ TRUE",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "QuotaBound"
+        },
+        {
+          "id": "ReuseClosedIdentifier",
+          "edits": [
+            {
+              "old": "/\\ cases[c]=\"none\" /\\ ActiveCount",
+              "new": "/\\ cases[c] \\in {\"none\",\"Closed\"} /\\ ActiveCount",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "ClosedIsFinal"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ Allowed",
+              "new": "ok == auth=\"allow\" /\\ TRUE /\\ durable /\\ Allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ durable /\\ cases",
+              "new": "ok == auth=\"allow\" /\\ TRUE /\\ cases",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptUndocumentedTransition",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ Allowed(cases[c],to)",
+              "new": "ok == auth=\"allow\" /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReopenClosedCase",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ Allowed(cases[c],to)",
+              "new": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ (Allowed(cases[c],to) \\/ cases[c]=\"Closed\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CloseWithoutClosing",
+          "edits": [
+            {
+              "old": "[cases EXCEPT ![c]=\"Closed\"]",
+              "new": "cases",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CloseIsClosed"
+        },
+        {
+          "id": "AlterPeerOnClose",
+          "edits": [
+            {
+              "old": "/\\ cases'=IF ok THEN [cases EXCEPT ![c]=\"Closed\"] ELSE cases\n     /\\ UNCHANGED <<member,peer>>",
+              "new": "/\\ cases'=IF ok THEN [cases EXCEPT ![c]=\"Closed\"] ELSE cases\n     /\\ UNCHANGED member /\\ peer'=[peer EXCEPT ![c]=\"Submitted\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "AcceptUndocumentedTransitionEverywhere",
+          "edits": [
+            {
+              "old": "/\\ Allowed(cases[c],to)",
+              "new": "/\\ TRUE",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "DocumentedTransitions"
+        }
+      ]
+    },
+    {
       "id": "ACMCertificates",
       "model": "formal/ACMCertificates.tla",
       "config": "formal/ACMCertificates.cfg",

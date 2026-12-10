@@ -24,6 +24,8 @@ type fault struct {
 	kind    string // validation, notfound, conflict, limit, denied, unsupported, internal, mismatch
 	message string
 	code    string // optional preferred modeled exception
+	// fields carries modeled members of the exception beside message.
+	fields map[string]any
 }
 
 func (f *fault) Error() string { return f.message }
