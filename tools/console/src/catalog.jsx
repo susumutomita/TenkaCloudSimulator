@@ -54,6 +54,8 @@ import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
 import {appFabricIngestion} from './appfabric-destinations.mjs';
+import {FraudDetectorLogic,FraudModels} from './fraud-detector.jsx';
+import {fraudDetector,fraudEventType} from './fraud-detector.mjs';
 import CodeArtifactPackages from './codeartifact-packages.jsx';
 import ServerlessRepoVersions from './serverlessrepo-versions.jsx';
 import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
@@ -820,6 +822,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&appFabricIngestion(service,resource,detail,region)&&<AppFabricDestinations key={region+'|'+detail.arn}
       ingestion={appFabricIngestion(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&fraudDetector(service,resource,detail,region)&&<FraudDetectorLogic key={region+'|'+detail.arn}
+      detector={fraudDetector(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&fraudEventType(service,resource,detail,region)&&<FraudModels key={region+'|'+detail.arn}
+      eventType={fraudEventType(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}

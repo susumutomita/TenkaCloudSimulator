@@ -9674,3 +9674,42 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+BASE_MODELS.add('FraudDetectorVersions')
+BASE_INVARIANTS['FraudDetectorVersions'] = {
+    'TypeOK',
+    'OneActive',
+    'HeldRulesExist',
+    'VersionHasRule',
+    'DocumentedStatusChange',
+    'ActiveVersionKept',
+    'RefusedWriteFrame',
+    'EvaluatedRulesExist',
+    'FirstMatchedStops',
+    'AllMatchedComplete',
+}
+REQUIRED_MUTANTS['FraudDetectorVersions'] = {
+    'KeepPreviousActiveVersion',
+    'DeleteHeldRule',
+    'ActivateWithoutRules',
+    'CreateEmptyVersion',
+    'DraftToInactive',
+    'DeleteActiveVersion',
+    'CommitRefusedWrite',
+    'EvaluateMissingRule',
+    'FirstMatchedReturnsAll',
+    'AllMatchedStopsAtFirst',
+}
+REQUIRED_SOURCE_SCOPES['FraudDetectorVersions'] = {
+    'internal/aws/catalog/fraud_detector.go',
+    'internal/aws/catalog/fraud_expression.go',
+    'internal/aws/catalog/fraud_detector_test.go',
+    'internal/aws/catalog/fraud_expression_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/models/frauddetector.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/catalog_fixtures/frauddetector.json',
+    'test/e2e/frauddetector_rules.py',
+}
