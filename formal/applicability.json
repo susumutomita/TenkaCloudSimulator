@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-pcs.md",
-      "sha256": "270b809eb6e7535f6470dd311fce2074beec68a77659643eff9054313de2a075",
+      "sha256": "d150a5ab58dde169e7810e40a885bb0a9a65b3db0aab3de5d48fde9333a230bd",
       "disposition": "documentation",
       "reason": "New page: PCS lifecycle on the engine clock, scheduling limits, checked and unchecked references, tokens and unverified decisions.",
       "models": []
@@ -95,7 +95,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "17deb866a2e58f0a3b0d2027150ac5b01c6867e474fc8b5210682926c3ebec4c",
+      "sha256": "30e1c0a327bb366bf37577dffee0ca3234665eabbad4d5f8c422bac432a5428c",
       "disposition": "formal-infrastructure",
       "reason": "Registers PCSClusterLifecycle with seven mutants.",
       "models": []
@@ -627,7 +627,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c7fea8774c1d62ada2cbebc3d987adb57a6b0b431c6dd235b95235ae899a267f",
+      "sha256": "41e3c25d5488a2c88caccc535b380d236cdf7008d90850377b80513bf51dde82",
       "disposition": "formal-infrastructure",
       "reason": "Registers the PCSClusterLifecycle invariants, mutants and source scope.",
       "models": []
@@ -662,7 +662,7 @@
     },
     {
       "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": "b78a1a25eaddb8626010ebc0161f72dbfc480e407340d63f3295e1ae52b44666",
+      "sha256": "d840dde1d3e59207dcc7f684fb6670527fb425e25e7c2b777ace122509a99abc",
       "disposition": "modeled",
       "reason": "PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle.",
       "models": [
