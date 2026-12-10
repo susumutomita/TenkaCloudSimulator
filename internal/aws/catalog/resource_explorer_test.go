@@ -414,7 +414,7 @@ func TestResourceExplorerDefaultViewLifecycleAndRestart(t *testing.T) {
 		t.Fatal(r.body)
 	}
 	got := h.explorer("us-east-1", "Search", map[string]any{"QueryString": "service:resource-explorer-2 resourcetype:resource-explorer-2:view"})
-	if len(arns(t, got)) != 2 && len(arns(t, got)) != 1 || got.body["ViewArn"] != view {
+	if len(arns(t, got)) != 1 || !hasARN(arns(t, got), ":view/main/") || got.body["ViewArn"] != view {
 		t.Fatalf("default view search: %v", got.body)
 	}
 	expect(t, h.explorer("ap-northeast-1", "GetDefaultView", nil), 404, "ResourceNotFoundException")
@@ -558,6 +558,23 @@ func TestResourceExplorerReachesAtMostOneThousandResults(t *testing.T) {
 	if len(arns(t, last)) != 1 || last.body["NextToken"] != nil {
 		t.Fatalf("the cap leaked a 1001st result: %s", last.raw)
 	}
+	// ListResources has no cap: it pages through all 1,001 matches.
+	var listed []string
+	token := ""
+	for {
+		input := map[string]any{"Filters": map[string]any{"FilterString": "service:codeconnections,ssm-incidents"}, "ViewArn": view, "MaxResults": 400}
+		if token != "" {
+			input["NextToken"] = token
+		}
+		page := h.explorer("us-east-1", "ListResources", input)
+		listed = append(listed, arns(t, page)...)
+		if token, _ = page.body["NextToken"].(string); token == "" {
+			break
+		}
+	}
+	if len(listed) != 1001 || len(slices.Compact(slices.Sorted(slices.Values(listed)))) != 1001 {
+		t.Fatalf("ListResources reached %d of 1001 matches", len(listed))
+	}
 }
 
 func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
@@ -590,10 +607,36 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 	if len(fullTypes) < 100 {
 		t.Fatalf("only %d types for the whole catalog", len(fullTypes))
 	}
+	listed := map[string]bool{}
 	for _, entry := range fullTypes {
-		if strings.ContainsAny(entry.resourceType, "{}") || entry.service == "" {
-			t.Fatalf("placeholder in type %v", entry)
+		_, name, _ := strings.Cut(entry.resourceType, ":")
+		if strings.ContainsAny(entry.resourceType, "{}") || entry.service == "" || name == "" || strings.HasPrefix(name, "/") || strings.ContainsAny(name, "/:") {
+			t.Fatalf("malformed type %v", entry)
 		}
+		listed[entry.resourceType] = true
+	}
+	// Slash-first ARNs give their real type, and ambiguous children are left out.
+	for _, want := range []string{"signer:signing-profiles", "grafana:workspaces", "emr-serverless:applications", "emr-containers:virtualclusters", "cassandra:keyspace"} {
+		if !listed[want] {
+			t.Errorf("type %s is missing", want)
+		}
+	}
+	// Account and Region settings are not resources, so none is indexed.
+	kinds, _ := full.engine.reInventory()
+	for _, b := range full.engine.bindings {
+		for _, res := range b.spec.Resources {
+			if _, indexed := kinds[[2]string{b.spec.Model, res.Kind}]; indexed && res.Singleton {
+				t.Errorf("%s %s is a singleton setting but is indexed", b.spec.Model, res.Kind)
+			}
+		}
+	}
+	if _, ok := kinds[[2]string{"keyspaces", "table"}]; ok {
+		t.Error("a keyspaces table would be reported with its keyspace's type")
+	}
+	_, view := full.indexAndView("us-east-1", "all", "")
+	inject(t, full.db, `INSERT INTO aws_catalog_resources VALUES('acm','us-east-1','accountConfiguration','','default','default','arn:aws:acm:us-east-1:000000000000:account-configuration','{}','{}',9000,1)`)
+	for _, got := range arns(t, full.explorer("us-east-1", "Search", map[string]any{"QueryString": "service:acm", "ViewArn": view})) {
+		t.Errorf("a setting was listed as a resource: %s", got)
 	}
 }
 

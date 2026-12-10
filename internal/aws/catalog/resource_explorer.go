@@ -21,7 +21,7 @@ const (
 	reModel          = "resource-explorer-2"
 	reDefaultsSchema = `CREATE TABLE IF NOT EXISTS aws_resource_explorer_defaults(
  region TEXT PRIMARY KEY, view_arn TEXT NOT NULL)`
-	// reResultLimit is the official cap on results a query can reach.
+	// reResultLimit is the official cap on the results a Search can reach.
 	reResultLimit = 1000
 	// rePageSize is the simulator's page size when MaxResults is absent.
 	rePageSize = 100
@@ -47,17 +47,22 @@ func parseREARN(arn string) (reARN, bool) {
 // typeSegment is the resource type of an ARN resource part: the text before
 // its first / or :.
 func (a reARN) typeSegment() string {
-	if i := strings.IndexAny(a.resource, "/:"); i >= 0 {
-		return a.resource[:i]
+	// Some services write the resource part as /type/id; the type is then the
+	// first segment after the leading slash.
+	resource := strings.TrimPrefix(a.resource, "/")
+	if i := strings.IndexAny(resource, "/:"); i >= 0 {
+		return resource[:i]
 	}
-	return a.resource
+	return resource
 }
 
 type reTypeEntry struct{ service, resourceType string }
 
 // reInventory derives, once, which stored kinds the search can report and the
-// resource type each one has. A kind whose ARN template has a placeholder in
-// the service or type position is not indexed.
+// resource type each one has. Not indexed: a kind whose ARN template has a
+// placeholder in the service or type position, a Singleton kind (an account
+// or Region setting, not a resource), and a child kind whose first ARN segment
+// equals its parent's, because the type would then be ambiguous.
 func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 	e.reOnce.Do(func() {
 		e.reKinds = map[[2]string]string{}
@@ -65,8 +70,13 @@ func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
 		for _, b := range e.bindings {
 			for _, res := range b.spec.Resources {
 				arn, ok := parseREARN(res.ARN)
-				if !ok || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") {
+				if !ok || res.Singleton || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") || arn.typeSegment() == "" {
 					continue
+				}
+				if parent := b.spec.resource(res.Parent); res.Parent != "" && parent != nil {
+					if parentARN, ok := parseREARN(parent.ARN); ok && parentARN.typeSegment() == arn.typeSegment() {
+						continue
+					}
 				}
 				id := arn.service + ":" + arn.typeSegment()
 				e.reKinds[[2]string{b.spec.Model, res.Kind}] = id
@@ -321,7 +331,7 @@ type reMatch struct {
 
 // reInventoryRows reads, in the caller's read transaction, the resources the
 // index of the called Region can answer with, in creation order.
-func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQuery) ([]reMatch, error) {
+func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQuery, limit int) ([]reMatch, error) {
 	kinds, _ := q.e.reInventory()
 	rows, err := tx.Query(`SELECT service, kind, arn, tags, seq FROM aws_catalog_resources ORDER BY seq`)
 	if err != nil {
@@ -358,7 +368,7 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 		if !query.matches(resource) {
 			continue
 		}
-		if matches = append(matches, reMatch{resource, seq}); len(matches) > reResultLimit {
+		if matches = append(matches, reMatch{resource, seq}); limit > 0 && len(matches) > limit {
 			break
 		}
 	}
@@ -452,15 +462,23 @@ func (q *request) reSearch() (map[string]any, error) {
 			regions[region] = true
 		}
 	}
-	matches, err := q.reInventoryRows(tx, regions, reQuery{append(append([]reTerm{}, viewQuery.terms...), query.terms...)})
+	// Only Search is limited to the first 1,000 results; ListResources pages
+	// through every match.
+	resultCap := 0
+	if search {
+		resultCap = reResultLimit
+	}
+	matches, err := q.reInventoryRows(tx, regions, reQuery{append(append([]reTerm{}, viewQuery.terms...), query.terms...)}, resultCap)
 	if err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	complete := len(matches) <= reResultLimit
-	matches = matches[:min(len(matches), reResultLimit)]
+	complete := resultCap == 0 || len(matches) <= resultCap
+	if resultCap > 0 {
+		matches = matches[:min(len(matches), resultCap)]
+	}
 	scope := fmt.Sprintf("%s\x00%d\x00%d\x00%s", view.ARN, view.Seq, view.Generation, text)
 	var after int64
 	if token, ok := q.input["NextToken"].(string); ok {

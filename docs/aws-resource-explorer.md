@@ -4,9 +4,9 @@ Resource Explorer in this simulator searches the resources that exist in your te
 
 ## How the list is produced
 
-`Search` and `ListResources` read the table of stored catalog resources inside one read transaction, keep the rows that the called Region's index covers and apply the view filter and the query. A resource appears when its row exists and disappears when it is deleted, with no delay. The result order is creation order, not relevance. `LastReportedAt` is the time of the request. At most 1,000 results are reachable; `Count.Complete` is false beyond that. A page holds 100 results unless `MaxResults` says otherwise.
+`Search` and `ListResources` read the table of stored catalog resources inside one read transaction, keep the rows that the called Region's index covers and apply the view filter and the query. A resource appears when its row exists and disappears when it is deleted, with no delay. The result order is creation order, not relevance. `LastReportedAt` is the time of the request. `Search` reaches at most 1,000 results, as the official `QueryString` documentation says, and `Count.Complete` is false beyond that; `ListResources` has no cap and pages through every match. A page holds 100 results unless `MaxResults` says otherwise; the default page size is a simulator choice, since AWS says only "a value appropriate to the operation".
 
-The inventory is every stored resource of a catalog service bound in this process whose ARN template names a fixed service and resource type. The resource type is the ARN service and the first ARN resource segment, for example `ssm-incidents:response-plan`, and `ListSupportedResourceTypes` returns exactly those types, not AWS's own list. Rows of Resource Explorer itself (`resource-explorer-2:index`, `resource-explorer-2:view`) are included. Resources of services that keep their own stores (S3, DynamoDB, IAM, EC2, Lambda, CloudFormation stacks and others) are not indexed, so a search never reports them.
+The inventory is every stored resource of a catalog service bound in this process whose ARN template names a fixed service and resource type. The resource type is the ARN service and the first ARN resource segment after any leading slash, for example `ssm-incidents:response-plan` or `signer:signing-profiles`, and `ListSupportedResourceTypes` returns exactly those types, not AWS's own list. Account and Region settings (the singleton kinds, such as account configuration, account preferences or data lake settings) are not resources and are never listed, and a child kind whose first ARN segment equals its parent's (such as Amazon Keyspaces tables and types) is left out because its type would be ambiguous. Whether each derived type name matches AWS's own supported-types list is unverified. Rows of Resource Explorer itself (`resource-explorer-2:index`, `resource-explorer-2:view`) are included. Resources of services that keep their own stores (S3, DynamoDB, IAM, EC2, Lambda, CloudFormation stacks and others) are not indexed, so a search never reports them.
 
 ## Indexes, Regions and views
 
@@ -30,9 +30,9 @@ The official syntax is in the [search query reference](https://docs.aws.amazon.c
 | `"quoted value"` | A value that contains spaces or commas |
 | `\` before space, `*`, `"`, `-`, `:`, `=`, `\`, `,` | Literal character |
 
-Terms are separated by whitespace and combined with AND; an empty query matches everything the view allows. Matching ignores case. `tag`, `tag.key` and `tag.value` need a view whose `IncludedProperties` name `tags`; such a view also reports each resource's tags in `Properties`. A resource with no tags reports no `tags` property.
+Terms are separated by whitespace and combined with AND; an empty query matches everything the view allows. Matching ignores case. `tag`, `tag.key` and `tag.value` need a view whose `IncludedProperties` name `tags`; such a view also reports each resource's tags in `Properties`. A resource with no tags reports no `tags` property; whether AWS reports an empty `Properties` list instead is unverified.
 
-Everything else is refused with `ValidationException` and a message that lists the subset: free-form keywords and quoted phrases (their relevance matching is unspecified), `application:`, `resourcetype.supports:`, unknown filters, a `*` that is not last, an unclosed quote, an empty value, and more than 50 terms or 50 values. A query outside the subset never returns an empty or partial result. View filters are checked with the same parser when a view is created or updated.
+Everything else is refused with `ValidationException` and a message that lists the subset: free-form keywords and quoted phrases (their relevance matching is unspecified), `application:`, `resourcetype.supports:`, unknown filters, a `*` that is not last, an unclosed quote, an empty value, and more than 50 terms or 50 values (these two limits are simulator choices; AWS limits only the `QueryString` to 1,280 characters). A query outside the subset never returns an empty or partial result. View filters are checked with the same parser when a view is created or updated.
 
 ## Not implemented
 
@@ -40,4 +40,4 @@ Everything else is refused with `ValidationException` and a message that lists t
 
 ## Try it
 
-In the console, open **Service catalog → AWS Resource Explorer** and use the Resource search panel. With boto3, call `search(QueryString='service:codeconnections tag:env=prod', ViewArn=...)`. `test/e2e/resource_explorer_search.py` runs this against the built binary across two Regions and a restart.
+In the console, open **Service catalog → AWS Resource Explorer** and use the Resource search panel. With boto3, call `search(QueryString='service:codeconnections tag:env=prod', ViewArn=...)`. `test/e2e/resource_explorer_search.py` does this against the built binary across two Regions and a restart; it is run by hand and no CI step runs it (the catalog fixture `resource-explorer-2.json` is run by the fixture runner).
