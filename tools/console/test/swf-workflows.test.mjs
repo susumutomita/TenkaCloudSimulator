@@ -106,6 +106,14 @@ async function panel(request) {
       nodes().find(n => n.type === 'button' && n.props.children.join('') === 'Show history').props.onClick();
       await settle();
     },
+    async terminate() {
+      const executions = table('key');
+      executions.props.onSelectionChange({detail: {selectedItems: [executions.props.items[0]]}});
+      nodes().find(n => n.type === 'button' && n.props.children.join('') === 'Terminate').props.onClick();
+      await settle();
+    },
+    async deselect() { table('key').props.onSelectionChange({detail: {selectedItems: []}}); await settle(); },
+    events: () => (table('eventId')?.props.items || []).map(e => e.eventType),
     alerts: () => nodes().filter(n => n.type === 'alert').map(n => n.props.children.join('')),
     settle,
   };
@@ -128,6 +136,7 @@ function workflows() {
     if (operation === 'ListDomains') body = {domainInfos: input.registrationStatus === 'REGISTERED' ? [{name: 'a', status: 'REGISTERED'}, {name: 'b', status: 'REGISTERED'}] : []};
     else if (operation === 'ListOpenWorkflowExecutions') body = {executionInfos: [info(input.domain)]};
     else if (operation === 'ListClosedWorkflowExecutions') body = {executionInfos: []};
+    else if (operation === 'TerminateWorkflowExecution' && input.workflowId === 'wf-' + input.domain) body = {};
     else if (operation === 'GetWorkflowExecutionHistory' && input.execution.workflowId === 'wf-' + input.domain)
       body = {events: [{eventId: 1, eventType: 'WorkflowExecutionStarted', eventTimestamp: 100}]};
     else return {ok: false, status: 400, text: async () => JSON.stringify({__type: 'com.amazonaws.swf.base.model#UnknownResourceFault', message: 'Unknown execution: ' + key})};
@@ -151,4 +160,47 @@ test('executions still loading for the previous domain never replace those of th
   const history = api.sent.find(call => call.key.startsWith('GetWorkflowExecutionHistory'));
   assert.deepEqual([history.input.domain, history.input.execution.workflowId], ['b', 'wf-b']);
   assert.deepEqual(ui.alerts(), ['History loaded']);
+});
+
+test('a Terminate answered after another domain is selected does not list the previous domain again', async () => {
+  const api = workflows();
+  const ui = await panel(api.request);
+  assert.deepEqual(ui.executions(), ['wf-a']);
+  const release = api.hold('TerminateWorkflowExecution a');
+  await ui.terminate();
+  await ui.domain('b');
+  assert.deepEqual(ui.executions(), ['wf-b']);
+  const listed = () => api.sent.filter(call => call.key === 'ListOpenWorkflowExecutions a').length;
+  const before = listed();
+  release();
+  await ui.settle();
+  assert.deepEqual(ui.executions(), ['wf-b']);
+  assert.equal(listed(), before);
+  await ui.history();
+  const history = api.sent.find(call => call.key.startsWith('GetWorkflowExecutionHistory'));
+  assert.deepEqual([history.input.domain, history.input.execution.workflowId], ['b', 'wf-b']);
+  assert.deepEqual(ui.events(), ['WorkflowExecutionStarted']);
+});
+
+test('a history answered after another domain is selected is not shown under it', async () => {
+  const api = workflows();
+  const ui = await panel(api.request);
+  const release = api.hold('GetWorkflowExecutionHistory a');
+  await ui.history();
+  await ui.domain('b');
+  release();
+  await ui.settle();
+  assert.deepEqual(ui.executions(), ['wf-b']);
+  assert.deepEqual(ui.events(), []);
+});
+
+test('a history answered after its execution is no longer selected is not shown', async () => {
+  const api = workflows();
+  const ui = await panel(api.request);
+  const release = api.hold('GetWorkflowExecutionHistory a');
+  await ui.history();
+  await ui.deselect();
+  release();
+  await ui.settle();
+  assert.deepEqual(ui.events(), []);
 });
