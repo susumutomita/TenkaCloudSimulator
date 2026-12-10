@@ -50257,6 +50257,126 @@
           "expect_invariant": "PolicyNeedsCluster"
         }
       ]
+    },
+    {
+      "id": "ShieldProtectionGroups",
+      "model": "formal/ShieldProtectionGroups.tla",
+      "config": "formal/ShieldProtectionGroups.cfg",
+      "bounds": "One account with a subscription term that moves from locked to its last 30 days to over (and starts again when AutoRenew is on), three candidate resources of which two exist in a native store, one protection group with three patterns, and one permit decision and one rule decision for every request.",
+      "properties": [
+        "TypeOK",
+        "ProtectionsNeedSubscription",
+        "ProtectedResourcesExist",
+        "MembersAreProtected",
+        "DeletedOnlyAfterTerm",
+        "AutoRenewOnlyInWindow",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
+      "source_scope": [
+        "internal/aws/catalog/shield_state.go",
+        "internal/aws/catalog/shield_ops.go",
+        "internal/aws/catalog/shield_settings.go",
+        "internal/aws/catalog/shield_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/shield.json",
+        "internal/aws/shield_resource.go",
+        "internal/aws/shield_resource_test.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/shield.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/shield_subscription.py",
+        "test/e2e/catalog_fixtures/shield.json",
+        "tools/console/src/shield-subscription.jsx",
+        "tools/console/src/shield-subscription.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/shield-subscription.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "ProtectWithoutSubscription",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ r \\in Native /\\ r \\notin prot",
+              "new": "valid == r \\in Native /\\ r \\notin prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
+        },
+        {
+          "id": "ProtectMissingResource",
+          "edits": [
+            {
+              "old": "/\\ r \\in Native /\\ r \\notin prot",
+              "new": "/\\ r \\notin prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedResourcesExist"
+        },
+        {
+          "id": "DeleteSubscriptionEarly",
+          "edits": [
+            {
+              "old": "LET valid == sub=\"over\"",
+              "new": "LET valid == sub \\in {\"window\",\"over\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedOnlyAfterTerm"
+        },
+        {
+          "id": "ArbitraryMembersWithoutProtection",
+          "edits": [
+            {
+              "old": "[] OTHER -> mem \\cap prot",
+              "new": "[] OTHER -> mem",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersAreProtected"
+        },
+        {
+          "id": "ChangeAutoRenewEarly",
+          "edits": [
+            {
+              "old": "LET valid == sub=\"window\"",
+              "new": "LET valid == sub \\in {\"locked\",\"window\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoRenewOnlyInWindow"
+        },
+        {
+          "id": "ApplyDeniedRequest",
+          "edits": [
+            {
+              "old": "Apply(permit,valid) == permit /\\ valid",
+              "new": "Apply(permit,valid) == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "KeepProtectionsAfterSubscriptionDelete",
+          "edits": [
+            {
+              "old": "auto, IF Apply(permit,valid) THEN {} ELSE prot,",
+              "new": "auto, prot,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
+        }
+      ]
     }
   ]
 }

@@ -235,6 +235,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.BudgetActionTargets = aws.LocalBudgetActionTargets
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.KMSKey = aws.LocalKMSKey
+	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	if options.RDSPrivatePostgresTopology {

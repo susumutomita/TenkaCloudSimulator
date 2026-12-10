@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"regexp"
 	"strings"
 )
 
@@ -216,43 +215,55 @@ var shield = &Service{
 	Model: "shield", Title: "AWS Shield", IAMPrefix: "shield", Issues: []int{271}, Global: true,
 	Resources: []*Resource{
 		// One protection per protected resource: the resource ARN is the
-		// unique name, the protection ID the identifier.
+		// unique name, the protection ID the identifier. The limit covers the
+		// documented 1,000 per resource type, enforced per type by the handler.
 		{Kind: "protection", Shape: "Protection", ID: "uuid", ARN: "arn:{partition}:shield::{account}:protection/{id}",
-			ARNMember: "ProtectionArn", IDMember: "Id", NameMember: "ResourceArn", Unique: true, Limit: 100,
-			Generate: map[string]any{"ProtectionId": "$id"}},
+			ARNMember: "ProtectionArn", IDMember: "Id", NameMember: "ResourceArn", Unique: true, Limit: 6000,
+			Generate: map[string]any{"ProtectionId": "$id", "HealthCheckIds": []any{}}},
 		{Kind: "protectionGroup", Shape: "ProtectionGroup", ID: "name", ARN: "arn:{partition}:shield::{account}:protection-group/{name}",
 			ARNMember: "ProtectionGroupArn", NameMember: "ProtectionGroupId", Unique: true, Limit: 100,
 			Generate: map[string]any{"Members": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateProtection", Kind: Create, Resource: "protection", Check: protectedResource},
-		{Name: "DescribeProtection", Kind: Read, Resource: "protection", Lookup: "ProtectionId"},
-		{Name: "ListProtections", Kind: List, Resource: "protection"},
-		{Name: "DeleteProtection", Kind: Delete, Resource: "protection", Lookup: "ProtectionId"},
-		{Name: "CreateProtectionGroup", Kind: Create, Resource: "protectionGroup", Check: protectionGroupPattern},
-		{Name: "DescribeProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId"},
-		{Name: "ListProtectionGroups", Kind: List, Resource: "protectionGroup"},
-		{Name: "DeleteProtectionGroup", Kind: Delete, Resource: "protectionGroup", Lookup: "ProtectionGroupId"},
+		{Name: "CreateSubscription", Kind: Native, Handle: shieldOp(shieldCreateSubscription)},
+		{Name: "DescribeSubscription", Kind: Native, Handle: shieldOp(shieldDescribeSubscription)},
+		{Name: "GetSubscriptionState", Kind: Native, Handle: shieldOp(shieldGetSubscriptionState)},
+		{Name: "UpdateSubscription", Kind: Native, Handle: shieldOp(shieldUpdateSubscription)},
+		{Name: "DeleteSubscription", Kind: Native, Handle: shieldOp(shieldDeleteSubscription)},
+		{Name: "CreateProtection", Kind: Create, Resource: "protection", Handle: shieldOp(shieldCreateProtection)},
+		{Name: "DescribeProtection", Kind: Read, Resource: "protection", Lookup: "ProtectionId", LookupAlt: []string{"ResourceArn"}, Handle: shieldOp(shieldDescribeProtection)},
+		{Name: "ListProtections", Kind: List, Resource: "protection", Handle: shieldOp(shieldListProtections)},
+		{Name: "DeleteProtection", Kind: Delete, Resource: "protection", Lookup: "ProtectionId", Handle: shieldOp(shieldDelete("Protection", "ProtectionId"))},
+		{Name: "CreateProtectionGroup", Kind: Create, Resource: "protectionGroup", Check: protectionGroupPattern, Handle: shieldOp(shieldCreateProtectionGroup)},
+		{Name: "DescribeProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldDescribeGroup)},
+		{Name: "ListProtectionGroups", Kind: List, Resource: "protectionGroup", Handle: shieldOp(shieldListProtectionGroups)},
+		{Name: "UpdateProtectionGroup", Kind: Update, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Check: protectionGroupPattern, Handle: shieldOp(shieldUpdateProtectionGroup)},
+		{Name: "DeleteProtectionGroup", Kind: Delete, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldDelete("ProtectionGroup", "ProtectionGroupId"))},
+		{Name: "ListResourcesInProtectionGroup", Kind: Read, Resource: "protectionGroup", Lookup: "ProtectionGroupId", Handle: shieldOp(shieldListResourcesInGroup)},
+		{Name: "ListAttacks", Kind: Native, Handle: shieldOp(shieldListAttacks)},
+		{Name: "DescribeAttack", Kind: Native, Handle: shieldOp(shieldDescribeAttack)},
+		{Name: "DescribeAttackStatistics", Kind: Native, Handle: shieldOp(shieldAttackStatistics)},
+		{Name: "AssociateDRTRole", Kind: Native, Handle: shieldOp(shieldAssociateRole)},
+		{Name: "DisassociateDRTRole", Kind: Native, Handle: shieldOp(shieldDisassociateRole)},
+		{Name: "AssociateDRTLogBucket", Kind: Native, Handle: shieldOp(shieldAssociateBucket)},
+		{Name: "DisassociateDRTLogBucket", Kind: Native, Handle: shieldOp(shieldDisassociateBucket)},
+		{Name: "DescribeDRTAccess", Kind: Native, Handle: shieldOp(shieldDescribeAccess)},
+		{Name: "AssociateProactiveEngagementDetails", Kind: Native, Handle: shieldOp(shieldAssociateProactive)},
+		{Name: "EnableProactiveEngagement", Kind: Native, Handle: shieldOp(shieldSetProactive("ENABLED"))},
+		{Name: "DisableProactiveEngagement", Kind: Native, Handle: shieldOp(shieldSetProactive("DISABLED"))},
+		{Name: "UpdateEmergencyContactSettings", Kind: Native, Handle: shieldOp(shieldUpdateContacts)},
+		{Name: "DescribeEmergencyContactSettings", Kind: Native, Handle: shieldOp(shieldDescribeContacts)},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Protections and protection groups are configuration metadata that behave as if a Shield Advanced subscription exists: no traffic is inspected or mitigated, no attack is detected and no subscription or billing commitment is made.",
-		"Protected resource ARNs must name a supported resource type but are not checked against other services; DescribeProtection looks up by ProtectionId only, and list InclusionFilters are refused.",
-		"Subscriptions, attacks, DRT access, health checks, emergency contacts, proactive engagement, application-layer automatic response and UpdateProtectionGroup return UnknownOperationException with HTTP 501.",
+		"Shield Advanced is local configuration: the subscription (one-year term, AutoRenew), protections, protection groups, response team access, proactive engagement and emergency contacts are stored. No traffic is inspected or mitigated, nobody is billed and nobody is contacted: the Shield Response Team, e-mail addresses and phone numbers are never reached, and the stored role and S3 log bucket names are not resolved or used.",
+		"CreateProtection checks the resource ARN against the simulator's own stores for exactly these types: CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator standard accelerators. A missing resource is InvalidResourceException. Elastic IP allocations and Classic Load Balancers have no native store and are refused with InvalidResourceException. Protections need an active subscription and count against the documented 1,000 per resource type; ListProtections supports the documented InclusionFilters.",
+		"Protection group members are computed when read from the protections that exist: ALL lists every protected resource, BY_RESOURCE_TYPE those of the type, and ARBITRARY the stored Members that are currently protected. At most 100 groups (a simulator bound) and 10,000 members are allowed.",
+		"No attack ever happens: ListAttacks returns an empty list, DescribeAttack answers every ID with AccessDeniedException as documented for an unknown attack, and DescribeAttackStatistics reports zero attacks for the documented range of midnight UTC one year ago to midnight UTC today.",
+		"DeleteSubscription and changing AutoRenew are refused with LockedSubscriptionException until the term allows them; deleting a subscription removes its protections and groups. Health check association and application layer automatic response depend on Route 53 health checks and WAF web ACLs the simulator cannot verify and return UnknownOperationException with HTTP 501.",
 	},
-}
-
-// shieldResource matches the resource types Shield Advanced can protect.
-var shieldResource = regexp.MustCompile(`^arn:aws:(cloudfront::\d{12}:distribution/|route53:::hostedzone/|globalaccelerator::\d{12}:accelerator/|ec2:[a-z0-9-]+:\d{12}:eip-allocation/eipalloc-|elasticloadbalancing:[a-z0-9-]+:\d{12}:loadbalancer/)[A-Za-z0-9/_.-]+$`)
-
-// protectedResource refuses ARNs of resource types Shield cannot protect.
-func protectedResource(input map[string]any) error {
-	if arn, _ := input["ResourceArn"].(string); !shieldResource.MatchString(arn) {
-		return Failure("InvalidResourceException", "ResourceArn must name a CloudFront distribution, Route 53 hosted zone, Global Accelerator accelerator, Elastic IP allocation or load balancer.")
-	}
-	return nil
 }
 
 // protectionGroupPattern applies the documented rule that Members belong to

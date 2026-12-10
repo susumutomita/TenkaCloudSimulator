@@ -19,9 +19,6 @@ func TestSecurityServicesRefuseUnsupportedEffectsBeforeStoring(t *testing.T) {
 		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "KeyAlgorithm": "EC_prime256v1"}},
 		{"acm", "RequestCertificate", "InvalidParameterException", map[string]any{"DomainName": "a.example.com", "ValidationMethod": "DNS"}},
 		{"acm-pca", "CreateCertificateAuthority", "InvalidArgsException", map[string]any{"CertificateAuthorityConfiguration": caConfig(), "CertificateAuthorityType": "ROOT", "IdempotencyToken": "t"}},
-		{"shield", "CreateProtection", "InvalidResourceException", map[string]any{"Name": "bucket", "ResourceArn": "arn:aws:s3:::bucket"}},
-		{"shield", "CreateProtectionGroup", "InvalidParameterException", map[string]any{"ProtectionGroupId": "g", "Aggregation": "SUM", "Pattern": "ARBITRARY"}},
-		{"shield", "CreateProtectionGroup", "InvalidParameterException", map[string]any{"ProtectionGroupId": "g", "Aggregation": "SUM", "Pattern": "ALL", "ResourceType": "GLOBAL_ACCELERATOR"}},
 		{"verifiedpermissions", "CreatePolicyStore", "ValidationException", map[string]any{"validationSettings": map[string]any{"mode": "OFF"}, "deletionProtection": "ENABLED"}},
 	}
 	for _, c := range refusals {
@@ -33,12 +30,6 @@ func TestSecurityServicesRefuseUnsupportedEffectsBeforeStoring(t *testing.T) {
 	_ = h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources").Scan(&rows)
 	if rows != 0 {
 		t.Fatalf("refused requests stored %d resources", rows)
-	}
-	expect(t, h.json1("shield", "CreateProtectionGroup", map[string]any{"ProtectionGroupId": "all", "Aggregation": "MAX", "Pattern": "ALL"}), 200, "")
-	expect(t, h.json1("shield", "CreateProtectionGroup", map[string]any{"ProtectionGroupId": "albs", "Aggregation": "SUM", "Pattern": "BY_RESOURCE_TYPE", "ResourceType": "APPLICATION_LOAD_BALANCER"}), 200, "")
-	expect(t, h.json1("shield", "CreateProtection", map[string]any{"Name": "alb", "ResourceArn": "arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web/50dc6c495c0c9188"}), 200, "")
-	if group := h.json1("shield", "DescribeProtectionGroup", map[string]any{"ProtectionGroupId": "all"}).body["ProtectionGroup"].(map[string]any); group["ProtectionGroupArn"] != "arn:aws:shield::000000000000:protection-group/all" || len(group["Members"].([]any)) != 0 {
-		t.Fatalf("global protection group %v", group)
 	}
 }
 

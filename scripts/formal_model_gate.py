@@ -8370,3 +8370,48 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('ShieldProtectionGroups')
+BASE_INVARIANTS['ShieldProtectionGroups'] = {
+    'TypeOK',
+    'ProtectionsNeedSubscription',
+    'ProtectedResourcesExist',
+    'MembersAreProtected',
+    'DeletedOnlyAfterTerm',
+    'AutoRenewOnlyInWindow',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
+    'ProtectWithoutSubscription',
+    'ProtectMissingResource',
+    'DeleteSubscriptionEarly',
+    'ArbitraryMembersWithoutProtection',
+    'ChangeAutoRenewEarly',
+    'ApplyDeniedRequest',
+    'KeepProtectionsAfterSubscriptionDelete',
+}
+REQUIRED_SOURCE_SCOPES['ShieldProtectionGroups'] = {
+    'internal/aws/catalog/shield_state.go',
+    'internal/aws/catalog/shield_ops.go',
+    'internal/aws/catalog/shield_settings.go',
+    'internal/aws/catalog/shield_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/services_security_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/shield.json',
+    'internal/aws/shield_resource.go',
+    'internal/aws/shield_resource_test.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/shield.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/shield_subscription.py',
+    'test/e2e/catalog_fixtures/shield.json',
+    'tools/console/src/shield-subscription.jsx',
+    'tools/console/src/shield-subscription.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/shield-subscription.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

@@ -54,7 +54,10 @@ type Config struct {
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
 	// KMS service inside the caller's transaction: its ARN, whether it exists in
 	// this account and Region, and whether it is enabled.
-	KMSKey func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
+	// zone or Application Load Balancer named by ARN exists in the native store.
+	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
+	KMSKey         func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -159,6 +162,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "xray" {
 			if err := e.initXRay(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "shield" {
+			if _, err := db.Exec(shieldSchema); err != nil {
 				return nil, err
 			}
 		}

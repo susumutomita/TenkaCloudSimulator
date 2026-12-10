@@ -21,9 +21,265 @@
     ],
     "type": "object"
    },
+   "AssociateDRTLogBucketRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "LogBucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LogBucket"
+    ],
+    "type": "object"
+   },
+   "AssociateDRTLogBucketResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "AssociateDRTRoleRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RoleArn"
+    ],
+    "type": "object"
+   },
+   "AssociateDRTRoleResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "AssociateProactiveEngagementDetailsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EmergencyContactList": {
+      "items": {
+       "$ref": "#/components/schemas/EmergencyContact"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "EmergencyContactList"
+    ],
+    "type": "object"
+   },
+   "AssociateProactiveEngagementDetailsResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "AttackDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackCounters": {
+      "items": {
+       "$ref": "#/components/schemas/SummarizedCounter"
+      },
+      "type": "array"
+     },
+     "AttackId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AttackProperties": {
+      "items": {
+       "$ref": "#/components/schemas/AttackProperty"
+      },
+      "type": "array"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Mitigations": {
+      "items": {
+       "$ref": "#/components/schemas/Mitigation"
+      },
+      "type": "array"
+     },
+     "ResourceArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SubResources": {
+      "items": {
+       "$ref": "#/components/schemas/SubResourceSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AttackProperty": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackLayer": {
+      "enum": [
+       "NETWORK",
+       "APPLICATION"
+      ],
+      "type": "string"
+     },
+     "AttackPropertyIdentifier": {
+      "enum": [
+       "DESTINATION_URL",
+       "REFERRER",
+       "SOURCE_ASN",
+       "SOURCE_COUNTRY",
+       "SOURCE_IP_ADDRESS",
+       "SOURCE_USER_AGENT",
+       "WORDPRESS_PINGBACK_REFLECTOR",
+       "WORDPRESS_PINGBACK_SOURCE"
+      ],
+      "type": "string"
+     },
+     "TopContributors": {
+      "items": {
+       "$ref": "#/components/schemas/Contributor"
+      },
+      "type": "array"
+     },
+     "Total": {
+      "type": "integer"
+     },
+     "Unit": {
+      "enum": [
+       "BITS",
+       "BYTES",
+       "PACKETS",
+       "REQUESTS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AttackStatisticsDataItem": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackCount": {
+      "type": "integer"
+     },
+     "AttackVolume": {
+      "$ref": "#/components/schemas/AttackVolume"
+     }
+    },
+    "required": [
+     "AttackCount"
+    ],
+    "type": "object"
+   },
+   "AttackSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackId": {
+      "type": "string"
+     },
+     "AttackVectors": {
+      "items": {
+       "$ref": "#/components/schemas/AttackVectorDescription"
+      },
+      "type": "array"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceArn": {
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AttackVectorDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "VectorType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "VectorType"
+    ],
+    "type": "object"
+   },
+   "AttackVolume": {
+    "additionalProperties": false,
+    "properties": {
+     "BitsPerSecond": {
+      "$ref": "#/components/schemas/AttackVolumeStatistics"
+     },
+     "PacketsPerSecond": {
+      "$ref": "#/components/schemas/AttackVolumeStatistics"
+     },
+     "RequestsPerSecond": {
+      "$ref": "#/components/schemas/AttackVolumeStatistics"
+     }
+    },
+    "type": "object"
+   },
+   "AttackVolumeStatistics": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "Max"
+    ],
+    "type": "object"
+   },
    "BlockAction": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "Contributor": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "integer"
+     }
+    },
     "type": "object"
    },
    "CountAction": {
@@ -136,6 +392,16 @@
     },
     "type": "object"
    },
+   "CreateSubscriptionRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "CreateSubscriptionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "DeleteProtectionGroupRequest": {
     "additionalProperties": false,
     "properties": {
@@ -172,6 +438,108 @@
    "DeleteProtectionResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "DeleteSubscriptionRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteSubscriptionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeAttackRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AttackId"
+    ],
+    "type": "object"
+   },
+   "DescribeAttackResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Attack": {
+      "$ref": "#/components/schemas/AttackDetail"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeAttackStatisticsRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeAttackStatisticsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "DataItems": {
+      "items": {
+       "$ref": "#/components/schemas/AttackStatisticsDataItem"
+      },
+      "type": "array"
+     },
+     "TimeRange": {
+      "$ref": "#/components/schemas/TimeRange"
+     }
+    },
+    "required": [
+     "TimeRange",
+     "DataItems"
+    ],
+    "type": "object"
+   },
+   "DescribeDRTAccessRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeDRTAccessResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "LogBucketList": {
+      "items": {
+       "maxLength": 63,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "RoleArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEmergencyContactSettingsRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeEmergencyContactSettingsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EmergencyContactList": {
+      "items": {
+       "$ref": "#/components/schemas/EmergencyContact"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "DescribeProtectionGroupRequest": {
@@ -223,6 +591,114 @@
       "$ref": "#/components/schemas/Protection"
      }
     },
+    "type": "object"
+   },
+   "DescribeSubscriptionRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeSubscriptionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Subscription": {
+      "$ref": "#/components/schemas/Subscription"
+     }
+    },
+    "type": "object"
+   },
+   "DisableProactiveEngagementRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisableProactiveEngagementResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisassociateDRTLogBucketRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "LogBucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LogBucket"
+    ],
+    "type": "object"
+   },
+   "DisassociateDRTLogBucketResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisassociateDRTRoleRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisassociateDRTRoleResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "EmergencyContact": {
+    "additionalProperties": false,
+    "properties": {
+     "ContactNotes": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EmailAddress": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PhoneNumber": {
+      "maxLength": 16,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EmailAddress"
+    ],
+    "type": "object"
+   },
+   "EnableProactiveEngagementRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "EnableProactiveEngagementResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "GetSubscriptionStateRequest": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "GetSubscriptionStateResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "SubscriptionState": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "SubscriptionState"
+    ],
     "type": "object"
    },
    "InclusionProtectionFilters": {
@@ -325,6 +801,65 @@
     },
     "type": "object"
    },
+   "Limit": {
+    "additionalProperties": false,
+    "properties": {
+     "Max": {
+      "type": "integer"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListAttacksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndTime": {
+      "$ref": "#/components/schemas/TimeRange"
+     },
+     "MaxResults": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "StartTime": {
+      "$ref": "#/components/schemas/TimeRange"
+     }
+    },
+    "type": "object"
+   },
+   "ListAttacksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/AttackSummary"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListProtectionGroupsRequest": {
     "additionalProperties": false,
     "properties": {
@@ -400,6 +935,52 @@
     },
     "type": "object"
    },
+   "ListResourcesInProtectionGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProtectionGroupId": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProtectionGroupId"
+    ],
+    "type": "object"
+   },
+   "ListResourcesInProtectionGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ResourceArns"
+    ],
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -424,6 +1005,15 @@
       "maxItems": 200,
       "minItems": 0,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Mitigation": {
+    "additionalProperties": false,
+    "properties": {
+     "MitigationName": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -522,6 +1112,61 @@
     ],
     "type": "object"
    },
+   "ProtectionGroupArbitraryPatternLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxMembers": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "MaxMembers"
+    ],
+    "type": "object"
+   },
+   "ProtectionGroupLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxProtectionGroups": {
+      "type": "integer"
+     },
+     "PatternTypeLimits": {
+      "$ref": "#/components/schemas/ProtectionGroupPatternTypeLimits"
+     }
+    },
+    "required": [
+     "MaxProtectionGroups",
+     "PatternTypeLimits"
+    ],
+    "type": "object"
+   },
+   "ProtectionGroupPatternTypeLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "ArbitraryPatternLimits": {
+      "$ref": "#/components/schemas/ProtectionGroupArbitraryPatternLimits"
+     }
+    },
+    "required": [
+     "ArbitraryPatternLimits"
+    ],
+    "type": "object"
+   },
+   "ProtectionLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "ProtectedResourceTypeLimits": {
+      "items": {
+       "$ref": "#/components/schemas/Limit"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProtectedResourceTypeLimits"
+    ],
+    "type": "object"
+   },
    "ResponseAction": {
     "additionalProperties": false,
     "properties": {
@@ -530,6 +1175,148 @@
      },
      "Count": {
       "$ref": "#/components/schemas/CountAction"
+     }
+    },
+    "type": "object"
+   },
+   "SubResourceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AttackVectors": {
+      "items": {
+       "$ref": "#/components/schemas/SummarizedAttackVector"
+      },
+      "type": "array"
+     },
+     "Counters": {
+      "items": {
+       "$ref": "#/components/schemas/SummarizedCounter"
+      },
+      "type": "array"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "IP",
+       "URL"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Subscription": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoRenew": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Limits": {
+      "items": {
+       "$ref": "#/components/schemas/Limit"
+      },
+      "type": "array"
+     },
+     "ProactiveEngagementStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SubscriptionArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubscriptionLimits": {
+      "$ref": "#/components/schemas/SubscriptionLimits"
+     },
+     "TimeCommitmentInSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "SubscriptionLimits"
+    ],
+    "type": "object"
+   },
+   "SubscriptionLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "ProtectionGroupLimits": {
+      "$ref": "#/components/schemas/ProtectionGroupLimits"
+     },
+     "ProtectionLimits": {
+      "$ref": "#/components/schemas/ProtectionLimits"
+     }
+    },
+    "required": [
+     "ProtectionLimits",
+     "ProtectionGroupLimits"
+    ],
+    "type": "object"
+   },
+   "SummarizedAttackVector": {
+    "additionalProperties": false,
+    "properties": {
+     "VectorCounters": {
+      "items": {
+       "$ref": "#/components/schemas/SummarizedCounter"
+      },
+      "type": "array"
+     },
+     "VectorType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "VectorType"
+    ],
+    "type": "object"
+   },
+   "SummarizedCounter": {
+    "additionalProperties": false,
+    "properties": {
+     "Average": {
+      "type": "number"
+     },
+     "Max": {
+      "type": "number"
+     },
+     "N": {
+      "type": "integer"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Sum": {
+      "type": "number"
+     },
+     "Unit": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -578,6 +1365,26 @@
     "properties": {},
     "type": "object"
    },
+   "TimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "FromInclusive": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ToExclusive": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "UntagResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -607,11 +1414,106 @@
     "additionalProperties": false,
     "properties": {},
     "type": "object"
+   },
+   "UpdateEmergencyContactSettingsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EmergencyContactList": {
+      "items": {
+       "$ref": "#/components/schemas/EmergencyContact"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateEmergencyContactSettingsResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateProtectionGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Aggregation": {
+      "enum": [
+       "SUM",
+       "MEAN",
+       "MAX"
+      ],
+      "type": "string"
+     },
+     "Members": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Pattern": {
+      "enum": [
+       "ALL",
+       "ARBITRARY",
+       "BY_RESOURCE_TYPE"
+      ],
+      "type": "string"
+     },
+     "ProtectionGroupId": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceType": {
+      "enum": [
+       "CLOUDFRONT_DISTRIBUTION",
+       "ROUTE_53_HOSTED_ZONE",
+       "ELASTIC_IP_ALLOCATION",
+       "CLASSIC_LOAD_BALANCER",
+       "APPLICATION_LOAD_BALANCER",
+       "GLOBAL_ACCELERATOR"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProtectionGroupId",
+     "Aggregation",
+     "Pattern"
+    ],
+    "type": "object"
+   },
+   "UpdateProtectionGroupResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateSubscriptionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoRenew": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateSubscriptionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Shield API (2016-06-02). Every other official operation returns HTTP 501 UnknownOperationException. Protections and protection groups are configuration metadata that behave as if a Shield Advanced subscription exists: no traffic is inspected or mitigated, no attack is detected and no subscription or billing commitment is made. Protected resource ARNs must name a supported resource type but are not checked against other services; DescribeProtection looks up by ProtectionId only, and list InclusionFilters are refused. Subscriptions, attacks, DRT access, health checks, emergency contacts, proactive engagement, application-layer automatic response and UpdateProtectionGroup return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Shield API (2016-06-02). Every other official operation returns HTTP 501 UnknownOperationException. Shield Advanced is local configuration: the subscription (one-year term, AutoRenew), protections, protection groups, response team access, proactive engagement and emergency contacts are stored. No traffic is inspected or mitigated, nobody is billed and nobody is contacted: the Shield Response Team, e-mail addresses and phone numbers are never reached, and the stored role and S3 log bucket names are not resolved or used. CreateProtection checks the resource ARN against the simulator's own stores for exactly these types: CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator standard accelerators. A missing resource is InvalidResourceException. Elastic IP allocations and Classic Load Balancers have no native store and are refused with InvalidResourceException. Protections need an active subscription and count against the documented 1,000 per resource type; ListProtections supports the documented InclusionFilters. Protection group members are computed when read from the protections that exist: ALL lists every protected resource, BY_RESOURCE_TYPE those of the type, and ARBITRARY the stored Members that are currently protected. At most 100 groups (a simulator bound) and 10,000 members are allowed. No attack ever happens: ListAttacks returns an empty list, DescribeAttack answers every ID with AccessDeniedException as documented for an unknown attack, and DescribeAttackStatistics reports zero attacks for the documented range of midnight UTC one year ago to midnight UTC today. DeleteSubscription and changing AutoRenew are refused with LockedSubscriptionException until the term allows them; deleting a subscription removes its protections and groups. Health check association and application layer automatic response depend on Route 53 health checks and WAF web ACLs the simulator cannot verify and return UnknownOperationException with HTTP 501.",
   "title": "AWS Shield (simulator catalog)",
   "version": "2016-06-02"
  },
@@ -628,17 +1530,37 @@
       "required": true,
       "schema": {
        "enum": [
+        "AWSShield_20160616.AssociateDRTLogBucket",
+        "AWSShield_20160616.AssociateDRTRole",
+        "AWSShield_20160616.AssociateProactiveEngagementDetails",
         "AWSShield_20160616.CreateProtection",
         "AWSShield_20160616.CreateProtectionGroup",
+        "AWSShield_20160616.CreateSubscription",
         "AWSShield_20160616.DeleteProtection",
         "AWSShield_20160616.DeleteProtectionGroup",
+        "AWSShield_20160616.DeleteSubscription",
+        "AWSShield_20160616.DescribeAttack",
+        "AWSShield_20160616.DescribeAttackStatistics",
+        "AWSShield_20160616.DescribeDRTAccess",
+        "AWSShield_20160616.DescribeEmergencyContactSettings",
         "AWSShield_20160616.DescribeProtection",
         "AWSShield_20160616.DescribeProtectionGroup",
+        "AWSShield_20160616.DescribeSubscription",
+        "AWSShield_20160616.DisableProactiveEngagement",
+        "AWSShield_20160616.DisassociateDRTLogBucket",
+        "AWSShield_20160616.DisassociateDRTRole",
+        "AWSShield_20160616.EnableProactiveEngagement",
+        "AWSShield_20160616.GetSubscriptionState",
+        "AWSShield_20160616.ListAttacks",
         "AWSShield_20160616.ListProtectionGroups",
         "AWSShield_20160616.ListProtections",
+        "AWSShield_20160616.ListResourcesInProtectionGroup",
         "AWSShield_20160616.ListTagsForResource",
         "AWSShield_20160616.TagResource",
-        "AWSShield_20160616.UntagResource"
+        "AWSShield_20160616.UntagResource",
+        "AWSShield_20160616.UpdateEmergencyContactSettings",
+        "AWSShield_20160616.UpdateProtectionGroup",
+        "AWSShield_20160616.UpdateSubscription"
        ],
        "type": "string"
       }
@@ -648,12 +1570,28 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AssociateDRTLogBucket": {
+         "summary": "X-Amz-Target: AWSShield_20160616.AssociateDRTLogBucket",
+         "value": {}
+        },
+        "AssociateDRTRole": {
+         "summary": "X-Amz-Target: AWSShield_20160616.AssociateDRTRole",
+         "value": {}
+        },
+        "AssociateProactiveEngagementDetails": {
+         "summary": "X-Amz-Target: AWSShield_20160616.AssociateProactiveEngagementDetails",
+         "value": {}
+        },
         "CreateProtection": {
          "summary": "X-Amz-Target: AWSShield_20160616.CreateProtection",
          "value": {}
         },
         "CreateProtectionGroup": {
          "summary": "X-Amz-Target: AWSShield_20160616.CreateProtectionGroup",
+         "value": {}
+        },
+        "CreateSubscription": {
+         "summary": "X-Amz-Target: AWSShield_20160616.CreateSubscription",
          "value": {}
         },
         "DeleteProtection": {
@@ -664,6 +1602,26 @@
          "summary": "X-Amz-Target: AWSShield_20160616.DeleteProtectionGroup",
          "value": {}
         },
+        "DeleteSubscription": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DeleteSubscription",
+         "value": {}
+        },
+        "DescribeAttack": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DescribeAttack",
+         "value": {}
+        },
+        "DescribeAttackStatistics": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DescribeAttackStatistics",
+         "value": {}
+        },
+        "DescribeDRTAccess": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DescribeDRTAccess",
+         "value": {}
+        },
+        "DescribeEmergencyContactSettings": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DescribeEmergencyContactSettings",
+         "value": {}
+        },
         "DescribeProtection": {
          "summary": "X-Amz-Target: AWSShield_20160616.DescribeProtection",
          "value": {}
@@ -672,12 +1630,44 @@
          "summary": "X-Amz-Target: AWSShield_20160616.DescribeProtectionGroup",
          "value": {}
         },
+        "DescribeSubscription": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DescribeSubscription",
+         "value": {}
+        },
+        "DisableProactiveEngagement": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DisableProactiveEngagement",
+         "value": {}
+        },
+        "DisassociateDRTLogBucket": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DisassociateDRTLogBucket",
+         "value": {}
+        },
+        "DisassociateDRTRole": {
+         "summary": "X-Amz-Target: AWSShield_20160616.DisassociateDRTRole",
+         "value": {}
+        },
+        "EnableProactiveEngagement": {
+         "summary": "X-Amz-Target: AWSShield_20160616.EnableProactiveEngagement",
+         "value": {}
+        },
+        "GetSubscriptionState": {
+         "summary": "X-Amz-Target: AWSShield_20160616.GetSubscriptionState",
+         "value": {}
+        },
+        "ListAttacks": {
+         "summary": "X-Amz-Target: AWSShield_20160616.ListAttacks",
+         "value": {}
+        },
         "ListProtectionGroups": {
          "summary": "X-Amz-Target: AWSShield_20160616.ListProtectionGroups",
          "value": {}
         },
         "ListProtections": {
          "summary": "X-Amz-Target: AWSShield_20160616.ListProtections",
+         "value": {}
+        },
+        "ListResourcesInProtectionGroup": {
+         "summary": "X-Amz-Target: AWSShield_20160616.ListResourcesInProtectionGroup",
          "value": {}
         },
         "ListTagsForResource": {
@@ -690,6 +1680,18 @@
         },
         "UntagResource": {
          "summary": "X-Amz-Target: AWSShield_20160616.UntagResource",
+         "value": {}
+        },
+        "UpdateEmergencyContactSettings": {
+         "summary": "X-Amz-Target: AWSShield_20160616.UpdateEmergencyContactSettings",
+         "value": {}
+        },
+        "UpdateProtectionGroup": {
+         "summary": "X-Amz-Target: AWSShield_20160616.UpdateProtectionGroup",
+         "value": {}
+        },
+        "UpdateSubscription": {
+         "summary": "X-Amz-Target: AWSShield_20160616.UpdateSubscription",
          "value": {}
         }
        },
@@ -736,7 +1738,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Shield API (2016-06-02). Every other official operation returns HTTP 501 UnknownOperationException. Protections and protection groups are configuration metadata that behave as if a Shield Advanced subscription exists: no traffic is inspected or mitigated, no attack is detected and no subscription or billing commitment is made. Protected resource ARNs must name a supported resource type but are not checked against other services; DescribeProtection looks up by ProtectionId only, and list InclusionFilters are refused. Subscriptions, attacks, DRT access, health checks, emergency contacts, proactive engagement, application-layer automatic response and UpdateProtectionGroup return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Shield API (2016-06-02). Every other official operation returns HTTP 501 UnknownOperationException. Shield Advanced is local configuration: the subscription (one-year term, AutoRenew), protections, protection groups, response team access, proactive engagement and emergency contacts are stored. No traffic is inspected or mitigated, nobody is billed and nobody is contacted: the Shield Response Team, e-mail addresses and phone numbers are never reached, and the stored role and S3 log bucket names are not resolved or used. CreateProtection checks the resource ARN against the simulator's own stores for exactly these types: CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator standard accelerators. A missing resource is InvalidResourceException. Elastic IP allocations and Classic Load Balancers have no native store and are refused with InvalidResourceException. Protections need an active subscription and count against the documented 1,000 per resource type; ListProtections supports the documented InclusionFilters. Protection group members are computed when read from the protections that exist: ALL lists every protected resource, BY_RESOURCE_TYPE those of the type, and ARBITRARY the stored Members that are currently protected. At most 100 groups (a simulator bound) and 10,000 members are allowed. No attack ever happens: ListAttacks returns an empty list, DescribeAttack answers every ID with AccessDeniedException as documented for an unknown attack, and DescribeAttackStatistics reports zero attacks for the documented range of midnight UTC one year ago to midnight UTC today. DeleteSubscription and changing AutoRenew are refused with LockedSubscriptionException until the term allows them; deleting a subscription removes its protections and groups. Health check association and application layer automatic response depend on Route 53 health checks and WAF web ACLs the simulator cannot verify and return UnknownOperationException with HTTP 501.",
    "name": "AWS Shield"
   }
  ],
