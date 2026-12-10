@@ -54606,6 +54606,111 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "SocialMessagingLink",
+      "model": "formal/SocialMessagingLink.tla",
+      "config": "formal/SocialMessagingLink.cfg",
+      "bounds": "Three signup tokens, two Regions, three fixture phone numbers, a WABA quota of two and a pending-signup limit of two per Region, allowed or refused signup, finalization and disassociation, and token expiry.",
+      "properties": [
+        "TypeOK",
+        "TokenSingleUse",
+        "NumberLinkedOncePerRegion",
+        "WABAQuota",
+        "PendingBound",
+        "RegionBoundToken",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/socialmessaging.go",
+        "internal/aws/catalog/socialmessaging_test.go",
+        "internal/aws/catalog/models/socialmessaging.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/socialmessaging.json",
+        "test/e2e/social_messaging.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnorePendingLimit",
+          "edits": [
+            {
+              "old": "/\\ ~Linked(r, n) /\\ Pending(r) < PendingLimit IN",
+              "new": "/\\ ~Linked(r, n) /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingBound"
+        },
+        {
+          "id": "FinalizeDespiteDenial",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == TRUE /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "FinalizeInAnyRegion",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ TRUE /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionBoundToken"
+        },
+        {
+          "id": "LinkNumberTwice",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ reg[t]=r /\\ TRUE /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NumberLinkedOncePerRegion"
+        },
+        {
+          "id": "IgnoreWABAQuota",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WABAQuota"
+        },
+        {
+          "id": "KeepTokenAfterUse",
+          "edits": [
+            {
+              "old": "IF ok THEN /\\ sig'=[sig EXCEPT ![t]=\"used\"]",
+              "new": "IF ok THEN /\\ sig'=[sig EXCEPT ![t]=\"pending\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenSingleUse"
+        },
+        {
+          "id": "DisassociateDespiteDenial",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ linkedIn[t]=r IN",
+              "new": "LET ok == TRUE /\\ linkedIn[t]=r IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
     }
   ]
 }

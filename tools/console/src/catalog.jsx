@@ -11,6 +11,8 @@ import SavingsPlans from './savings-plans.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import {fabricOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
+import SocialMessaging from './social-messaging.jsx';
+const socialOperations=['ListLinkedWhatsAppBusinessAccounts','GetLinkedWhatsAppBusinessAccount'];
 const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
@@ -940,6 +942,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='socialmessaging' && socialOperations.every(op=>service.operations.includes(op)) ?
+    <SocialMessaging key={region} region={region} request={request}/> :
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?

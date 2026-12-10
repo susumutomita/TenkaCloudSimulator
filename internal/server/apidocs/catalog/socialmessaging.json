@@ -1,0 +1,1050 @@
+{
+ "components": {
+  "schemas": {
+   "LinkedWhatsAppBusinessAccount": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/WhatsAppBusinessAccountEventDestination"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "linkDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "phoneNumbers": {
+      "items": {
+       "$ref": "#/components/schemas/WhatsAppPhoneNumberSummary"
+      },
+      "type": "array"
+     },
+     "registrationStatus": {
+      "enum": [
+       "COMPLETE",
+       "INCOMPLETE"
+      ],
+      "type": "string"
+     },
+     "wabaId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "wabaName": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "id",
+     "wabaId",
+     "registrationStatus",
+     "linkDate",
+     "wabaName",
+     "eventDestinations",
+     "phoneNumbers"
+    ],
+    "type": "object"
+   },
+   "LinkedWhatsAppBusinessAccountIdMetaData": {
+    "additionalProperties": false,
+    "properties": {
+     "accountName": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "registrationStatus": {
+      "enum": [
+       "COMPLETE",
+       "INCOMPLETE"
+      ],
+      "type": "string"
+     },
+     "unregisteredWhatsAppPhoneNumbers": {
+      "items": {
+       "$ref": "#/components/schemas/WhatsAppPhoneNumberDetail"
+      },
+      "type": "array"
+     },
+     "wabaId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LinkedWhatsAppBusinessAccountSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/WhatsAppBusinessAccountEventDestination"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "linkDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "registrationStatus": {
+      "enum": [
+       "COMPLETE",
+       "INCOMPLETE"
+      ],
+      "type": "string"
+     },
+     "wabaId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "wabaName": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "id",
+     "wabaId",
+     "registrationStatus",
+     "linkDate",
+     "wabaName",
+     "eventDestinations"
+    ],
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "WabaPhoneNumberSetupFinalization": {
+    "additionalProperties": false,
+    "properties": {
+     "dataLocalizationRegion": {
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "twoFactorPin": {
+      "maxLength": 6,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "twoFactorPin"
+    ],
+    "type": "object"
+   },
+   "WabaSetupFinalization": {
+    "additionalProperties": false,
+    "properties": {
+     "eventDestinations": {
+      "items": {
+       "$ref": "#/components/schemas/WhatsAppBusinessAccountEventDestination"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "WhatsAppBusinessAccountEventDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "eventDestinationArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "eventDestinationArn"
+    ],
+    "type": "object"
+   },
+   "WhatsAppPhoneNumberDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "dataLocalizationRegion": {
+      "type": "string"
+     },
+     "displayPhoneNumber": {
+      "maxLength": 20,
+      "minLength": 0,
+      "type": "string"
+     },
+     "displayPhoneNumberName": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "metaPhoneNumberId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "phoneNumber": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "phoneNumberId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "qualityRating": {
+      "maxLength": 10,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "phoneNumber",
+     "phoneNumberId",
+     "metaPhoneNumberId",
+     "displayPhoneNumberName",
+     "displayPhoneNumber",
+     "qualityRating"
+    ],
+    "type": "object"
+   },
+   "WhatsAppPhoneNumberSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "dataLocalizationRegion": {
+      "type": "string"
+     },
+     "displayPhoneNumber": {
+      "maxLength": 20,
+      "minLength": 0,
+      "type": "string"
+     },
+     "displayPhoneNumberName": {
+      "maxLength": 200,
+      "minLength": 0,
+      "type": "string"
+     },
+     "metaPhoneNumberId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "phoneNumber": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "phoneNumberId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "qualityRating": {
+      "maxLength": 10,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "phoneNumber",
+     "phoneNumberId",
+     "metaPhoneNumberId",
+     "displayPhoneNumberName",
+     "displayPhoneNumber",
+     "qualityRating"
+    ],
+    "type": "object"
+   },
+   "WhatsAppSetupFinalization": {
+    "additionalProperties": false,
+    "properties": {
+     "associateInProgressToken": {
+      "maxLength": 50,
+      "minLength": 0,
+      "type": "string"
+     },
+     "phoneNumberParent": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "phoneNumbers": {
+      "items": {
+       "$ref": "#/components/schemas/WabaPhoneNumberSetupFinalization"
+      },
+      "type": "array"
+     },
+     "waba": {
+      "$ref": "#/components/schemas/WabaSetupFinalization"
+     }
+    },
+    "required": [
+     "associateInProgressToken",
+     "phoneNumbers"
+    ],
+    "type": "object"
+   },
+   "WhatsAppSignupCallback": {
+    "additionalProperties": false,
+    "properties": {
+     "accessToken": {
+      "maxLength": 1000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "callbackUrl": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "accessToken"
+    ],
+    "type": "object"
+   },
+   "WhatsAppSignupCallbackResult": {
+    "additionalProperties": false,
+    "properties": {
+     "associateInProgressToken": {
+      "maxLength": 50,
+      "minLength": 0,
+      "type": "string"
+     },
+     "linkedAccountsWithIncompleteSetup": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/LinkedWhatsAppBusinessAccountIdMetaData"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS End User Messaging Social API (2024-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Every WhatsApp Business Account (WABA) and phone number of the official API comes from Meta's embedded signup. The simulator never contacts Meta: AssociateWhatsAppBusinessAccount accepts only the local signup fixture, a signupCallback whose accessToken is tcsim-local-whatsapp-signup-NN (NN is 00 to 99) and no callbackUrl. It names one fictional phone number, +1206555 01NN, from the North American 555-0100 to 555-0199 range reserved for fictional use. Any other access token answers InvalidParametersException. Values that Meta supplies are not invented: accountName, wabaName, displayPhoneNumberName, displayPhoneNumber and qualityRating are empty strings, and the Meta WABA and phone number ids are local ids that start with local-. A signup callback returns signupCallbackResult with an associateInProgressToken, a new waba-\u003c32 hex\u003e id and one unregistered phone-number-id-\u003c32 hex\u003e, with registrationStatus INCOMPLETE. A second call with setupFinalization, that token, waba.id equal to the returned id (or no waba) and exactly the returned phone number id links the WABA with registrationStatus COMPLETE and answers statusCode 200. Sending both signupCallback and setupFinalization, or neither, and phoneNumberParent (adding a number to an existing WABA) are refused with InvalidParametersException. A token is used once and expires after one hour; at most 25 unexpired signups are kept per Region (simulator choices). A phone number already linked in the Region cannot be linked again. The two-step verification PIN is required by the model, checked against its length and never stored. At most 25 WABAs are linked per Region, the documented default quota; the next finalization answers LimitExceededException. ListLinkedWhatsAppBusinessAccounts returns linked WABAs in link order, 100 per page unless maxResults says otherwise (the API reference states no default; this is the simulator's choice). Its nextToken is bound to the Region, signed with a per-process key and refused after a restart. State is kept per Region in the team's SQLite database and survives a restart. PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS topic ARN or an Amazon Connect instance ARN (the destination types the user guide names), with an optional IAM role ARN; an empty list clears it. Destinations are stored only: no WhatsApp event is ever published to SNS or Connect. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers and their tags at once. TagResource, UntagResource and ListTagsForResource work on the ARNs of linked WABAs (arn:aws:social-messaging:REGION:ACCOUNT:waba/ID) and phone numbers (.../phone-number-id/ID) of the request's Region; any other ARN answers InvalidParametersException because these operations model no not-found error. At most 50 tags are kept per resource (a simulator choice; no tag quota is documented). Authorization uses the service authorization reference: social-messaging:\u003cOperation\u003e on the waba or phone-number-id ARN, and on * for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. A finalization that sets tags also requires social-messaging:TagResource on each tagged new ARN, and an event destination with a roleArn requires iam:PassRole on that role, both before anything is stored. Authorization precedes any lookup, and a refused call changes nothing. IAM condition keys are not evaluated. SendWhatsAppMessage, message media, message templates and the template library are not implemented and answer UnknownOperationException with HTTP 501: they deliver to or read from Meta. No inbound message is ever received.",
+  "title": "AWS End User Messaging Social (simulator catalog)",
+  "version": "2024-01-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/v1/tags/list": {
+   "get": {
+    "operationId": "socialmessagingListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceArn",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "statusCode": {
+           "type": "integer"
+          },
+          "tags": {
+           "items": {
+            "$ref": "#/components/schemas/Tag"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/tags/tag-resource": {
+   "post": {
+    "operationId": "socialmessagingTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "resourceArn": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "resourceArn",
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "statusCode": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/tags/untag-resource": {
+   "post": {
+    "operationId": "socialmessagingUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "resourceArn": {
+          "maxLength": 2048,
+          "minLength": 0,
+          "type": "string"
+         },
+         "tagKeys": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "resourceArn",
+         "tagKeys"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "statusCode": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/signup": {
+   "post": {
+    "operationId": "socialmessagingAssociateWhatsAppBusinessAccount",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "setupFinalization": {
+          "$ref": "#/components/schemas/WhatsAppSetupFinalization"
+         },
+         "signupCallback": {
+          "$ref": "#/components/schemas/WhatsAppSignupCallback"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "signupCallbackResult": {
+           "$ref": "#/components/schemas/WhatsAppSignupCallbackResult"
+          },
+          "statusCode": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateWhatsAppBusinessAccount",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/waba/details": {
+   "get": {
+    "operationId": "socialmessagingGetLinkedWhatsAppBusinessAccount",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "id",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "account": {
+           "$ref": "#/components/schemas/LinkedWhatsAppBusinessAccount"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetLinkedWhatsAppBusinessAccount",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/waba/disassociate": {
+   "delete": {
+    "operationId": "socialmessagingDisassociateWhatsAppBusinessAccount",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "id",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateWhatsAppBusinessAccount",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/waba/eventdestinations": {
+   "put": {
+    "operationId": "socialmessagingPutWhatsAppBusinessAccountEventDestinations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "eventDestinations": {
+          "items": {
+           "$ref": "#/components/schemas/WhatsAppBusinessAccountEventDestination"
+          },
+          "maxItems": 1,
+          "minItems": 0,
+          "type": "array"
+         },
+         "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "eventDestinations",
+         "id"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutWhatsAppBusinessAccountEventDestinations",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/waba/list": {
+   "get": {
+    "operationId": "socialmessagingListLinkedWhatsAppBusinessAccounts",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 600,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "linkedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/LinkedWhatsAppBusinessAccountSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 600,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListLinkedWhatsAppBusinessAccounts",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  },
+  "/v1/whatsapp/waba/phone/details": {
+   "get": {
+    "operationId": "socialmessagingGetLinkedWhatsAppBusinessAccountPhoneNumber",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "social-messaging"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "id",
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "linkedWhatsAppBusinessAccountId": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "phoneNumber": {
+           "$ref": "#/components/schemas/WhatsAppPhoneNumberDetail"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetLinkedWhatsAppBusinessAccountPhoneNumber",
+    "tags": [
+     "AWS End User Messaging Social"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS End User Messaging Social API (2024-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Every WhatsApp Business Account (WABA) and phone number of the official API comes from Meta's embedded signup. The simulator never contacts Meta: AssociateWhatsAppBusinessAccount accepts only the local signup fixture, a signupCallback whose accessToken is tcsim-local-whatsapp-signup-NN (NN is 00 to 99) and no callbackUrl. It names one fictional phone number, +1206555 01NN, from the North American 555-0100 to 555-0199 range reserved for fictional use. Any other access token answers InvalidParametersException. Values that Meta supplies are not invented: accountName, wabaName, displayPhoneNumberName, displayPhoneNumber and qualityRating are empty strings, and the Meta WABA and phone number ids are local ids that start with local-. A signup callback returns signupCallbackResult with an associateInProgressToken, a new waba-\u003c32 hex\u003e id and one unregistered phone-number-id-\u003c32 hex\u003e, with registrationStatus INCOMPLETE. A second call with setupFinalization, that token, waba.id equal to the returned id (or no waba) and exactly the returned phone number id links the WABA with registrationStatus COMPLETE and answers statusCode 200. Sending both signupCallback and setupFinalization, or neither, and phoneNumberParent (adding a number to an existing WABA) are refused with InvalidParametersException. A token is used once and expires after one hour; at most 25 unexpired signups are kept per Region (simulator choices). A phone number already linked in the Region cannot be linked again. The two-step verification PIN is required by the model, checked against its length and never stored. At most 25 WABAs are linked per Region, the documented default quota; the next finalization answers LimitExceededException. ListLinkedWhatsAppBusinessAccounts returns linked WABAs in link order, 100 per page unless maxResults says otherwise (the API reference states no default; this is the simulator's choice). Its nextToken is bound to the Region, signed with a per-process key and refused after a restart. State is kept per Region in the team's SQLite database and survives a restart. PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS topic ARN or an Amazon Connect instance ARN (the destination types the user guide names), with an optional IAM role ARN; an empty list clears it. Destinations are stored only: no WhatsApp event is ever published to SNS or Connect. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers and their tags at once. TagResource, UntagResource and ListTagsForResource work on the ARNs of linked WABAs (arn:aws:social-messaging:REGION:ACCOUNT:waba/ID) and phone numbers (.../phone-number-id/ID) of the request's Region; any other ARN answers InvalidParametersException because these operations model no not-found error. At most 50 tags are kept per resource (a simulator choice; no tag quota is documented). Authorization uses the service authorization reference: social-messaging:\u003cOperation\u003e on the waba or phone-number-id ARN, and on * for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. A finalization that sets tags also requires social-messaging:TagResource on each tagged new ARN, and an event destination with a roleArn requires iam:PassRole on that role, both before anything is stored. Authorization precedes any lookup, and a refused call changes nothing. IAM condition keys are not evaluated. SendWhatsAppMessage, message media, message templates and the template library are not implemented and answer UnknownOperationException with HTTP 501: they deliver to or read from Meta. No inbound message is ever received.",
+   "name": "AWS End User Messaging Social"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/socialmessaging/2024-01-01/service-2.json",
+  "sha256": "1ee1f9bcd92d69abde094bd6ba3463fef129d70a748e7459ff1dd2feca62c515",
+  "license": "Apache-2.0"
+ }
+}
