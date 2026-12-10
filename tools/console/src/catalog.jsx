@@ -6,6 +6,7 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import LightsailRecords from './lightsail-records.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import ArcRoutingControls from './arc-routing.jsx';
@@ -894,7 +895,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
-    <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
+    <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
     <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}

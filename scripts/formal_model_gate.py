@@ -9140,3 +9140,40 @@ REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
 }
+
+BASE_MODELS.add('LightsailRecords')
+BASE_INVARIANTS['LightsailRecords'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'NameExclusive',
+    'DiskLimitHolds',
+    'StaticLimitHolds',
+    'AddressUnique',
+    'RegionFrame',
+    'KindFrame',
+}
+REQUIRED_MUTANTS['LightsailRecords'] = {
+    'AllowNameReuseAcrossKinds',
+    'DropStaticLimit',
+    'DropDiskLimit',
+    'ReuseAddress',
+    'CommitRefusedCreate',
+    'DeleteAcrossRegions',
+    'ReleaseDeletesDisk',
+}
+REQUIRED_SOURCE_SCOPES['LightsailRecords'] = {
+    'internal/aws/catalog/lightsail.go',
+    'internal/aws/catalog/lightsail_test.go',
+    'internal/aws/catalog/services_lightsail.go',
+    'internal/aws/catalog/models/lightsail.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/lightsail.json',
+    'tools/console/src/lightsail-records.jsx',
+    'tools/console/src/lightsail-records.mjs',
+    'tools/console/test/lightsail-records.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

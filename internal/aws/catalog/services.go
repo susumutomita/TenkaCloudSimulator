@@ -39,6 +39,6 @@ func Services() []*Service {
 		batch, outposts, pcs, serverlessRepo,
 		healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, workMail, rePostPrivate,
-		networkFirewall,
+		networkFirewall, lightsail,
 	}
 }

@@ -1,0 +1,33 @@
+{
+ "client": "lightsail",
+ "steps": [
+  {"op": "create_disk", "args": {"diskName": "fixture-data", "availabilityZone": "us-east-1a", "sizeInGb": 32, "tags": [{"key": "team", "value": "a"}]}, "expect": {"operations[0].operationType": "CreateDisk", "operations[0].status": "Succeeded", "operations[0].resourceName": "fixture-data"}},
+  {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.sizeInGb": 32, "disk.state": "available", "disk.isAttached": false, "disk.location.availabilityZone": "us-east-1a", "disk.tags[0].key": "team"}, "save": {"diskArn": "disk.arn"}},
+  {"op": "get_disks", "args": {}, "expect": {"disks#count": 1}},
+  {"op": "create_disk", "args": {"diskName": "fixture-data", "availabilityZone": "us-east-1a", "sizeInGb": 32}, "error": "InvalidInputException", "status": 400},
+  {"op": "create_disk", "args": {"diskName": "fixture-small", "availabilityZone": "us-east-1a", "sizeInGb": 7}, "error": "InvalidInputException", "status": 400},
+  {"op": "tag_resource", "args": {"resourceName": "fixture-data", "tags": [{"key": "team", "value": "b"}, {"key": "tier"}]}},
+  {"op": "untag_resource", "args": {"resourceName": "fixture-data", "tagKeys": ["tier"]}},
+  {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.tags#count": 1, "disk.tags[0].value": "b"}},
+  {"op": "allocate_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"operations[0].operationType": "AllocateStaticIp", "operations[0].status": "Succeeded"}},
+  {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1", "staticIp.isAttached": false}},
+  {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 1}},
+  {"op": "get_static_ip", "args": {"staticIpName": "fixture-data"}, "error": "NotFoundException", "status": 400},
+  {"op": "create_instances", "args": {"instanceNames": ["fixture-vm"], "availabilityZone": "us-east-1a", "blueprintId": "amazon_linux_2", "bundleId": "nano_2_0"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "attach_disk", "args": {"diskName": "fixture-data", "instanceName": "fixture-vm", "diskPath": "/dev/xvdf"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "get_disks", "args": {}, "expect": {"disks#count": 0}},
+  {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.arn": "${diskArn}", "disk.sizeInGb": 32, "disk.tags[0].value": "b"}},
+  {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1"}}
+ ],
+ "cleanup": [
+  {"op": "delete_disk", "args": {"diskName": "fixture-data"}, "expect": {"operations[0].operationType": "DeleteDisk"}},
+  {"op": "release_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"operations[0].operationType": "ReleaseStaticIp"}},
+  {"op": "get_disks", "args": {}, "expect": {"disks#count": 0}},
+  {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 0}}
+ ]
+}

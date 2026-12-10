@@ -37471,6 +37471,82 @@
       ],
       "format": "esm"
     },
+    "src/lightsail-records.mjs": {
+      "bytes": 2296,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/lightsail-records.jsx": {
+      "bytes": 9051,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/lightsail-records.mjs",
+          "kind": "import-statement",
+          "original": "./lightsail-records.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2347,
       "imports": [],
@@ -40291,7 +40367,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 82443,
+      "bytes": 82760,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40332,6 +40408,11 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/lightsail-records.jsx",
+          "kind": "import-statement",
+          "original": "./lightsail-records.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -42654,13 +42735,13 @@
           "bytesInOutput": 181
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-modal-component-analytics/index.js": {
-          "bytesInOutput": 421
+          "bytesInOutput": 422
         },
         "node_modules/@cloudscape-design/components/internal/context/modal-context.js": {
           "bytesInOutput": 154
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-performance-marks/index.js": {
-          "bytesInOutput": 986
+          "bytesInOutput": 989
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-dom-attribute/index.js": {
           "bytesInOutput": 181
@@ -42699,16 +42780,16 @@
           "bytesInOutput": 951
         },
         "node_modules/@babel/runtime/helpers/esm/objectWithoutPropertiesLoose.js": {
-          "bytesInOutput": 142
+          "bytesInOutput": 143
         },
         "node_modules/@babel/runtime/helpers/esm/setPrototypeOf.js": {
           "bytesInOutput": 124
         },
         "node_modules/@babel/runtime/helpers/esm/inheritsLoose.js": {
-          "bytesInOutput": 90
+          "bytesInOutput": 91
         },
         "node_modules/react-transition-group/esm/Transition.js": {
-          "bytesInOutput": 3941
+          "bytesInOutput": 3943
         },
         "node_modules/react-transition-group/esm/config.js": {
           "bytesInOutput": 21
@@ -42852,7 +42933,7 @@
           "bytesInOutput": 554
         },
         "node_modules/@cloudscape-design/components/spinner/internal.js": {
-          "bytesInOutput": 449
+          "bytesInOutput": 450
         },
         "node_modules/@cloudscape-design/components/spinner/styles.scoped.css": {
           "bytesInOutput": 0
@@ -45753,7 +45834,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 56325
+          "bytesInOutput": 56532
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45772,6 +45853,12 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5436
+        },
+        "src/lightsail-records.jsx": {
+          "bytesInOutput": 7326
+        },
+        "src/lightsail-records.mjs": {
+          "bytesInOutput": 1048
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3649
@@ -46113,7 +46200,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3589337
+      "bytes": 3597927
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

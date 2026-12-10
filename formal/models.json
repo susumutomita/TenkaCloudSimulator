@@ -52795,6 +52795,123 @@
           "expect_invariant": "VersionFamilyStable"
         }
       ]
+    },
+    {
+      "id": "LightsailRecords",
+      "model": "formal/LightsailRecords.tla",
+      "config": "formal/LightsailRecords.cfg",
+      "bounds": "Two Regions, three names, four documentation addresses, a disk limit of two and a static IP limit of two per Region; create, delete, allocate and release with every valid and refused combination.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "NameExclusive",
+        "DiskLimitHolds",
+        "StaticLimitHolds",
+        "AddressUnique",
+        "RegionFrame",
+        "KindFrame"
+      ],
+      "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/lightsail.go",
+        "internal/aws/catalog/lightsail_test.go",
+        "internal/aws/catalog/services_lightsail.go",
+        "internal/aws/catalog/models/lightsail.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/lightsail.json",
+        "tools/console/src/lightsail-records.jsx",
+        "tools/console/src/lightsail-records.mjs",
+        "tools/console/test/lightsail-records.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AllowNameReuseAcrossKinds",
+          "edits": [
+            {
+              "old": "~Used(r,n) /\\ IpCount(r) < StaticLimit",
+              "new": "ip[r][n] = 0 /\\ IpCount(r) < StaticLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameExclusive"
+        },
+        {
+          "id": "DropStaticLimit",
+          "edits": [
+            {
+              "old": "/\\ IpCount(r) < StaticLimit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaticLimitHolds"
+        },
+        {
+          "id": "DropDiskLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(disk[r]) < DiskLimit\n      nd",
+              "new": "/\\ TRUE\n      nd",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiskLimitHolds"
+        },
+        {
+          "id": "ReuseAddress",
+          "edits": [
+            {
+              "old": "/\\ Lowest(a)\n",
+              "new": "/\\ a \\in Addrs\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AddressUnique"
+        },
+        {
+          "id": "CommitRefusedCreate",
+          "edits": [
+            {
+              "old": "/\\ disk' = IF valid THEN nd ELSE disk\n     /\\ ip' = ip\n     /\\ Finish(\"createDisk\"",
+              "new": "/\\ disk' = nd\n     /\\ ip' = ip\n     /\\ Finish(\"createDisk\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "nd == [disk EXCEPT ![r] = @ \\ {n}]",
+              "new": "nd == [q \\in Regions |-> disk[q] \\ {n}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "ReleaseDeletesDisk",
+          "edits": [
+            {
+              "old": "valid == ip[r][n] # 0\n",
+              "new": "valid == Used(r,n)\n",
+              "count": 1
+            },
+            {
+              "old": "/\\ disk' = disk\n     /\\ Finish(\"release\"",
+              "new": "/\\ disk' = [disk EXCEPT ![r] = @ \\ {n}]\n     /\\ Finish(\"release\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KindFrame"
+        }
+      ]
     }
   ]
 }
