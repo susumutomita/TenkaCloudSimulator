@@ -885,6 +885,11 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := bridge.Bucket(q.ctx, tx, dst.bucket); errors.Is(err, ErrDataSyncBucketMissing) {
+		return fail("Prepare", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", dst.bucket)
+	} else if err != nil {
+		return nil, nil, err
+	}
 	if len(objects) > dsMaxExecutionObjects {
 		return fail("Prepare", "SimulatorLimitExceeded", "The source holds more than %d objects; the simulator lists at most %d per execution.", dsMaxExecutionObjects, dsMaxExecutionObjects)
 	}
@@ -914,9 +919,6 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		}
 		eligible = append(eligible, plan{o, key})
 		existing, found, err := bridge.Read(q.ctx, tx, dst.bucket, key)
-		if errors.Is(err, ErrDataSyncBucketMissing) {
-			return fail("Prepare", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", dst.bucket)
-		}
 		if err != nil {
 			return nil, nil, err
 		}

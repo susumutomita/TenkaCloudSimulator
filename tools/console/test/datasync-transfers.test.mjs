@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EXECUTION_PAGE, MAX_PAGES, acceptPage, active, call, emptyView, executionInput, executionRow, listAll, locationBody, pageRequest, parseBody, storeToken, switchTask, taskBody, when} from '../src/datasync-transfers.mjs';
+import {EXECUTION_PAGE, MAX_PAGES, acceptPage, active, call, emptyView, executionInput, executionRow, listAll, locationBody, openTask, pageRequest, parseBody, storeToken, switchTask, taskBody, when} from '../src/datasync-transfers.mjs';
 
 const role = 'arn:aws:iam::000000000000:role/ds';
 
@@ -126,4 +126,31 @@ test('switching task clears the previous rows and page tokens at once and drops 
   assert.deepEqual(view.rows, []);
   // Deleting the task leaves an empty view.
   assert.deepEqual(switchTask(view, '').task, '');
+});
+
+test('opening a task publishes a view without the previous rows and tokens before it loads the first page', async () => {
+  // Task A is open on its second page.
+  let view = switchTask(emptyView, 'task-a');
+  view = acceptPage(view, pageRequest(view, 0), 'a-p1', [{key: 'a-1'}]);
+  view = acceptPage(view, pageRequest(view, 1), 'a-p2', [{key: 'a-2'}]);
+  const late = pageRequest(view, 2);
+  const events = [];
+  const done = openTask(view, 'task-b', next => events.push(['publish', next]), async (target, index) => {
+    events.push(['load', target, index, pageRequest(target, index).input]);
+    return 'first page';
+  });
+  assert.deepEqual(events.map(e => e[0]), ['publish', 'load']);
+  const published = events[0][1];
+  assert.deepEqual(published, {task: 'task-b', rows: [], tokens: [undefined], page: 0, epoch: view.epoch + 1});
+  // The page is requested for the published view, without a token of task A.
+  assert.equal(events[1][1], published);
+  assert.equal(events[1][2], 0);
+  assert.deepEqual(events[1][3], {TaskArn: 'task-b', MaxResults: EXECUTION_PAGE});
+  assert.equal(await done, 'first page');
+  // A page of task A that answers after the switch is dropped.
+  assert.equal(acceptPage(published, late, 'a-p3', [{key: 'a-3'}]), published);
+  // Opening no task, as after a delete, publishes an empty view and loads nothing.
+  const closed = [];
+  assert.equal(await openTask(published, '', next => closed.push(next), () => assert.fail('no page is loaded without a task')), undefined);
+  assert.deepEqual(closed, [{task: '', rows: [], tokens: [undefined], page: 0, epoch: published.epoch + 1}]);
 });

@@ -83,6 +83,15 @@ export function switchTask(view, task) {
   return {task, rows: [], tokens: [undefined], page: 0, epoch: view.epoch + 1};
 }
 
+// Opens a task, or none with ''. The switched view is published before the
+// task's first page is requested for it, so the previous task's rows are not
+// shown and its page tokens are not sent while that page loads.
+export function openTask(current, task, publish, load) {
+  const next = switchTask(current, task);
+  publish(next);
+  return task ? load(next, 0) : Promise.resolve();
+}
+
 // The request for one page of the view's task, bound to the view's epoch.
 export function pageRequest(view, index) {
   return {task: view.task, epoch: view.epoch, index, input: executionInput(view.task, view.tokens, index, EXECUTION_PAGE)};

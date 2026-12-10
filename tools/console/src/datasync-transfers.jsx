@@ -9,7 +9,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {STORAGE_CLASSES, acceptPage, active, call, emptyView, executionRow, listAll, locationBody, pageRequest, switchTask, taskBody} from './datasync-transfers.mjs';
+import {STORAGE_CLASSES, acceptPage, active, call, emptyView, executionRow, listAll, locationBody, openTask, pageRequest, taskBody} from './datasync-transfers.mjs';
 
 // S3 locations, tasks and task executions on the native DataSync API. Every
 // list is read from the API (the generic catalog view leaves native lists
@@ -64,11 +64,8 @@ export default function DataSyncTransfers({region, request, onPending}) {
     }
     setView(v => acceptPage(v, pending, body.NextToken, rows)); setSelected([]);
   }, [request, region]);
-  const open = useCallback((arn, signal) => {
-    const next = switchTask(viewRef.current, arn);
-    viewRef.current = next; setView(next); setSelected([]);
-    return arn ? loadPage(next, 0, signal) : Promise.resolve();
-  }, [loadPage]);
+  const open = useCallback((arn, signal) => openTask(viewRef.current, arn,
+    next => { viewRef.current = next; setView(next); setSelected([]); }, (next, index) => loadPage(next, index, signal)), [loadPage]);
 
   useEffect(() => { work(loadLists); }, [work, loadLists]);
 

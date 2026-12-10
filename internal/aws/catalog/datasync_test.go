@@ -1296,16 +1296,29 @@ func TestDataSyncLocationsRefuseAMissingBucketOrUnusableRoleWithoutStoring(t *te
 		"other account":   {"S3BucketArn": "arn:aws:s3:::src", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::111111111111:role/ds-src"}},
 		"bucket and role": {"S3BucketArn": "arn:aws:s3:::nosuchbucket", "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/nosuchrole"}},
 	} {
-		e.refused(e.call("CreateLocationS3", in), 400, "InvalidRequestException")
+		r := e.call("CreateLocationS3", in)
+		e.refused(r, 400, "InvalidRequestException")
+		if message, _ := r.body["message"].(string); !strings.HasPrefix(message, "S3 location creation failed: ") {
+			t.Fatalf("%s: message %s", name, r.raw)
+		}
 		if n := e.count("aws_datasync_locations"); n != 0 {
 			t.Fatalf("%s stored %d locations", name, n)
 		}
 	}
 	loc := e.location("src", "", dsSrcRole)
 	before := e.snapshotState()
-	e.refused(e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/untrusted"}}), 400, "InvalidRequestException")
+	// A refused update names the update, not a creation.
+	r := e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "S3Config": map[string]any{"BucketAccessRoleArn": "arn:aws:iam::000000000000:role/untrusted"}})
+	e.refused(r, 400, "InvalidRequestException")
+	if r.body["message"] != "S3 location update failed: role arn:aws:iam::000000000000:role/untrusted does not exist or does not trust datasync.amazonaws.com." {
+		t.Fatalf("role message %s", r.raw)
+	}
 	inject(t, e.h.db, "DELETE FROM dstest_buckets WHERE name='src'")
-	e.refused(e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "Subdirectory": "moved"}), 400, "InvalidRequestException")
+	r = e.call("UpdateLocationS3", map[string]any{"LocationArn": loc, "Subdirectory": "moved"})
+	e.refused(r, 400, "InvalidRequestException")
+	if r.body["message"] != "S3 location update failed: bucket src does not exist." {
+		t.Fatalf("bucket message %s", r.raw)
+	}
 	if after := e.snapshotState(); after != before {
 		t.Fatal("a refused update changed the location")
 	}
@@ -1327,6 +1340,53 @@ func TestDataSyncExcludesTheDefaultPathsWithoutFilters(t *testing.T) {
 		"copy/sub/.aws-datasync/note": "text/plain|STANDARD|not at the root"}
 	if objects := e.objects("dst"); mustJSON(t, objects) != mustJSON(t, want) {
 		t.Fatalf("default exclusions: %v", objects)
+	}
+}
+
+// The default exclusions apply to every execution: an include filter that
+// names an excluded path does not bring it back, in either task mode.
+func TestDataSyncDefaultExclusionsApplyWithIncludesAndInEnhancedMode(t *testing.T) {
+	includes := map[string]any{"Includes": []any{map[string]any{"FilterType": "SIMPLE_PATTERN", "Value": "/a.txt|/c.snapshot|/.aws-datasync|/.zfs"}}}
+	for _, mode := range []string{"BASIC", "ENHANCED"} {
+		for name, extra := range map[string]map[string]any{"no filter": nil, "includes": includes} {
+			t.Run(mode+" "+name, func(t *testing.T) {
+				e := newDS(t)
+				for _, key := range []string{"data/a.txt", "data/c.snapshot", "data/.aws-datasync/meta", "data/.zfs/y"} {
+					e.object("src", key, "text/plain", "x")
+				}
+				task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "data", dsSrcRole), "DestinationLocationArn": e.location("dst", "copy", dsDstRole), "TaskMode": mode})["TaskArn"].(string)
+				got := e.runDue(e.start(task, extra))
+				objects := e.objects("dst")
+				if got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 1 || len(objects) != 1 || objects["copy/a.txt"] != "text/plain|STANDARD|x" {
+					t.Fatalf("%v %v", got, objects)
+				}
+			})
+		}
+	}
+}
+
+// The destination bucket is checked once per run, before any object, so a
+// run that selects no object still fails when the bucket is gone.
+func TestDataSyncRunWithoutSelectedObjectsStillNeedsTheDestinationBucket(t *testing.T) {
+	for name, setup := range map[string]func(e *dsEnv){
+		"empty source prefix":   func(*dsEnv) {},
+		"every object excluded": func(e *dsEnv) { e.object("src", "data/c.snapshot", "text/plain", "x") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newDS(t)
+			setup(e)
+			task := e.task(nil)
+			if got := e.runDue(e.start(task, nil)); got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 0 {
+				t.Fatalf("with both buckets %v", got)
+			}
+			inject(t, e.h.db, "DELETE FROM dstest_buckets WHERE name='dst'")
+			got := e.runDue(e.start(task, nil))
+			result := got["Result"].(map[string]any)
+			if got["Status"] != "ERROR" || result["ErrorCode"] != "FsS3HeadBucketFailed" || result["PrepareStatus"] != "ERROR" || result["TransferStatus"] != "PENDING" ||
+				result["ErrorDetail"] != "DataSync can't access the S3 bucket dst: it does not exist." {
+				t.Fatalf("without the destination bucket %v", got)
+			}
+		})
 	}
 }
 
@@ -1358,6 +1418,19 @@ func TestDataSyncBasicTasksSkipKeysTheGuideSaysTheyCannotTransfer(t *testing.T) 
 	task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "data", dsSrcRole), "DestinationLocationArn": e.location("dst", "out//", dsDstRole)})["TaskArn"].(string)
 	if got := e.runDue(e.start(task, nil)); got["Status"] != "SUCCESS" || dsNum(t, got["FilesSkipped"]) != 1 || len(e.objects("dst")) != 0 {
 		t.Fatalf("basic destination prefix %v %v", got, e.objects("dst"))
+	}
+	// A source prefix alone does the same, although the destination key is an ordinary one.
+	for _, mode := range []string{"BASIC", "ENHANCED"} {
+		e := newDS(t)
+		e.object("src", "in//a", "text/plain", "a")
+		task := e.ok("CreateTask", map[string]any{"SourceLocationArn": e.location("src", "in//", dsSrcRole), "DestinationLocationArn": e.location("dst", "copy", dsDstRole), "TaskMode": mode})["TaskArn"].(string)
+		got, objects := e.runDue(e.start(task, nil)), e.objects("dst")
+		if mode == "BASIC" && (got["Status"] != "SUCCESS" || dsNum(t, got["FilesSkipped"]) != 1 || dsNum(t, got["FilesTransferred"]) != 0 || len(objects) != 0) {
+			t.Fatalf("basic source prefix %v %v", got, objects)
+		}
+		if mode == "ENHANCED" && (got["Status"] != "SUCCESS" || dsNum(t, got["FilesTransferred"]) != 1 || objects["copy/a"] != "text/plain|STANDARD|a") {
+			t.Fatalf("enhanced source prefix %v %v", got, objects)
+		}
 	}
 	if !dsBasicKey("/lead") || dsBasicKey("a/b.c") || dsBasicKey("a/..b") {
 		t.Fatal("dsBasicKey")

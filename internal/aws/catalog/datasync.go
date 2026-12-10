@@ -313,13 +313,17 @@ func (q *request) dsCheckAccess(tx *sql.Tx, bucket, role string) error {
 	if bridge == nil {
 		return errors.New("DataSync local S3 bridge is not configured")
 	}
+	failed := "creation"
+	if q.op.Name == "UpdateLocationS3" {
+		failed = "update"
+	}
 	if err := bridge.Bucket(q.ctx, tx, bucket); errors.Is(err, ErrDataSyncBucketMissing) {
-		return invalid("S3 location creation failed: bucket %s does not exist.", bucket)
+		return invalid("S3 location %s failed: bucket %s does not exist.", failed, bucket)
 	} else if err != nil {
 		return err
 	}
 	if _, err := bridge.Role(q.ctx, tx, role); errors.Is(err, ErrDataSyncRoleUnusable) {
-		return invalid("S3 location creation failed: role %s does not exist or does not trust datasync.amazonaws.com.", role)
+		return invalid("S3 location %s failed: role %s does not exist or does not trust datasync.amazonaws.com.", failed, role)
 	} else if err != nil {
 		return err
 	}
