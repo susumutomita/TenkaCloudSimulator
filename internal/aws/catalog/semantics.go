@@ -615,6 +615,19 @@ func newID(generator, name string) (string, error) {
 		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
 	case "name":
 		return name, nil
+	case "digits":
+		size, err := strconv.Atoi(rest)
+		if err != nil || size < 4 || size > 32 {
+			return "", errors.New("digits identifier generator needs a 4-32 character size")
+		}
+		b := make([]byte, size)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		for i := range b {
+			b[i] = '0' + b[i]%10
+		}
+		return string(b), nil
 	case "alnum", "hex":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
 		size, err := strconv.Atoi(sizeText)
@@ -951,6 +964,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if res.TagOnCreate != "" && len(r.Tags) > 0 {
+		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1003,6 +1021,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
+	}
+	if res.CheckCreate != nil {
+		if err := res.CheckCreate(tx, r); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
@@ -1661,6 +1684,9 @@ func (q *request) list() (map[string]any, error) {
 	out := q.listOutput(page, parent, outputToken, next)
 	if q.op.HasMore != "" {
 		out[q.op.HasMore] = next != ""
+	}
+	if q.op.Total != "" {
+		out[q.op.Total] = int64(len(filtered))
 	}
 	if q.op.Failures != "" {
 		enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}

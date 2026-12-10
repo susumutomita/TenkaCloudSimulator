@@ -4,169 +4,100 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "d1d928bdaa705d6971baf0b79af47979892179edf5f2631e3b6470bb93ff8826",
+      "sha256": "b87f775c35fbb827014b358447cc59ebd5bcd035c54c5b9110ecf0825e2cd395",
       "disposition": "formal-infrastructure",
-      "reason": "Runs the new ARC console helper unit test in the existing AWS console coverage step; no gate is removed.",
+      "reason": "Runs the Security Incident Response panel unit test in the console test job; no existing step or gate is removed or changed.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "4ef0c6d074017976bedb259042b406589b9e65b9cf5a14684b87424fce01e4b2",
+      "sha256": "1168bf188a42799458dca00f022efe621c2a499101ab599e587a9a1834d24a81",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-arc.md",
-      "sha256": "4e837ee46559e4a3494b0368b1a0f0ef96453aa8e56b606a682d22be4a52d279",
-      "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Adds the Security Incident Response bullet that links the case workflow page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "6d9756054d3946968b498840a3279874af3af66135bbb56dfa464e4cd64f51c8",
+      "sha256": "6561fa7586ffb7fba0152c3bf8c705e17e43b320b58e907f74ed031c76021ea4",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Regenerated catalog table with the six case operations and the updated Security Incident Response bounds.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-security-incident-response.md",
+      "sha256": "0fc8f5d7b4459c511d4c50b85cbe31d848199f8ebb5774ac0f31888f2b640ff3",
+      "disposition": "documentation",
+      "reason": "Documents the self-managed case workflow, resolver decision, limits, error members and the rules the simulator chose without official confirmation.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c26d91fc0de51ea62b88dcad82eb7e41316cc2b5334a4ace55afe5aa8ed84277",
+      "sha256": "dfa78cb3382f286201c4a4e3c9f00d675830366c6050387ba1a9e112af944990",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Records that Security Incident Response stores self-managed cases per Region and refuses AWS-supported cases, comments and attachments.",
       "models": []
     },
     {
-      "path": "formal/ARCSafetyRules.cfg",
-      "sha256": "01d5b0eb961165638d84eae84146b79e3918e9a49424cd8bf3c42aba3fdc73b0",
+      "path": "formal/SecurityIRCases.cfg",
+      "sha256": "e7904a558ab2373f4d7c1c98c530db91935123be370d83e9dc0927deea16b278",
       "disposition": "modeled",
-      "reason": "TLC configuration of ARCSafetyRules.",
+      "reason": "Configuration with every checked invariant of the case model.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "formal/ARCSafetyRules.tla",
-      "sha256": "a21bddc1148f6f0a82268aa6812809112b54658c69d0147f9955f7611c6dd2a8",
+      "path": "formal/SecurityIRCases.tla",
+      "sha256": "183628acc95dd0680954e53b7b39a5f82a2c33901417fe0ae05aaa149b58928d",
       "disposition": "modeled",
-      "reason": "New finite model of the safety rule decision.",
+      "reason": "Finite model of case creation, status moves and closing.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e0b34958f5fbe156f48e32735137f3fdb7b317b168828359541cd176eb5620d6",
+      "sha256": "fd75e74b7abac4513a903dbe95234fff07ee65148ae62485b3c7d7aa302736aa",
       "disposition": "formal-infrastructure",
-      "reason": "Registers ARCSafetyRules with properties, limits, scope and seven mutants.",
+      "reason": "Registers SecurityIRCases with its properties, limits, source scope and twelve sensitivity mutants.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/arc.go",
-      "sha256": "095eae1134f17d093a566447d41193f6df1a05f0fe031cc383d7b6ab66cf306f",
-      "disposition": "modeled",
-      "reason": "Adds the ARC control plane state tables, ARN parsing, quotas, tags and the control panel and routing control operations; the safety rule decision it feeds is modeled by ARCSafetyRules.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_cluster.go",
-      "sha256": "e34b4e621ec6fbefd09ff74a8f17c454758c5e6849ae374b32d76dad2399ecd5",
-      "disposition": "modeled",
-      "reason": "Adds the route53-recovery-cluster operations and the rule evaluation, wait period and override decision that ARCSafetyRules models.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_rules.go",
-      "sha256": "d0b2fc9c9024a512b168ee03c20521602ed4f9d4a856d8bfdaf65ff4432d646f",
-      "disposition": "modeled",
-      "reason": "Adds safety rule creation, validation, update and deletion for assertion and gating rules.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_test.go",
-      "sha256": "e24642ad4c43e782177b0967d28ae709465c065187631fcb980b60725169c412",
-      "disposition": "modeled",
-      "reason": "Native tests of wire shapes, refusals without side effects, quotas, IAM, pagination, restart, storage faults and legacy rows.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "647f2e9daaea0312a77c85b491f713aa2910ce6fbe39a6804bbadf0e688c9ece",
+      "sha256": "93d6e82c692b1e2c2de62c2d9a3b3b7d6c25150ea0bd36bf0cd80c0cc5e0643f",
       "disposition": "modeled",
-      "reason": "Creates the ARC tables at startup and writes the data plane error members; no other service changes.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -185,6 +116,7 @@
         {
           "id": "SARPolicyAuthorizationTarget",
           "properties": [
+            "TypeOK",
             "ResolvedParentTarget",
             "NoUnpermittedEffects",
             "PermittedBehavior",
@@ -195,6 +127,7 @@
         {
           "id": "RDSPrivatePostgresTopology",
           "properties": [
+            "TypeOK",
             "LocalStartupRequired",
             "AuthorityBeforeNative",
             "LegacyConfigurationPreserved",
@@ -207,6 +140,7 @@
         {
           "id": "RDSOwnedGenerationFence",
           "properties": [
+            "TypeOK",
             "LaunchNeedsCommittedAuthority",
             "AttachNeedsCurrent",
             "FencedGenerationCannotChange",
@@ -219,6 +153,7 @@
         {
           "id": "ServiceQuotaDiscovery",
           "properties": [
+            "TypeOK",
             "ReadPreservesFrame",
             "ReadProjectionCorrect",
             "PeerPreserved",
@@ -229,6 +164,7 @@
         {
           "id": "ServiceQuotaRequests",
           "properties": [
+            "TypeOK",
             "Admissions",
             "CommitFrame",
             "StoredFields",
@@ -245,6 +181,7 @@
         {
           "id": "CodeCommitGitReferences",
           "properties": [
+            "TypeOK",
             "AtomicVisibility",
             "PeerFrame",
             "LegacyMetadataPreserved",
@@ -264,6 +201,7 @@
             "ListReadFrame",
             "ListReadResult",
             "RetryEligibility",
+            "TypeOK",
             "GitAdmission",
             "GitAtomicFailure",
             "GitCommitExact",
@@ -282,6 +220,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -298,6 +237,7 @@
         {
           "id": "SESLocalMailbox",
           "properties": [
+            "TypeOK",
             "Publication",
             "ContentBinding",
             "UnpublishedFrame",
@@ -312,6 +252,7 @@
         {
           "id": "KinesisVideoRetention",
           "properties": [
+            "TypeOK",
             "ReplyKind",
             "FragmentNumber",
             "FragmentTimecode",
@@ -326,6 +267,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -350,6 +292,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -365,6 +308,7 @@
         {
           "id": "CostExplorerMeasuredQueries",
           "properties": [
+            "TypeOK",
             "CaptureAtomic",
             "PeerIsolation",
             "ReadFrame",
@@ -392,13 +336,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -415,6 +361,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -426,6 +373,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -440,6 +388,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -457,6 +406,7 @@
         {
           "id": "PCSQueueAssociations",
           "properties": [
+            "TypeOK",
             "DeletionGuard",
             "NoDanglingReferences",
             "SameScope",
@@ -469,6 +419,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -483,6 +434,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -497,6 +449,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -506,6 +459,7 @@
         {
           "id": "FirehoseS3Delivery",
           "properties": [
+            "TypeOK",
             "Admission",
             "BufferedOrder",
             "PeerIsolation",
@@ -522,6 +476,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -533,6 +488,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -555,6 +511,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -568,6 +525,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -584,6 +542,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -601,6 +560,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -616,6 +576,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -634,6 +595,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -644,46 +606,31 @@
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/route53-recovery-cluster.json",
-      "sha256": "9b05a0b81167dc2f58fe53d73e6f9933f513022ac6da8bbe3b0378074c60b931",
+      "path": "internal/aws/catalog/models/security-ir.json",
+      "sha256": "eb91043d0c04dd9e98fb0cb3dada381f9b7f4f7d4f2205d5b966101b0ff3c7df",
       "disposition": "modeled",
-      "reason": "Embedded pinned botocore data plane model subset generated by tools/awsmodels/extract.py.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/route53-recovery-control-config.json",
-      "sha256": "4f774f49e60820f2eb820a436ce4a70390db15bfdacf4664148527ad4a7c065c",
-      "disposition": "modeled",
-      "reason": "Embedded pinned botocore control plane model subset regenerated with the new operations.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -700,27 +647,132 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/protocol.go",
+      "sha256": "fd5a3636ab465d7754d3007d5b2c22b3117ab6e5599da8b079bd2fff7d73dfa0",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/securityir.go",
+      "sha256": "65077fe1b4e8b4330e216323c8aec00aa6a755660a96016cfb9bf4f41d3a468c",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/securityir_test.go",
+      "sha256": "52e3ed7d2ab518c8143c932d365c79c47f5f888d5a81a882c30920ec8a93b27c",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "bcc7bf195803edd2bee15529f929bcfa264dd4e842da2b34bf68c8dcde6b65e0",
+      "sha256": "c36fef7070ddd24c9df7dbaaabd7b41578581210daf110a2ee241878c91524ca",
       "disposition": "modeled",
-      "reason": "Selects the control plane operations and the four data plane operations for extraction.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -739,6 +791,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -755,6 +808,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -792,13 +846,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -815,6 +871,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -826,6 +883,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -840,6 +898,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -857,6 +916,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -871,6 +931,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -880,6 +941,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -891,6 +953,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -913,6 +976,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -926,6 +990,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -942,6 +1007,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -959,6 +1025,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -974,6 +1041,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -992,6 +1060,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1002,27 +1071,31 @@
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "55b2ce24d0eaa54bdc65b982257329ef4a508f289e60fe316aab8353f38d8de9",
+      "sha256": "f505fae4f7410d15fa8ade64c2086d77a6c625b7db5474520a1a6d9401434164",
       "disposition": "modeled",
-      "reason": "Gives ARC the cancelable transaction and creates and removes the default control panel with its cluster in the cluster transaction.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1044,13 +1117,15 @@
             "CommitRequiresAdmission",
             "HistoryImmutable",
             "RevisionIdentity",
-            "CleanupExact"
+            "CleanupExact",
+            "TypeOK"
           ],
           "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
         },
         {
           "id": "SARPolicyAuthorizationTarget",
           "properties": [
+            "TypeOK",
             "ResolvedParentTarget",
             "NoUnpermittedEffects",
             "PermittedBehavior",
@@ -1061,6 +1136,7 @@
         {
           "id": "RDSPrivatePostgresTopology",
           "properties": [
+            "TypeOK",
             "LocalStartupRequired",
             "AuthorityBeforeNative",
             "LegacyConfigurationPreserved",
@@ -1073,6 +1149,7 @@
         {
           "id": "RDSOwnedGenerationFence",
           "properties": [
+            "TypeOK",
             "LaunchNeedsCommittedAuthority",
             "AttachNeedsCurrent",
             "FencedGenerationCannotChange",
@@ -1085,6 +1162,7 @@
         {
           "id": "ServiceQuotaDiscovery",
           "properties": [
+            "TypeOK",
             "ReadPreservesFrame",
             "ReadProjectionCorrect",
             "PeerPreserved",
@@ -1095,6 +1173,7 @@
         {
           "id": "ServiceQuotaRequests",
           "properties": [
+            "TypeOK",
             "Admissions",
             "CommitFrame",
             "StoredFields",
@@ -1111,6 +1190,7 @@
         {
           "id": "CodeCommitGitReferences",
           "properties": [
+            "TypeOK",
             "AtomicVisibility",
             "PeerFrame",
             "LegacyMetadataPreserved",
@@ -1127,6 +1207,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -1143,6 +1224,7 @@
         {
           "id": "SESLocalMailbox",
           "properties": [
+            "TypeOK",
             "Publication",
             "ContentBinding",
             "UnpublishedFrame",
@@ -1157,6 +1239,7 @@
         {
           "id": "KinesisVideoRetention",
           "properties": [
+            "TypeOK",
             "ReplyKind",
             "FragmentNumber",
             "FragmentTimecode",
@@ -1171,6 +1254,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -1195,6 +1279,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -1223,13 +1308,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -1246,6 +1333,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -1257,6 +1345,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -1271,6 +1360,7 @@
         {
           "id": "PCSQueueAssociations",
           "properties": [
+            "TypeOK",
             "DeletionGuard",
             "NoDanglingReferences",
             "SameScope",
@@ -1283,6 +1373,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -1297,6 +1388,7 @@
         {
           "id": "FirehoseS3Delivery",
           "properties": [
+            "TypeOK",
             "Admission",
             "BufferedOrder",
             "PeerIsolation",
@@ -1313,6 +1405,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -1324,6 +1417,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -1337,6 +1431,7 @@
         {
           "id": "ConductorGroupBilling",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "GroupAdmission",
@@ -1355,6 +1450,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -1371,6 +1467,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -1388,6 +1485,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -1403,6 +1501,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -1421,6 +1520,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1431,27 +1531,31 @@
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
         },
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services.go",
-      "sha256": "655b9f3f5ed52cc4726b8152a0a53470d6ebcd6eacb314504165b1c7f8fda946",
+      "path": "internal/aws/catalog/services_security2.go",
+      "sha256": "08db511b03cc0260d95bfe35a82ba16e1c649bc36cb0bc87fb6c664cc584e71d",
       "disposition": "modeled",
-      "reason": "Registers the route53-recovery-cluster service.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1468,24 +1572,76 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "MigrationHubTracking",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/spec.go",
+      "sha256": "f96b5c551f24661891522c55d8ee6449629fc89da6b49c036520eba5e29a42f2",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "TypeOK",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
         },
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -1495,89 +1651,59 @@
           "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
         },
         {
-          "id": "CloudControlParameterRequest",
+          "id": "KinesisStreamRecords",
           "properties": [
-            "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
           ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
         },
         {
-          "id": "OrganizationsMembership",
+          "id": "GlacierArchiveJobs",
           "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
           ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
         },
         {
-          "id": "OrganizationsSCP",
+          "id": "SecurityIRCases",
           "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "ApplicationScalingWorker",
-          "properties": [
-            "Authority",
-            "ExclusiveOwner",
-            "ClockDoesNotExecute",
-            "ReadKeepsWork",
-            "RestartKeepsWork",
-            "RefusalPreservesStore",
-            "ExpiredScheduleRecorded",
-            "ExactWorkerTarget",
-            "OnlyWorkerAtDue",
-            "SelectedWorkIsDue",
-            "PendingOnly",
-            "ScheduledPublication",
-            "MetricPublication",
-            "ActivityMatches",
-            "PeerAndDimension",
-            "DeregisterKeepsTable"
-          ],
-          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_network.go",
-      "sha256": "30e2649cdd96faceb33e25766bc5d791666b9353473a4f2d795792088ffe1440",
+      "path": "internal/aws/catalog/value.go",
+      "sha256": "d18106bbb5555cba99ba216afcde93d17cc40bff07df7e910bec92ecfd9285a7",
       "disposition": "modeled",
-      "reason": "Binds the new control plane operations, lowers the cluster limit to the documented 2, and adds the data plane specification and bounds.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1594,37 +1720,26 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "CloudMapHTTPRegistry",
+          "id": "SecurityIRCases",
           "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0234760261a23f1f8e8c32aba7b7cf81be9ce3e1ebac945113059e6322c4ec3f",
+      "sha256": "2483902c31a4f377ea90d03c5452fefb1ce213faf472a73ede9b7c0e7b89f1e3",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1654,13 +1769,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -1677,6 +1794,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -1691,6 +1809,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -1700,6 +1819,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -1717,6 +1837,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -1732,6 +1853,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -1750,6 +1872,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1762,28 +1885,22 @@
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/route53-recovery-cluster.json",
-      "sha256": "141540289b655405830b42f006ccf1f7f3feb9094f6588c09f4ce1acc8244f49",
+      "path": "internal/server/apidocs/catalog/security-ir.json",
+      "sha256": "6cfd7827385c5cea9c7afa3d9dd19ad85b8d366847980ff90414e405f1af5a4a",
       "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/route53-recovery-control-config.json",
-      "sha256": "0cc20dd7c7725dcbb5224568b27a9f7270cecba7f789ef990f394e375b0abb3d",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
+      "reason": "Regenerated API reference for the six case operations, their examples and the updated bounds; no hand edit.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "479da73b1e92302135a4843b3c2862dc2fef3fbdb9ab12aaacedc697213d4a8f",
+      "sha256": "cb6efc48451c9dd63c73bff98f312950f2f7cebb26fefad172c5ba0bce76f66f",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedDisplay",
             "FreshEmissionHistory",
             "ReturnedARNMatches",
@@ -1794,6 +1911,7 @@
         {
           "id": "SakuraDisksViewEpoch",
           "properties": [
+            "TypeOK",
             "AcceptedReadScope",
             "SuccessfulReadOnly",
             "RenderedScopeBound",
@@ -1813,6 +1931,7 @@
         {
           "id": "DynamoDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoStalePublication",
             "ReadGenerationVerified",
             "DisplayedKeyBound",
@@ -1828,6 +1947,7 @@
         {
           "id": "SecretMetadataViewEpoch",
           "properties": [
+            "TypeOK",
             "MetadataRequestsOnly",
             "CursorRequestBound",
             "NoStaleCallbackAcceptance",
@@ -1846,6 +1966,7 @@
         {
           "id": "KMSAliasesViewEpoch",
           "properties": [
+            "TypeOK",
             "CurrentListOutcome",
             "NoCachedRowsOnFailure",
             "CurrentTargetMetadata",
@@ -1862,6 +1983,7 @@
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -1873,6 +1995,7 @@
         {
           "id": "LoginInputIntent",
           "properties": [
+            "TypeOK",
             "NoEmptyPOST",
             "NoPOSTWhileBlocked",
             "StaleFileCompletionFrame",
@@ -1886,6 +2009,7 @@
         {
           "id": "S3MultipartConsolePaging",
           "properties": [
+            "TypeOK",
             "OnlyCanonicalRows",
             "OnlyProgressingCursor",
             "OnlyCompleteListing",
@@ -1896,6 +2020,7 @@
         {
           "id": "S3MultipartPartReceipt",
           "properties": [
+            "TypeOK",
             "ConfirmedReadback",
             "CurrentViewNotice",
             "NoMutationReplay"
@@ -1905,6 +2030,7 @@
         {
           "id": "LambdaLogTailDisclosure",
           "properties": [
+            "TypeOK",
             "ResponseOptIn",
             "ResponseSync",
             "ResponseAuthorized",
@@ -1917,6 +2043,7 @@
         {
           "id": "TerminalClientEpoch",
           "properties": [
+            "TypeOK",
             "ReceiptEvidence",
             "SocketEvidence",
             "SingleOpen",
@@ -1930,6 +2057,7 @@
         {
           "id": "EC2SecurityGroupConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRequest",
             "ReadOnlyOperation",
             "OnlyCurrentScope",
@@ -1941,6 +2069,7 @@
         {
           "id": "CloudDNSConsoleScope",
           "properties": [
+            "TypeOK",
             "CapabilityAuthorized",
             "OnlyCurrentDiscovery",
             "OnlyCurrentReadVisible",
@@ -1951,6 +2080,7 @@
         {
           "id": "SakuraServerReadEpoch",
           "properties": [
+            "TypeOK",
             "NoUnadvertisedMount",
             "OnlyCurrentResult",
             "NoDifferentServer"
@@ -1960,6 +2090,7 @@
         {
           "id": "AzureBlobRowDownload",
           "properties": [
+            "TypeOK",
             "RowIsRequestTarget",
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
@@ -1969,6 +2100,7 @@
         {
           "id": "AzureQueueOwnerAccess",
           "properties": [
+            "TypeOK",
             "FixedParticipant",
             "OnlyCurrentDiscovery",
             "NewestObservationRetained",
@@ -1983,6 +2115,7 @@
         {
           "id": "SNSConsoleResponseAdmission",
           "properties": [
+            "TypeOK",
             "MountRequiresCapabilityAndNoHandoff",
             "KeyedOwnerMatchesScope",
             "OnlyOneCurrentFlight",
@@ -1996,6 +2129,7 @@
         {
           "id": "SimpleDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "VisibleRequiresCapability",
             "OnlyCurrentScopeVisible",
             "SingleCurrentChain",
@@ -2007,6 +2141,7 @@
         {
           "id": "EC2RouteTableConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRead",
             "FixedRead",
             "CurrentIdentity",
@@ -2026,6 +2161,7 @@
         {
           "id": "SimpleDBSelectConsoleEpoch",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "BoundedReadRequest",
             "SingleCurrentRead",
@@ -2056,6 +2192,7 @@
         {
           "id": "EC2TemplatePreviewEpoch",
           "properties": [
+            "TypeOK",
             "OrdinaryPreview",
             "BoundedDraft",
             "FixedDeclarationRead",
@@ -2071,6 +2208,7 @@
         {
           "id": "EC2DetachedNetworkConsole",
           "properties": [
+            "TypeOK",
             "AdmittedNativeOnly",
             "OnlyCurrentScope",
             "VerifiedWriteOnly",
@@ -2083,6 +2221,7 @@
         {
           "id": "EC2InternetGatewayLifecycle",
           "properties": [
+            "TypeOK",
             "Authorized",
             "TaggedCreation",
             "NativeOwnership",
@@ -2097,6 +2236,7 @@
         {
           "id": "EC2InternetGatewayInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounded",
             "PageFenced",
@@ -2108,6 +2248,7 @@
         {
           "id": "EC2InternetGatewayAttachment",
           "properties": [
+            "TypeOK",
             "OneGatewayPerVPC",
             "ExactMutation",
             "Authority",
@@ -2120,6 +2261,7 @@
         {
           "id": "EC2NativeDefaultRouteLifecycle",
           "properties": [
+            "TypeOK",
             "OwnedGraph",
             "GrantAndScope",
             "AtomicEffect",
@@ -2131,6 +2273,7 @@
         {
           "id": "EC2NativeIPv4RouteSet",
           "properties": [
+            "TypeOK",
             "OwnedCanonical",
             "PerTableLimit",
             "AtomicClass",
@@ -2143,6 +2286,7 @@
         {
           "id": "EC2RouteTableInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounds",
             "ScopedContinuation",
@@ -2155,6 +2299,7 @@
         {
           "id": "EC2NativeRouteAssociationReplacement",
           "properties": [
+            "TypeOK",
             "ExactOutcome",
             "NoEffectOnRefusal",
             "OneExplicit",
@@ -2168,6 +2313,7 @@
         {
           "id": "EC2NativeSubnetPublicIPv4",
           "properties": [
+            "TypeOK",
             "ExactAdmission",
             "RefusalNoEffect",
             "ExactPreference",
@@ -2180,6 +2326,7 @@
         {
           "id": "EC2DetachedSecurityGroupRules",
           "properties": [
+            "TypeOK",
             "OwnershipFrame",
             "DirectionBounds",
             "ExactTransition"
@@ -2189,6 +2336,7 @@
         {
           "id": "EC2NativeVPCMainRoute",
           "properties": [
+            "TypeOK",
             "AtomicPairedSlot",
             "OwnedLocalOnly",
             "NoImplicitWire",
@@ -2204,6 +2352,7 @@
         {
           "id": "EC2InstanceStackConsole",
           "properties": [
+            "TypeOK",
             "QualifiedMutation",
             "SingleMutation",
             "ReceiptBelongsToView",
@@ -2215,6 +2364,7 @@
         {
           "id": "EC2VPCCreateForm",
           "properties": [
+            "TypeOK",
             "PairedNeedsOperator",
             "InvalidDraftNeverWrites",
             "NativeAndStackRemainDistinct",
@@ -2226,6 +2376,7 @@
         {
           "id": "EC2RegionalSubnetConsole",
           "properties": [
+            "TypeOK",
             "OnlyNativeParentWrites",
             "ConfirmedInventoryBeforeWrite",
             "ReadbackBeforeDetail",
@@ -2237,6 +2388,7 @@
         {
           "id": "EC2VpcConsoleNavigation",
           "properties": [
+            "TypeOK",
             "AdvertisedOnly",
             "CurrentRegionAndView",
             "VerifiedDisplay",
@@ -2248,6 +2400,7 @@
         {
           "id": "EC2VpcResourceMap",
           "properties": [
+            "TypeOK",
             "AssociationQualityExact",
             "ExplicitNeedsEvidence",
             "MainNeedsWitness",
@@ -2260,6 +2413,7 @@
         {
           "id": "EC2DetachedNetworkACLRules",
           "properties": [
+            "TypeOK",
             "ScopeFrame",
             "OnlyEditablePersisted",
             "AtomicGeneration",
@@ -2272,6 +2426,7 @@
         {
           "id": "EC2NativeVPCTags",
           "properties": [
+            "TypeOK",
             "ExactNativeAdmission",
             "ExactTagEffect",
             "AtomicTagCommit",
@@ -2285,6 +2440,7 @@
         {
           "id": "EC2NativeSubnetTags",
           "properties": [
+            "TypeOK",
             "SubnetAndParentFences",
             "SingleDocumentCommit",
             "UnchangedNetworkFrame",
@@ -2298,6 +2454,7 @@
         {
           "id": "ScalingPlanConsole",
           "properties": [
+            "TypeOK",
             "OnlyCurrentReplyPublishes",
             "SuccessRequiresAck",
             "RetryRequiresNamedRefresh"
@@ -2307,6 +2464,7 @@
         {
           "id": "CloudFrontConsoleEpoch",
           "properties": [
+            "TypeOK",
             "CurrentContent",
             "CurrentReceipt",
             "ProtectedDownload",
@@ -2340,6 +2498,7 @@
         {
           "id": "ALBConsoleWorkflow",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "TruthfulHealth",
             "DeniedProjection",
@@ -2360,6 +2519,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -2376,6 +2536,7 @@
         {
           "id": "NotificationRuleConsole",
           "properties": [
+            "TypeOK",
             "ReadFrame",
             "CanceledRead",
             "ScopeReset",
@@ -2402,6 +2563,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -2425,6 +2587,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -2453,13 +2616,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -2472,6 +2637,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -2486,6 +2652,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -2503,6 +2670,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -2519,6 +2687,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -2533,6 +2702,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -2544,6 +2714,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -2566,6 +2737,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -2576,6 +2748,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -2585,6 +2758,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -2598,6 +2772,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -2611,6 +2786,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -2628,6 +2804,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -2643,6 +2820,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -2661,6 +2839,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -2669,89 +2848,113 @@
             "PolicyNeedsCluster"
           ],
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d0a50b11e681e09ddca4e080d0d9d2e9254e5b6392bfa15f4c69a8ed3a5d5f68",
+      "sha256": "aff41bd1ee8c000f3577ae743b3e852dccf42c128d56fd1e70f1beed20e56023",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the protected inventory entries of ARCSafetyRules; no existing gate is weakened.",
+      "reason": "Registers the SecurityIRCases invariants, mutants and source scope in the gate tables; no check is removed.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "574e108c61a8d182fa587f3e84596a9cba81461942c4ee465255ccd06f468402",
+      "sha256": "ca1044545c0eff7defd01b5c3a3fe0f6830576946fce76c541d9f9ac545a906c",
       "disposition": "formal-infrastructure",
-      "reason": "Adds ARCSafetyRules to the expected registry.",
+      "reason": "Adds SecurityIRCases to the expected registry identifiers.",
       "models": []
     },
     {
-      "path": "test/e2e/arc_failover.py",
-      "sha256": "c7c2040f7d0265064839abcc43e6970ecba636521eca17dbb419efd76361436f",
+      "path": "test/e2e/catalog_fixtures/security-ir.json",
+      "sha256": "c84395afd6158ea4bb280e85513d37d7b79bd2e4fc8edb134252928eefb9deec",
       "disposition": "modeled",
-      "reason": "boto3 workflow against the built binary: blocked updates, override, wait period and a restart.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/route53-recovery-cluster.json",
-      "sha256": "2c02fba5e86fd0c68284853cacae398d787ede45c66744c7633525324d5d6e52",
+      "path": "test/e2e/securityir_cases.py",
+      "sha256": "60e6b7fa7b6f6d46cce80189486466f3fd69a37c2723d23b67eb1b0c4ae3ae62",
       "disposition": "modeled",
-      "reason": "Fixture lifecycle of the data plane operations with restart and team isolation.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/route53-recovery-control-config.json",
-      "sha256": "2cdb9890c3427c31e2a335c0c819c308bdf2d869debebc35649f0759c77b5ad1",
+      "path": "test/e2e/securityir_console.py",
+      "sha256": "43d0f769972d6f04c4317a3b78a076d363bb5113dcb7c51f406f7c0b2d3e35fb",
       "disposition": "modeled",
-      "reason": "Fixture lifecycle of the new control plane operations; the former HTTP 501 expectation for control panels is replaced.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "SecurityIRCases",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "8987f5e209a6ecd11599df1e3d2c93aa253550826888b45d34410128efcbf5fa",
+      "sha256": "af394ee550b4b0052da4ba97db268a082db9dcc9ef711232cdead641aa9007c9",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -2763,6 +2966,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -2786,6 +2990,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -2798,6 +3003,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -2812,6 +3018,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -2828,6 +3035,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -2842,6 +3050,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -2853,6 +3062,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -2863,6 +3073,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -2872,6 +3083,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -2885,6 +3097,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -2898,6 +3111,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -2915,6 +3129,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -2930,6 +3145,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -2948,6 +3164,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -2956,18 +3173,33 @@
             "PolicyNeedsCluster"
           ],
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "54b082b9a6d5289fb48eba3bdcbca55c715ad3d4f7752299e2976f8ad0604908",
+      "sha256": "5a489ea56d94aba8167b1686e53f08e7b128888a96ed53db52ffe8a8103aaf9c",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -2979,6 +3211,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -3002,6 +3235,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3014,6 +3248,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3028,6 +3263,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3044,6 +3280,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3058,6 +3295,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3069,6 +3307,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -3079,6 +3318,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -3088,6 +3328,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3101,6 +3342,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -3114,6 +3356,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3131,6 +3374,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -3146,6 +3390,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3164,6 +3409,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3172,39 +3418,33 @@
             "PolicyNeedsCluster"
           ],
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "tools/console/src/arc-routing.jsx",
-      "sha256": "5f5fa858c23cd7c99af0e8709c21e3289a42b087c799ab8be328eae58a7c8d88",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/arc-routing.mjs",
-      "sha256": "4bb59a1ba3b0c622effdbd9a4f0cec374009d6398642740811a7217afd877cfa",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "5c5bbe6f3b9bea2cc7380d8d907caed042ad96a57de68694a3672b6d5a1a5f89",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ce0c9d085b46433543daad08696cb90c880a3d69a22470e25b30441c250bdc4a",
+      "sha256": "a407e6500cba733c5e4aef3ed41a6b3684ccab85939186900673b3b67463a721",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -3236,6 +3476,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -3252,6 +3493,7 @@
         {
           "id": "KinesisVideoConsole",
           "properties": [
+            "TypeOK",
             "OneCommand",
             "PhysicalSend",
             "RetiredReply",
@@ -3281,6 +3523,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -3309,13 +3552,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3328,6 +3573,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3342,6 +3588,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -3359,6 +3606,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3375,6 +3623,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3389,6 +3638,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3400,6 +3650,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -3422,6 +3673,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3435,6 +3687,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3452,6 +3705,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -3467,6 +3721,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3485,6 +3740,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3493,15 +3749,88 @@
             "PolicyNeedsCluster"
           ],
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
         }
       ]
     },
     {
-      "path": "tools/console/test/arc-routing.test.mjs",
-      "sha256": "afef8718fd2378ba72beefda39584805d10e9b16e184b9bbad58fcb2d7923d45",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
+      "path": "tools/console/src/security-ir-cases.jsx",
+      "sha256": "0d8f18c05b0a041860be9f972f093d57ccb0d63039b1a34725f1ce263f64ee40",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/security-ir-cases.mjs",
+      "sha256": "2c8e23acfd7de10c10c91065475497002d367c9056ff79e74562578b074480d8",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/security-ir-cases.test.mjs",
+      "sha256": "9c490368eaa6410814b3171a1184c826471d8a233c76f590ee1d6598cbcb6171",
+      "disposition": "modeled",
+      "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
     }
   ]
 }

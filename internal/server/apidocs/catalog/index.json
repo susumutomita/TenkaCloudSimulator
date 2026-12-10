@@ -1066,7 +1066,7 @@
  {
   "model": "security-ir",
   "official": 24,
-  "operations": 8,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "AWS Security Incident Response"
  },
