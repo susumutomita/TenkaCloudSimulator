@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "862630474e95bef0bcafcf0520835bb3057074cf",
+  "base_sha": "6db34f3537f98806de3c9629a287fa3248fd4f0a",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "b22b54c17d23073a3ade8646fc17bf11b0ad515eb7895969d7cd5dce84e3968d",
+      "sha256": "a9be32ebfdc1478d3640d0207731b373058ba479de1c2db31d596cffaec3bad0",
       "disposition": "formal-infrastructure",
       "reason": "Adds the ACM panel unit test to the existing native catalog service panels step; nothing else changes.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e142161d4fd2b5a961885988b74e1e8af6a8f41895e1648f87ee0d7d65555b40",
+      "sha256": "f34eb1f1ac34e8e3e02d5b12cce996bc90174c96ec5994b3376579c87d2ca833",
       "disposition": "documentation",
       "reason": "Japanese paragraph for the ACM certificate workflow, as a public contract change requires.",
       "models": []
@@ -306,7 +306,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "1558efc6dc3fcd0d5d4dfe2fbd5e5a9130dd0f8baee05610f711c42689a84362",
+      "sha256": "69d413e93a3afea9086b8b991a0bba1314f85c1cc9e571179764a6792dca8538",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
@@ -412,7 +412,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "25d1f44b8631ce6fcb6ee613c08075a22aa76b1945be4a424f1cd83f9adc6722",
+      "sha256": "50f9abde0156b12413ffc85d3c05f815b2cb1c6ff822e683aea31e5de2487208",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
@@ -435,7 +435,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "3ecba935a60cdfd3bbdd6c8ca2d128efa5ea9ce2642d10da67775549fabdcf21",
+      "sha256": "6d3835c6ebce2c78bfcfb392106ae551e6ee683ccddb1cd328cea4c2d64cda7c",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
