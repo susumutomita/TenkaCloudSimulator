@@ -241,6 +241,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
+	catalogConfig.Macie = aws.LocalMacieObjects()
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	if options.RDSPrivatePostgresTopology {

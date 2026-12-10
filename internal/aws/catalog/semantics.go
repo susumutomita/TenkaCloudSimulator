@@ -1200,6 +1200,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	q.curDocument(r)
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		if err := q.macieRunJob(tx, &r); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}

@@ -176,8 +176,18 @@ var macie = &Service{
 		{Kind: "findingsFilter", Shape: "GetFindingsFilterResponse", Summary: "FindingsFilterListItem", ID: "uuid",
 			ARN:       "arn:{partition}:macie2:{region}:{account}:findings-filter/{id}",
 			ARNMember: "arn", IDMember: "id", NameMember: "name", Limit: 100},
+		{Kind: "classificationJob", Shape: "DescribeClassificationJobResponse", Summary: "JobSummary", ID: "hex:32",
+			ARN:       "arn:{partition}:macie2:{region}:{account}:classification-job/{id}",
+			ARNMember: "jobArn", IDMember: "jobId", NameMember: "name", Limit: macieJobLimit, TagOnCreate: "TagResource"},
 	},
 	Ops: []Op{
+		{Name: "CreateClassificationJob", Kind: Create, Resource: "classificationJob", Check: macieJob},
+		{Name: "DescribeClassificationJob", Kind: Read, Resource: "classificationJob", Lookup: "jobId", By: "id"},
+		{Name: "ListClassificationJobs", Kind: List, Resource: "classificationJob", Handle: macieListJobs, Described: true},
+		{Name: "DescribeBuckets", Kind: Native, Handle: macieDescribeBuckets},
+		{Name: "ListFindings", Kind: Native, Handle: macieListFindings},
+		{Name: "GetFindings", Kind: Native, Handle: macieGetFindings},
+		{Name: "TestCustomDataIdentifier", Kind: Native, Handle: macieTest, Check: macieSample},
 		{Name: "CreateAllowList", Kind: Create, Resource: "allowList", Check: regexAllowList},
 		{Name: "GetAllowList", Kind: Read, Resource: "allowList", Lookup: "id"},
 		{Name: "ListAllowLists", Kind: List, Resource: "allowList"},
@@ -199,10 +209,21 @@ var macie = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Allow lists, custom data identifiers and findings filters are configuration metadata that need no prior EnableMacie call: no Amazon S3 bucket is inventoried or inspected, no classification job or automated discovery runs and no finding exists.",
-		"Allow lists use regex criteria only and report status OK; s3WordsList is refused because it reads an Amazon S3 object. Custom data identifier expressions are stored without being compiled, tested or matched against any data.",
-		"DeleteCustomDataIdentifier removes the identifier immediately instead of soft-deleting it, ignoreJobChecks is accepted because no classification job exists, and UpdateFindingsFilter accepts clientToken without replaying an earlier result.",
-		"Classification jobs, findings, sample findings, bucket and usage statistics, the Macie session, publication, export and reveal configuration, sensitivity inspection templates, resource profiles, members, invitations, BatchGetCustomDataIdentifiers and TestCustomDataIdentifier return UnknownOperationException with HTTP 501.",
+		"Nothing needs a prior EnableMacie call: the Macie session operations are unbound, and allow lists, custom data identifiers, findings filters and classification jobs work without one.",
+		"Allow lists use regex criteria only and report status OK; s3WordsList is refused because it reads an Amazon S3 object. No job uses an allow list: CreateClassificationJob refuses allowListIds, and DeleteAllowList accepts ignoreJobChecks for that reason. Findings filters are stored and never applied: every finding has archived false, whatever an ARCHIVE filter says. UpdateFindingsFilter accepts clientToken without replaying an earlier result.",
+		"A custom data identifier's regex is compiled with Go's RE2 engine when the identifier is created or tested. ValidationException refuses an expression RE2 cannot compile (backreferences and look-around among them) and one with a capturing group, which the Macie user guide page Configuration options for custom data identifiers lists as unsupported. Macie's own limits on bounded repeats and repeated wildcards are not reproduced. An identifier an earlier release stored without compiling it is checked when a job names it. DeleteCustomDataIdentifier removes the identifier immediately instead of soft-deleting it; findings keep the name and ARN it had.",
+		"Detection follows that page's rules for unstructured data only: the regex's successive non-overlapping matches (an empty match is none), minus matches that contain an ignore word (case sensitive), and, when keywords are set, only matches that start at or after the end of a keyword whose end is at most maximumMatchDistance characters (default 50) before the end of the match. Keywords are compared after Unicode lower-casing of each character. TestCustomDataIdentifier applies the same matcher to sampleText of at most 1,000 characters.",
+		"CreateClassificationJob runs only a ONE_TIME job with managedDataIdentifierSelector NONE, 1 to 30 customDataIdentifierIds (the documented quota) and s3JobDefinition.bucketDefinitions naming at most 1,000 buckets (the documented quota) of the simulator account that exist in the request's Region. ValidationException refuses SCHEDULED, scheduleFrequency, initialRun true, allowListIds, managedDataIdentifierIds, any other selector (an omitted one selects the recommended managed data identifiers, which the simulator does not have), bucketCriteria, scoping, a samplingPercentage other than 100, another account and a missing bucket; ResourceNotFoundException refuses a missing custom data identifier. Which error AWS returns for a missing bucket or identifier was not verified.",
+		"A job runs inside the CreateClassificationJob request, in one transaction with its findings, and is COMPLETE when the call returns, with lastRunErrorStatus NONE, numberOfRuns 1 and initialRun false. The statuses RUNNING, PAUSED, USER_PAUSED, IDLE and CANCELLED never occur and UpdateClassificationJob is unbound. A refused, failed or cancelled request stores no job and no finding. Macie has no operation that deletes a job; the simulator keeps at most 1,000 jobs per Region (a simulator limit) and then answers ServiceQuotaExceededException. Job IDs are 32 hexadecimal characters; the AWS format was not verified.",
+		"The simulator reads the objects itself, in place of the Macie service-linked role. Following the service authorization reference, only macie2:CreateClassificationJob on the new job's ARN, and macie2:TagResource on it when tags are sent, is evaluated; the caller's Amazon S3 permissions are not.",
+		"A job analyzes the current version of each object in the native S3 store whose key ends in .htm, .html, .txt, .xml, .yaml or .yml (lower case), whose size is at most 1 MiB and whose content is valid UTF-8. Every other object, including .csv, .json, .jsonl and .tsv files, compressed files and documents that Macie itself can analyze, is skipped without a finding, and no operation reports the skipped objects one by one. Simulator limits, answered with ValidationException: the buckets of one job hold at most 1,000 objects, and the objects a job analyzes hold at most 4 MiB together.",
+		"A job stores one SensitiveData:S3Object/CustomIdentifier finding per object in which at least one identifier reaches its lowest occurrencesThreshold. The severity is the highest one any of the object's identifiers reaches (Low 1, Medium 2, High 3; Medium from one occurrence without severityLevels). The finding lists only the identifiers that reached a threshold, with their counts and, as lineRanges, at most 15 locations in the whole finding (the documented quota), taken in the order the job lists its identifiers; additionalOccurrences is true when occurrences have no location. Whether AWS spreads the 15 locations this way was not verified.",
+		"A finding carries accountId, archived, category, classificationDetails (jobArn, jobId, originType, result with status COMPLETE and sizeClassified), count 1, createdAt, updatedAt, id, partition, region, sample false, severity, type and resourcesAffected (bucket arn, name and createdAt; object bucketArn, key, path, eTag, extension, lastModified and size). It omits title, description, schemaVersion, mimeType, detailedResultsLocation, sensitiveData and the bucket and object members for owner, encryption, public access, tags, storage class and version.",
+		"Findings are kept for 90 days, as the user guide states, measured against the engine clock on every read; the next job of the Region deletes expired ones. A Region holds at most 10,000 retained findings (a simulator limit): a job that would exceed it is refused with ServiceQuotaExceededException and stores nothing. GetFindings takes 1 to 50 findingIds and leaves out an identifier that names no retained finding of the Region; the AWS answer for an unknown identifier was not verified.",
+		"ListFindings filters only classificationDetails.jobId, resourcesAffected.s3Bucket.name, resourcesAffected.s3Object.key, severity.description, type and category with eq and neq, and sorts (as GetFindings does) only by createdAt, updatedAt, severity.score and type. ListClassificationJobs filters only jobType, jobStatus and name with EQ and NE and sorts by createdAt, jobStatus, jobType and name. DescribeBuckets filters only bucketName with eq, neq and prefix and sorts by accountId, bucketName, objectCount, sizeInBytes, classifiableObjectCount and classifiableSizeInBytes. Every other property, operator and sort attribute is refused with ValidationException.",
+		"Without sortCriteria, findings and jobs are listed in creation order and buckets by name (simulator choices). maxResults is 1 to 1,000 (a simulator bound) and defaults to 50, which DescribeBuckets documents and which is a simulator choice for ListFindings and ListClassificationJobs. A nextToken is bound to its operation, Region, filter and order.",
+		"DescribeBuckets reads the native S3 store of the request's Region at the time of the request, so lastUpdated is the request time. It returns accountId, bucketArn, bucketName, bucketCreatedAt, region, objectCount, sizeInBytes, classifiableObjectCount and classifiableSizeInBytes (objects with one of the six extensions above, whatever their size or content), unclassifiableObjectCount and unclassifiableObjectSizeInBytes (all by file type: the native store has only storage classes Macie supports) and jobDetails (isDefinedInJob, isMonitoredByJob FALSE, and the last job that named the bucket). It returns no encryption, public access, replication, sharing, tag, versioning, sensitivity or error member.",
+		"UpdateClassificationJob, sample findings, finding statistics, sensitive data occurrences, bucket and usage statistics, SearchResources, the Macie session, publication, export and reveal configuration, automated discovery, classification scopes, sensitivity inspection templates, resource profiles, members, invitations, organization administration, BatchGetCustomDataIdentifiers and ListManagedDataIdentifiers return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -239,6 +260,11 @@ func customDataIdentifier(input map[string]any) error {
 	}
 	if distance, ok := input["maximumMatchDistance"].(int64); ok && (distance < 1 || distance > 300) {
 		return Failure("ValidationException", "maximumMatchDistance must be 1-300 characters.")
+	}
+	if regex, ok := input["regex"].(string); ok {
+		if _, err := macieRegex(regex); err != nil {
+			return Failure("ValidationException", err.Error())
+		}
 	}
 	return nil
 }

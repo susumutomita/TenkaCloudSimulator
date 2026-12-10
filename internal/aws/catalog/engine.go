@@ -30,6 +30,10 @@ type Config struct {
 	// transformer job inside the job's transaction.
 	B2BI B2BIObjects
 
+	// Macie reads the native S3 store for Amazon Macie classification jobs
+	// and the bucket inventory.
+	Macie MacieObjects
+
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
@@ -240,6 +244,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "macie2" {
+			if _, err := db.Exec(macieSchema); err != nil {
 				return nil, err
 			}
 		}

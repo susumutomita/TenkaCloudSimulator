@@ -54606,6 +54606,203 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "MacieClassificationJob",
+      "model": "formal/MacieClassificationJob.tla",
+      "config": "formal/MacieClassificationJob.cfg",
+      "bounds": "One Region with one bucket of three objects (two classifiable with two and one occurrences, one unclassifiable), two client tokens, occurrence thresholds one and two, an authorization, validation and storage outcome per request, a four-step clock with a two-step retention, and reads.",
+      "properties": [
+        "TypeOK",
+        "FindingsHaveJobs",
+        "OnlyDetected",
+        "RefusedWriteFrame",
+        "CompleteAtCreation",
+        "TokenRunsOnce",
+        "RetentionOnRead",
+        "PruneOnlyExpired"
+      ],
+      "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/macie_jobs.go",
+        "internal/aws/catalog/macie_findings.go",
+        "internal/aws/catalog/macie_match.go",
+        "internal/aws/catalog/macie_jobs_test.go",
+        "internal/aws/catalog/macie_lab_test.go",
+        "internal/aws/catalog/macie_match_test.go",
+        "internal/aws/catalog/macie_boundaries_test.go",
+        "internal/aws/catalog/macie_access_test.go",
+        "internal/aws/catalog/macie_lists_test.go",
+        "internal/aws/macie_s3.go",
+        "internal/aws/macie_s3_test.go",
+        "internal/server/macie_classification_test.go",
+        "internal/server/server.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/macie2.json",
+        "test/e2e/catalog_fixtures/macie2.json",
+        "test/e2e/macie_classification.py",
+        "formal/MacieClassificationJob.tla",
+        "formal/MacieClassificationJob.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "AdvanceClockPastItsBound",
+          "edits": [
+            {
+              "old": "clock < MaxClock /\\ clock'=clock+1",
+              "new": "clock < MaxClock+1 /\\ clock'=clock+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "StoreFindingsWithoutTheirJob",
+          "edits": [
+            {
+              "old": "/\\ jobs'=jobs \\cup {[id |-> id, threshold |-> threshold, status |-> \"COMPLETE\"]}",
+              "new": "/\\ jobs'=jobs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FindingsHaveJobs"
+        },
+        {
+          "id": "AnalyzeUnclassifiableObject",
+          "edits": [
+            {
+              "old": "{o \\in Objects : Text[o] /\\ Hits[o] >= threshold}",
+              "new": "{o \\in Objects : Hits[o] >= threshold}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyDetected"
+        },
+        {
+          "id": "IgnoreOccurrencesThreshold",
+          "edits": [
+            {
+              "old": "{o \\in Objects : Text[o] /\\ Hits[o] >= threshold}",
+              "new": "{o \\in Objects : Text[o]}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyDetected"
+        },
+        {
+          "id": "CommitDeniedJob",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid /\\ durable",
+              "new": "ok == TRUE /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidJob",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid /\\ durable",
+              "new": "ok == allowed /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid /\\ durable",
+              "new": "ok == allowed /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "RunReplayedTokenAgain",
+          "edits": [
+            {
+              "old": "IF allowed /\\ replay THEN UNCHANGED <<jobs,findings,tokens>>",
+              "new": "IF FALSE /\\ replay THEN UNCHANGED <<jobs,findings,tokens>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "SkipEligibleObject",
+          "edits": [
+            {
+              "old": "o \\in Eligible(threshold)}",
+              "new": "o \\in Eligible(threshold) \\ {\"one\"}}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteAtCreation"
+        },
+        {
+          "id": "LeaveJobRunning",
+          "edits": [
+            {
+              "old": "status |-> \"COMPLETE\"]}",
+              "new": "status |-> \"RUNNING\"]}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteAtCreation"
+        },
+        {
+          "id": "ForgetClientToken",
+          "edits": [
+            {
+              "old": "/\\ tokens'=[tokens EXCEPT ![token]=id]",
+              "new": "/\\ tokens'=tokens",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenRunsOnce"
+        },
+        {
+          "id": "ShowExpiredFinding",
+          "edits": [
+            {
+              "old": "shown'=Live(clock)",
+              "new": "shown'=findings",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionOnRead"
+        },
+        {
+          "id": "DropRetainedFindings",
+          "edits": [
+            {
+              "old": "/\\ findings'=kept \\cup new",
+              "new": "/\\ findings'=new",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PruneOnlyExpired"
+        },
+        {
+          "id": "KeepExpiredFindings",
+          "edits": [
+            {
+              "old": "kept == Live(clock)",
+              "new": "kept == findings",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PruneOnlyExpired"
+        }
+      ]
     }
   ]
 }
