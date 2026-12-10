@@ -265,13 +265,27 @@ func (q *request) emrAdvance(tx *sql.Tx, id string, now time.Time) error {
 			return err
 		}
 	}
-	if c.keepAlive {
-		return nil
+	if end, ended := emrEnd(c, steps, now); ended {
+		return q.emrRecordEnd(tx, id, end)
+	}
+	return nil
+}
+
+// emrEnd reports whether a cluster that is not kept alive has ended by itself
+// at time now, and when, from stored facts only: it has started and no step
+// is pending (submitted, not run and not cancelled) or still cancelling. It
+// ended at the latest of its start, its steps' end times and the end of their
+// cancellations. A due step that has not run is pending: it runs, and its
+// cluster can end, only when a request reads the cluster.
+func emrEnd(c emrCluster, steps []emrStep, now time.Time) (time.Time, bool) {
+	ready := c.created.Add(emrStartDelay)
+	if c.terminate.Valid || c.keepAlive || now.Before(ready) {
+		return time.Time{}, false
 	}
 	idle := ready
 	for _, s := range steps {
 		if s.state == "PENDING" && (!s.cancel.Valid || now.Before(time.UnixMilli(s.cancel.Int64).Add(emrCancelDelay))) {
-			return nil
+			return time.Time{}, false
 		}
 		end := s.ended.Int64
 		if s.cancel.Valid && s.state == "PENDING" {
@@ -281,8 +295,51 @@ func (q *request) emrAdvance(tx *sql.Tx, id string, now time.Time) error {
 			idle = time.UnixMilli(end)
 		}
 	}
-	_, err = tx.ExecContext(q.ctx, "UPDATE aws_emr_clusters SET terminate_ms=?,terminate_reason='ALL_STEPS_COMPLETED' WHERE region=? AND id=? AND terminate_ms IS NULL", emrMS(idle), q.region, id)
+	return idle, true
+}
+
+func (q *request) emrRecordEnd(tx *sql.Tx, id string, end time.Time) error {
+	_, err := tx.ExecContext(q.ctx, "UPDATE aws_emr_clusters SET terminate_ms=?,terminate_reason='ALL_STEPS_COMPLETED' WHERE region=? AND id=? AND terminate_ms IS NULL", emrMS(end), q.region, id)
 	return err
+}
+
+// emrLive counts the live clusters of the Region at time now from stored
+// facts, inside the caller's write transaction, and records the end of each
+// cluster that ended by itself. It runs no step: another cluster's due step
+// runs when a request reads that cluster, and until then the cluster is live.
+func (q *request) emrLive(tx *sql.Tx, now time.Time) (int, error) {
+	rows, err := tx.QueryContext(q.ctx, "SELECT "+emrClusterColumns+" FROM aws_emr_clusters WHERE region=? AND terminate_ms IS NULL ORDER BY seq", q.region)
+	if err != nil {
+		return 0, err
+	}
+	var clusters []emrCluster
+	for rows.Next() {
+		c, err := emrScanCluster(rows)
+		if err != nil {
+			rows.Close()
+			return 0, err
+		}
+		clusters = append(clusters, c)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	live := 0
+	for _, c := range clusters {
+		steps, err := emrSteps(q.ctx, tx, q.region, c.id)
+		if err != nil {
+			return 0, err
+		}
+		end, ended := emrEnd(c, steps, now)
+		if !ended {
+			live++
+			continue
+		}
+		if err := q.emrRecordEnd(tx, c.id, end); err != nil {
+			return 0, err
+		}
+	}
+	return live, nil
 }
 
 // emrRun executes one step. Its writes are all or nothing: a business failure
@@ -495,22 +552,13 @@ func (q *request) emrRunJobFlow() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// Bring every live cluster of the Region up to date first, so that the
-		// count never depends on an earlier read.
-		liveIDs, err := q.emrLiveIDs(tx)
+		// Count from stored facts at the engine clock, so that the count never
+		// depends on an earlier read and no other cluster's step runs here.
+		live, err := q.emrLive(tx, now)
 		if err != nil {
 			return err
 		}
-		for _, other := range liveIDs {
-			if err := q.emrAdvance(tx, other, now); err != nil {
-				return err
-			}
-		}
 		if err := q.emrRetire(tx, now); err != nil {
-			return err
-		}
-		var live int
-		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_emr_clusters WHERE region=? AND terminate_ms IS NULL", q.region).Scan(&live); err != nil {
 			return err
 		}
 		if live >= emrLiveClusters {

@@ -848,6 +848,109 @@ func TestEMRLiveLimitCountsClustersThatAlreadyAutoTerminated(t *testing.T) {
 	expect(t, h.emr("RunJobFlow", emrRun("room again", true)), 200, "")
 }
 
+// RunJobFlow runs no step of another cluster. A due step whose copy would
+// fail with a storage error does not fail an unrelated RunJobFlow, and its
+// row does not change until a request reads its cluster.
+func TestEMRRunJobFlowRunsNoStepOfAnotherCluster(t *testing.T) {
+	h, fake := newEMRHarness(t)
+	fake.fail = func(EMRCopy) error { return fmt.Errorf("disk failure") }
+	a := h.emrCluster(false, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	h.advance(emrStartDelay + emrStepDelay)
+	pending := func() {
+		t.Helper()
+		var state string
+		var started, terminate sql.NullInt64
+		if err := h.db.QueryRow("SELECT state,started_ms FROM aws_emr_steps WHERE cluster_id=?", a).Scan(&state, &started); err != nil || state != "PENDING" || started.Valid {
+			t.Fatalf("the due step of the other cluster changed: %s %v %v", state, started, err)
+		}
+		if err := h.db.QueryRow("SELECT terminate_ms FROM aws_emr_clusters WHERE id=?", a).Scan(&terminate); err != nil || terminate.Valid {
+			t.Fatalf("the other cluster ended before its step ran: %v %v", terminate, err)
+		}
+	}
+	expect(t, h.emr("RunJobFlow", emrRun("b", true)), 200, "")
+	if fake.count() != 0 {
+		t.Fatalf("RunJobFlow ran %d steps of another cluster", fake.count())
+	}
+	pending()
+	// Reading the cluster runs its step: the storage error now fails that read.
+	expect(t, h.emr("DescribeCluster", map[string]any{"ClusterId": a}), 500, "")
+	pending()
+	fake.fail = nil
+	h.advance(time.Second)
+	read := h.now
+	stepID := str(h.emr("ListSteps", map[string]any{"ClusterId": a}).body["Steps"].([]any)[0].(map[string]any)["Id"])
+	state, status := h.stepState(a, stepID)
+	started, _ := Number(status["Timeline"].(map[string]any)["StartDateTime"])
+	if state != "COMPLETED" || int64(started) != read.Unix() || h.emrState(a) != "TERMINATING" {
+		t.Fatalf("the step runs when its cluster is read: %s %v", state, status)
+	}
+}
+
+// A cluster whose due step no request has read yet is still running, so it
+// counts against the live limit until a read runs the step and ends it.
+func TestEMRLiveLimitCountsAClusterWhoseDueStepHasNotRun(t *testing.T) {
+	h, fake := newEMRHarness(t)
+	for i := 1; i < emrLiveClusters; i++ {
+		h.emrCluster(true)
+	}
+	a := h.emrCluster(false, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	h.advance(emrStartDelay + emrStepDelay)
+	expect(t, h.emr("RunJobFlow", emrRun("full", true)), 400, "ValidationException")
+	if fake.count() != 0 {
+		t.Fatalf("RunJobFlow ran %d steps of another cluster", fake.count())
+	}
+	if got := h.emrState(a); got != "TERMINATING" || fake.count() != 1 {
+		t.Fatalf("reading the cluster runs its step and ends it: %s %d", got, fake.count())
+	}
+	expect(t, h.emr("RunJobFlow", emrRun("room again", true)), 200, "")
+}
+
+// RunJobFlow records the end of a cluster that ended while nobody read it,
+// so that the retention bound covers it.
+func TestEMRRunJobFlowRecordsTheEndOfAClusterNobodyRead(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	a := h.emrCluster(false)
+	h.advance(emrStartDelay + time.Minute)
+	expect(t, h.emr("RunJobFlow", emrRun("b", true)), 200, "")
+	var end sql.NullInt64
+	var reason sql.NullString
+	if err := h.db.QueryRow("SELECT terminate_ms,terminate_reason FROM aws_emr_clusters WHERE id=?", a).Scan(&end, &reason); err != nil ||
+		end.Int64 != h.now.Add(-time.Minute).UnixMilli() || reason.String != "ALL_STEPS_COMPLETED" {
+		t.Fatalf("the end of an unread cluster was not recorded: %v %v %v", end, reason, err)
+	}
+}
+
+// Racing RunJobFlow calls never take the Region past the live limit.
+func TestEMRRacingRunJobFlowsKeepTheLiveLimit(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	for i := 2; i < emrLiveClusters; i++ {
+		h.emrCluster(true)
+	}
+	var wg sync.WaitGroup
+	statuses := make(chan int, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses <- h.emr("RunJobFlow", emrRun("race", true)).status
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+	created := 0
+	for status := range statuses {
+		if status == 200 {
+			created++
+		} else if status != 400 {
+			t.Fatalf("a racing RunJobFlow answered %d", status)
+		}
+	}
+	var live int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_emr_clusters WHERE region='us-east-1' AND terminate_ms IS NULL").Scan(&live); err != nil || created != 2 || live != emrLiveClusters {
+		t.Fatalf("%d racing clusters created, %d live (%v)", created, live, err)
+	}
+}
+
 func TestEMRAutoTerminationWaitsForACancelledStep(t *testing.T) {
 	h, _ := newEMRHarness(t)
 	id := h.emrCluster(false, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
