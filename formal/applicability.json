@@ -829,7 +829,7 @@
     },
     {
       "path": "internal/aws/catalog/managedblockchain_test.go",
-      "sha256": "5804e4a0ecee7e31d279062886a2458baf91ea5b644eb7dafef28f551d256adc",
+      "sha256": "c700d3ae22d91a53c3bc35cfa67551f18c747bcfbef2b7397d3016dc1f81dcf7",
       "disposition": "modeled",
       "reason": "Managed Blockchain Fabric networks, members and nodes (#85): native handlers over their own tables, tests, fixtures, e2e script, console panel and generated files.",
       "models": [
