@@ -108,7 +108,8 @@ func (f mpcEntityFilter) match(e mpcEntity) bool {
 		return false
 	}
 	modified := e.modified / 1000 * 1000
-	if f.hasAfter && !(modified > f.after) || f.hasBefore && !(modified < f.before) {
+	// The model documents both DateRange bounds as inclusive.
+	if f.hasAfter && modified < f.after || f.hasBefore && modified > f.before {
 		return false
 	}
 	return true
@@ -211,10 +212,13 @@ func (q *request) mpcListEntities() (map[string]any, error) {
 	if n, ok := q.input["MaxResults"].(int64); ok {
 		limit = int(n)
 	}
-	for _, action := range []string{"ListEntities", "DescribeEntity"} {
-		if err := q.mpcAuthorize(action, "*"); err != nil {
-			return nil, err
-		}
+	// ListEntities has no resource; DescribeEntity is checked on every SaaS
+	// product of the account, the simulator's reading of the reference.
+	if err := q.mpcAuthorize("ListEntities", "*"); err != nil {
+		return nil, err
+	}
+	if err := q.mpcAuthorize("DescribeEntity", q.mpcEntityARN("*")); err != nil {
+		return nil, err
 	}
 	if err := q.mpcSettled(); err != nil {
 		return nil, err

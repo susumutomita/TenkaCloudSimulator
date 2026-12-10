@@ -54611,7 +54611,7 @@
       "id": "MarketplaceChangeSets",
       "model": "formal/MarketplaceChangeSets.tla",
       "config": "formal/MarketplaceChangeSets.cfg",
-      "bounds": "Three change sets over three SaaS product entities, a quota of two open change sets, a preparation window of one tick, a clock of two ticks, valid or failing changes, and the actions start, cancel, settle and tick.",
+      "bounds": "Three change sets over three SaaS product entities, a quota of two open change sets, a preparation window of one tick, a clock of two ticks, and the actions start, cancel, settle (valid or failing) and tick.",
       "properties": [
         "TypeOK",
         "LockExclusive",
@@ -54662,7 +54662,7 @@
           "id": "ApplyFailedChangeSet",
           "edits": [
             {
-              "old": "IF valid[c] /\\ e \\in target[c]",
+              "old": "IF valid /\\ e \\in target[c]",
               "new": "IF e \\in target[c]",
               "count": 1
             }
@@ -54673,8 +54673,8 @@
           "id": "ApplyCancelledChangeSet",
           "edits": [
             {
-              "old": "/\\ UNCHANGED <<target, valid, due, rev, clock>>",
-              "new": "/\\ rev' = [e \\in Entities |-> IF e \\in target[c] THEN rev[e] + 1 ELSE rev[e]] /\\ UNCHANGED <<target, valid, due, clock>>",
+              "old": "/\\ UNCHANGED <<target, due, rev, clock>>",
+              "new": "/\\ rev' = [e \\in Entities |-> IF e \\in target[c] THEN rev[e] + 1 ELSE rev[e]] /\\ UNCHANGED <<target, due, clock>>",
               "count": 1
             }
           ],

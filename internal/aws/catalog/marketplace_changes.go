@@ -9,20 +9,38 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
-// The published LogoUrl and VideoUrls patterns of UpdateInformation. Neither
-// is anchored at the end; the VideoUrls pattern is published without its
-// closing repetition, which is restored here.
+// URL patterns of UpdateInformation. LogoUrl and AdditionalResources.Url are
+// the patterns of the AWS-published SaaSProduct@1.0 change type shapes
+// (aws-marketplace-catalog-api-shapes-for-python 79649f9), applied as Python's
+// re.match does: LogoUrl is anchored only at the start. VideoUrls has no shape
+// pattern; the API reference publishes one without its closing repetition,
+// which is restored here.
 var (
-	mpcLogoURL  = regexp.MustCompile(`^https://(www\.)?[-a-zA-Z0-9@.]{1,256}\.[a-zA-Z0-9()]{2,63}\b([-a-zA-Z0-9@+./]*)`)
-	mpcVideoURL = regexp.MustCompile(`^https://(www\.)?[-a-zA-Z0-9@._]{1,256}\.[a-zA-Z0-9()]{2,63}\b([-a-zA-Z0-9@_+./]*)`)
+	mpcLogoURL     = regexp.MustCompile(`^https://(www\.)?[-a-zA-Z0-9@._]{1,256}\.[a-zA-Z0-9()]{2,63}\b([-a-zA-Z0-9@_+./]*)`)
+	mpcVideoURL    = regexp.MustCompile(`^https://(www\.)?[-a-zA-Z0-9@._]{1,256}\.[a-zA-Z0-9()]{2,63}\b([-a-zA-Z0-9@_+./]*)`)
+	mpcResourceURL = regexp.MustCompile(`^https?://(www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{2,63}\b([-a-zA-Z0-9()@:%_+.~#?&/=, ]*)$`)
+	// A reference to another change of the same change set, $ChangeName.Path.
+	mpcReference = regexp.MustCompile(`^\$[a-zA-Z]+\.`)
 )
+
+// mpcNonBlank applies the published shape pattern ^\S+[\S\s]* to
+// ProductTitle, ShortDescription, LongDescription, Sku, SupportDescription and
+// AdditionalResources.Text: the value is non-empty and does not start with
+// whitespace.
+func mpcNonBlank(field, text string) error {
+	first, _ := utf8.DecodeRuneInString(text)
+	if text == "" || unicode.IsSpace(first) {
+		return invalid("%s must not be empty or start with whitespace.", field)
+	}
+	return nil
+}
 
 // mpcInformationText lists the UpdateInformation strings and their documented
 // maximum lengths. Sku follows the API reference's validation table (100);
@@ -157,12 +175,20 @@ func mpcValidateInformation(document map[string]any) error {
 			if err != nil {
 				return err
 			}
-			if key == "LogoUrl" && !mpcLogoURL.MatchString(text) {
-				return invalid("LogoUrl does not match the documented URL pattern.")
+			if key == "LogoUrl" {
+				if !mpcLogoURL.MatchString(text) {
+					return invalid("LogoUrl does not match the published URL pattern.")
+				}
+			} else if err := mpcNonBlank(key, text); err != nil {
+				return err
 			}
 		case "Sku":
 			if value != nil {
-				if _, err := mpcText(key, value, mpcInformationText[key]); err != nil {
+				text, err := mpcText(key, value, mpcInformationText[key])
+				if err != nil {
+					return err
+				}
+				if err := mpcNonBlank(key, text); err != nil {
 					return err
 				}
 			}
@@ -198,11 +224,20 @@ func mpcValidateInformation(document map[string]any) error {
 				if !ok || len(resource) != 2 || resource["Text"] == nil || resource["Url"] == nil {
 					return invalid("AdditionalResources[%d] must hold exactly Text and Url.", i)
 				}
-				if _, err := mpcText(fmt.Sprintf("AdditionalResources[%d].Text", i), resource["Text"], 500); err != nil {
+				field := fmt.Sprintf("AdditionalResources[%d].Text", i)
+				text, err := mpcText(field, resource["Text"], 500)
+				if err != nil {
 					return err
 				}
-				if _, err := mpcText(fmt.Sprintf("AdditionalResources[%d].Url", i), resource["Url"], 2048); err != nil {
+				if err := mpcNonBlank(field, text); err != nil {
 					return err
+				}
+				link, err := mpcText(fmt.Sprintf("AdditionalResources[%d].Url", i), resource["Url"], 2048)
+				if err != nil {
+					return err
+				}
+				if !mpcResourceURL.MatchString(link) {
+					return invalid("AdditionalResources[%d].Url does not match the published URL pattern.", i)
 				}
 			}
 		case "AssociatedProducts":
@@ -261,7 +296,11 @@ func (q *request) mpcParseChanges() ([]mpcTarget, error) {
 				if key != "ProductTitle" {
 					return nil, invalid("%s: CreateProduct accepts only ProductTitle.", at)
 				}
-				if _, err := mpcText(key, value, 72); err != nil {
+				text, err := mpcText(key, value, 72)
+				if err != nil {
+					return nil, err
+				}
+				if err := mpcNonBlank(key, text); err != nil {
 					return nil, err
 				}
 			}
@@ -292,7 +331,7 @@ func (q *request) mpcParseChanges() ([]mpcTarget, error) {
 		default:
 			return nil, invalid("%s: change type %s is not supported by the simulator for %s.", at, changeType, mpcTypeVer)
 		}
-		if strings.Contains(details, "\"$") {
+		if mpcHasReference(document) {
 			return nil, invalid("%s: references to other changes are not supported by the simulator.", at)
 		}
 		key := changeType + "\x00" + target.change.EntityID
@@ -303,6 +342,28 @@ func (q *request) mpcParseChanges() ([]mpcTarget, error) {
 		targets = append(targets, target)
 	}
 	return targets, nil
+}
+
+// mpcHasReference reports a string of the form $ChangeName.Path anywhere in a
+// change document; other strings may start with $ (for example "$5 a month").
+func mpcHasReference(value any) bool {
+	switch v := value.(type) {
+	case string:
+		return mpcReference.MatchString(v)
+	case map[string]any:
+		for _, item := range v {
+			if mpcHasReference(item) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if mpcHasReference(item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mpcFingerprint identifies a request for ClientRequestToken replays.
@@ -354,6 +415,16 @@ func (q *request) mpcStartChangeSet() (map[string]any, error) {
 	}
 	if len(setTags) > 0 {
 		if err := q.mpcAuthorize("TagResource", setARN); err != nil {
+			return nil, err
+		}
+	}
+	// The authorization reference also lists these actions for StartChangeSet
+	// without saying when they apply; the agreement actions have no resource.
+	if err := q.mpcAuthorize("DescribeChangeSet", setARN); err != nil {
+		return nil, err
+	}
+	for _, action := range []string{"DescribeAgreement", "GetAgreementTerms"} {
+		if err := q.mpcAuthorize(action, "*"); err != nil {
 			return nil, err
 		}
 	}
@@ -457,12 +528,6 @@ func (q *request) mpcStartChangeSet() (map[string]any, error) {
 	return map[string]any{"ChangeSetId": id, "ChangeSetArn": setARN}, nil
 }
 
-// mpcAdditionalURL is the simulator's reading of a valid resource URL.
-func mpcAdditionalURL(text string) bool {
-	u, err := url.Parse(text)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
-}
-
 // mpcApplyInformation merges an UpdateInformation document into the entity
 // details and returns the documented asynchronous errors.
 func mpcApplyInformation(details, document map[string]any) []mpcError {
@@ -500,17 +565,10 @@ func mpcApplyInformation(details, document map[string]any) []mpcError {
 			}
 			promotional["Videos"] = videos
 		case "AdditionalResources":
-			var invalid []string
 			resources := []any{}
 			for _, item := range value.([]any) {
 				resource := item.(map[string]any)
-				if !mpcAdditionalURL(resource["Url"].(string)) {
-					invalid = append(invalid, resource["Url"].(string))
-				}
 				resources = append(resources, map[string]any{"Text": resource["Text"], "Url": resource["Url"]})
-			}
-			if len(invalid) > 0 {
-				errs = append(errs, mpcError{"INVALID_ADDITIONAL_RESOURCES", "Invalid URLs in AdditionalResources: [" + strings.Join(invalid, ", ") + "] Provide valid URLs."})
 			}
 			promotional[key] = resources
 		case "SupportDescription":

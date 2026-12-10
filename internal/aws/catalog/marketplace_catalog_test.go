@@ -305,9 +305,6 @@ func TestMarketplaceCatalogAsynchronousFailuresApplyNothing(t *testing.T) {
 	full := mpcFullInformation()
 	full["SearchKeywords"] = []any{strings.Repeat("a", 50), strings.Repeat("b", 50), strings.Repeat("c", 50), strings.Repeat("d", 50), strings.Repeat("e", 50), "f"}
 	check(full, "INVALID_INPUT", "250 combined characters")
-	full = mpcFullInformation()
-	full["AdditionalResources"] = []any{map[string]any{"Text": "Bad", "Url": "not a url"}}
-	check(full, "INVALID_ADDITIONAL_RESOURCES", "not a url")
 	// Exactly 250 combined keyword characters are accepted.
 	full = mpcFullInformation()
 	full["SearchKeywords"] = []any{strings.Repeat("a", 50), strings.Repeat("b", 50), strings.Repeat("c", 50), strings.Repeat("d", 50), strings.Repeat("e", 50)}
@@ -480,6 +477,25 @@ func TestMarketplaceCatalogRefusesUnsupportedOrInvalidChangesWithoutSideEffects(
 		"resources four":         withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "https://a.com"}, map[string]any{"Text": "a", "Url": "https://a.com"}, map[string]any{"Text": "a", "Url": "https://a.com"}, map[string]any{"Text": "a", "Url": "https://a.com"}}),
 		"resource without url":   withFull("AdditionalResources", []any{map[string]any{"Text": "a"}}),
 		"resource extra member":  withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "https://a.com", "Type": "Link"}}),
+		"resource text blank":    withFull("AdditionalResources", []any{map[string]any{"Text": " ", "Url": "https://a.com"}}),
+		"resource text empty":    withFull("AdditionalResources", []any{map[string]any{"Text": "", "Url": "https://a.com"}}),
+		"resource url scheme":    withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "ftp://a.com/x"}}),
+		"resource url no tld":    withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "https://localhost/x"}}),
+		"resource url trailer":   withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "https://a.com/x|y"}}),
+		"resource url long":      withFull("AdditionalResources", []any{map[string]any{"Text": "a", "Url": "https://a.com/" + strings.Repeat("x", 2035)}}),
+		"create title blank":     {"ChangeSet": []any{mpcCreate(" ")}},
+		"create title padded":    {"ChangeSet": []any{mpcCreate(" padded")}},
+		"title padded":           update(map[string]any{"ProductTitle": " padded"}),
+		"title empty":            update(map[string]any{"ProductTitle": ""}),
+		"short padded":           update(map[string]any{"ShortDescription": " x"}),
+		"long ideographic space": update(map[string]any{"LongDescription": "\u3000x"}),
+		"long newline first":     update(map[string]any{"LongDescription": "\nx"}),
+		"support empty":          update(map[string]any{"SupportDescription": ""}),
+		"sku empty":              update(map[string]any{"Sku": ""}),
+		"sku padded":             update(map[string]any{"Sku": "\tx"}),
+		"nested reference":       update(map[string]any{"AdditionalResources": []any{map[string]any{"Text": "$create.Entity.Identifier", "Url": "https://a.com"}}}),
+		"details unterminated":   fromDetails(`{"ProductTitle":`),
+		"duplicate set tags":     {"ChangeSet": []any{mpcCreate("x")}, "ChangeSetTags": []any{map[string]any{"Key": "a", "Value": "1"}, map[string]any{"Key": "a", "Value": "2"}}},
 		"resource text 501":      withFull("AdditionalResources", []any{map[string]any{"Text": strings.Repeat("r", 501), "Url": "https://a.com"}}),
 		"associated products":    update(map[string]any{"AssociatedProducts": []any{"prod-aaaaaaaaaaaaa"}}),
 		"promotional media":      update(map[string]any{"PromotionalMedia": []any{map[string]any{"Type": "Image", "Url": "https://a.com/x.png", "Title": "x"}}}),
@@ -509,6 +525,20 @@ func TestMarketplaceCatalogRefusesUnsupportedOrInvalidChangesWithoutSideEffects(
 		t.Fatal("a null ChangeName inside the document is an unknown UpdateInformation field")
 	}
 	expect(t, h.mpc("StartChangeSet", update(map[string]any{"ProductTitle": strings.Repeat("t", 72), "Sku": strings.Repeat("k", 100), "ShortDescription": "tab\tand\nnewline", "LogoUrl": "https://www.example.com/logo.png"})), 200, "")
+	// A value that starts with $ but names no change is text, and the published
+	// URL patterns admit http resources, spaces in their path and underscores in
+	// a logo host.
+	h.now = h.now.Add(mpcPrepareWindow)
+	dollars := mpcFullInformation()
+	dollars["ShortDescription"] = "$5 per month"
+	dollars["LogoUrl"] = "https://my_bucket.s3.amazonaws.com/logo.png"
+	dollars["AdditionalResources"] = []any{map[string]any{"Text": "$ docs", "Url": "http://example.com/a b"}}
+	accepted := h.mpc("StartChangeSet", update(dollars))
+	expect(t, accepted, 200, "")
+	h.now = h.now.Add(mpcPrepareWindow)
+	if got := h.mpcChangeSet(str(accepted.body["ChangeSetId"])); got["Status"] != "SUCCEEDED" {
+		t.Fatalf("dollar text %v", got)
+	}
 	details := mpcCreate("x")
 	delete(details, "DetailsDocument")
 	details["Details"] = ` {"ProductTitle":"From string"} `
@@ -568,6 +598,9 @@ func TestMarketplaceCatalogAuthorization(t *testing.T) {
 		"simulator-admin aws-marketplace:DescribeEntity " + entityARN,
 		"simulator-admin aws-marketplace:TagResource " + entityARN,
 		"simulator-admin aws-marketplace:TagResource " + setARN,
+		"simulator-admin aws-marketplace:DescribeChangeSet " + setARN,
+		"simulator-admin aws-marketplace:DescribeAgreement *",
+		"simulator-admin aws-marketplace:GetAgreementTerms *",
 	}
 	if !reflect.DeepEqual(h.policy.calls, want) {
 		t.Fatalf("authorized %v, want %v", h.policy.calls, want)
@@ -576,8 +609,10 @@ func TestMarketplaceCatalogAuthorization(t *testing.T) {
 	h.policy.calls = nil
 	r = h.mpc("StartChangeSet", map[string]any{"ChangeSet": []any{mpcCreate("Untagged")}})
 	expect(t, r, 200, "")
-	if len(h.policy.calls) != 1 || !strings.HasPrefix(h.policy.calls[0], "simulator-admin aws-marketplace:StartChangeSet arn:aws:aws-marketplace:us-east-1:000000000000:AWSMarketplace/SaaSProduct/prod-") {
-		t.Fatalf("an untagged CreateProduct checks StartChangeSet on the new entity only: %v", h.policy.calls)
+	if len(h.policy.calls) != 4 || !strings.HasPrefix(h.policy.calls[0], "simulator-admin aws-marketplace:StartChangeSet arn:aws:aws-marketplace:us-east-1:000000000000:AWSMarketplace/SaaSProduct/prod-") ||
+		h.policy.calls[1] != "simulator-admin aws-marketplace:DescribeChangeSet "+str(r.body["ChangeSetArn"]) ||
+		h.policy.calls[2] != "simulator-admin aws-marketplace:DescribeAgreement *" || h.policy.calls[3] != "simulator-admin aws-marketplace:GetAgreementTerms *" {
+		t.Fatalf("an untagged CreateProduct checks StartChangeSet on the new entity, DescribeChangeSet and the agreement actions: %v", h.policy.calls)
 	}
 	expect(t, h.mpc("CancelChangeSet", map[string]any{"ChangeSetId": str(r.body["ChangeSetId"])}), 200, "")
 	snapshot = h.mpcSnapshot()
@@ -609,7 +644,10 @@ func TestMarketplaceCatalogAuthorization(t *testing.T) {
 	deny("aws-marketplace:CancelChangeSet", func() reply { return h.mpc("CancelChangeSet", map[string]any{"ChangeSetId": "missing"}) }, 403, "AccessDeniedException")
 	deny("aws-marketplace:ListChangeSets *", func() reply { return h.mpc("ListChangeSets", map[string]any{}) }, 403, "AccessDeniedException")
 	deny("aws-marketplace:ListEntities *", func() reply { return h.mpc("ListEntities", map[string]any{"EntityType": "SaaSProduct"}) }, 403, "AccessDeniedException")
-	deny("aws-marketplace:DescribeEntity *", func() reply { return h.mpc("ListEntities", map[string]any{"EntityType": "SaaSProduct"}) }, 403, "AccessDeniedException")
+	deny("aws-marketplace:DescribeEntity arn:aws:aws-marketplace:us-east-1:000000000000:AWSMarketplace/SaaSProduct/*", func() reply { return h.mpc("ListEntities", map[string]any{"EntityType": "SaaSProduct"}) }, 403, "AccessDeniedException")
+	for _, action := range []string{"DescribeChangeSet", "DescribeAgreement", "GetAgreementTerms"} {
+		deny("aws-marketplace:"+action, start(mpcCreate("Denied")), 403, "AccessDeniedException")
+	}
 	deny("aws-marketplace:TagResource "+entityARN, func() reply {
 		return h.mpc("TagResource", map[string]any{"ResourceArn": entityARN, "Tags": []any{map[string]any{"Key": "a", "Value": "b"}}})
 	}, 403, "AccessDeniedException")
@@ -736,9 +774,24 @@ func TestMarketplaceCatalogListEntitiesFiltersSortsAndPages(t *testing.T) {
 	base := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 	after := base.Add(20 * mpcPrepareWindow).Format(mpcTimeFormat)
 	before := base.Add(23 * mpcPrepareWindow).Format(mpcTimeFormat)
-	if got := filter(map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"AfterValue": after, "BeforeValue": before}}}); !reflect.DeepEqual(got, []string{"Product 21", "Product 20"}) {
-		t.Fatalf("date range %v", got)
+	if got := filter(map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"AfterValue": after, "BeforeValue": before}}}); !reflect.DeepEqual(got, []string{"Product 22", "Product 21", "Product 20", "Product 19"}) {
+		t.Fatalf("date range bounds are inclusive: %v", got)
 	}
+	exact := base.Add(6 * mpcPrepareWindow).Format(mpcTimeFormat)
+	if got := filter(map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"AfterValue": exact, "BeforeValue": exact}}}); !reflect.DeepEqual(got, []string{"Product 05"}) {
+		t.Fatalf("equal inclusive bounds %v", got)
+	}
+	if got := filter(map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"AfterValue": exact}}}); len(got) != 18 {
+		t.Fatalf("inclusive lower bound alone %v", got)
+	}
+	if got := filter(map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"BeforeValue": exact}}}); len(got) != 6 {
+		t.Fatalf("inclusive upper bound alone %v", got)
+	}
+	byVisibility := list(map[string]any{"EntityTypeSort": map[string]any{"SaaSProductSort": map[string]any{"SortBy": "Visibility", "SortOrder": "ASCENDING"}}, "MaxResults": 50})
+	if got := names(byVisibility); len(got) != 23 || got[0] != "Product 00" || got[22] != "Product 22" {
+		t.Fatalf("sorted by visibility, then creation order: %v", got)
+	}
+	expect(t, list(map[string]any{"FilterList": []any{map[string]any{"Name": "EntityId"}}}), 422, "ValidationException")
 	expect(t, list(map[string]any{"EntityTypeFilters": map[string]any{"SaaSProductFilters": map[string]any{"LastModifiedDate": map[string]any{"DateRange": map[string]any{"AfterValue": "2026-02-30T00:00:00Z"}}}}}), 422, "ValidationException")
 	expect(t, list(map[string]any{"EntityTypeFilters": map[string]any{"OfferFilters": map[string]any{}}}), 422, "ValidationException")
 	if got := names(list(map[string]any{"FilterList": []any{map[string]any{"Name": "EntityId", "ValueList": []any{ids[0]}}}})); !reflect.DeepEqual(got, []string{"Product 00"}) {
@@ -821,6 +874,7 @@ func TestMarketplaceCatalogListChangeSetsFiltersAndPages(t *testing.T) {
 		{"FilterList": []any{map[string]any{"Name": "AfterStartTime", "ValueList": []any{"2026-11-06T12:00:00Z", "2026-11-06T12:00:01Z"}}}},
 		{"FilterList": []any{map[string]any{"Name": "Status", "ValueList": []any{"FAILED"}}, map[string]any{"Name": "Status", "ValueList": []any{"FAILED"}}}},
 		{"Sort": map[string]any{"SortBy": "Name"}},
+		{"FilterList": []any{map[string]any{"Name": "Status"}}},
 		{"MaxResults": 21},
 		{"NextToken": "0123456789abcdef0123456789abcdef"},
 	} {
