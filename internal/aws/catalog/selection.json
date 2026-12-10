@@ -746,6 +746,28 @@
     "UntagResource",
     "UpdateFlywheel"
   ],
+  "comprehendmedical": [
+    "DescribeEntitiesDetectionV2Job",
+    "DescribeICD10CMInferenceJob",
+    "DescribePHIDetectionJob",
+    "DescribeRxNormInferenceJob",
+    "DescribeSNOMEDCTInferenceJob",
+    "ListEntitiesDetectionV2Jobs",
+    "ListICD10CMInferenceJobs",
+    "ListPHIDetectionJobs",
+    "ListRxNormInferenceJobs",
+    "ListSNOMEDCTInferenceJobs",
+    "StartEntitiesDetectionV2Job",
+    "StartICD10CMInferenceJob",
+    "StartPHIDetectionJob",
+    "StartRxNormInferenceJob",
+    "StartSNOMEDCTInferenceJob",
+    "StopEntitiesDetectionV2Job",
+    "StopICD10CMInferenceJob",
+    "StopPHIDetectionJob",
+    "StopRxNormInferenceJob",
+    "StopSNOMEDCTInferenceJob"
+  ],
   "config": [
     "DeleteRetentionConfiguration",
     "DeleteStoredQuery",

@@ -415,6 +415,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == medicalModel {
+			if _, err := db.Exec(medicalSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -926,6 +931,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
+			}
+			if b.spec.Model == medicalModel && !medicalRegions[region] {
+				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
 			return region, nil
 		}

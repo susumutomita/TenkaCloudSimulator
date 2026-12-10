@@ -23,6 +23,7 @@ export const AWS_REVIEWED_NAVIGATION_CATEGORIES = Object.freeze({
   'developer-tools': 'Developer Tools',
   'end-user-computing': 'End User Computing',
   frontend: 'Frontend Web and Mobile',
+  'machine-learning': 'Machine Learning',
   management: 'Management and Governance',
   migration: 'Migration and Transfer',
   networking: 'Networking and Content Delivery',
@@ -62,6 +63,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
+  product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),

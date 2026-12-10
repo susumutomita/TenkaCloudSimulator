@@ -56917,6 +56917,134 @@
           "expect_invariant": "QueueingDisabledNeverQueued"
         }
       ]
+    },
+    {
+      "id": "ComprehendMedicalJobs",
+      "model": "formal/ComprehendMedicalJobs.tla",
+      "config": "formal/ComprehendMedicalJobs.cfg",
+      "bounds": "One job type, two Regions with an endpoint and one without, three client request tokens, two parameter sets, two stored jobs per Region, independent decisions on the operation and on iam:PassRole, refused stops and describes by job ID and Region.",
+      "properties": [
+        "TypeOK",
+        "OnlyFailedJobs",
+        "RefusedStartFrame",
+        "AuthorizedStart",
+        "OfferedRegionsOnly",
+        "TokenUnique",
+        "JobLimit",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/comprehendmedical.go",
+        "internal/aws/catalog/comprehendmedical_test.go",
+        "internal/aws/catalog/models/comprehendmedical.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/comprehendmedical.json",
+        "test/e2e/comprehendmedical_jobs.py"
+      ],
+      "mutants": [
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "params |-> p, status |-> \"FAILED\"]",
+              "new": "params |-> p, status |-> \"DONE\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReportCompletedJob",
+          "edits": [
+            {
+              "old": "params |-> p, status |-> \"FAILED\"]",
+              "new": "params |-> p, status |-> \"COMPLETED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyFailedJobs"
+        },
+        {
+          "id": "ReplaceJobOnTokenConflict",
+          "edits": [
+            {
+              "old": "ELSE /\\ jobs' = jobs /\\ last' = \"conflict\"",
+              "new": "ELSE /\\ jobs' = {j \\in jobs : j.token # k \\/ j.region # r} \\cup {[id |-> next, region |-> r, token |-> k, params |-> p, status |-> \"FAILED\"]} /\\ last' = \"conflict\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "SkipPassRole",
+          "edits": [
+            {
+              "old": "ok == allowStart /\\ allowPass /\\",
+              "new": "ok == allowStart /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedStart"
+        },
+        {
+          "id": "SkipStartAuthorization",
+          "edits": [
+            {
+              "old": "ok == allowStart /\\ allowPass /\\",
+              "new": "ok == allowPass /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedStart"
+        },
+        {
+          "id": "IgnoreUnofferedRegion",
+          "edits": [
+            {
+              "old": "allowPass /\\ r \\in Offered",
+              "new": "allowPass",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OfferedRegionsOnly"
+        },
+        {
+          "id": "IgnoreTokenReplay",
+          "edits": [
+            {
+              "old": "IF existing # {} THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenUnique"
+        },
+        {
+          "id": "SkipJobLimit",
+          "edits": [
+            {
+              "old": "IF Count(r) >= Max THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobLimit"
+        },
+        {
+          "id": "DescribeAcrossRegions",
+          "edits": [
+            {
+              "old": "j.id = i /\\ j.region = r THEN",
+              "new": "j.id = i THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

@@ -121,7 +121,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 
 | Issue | Product | Finding |
 | --- | --- | --- |
-| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. |
+| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text. The simulator separately records analysis jobs as FAILED, because it has no analysis engine, and refuses Detect* and Infer*. [Job lifecycle](aws-comprehend-medical.md) |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
 | #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
