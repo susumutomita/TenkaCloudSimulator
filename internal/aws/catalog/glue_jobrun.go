@@ -185,9 +185,6 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 		}
 	}
 	source, mapping, target := byKind["S3CsvSource"], byKind["ApplyMapping"], byKind["S3DirectTarget"]
-	if source == nil || mapping == nil || target == nil {
-		return nil, glueRefuse("A runnable job has one S3CsvSource, one ApplyMapping and one S3DirectTarget.")
-	}
 	t := &glueTransform{separator: ','}
 	if err := glueOnly("S3CsvSource", source, "Name", "Paths", "Separator", "QuoteChar", "WithHeader"); err != nil {
 		return nil, err
@@ -611,9 +608,6 @@ func glueGetJobRuns(q *request) (map[string]any, error) {
 	}
 	limit := glueRunDefaultPage
 	if n, ok := q.input["MaxResults"].(int64); ok {
-		if n < 1 || n > 200 {
-			return nil, invalid("MaxResults must be between 1 and 200.")
-		}
 		limit = int(n)
 	}
 	job, err := q.glueJobRow(q.readStore(), name)
