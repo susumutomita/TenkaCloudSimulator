@@ -1,67 +1,72 @@
 ------------------------------ MODULE SignerRevocation ------------------------------
 EXTENDS Naturals
 \* One signing profile, at most two signatures, one tracked job and the engine clock.
-VARIABLES clock, revokeClock, firstEffective, profile, effective, key, signs, signedWhile, job, signedAt, revokedAt, firstRevokedAt,
-          revokedFrom, wasRevoked, op, prior, permit, asked, shown, reported
+VARIABLES clock, firstEffective, profile, effective, key, signs, signedWhile, job, signedAt, revokedAt, firstRevokedAt,
+          revokedFrom, op, prior, permit, asked, shown, reported
 state == <<profile,effective,key,signs,job,signedAt,revokedAt>>
-vars == <<clock,revokeClock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,op,prior,permit,asked,shown,reported>>
+vars == <<clock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,op,prior,permit,asked,shown,reported>>
 None == 9
 \* A job stays visible until six months after its signature expires: two steps of validity and one of grace.
 Retention == 3
-Init == /\ clock=0 /\ revokeClock=0 /\ firstEffective=None /\ profile="active" /\ effective=None /\ key=0 /\ signs=0 /\ signedWhile="none"
+NoReport == [profile|->FALSE,job|->FALSE]
+Init == /\ clock=0 /\ firstEffective=None /\ profile="active" /\ effective=None /\ key=0 /\ signs=0 /\ signedWhile="none"
         /\ job="none" /\ signedAt=0 /\ revokedAt=None /\ firstRevokedAt=None /\ revokedFrom="none"
-        /\ wasRevoked=FALSE /\ op="none" /\ prior = <<"active",None,0,0,"none",0,None>> /\ permit=TRUE
-        /\ asked=0 /\ shown="absent" /\ reported=[profile|->FALSE,job|->FALSE]
+        /\ op="none" /\ prior = <<>> /\ permit=TRUE
+        /\ asked=0 /\ shown="absent" /\ reported=NoReport
+
+\* Only a refused step keeps the state before it, which FailedWriteFrame compares.
+\* Read results belong to the step that produced them.
+Outcome(ok) == permit'=ok /\ prior'=IF ok THEN <<>> ELSE state
+NoStatus == asked'=0 /\ reported'=NoReport
+NoRead == NoStatus /\ shown'="absent"
 
 Visible == job # "none" /\ clock < signedAt + Retention
 
-Tick == /\ clock < 4 /\ clock' = clock + 1 /\ op'="tick" /\ prior'=state /\ permit'=TRUE
-        /\ UNCHANGED <<revokeClock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,asked,shown,reported>>
+Tick == /\ clock < 4 /\ clock' = clock + 1 /\ op'="tick" /\ Outcome(TRUE) /\ NoRead
+        /\ UNCHANGED <<firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom>>
 
 Sign(allowed,valid,durable) ==
   LET ok == allowed /\ valid /\ durable /\ profile="active" /\ signs < 2
-  IN /\ op'="sign" /\ prior'=state /\ permit'=ok
+  IN /\ op'="sign" /\ Outcome(ok) /\ NoRead
      /\ signs'=IF ok THEN signs+1 ELSE signs
      /\ key'=IF ok /\ signs=0 THEN 1 ELSE key
      /\ signedWhile'=IF ok THEN profile ELSE signedWhile
      /\ job'=IF ok /\ job="none" THEN "signed" ELSE job
      /\ signedAt'=IF ok /\ job="none" THEN clock ELSE signedAt
-     /\ UNCHANGED <<clock,revokeClock,firstEffective,profile,effective,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,asked,shown,reported>>
+     /\ UNCHANGED <<clock,firstEffective,profile,effective,revokedAt,firstRevokedAt,revokedFrom>>
 
 RevokeJob(allowed,valid,durable) ==
   LET ok == allowed /\ valid /\ durable /\ job="signed" /\ Visible
-  IN /\ op'="revokeJob" /\ prior'=state /\ permit'=ok
+  IN /\ op'="revokeJob" /\ Outcome(ok) /\ NoRead
      /\ job'=IF ok THEN "revoked" ELSE job
      /\ revokedAt'=IF ok THEN clock ELSE revokedAt
      /\ firstRevokedAt'=IF ok /\ firstRevokedAt=None THEN clock ELSE firstRevokedAt
-     /\ UNCHANGED <<clock,revokeClock,firstEffective,profile,effective,key,signs,signedWhile,signedAt,revokedFrom,wasRevoked,asked,shown,reported>>
+     /\ UNCHANGED <<clock,firstEffective,profile,effective,key,signs,signedWhile,signedAt,revokedFrom>>
 
 RevokeProfile(allowed,valid,durable,e) ==
   LET fresh == profile="active"
       repeat == profile="revoked" /\ e <= effective
       ok == allowed /\ valid /\ durable /\ e <= clock /\ (fresh \/ repeat)
-  IN /\ op'="revokeProfile" /\ prior'=state /\ permit'=ok
+  IN /\ op'="revokeProfile" /\ Outcome(ok) /\ NoRead
      /\ profile'=IF ok THEN "revoked" ELSE profile
      /\ effective'=IF ok THEN e ELSE effective
      /\ revokedFrom'=IF ok /\ fresh THEN profile ELSE revokedFrom
      /\ firstEffective'=IF ok /\ fresh THEN e ELSE firstEffective
-     /\ revokeClock'=IF ok THEN clock ELSE revokeClock
-     /\ wasRevoked'=(wasRevoked \/ ok)
-     /\ UNCHANGED <<clock,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,asked,shown,reported>>
+     /\ UNCHANGED <<clock,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt>>
 
 Cancel(allowed,valid,durable) ==
   LET ok == allowed /\ valid /\ durable /\ profile="active"
-  IN /\ op'="cancel" /\ prior'=state /\ permit'=ok
+  IN /\ op'="cancel" /\ Outcome(ok) /\ NoRead
      /\ profile'=IF ok THEN "canceled" ELSE profile
-     /\ UNCHANGED <<clock,revokeClock,firstEffective,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,asked,shown,reported>>
+     /\ UNCHANGED <<clock,firstEffective,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom>>
 
-ReadJob == /\ op'="readJob" /\ prior'=state /\ permit'=TRUE
+ReadJob == /\ op'="readJob" /\ Outcome(TRUE) /\ NoStatus
            /\ shown'=IF Visible THEN "found" ELSE "absent"
-           /\ UNCHANGED <<clock,revokeClock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,asked,reported>>
+           /\ UNCHANGED <<clock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom>>
 
-Status(t) == /\ op'="status" /\ prior'=state /\ permit'=TRUE /\ asked'=t
+Status(t) == /\ op'="status" /\ Outcome(TRUE) /\ shown'="absent" /\ asked'=t
              /\ reported'=[profile|->(profile="revoked" /\ t > effective), job|->(job="revoked" /\ Visible)]
-             /\ UNCHANGED <<clock,revokeClock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom,wasRevoked,shown>>
+             /\ UNCHANGED <<clock,firstEffective,profile,effective,key,signs,signedWhile,job,signedAt,revokedAt,firstRevokedAt,revokedFrom>>
 
 Next == Tick \/ ReadJob
         \/ (\E t \in 0..4 : Status(t))
@@ -75,9 +80,12 @@ KeyStable == key \in 0..1 /\ (signs > 0 => key = 1)
 SignOnlyActive == signs > 0 => signedWhile = "active"
 RevocationRecordKept == job = "revoked" => revokedAt = firstRevokedAt
 RevokedOnlyFromActive == profile = "revoked" => revokedFrom = "active"
-RevokedStays == wasRevoked => profile = "revoked"
+\* The first accepted revocation is always fresh, so firstEffective records that one happened.
+RevokedStays == firstEffective # None => profile = "revoked"
 FailedWriteFrame == ~permit => state = prior
-EffectiveNotFuture == profile = "revoked" => effective <= revokeClock
+\* The clock never moves back, so an effective time later than the clock at the
+\* revocation shows up in the state right after it.
+EffectiveNotFuture == profile = "revoked" => effective <= clock
 EffectiveNeverLater == profile = "revoked" => effective <= firstEffective
 \* Stated as separate implications, not as the formula the actions compute.
 StatusMatchesState == op = "status" =>
