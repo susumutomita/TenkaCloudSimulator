@@ -1,6 +1,92 @@
 {
  "components": {
   "schemas": {
+   "ActionRequired": {
+    "additionalProperties": false,
+    "properties": {
+     "actionRequiredCode": {
+      "type": "string"
+     },
+     "actionRequiredInfo": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BrokerInstance": {
+    "additionalProperties": false,
+    "properties": {
+     "consoleURL": {
+      "type": "string"
+     },
+     "endpoints": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ipAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BrokerSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "brokerArn": {
+      "type": "string"
+     },
+     "brokerId": {
+      "type": "string"
+     },
+     "brokerName": {
+      "type": "string"
+     },
+     "brokerState": {
+      "enum": [
+       "CREATION_IN_PROGRESS",
+       "CREATION_FAILED",
+       "DELETION_IN_PROGRESS",
+       "RUNNING",
+       "REBOOT_IN_PROGRESS",
+       "CRITICAL_ACTION_REQUIRED",
+       "REPLICA"
+      ],
+      "type": "string"
+     },
+     "created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deploymentMode": {
+      "enum": [
+       "SINGLE_INSTANCE",
+       "ACTIVE_STANDBY_MULTI_AZ",
+       "CLUSTER_MULTI_AZ"
+      ],
+      "type": "string"
+     },
+     "engineType": {
+      "enum": [
+       "ACTIVEMQ",
+       "RABBITMQ"
+      ],
+      "type": "string"
+     },
+     "hostInstanceType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploymentMode",
+     "engineType"
+    ],
+    "type": "object"
+   },
    "Configuration": {
     "additionalProperties": false,
     "properties": {
@@ -64,6 +150,21 @@
     ],
     "type": "object"
    },
+   "ConfigurationId": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
    "ConfigurationRevision": {
     "additionalProperties": false,
     "properties": {
@@ -86,16 +187,1479 @@
      "created"
     ],
     "type": "object"
+   },
+   "Configurations": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "$ref": "#/components/schemas/ConfigurationId"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/ConfigurationId"
+      },
+      "type": "array"
+     },
+     "pending": {
+      "$ref": "#/components/schemas/ConfigurationId"
+     }
+    },
+    "type": "object"
+   },
+   "DataReplicationCounterpart": {
+    "additionalProperties": false,
+    "properties": {
+     "brokerId": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "brokerId",
+     "region"
+    ],
+    "type": "object"
+   },
+   "DataReplicationMetadataOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "dataReplicationCounterpart": {
+      "$ref": "#/components/schemas/DataReplicationCounterpart"
+     },
+     "dataReplicationRole": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "dataReplicationRole"
+    ],
+    "type": "object"
+   },
+   "EncryptionOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "useAwsOwnedKey": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "useAwsOwnedKey"
+    ],
+    "type": "object"
+   },
+   "LdapServerMetadataInput": {
+    "additionalProperties": false,
+    "properties": {
+     "hosts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "roleBase": {
+      "type": "string"
+     },
+     "roleName": {
+      "type": "string"
+     },
+     "roleSearchMatching": {
+      "type": "string"
+     },
+     "roleSearchSubtree": {
+      "type": "boolean"
+     },
+     "serviceAccountPassword": {
+      "type": "string"
+     },
+     "serviceAccountUsername": {
+      "type": "string"
+     },
+     "userBase": {
+      "type": "string"
+     },
+     "userRoleName": {
+      "type": "string"
+     },
+     "userSearchMatching": {
+      "type": "string"
+     },
+     "userSearchSubtree": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "hosts",
+     "userSearchMatching",
+     "userBase",
+     "roleSearchMatching",
+     "serviceAccountUsername",
+     "roleBase",
+     "serviceAccountPassword"
+    ],
+    "type": "object"
+   },
+   "LdapServerMetadataOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "hosts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "roleBase": {
+      "type": "string"
+     },
+     "roleName": {
+      "type": "string"
+     },
+     "roleSearchMatching": {
+      "type": "string"
+     },
+     "roleSearchSubtree": {
+      "type": "boolean"
+     },
+     "serviceAccountUsername": {
+      "type": "string"
+     },
+     "userBase": {
+      "type": "string"
+     },
+     "userRoleName": {
+      "type": "string"
+     },
+     "userSearchMatching": {
+      "type": "string"
+     },
+     "userSearchSubtree": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "hosts",
+     "userSearchMatching",
+     "userBase",
+     "roleSearchMatching",
+     "serviceAccountUsername",
+     "roleBase"
+    ],
+    "type": "object"
+   },
+   "Logs": {
+    "additionalProperties": false,
+    "properties": {
+     "audit": {
+      "type": "boolean"
+     },
+     "general": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "LogsSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "audit": {
+      "type": "boolean"
+     },
+     "auditLogGroup": {
+      "type": "string"
+     },
+     "general": {
+      "type": "boolean"
+     },
+     "generalLogGroup": {
+      "type": "string"
+     },
+     "pending": {
+      "$ref": "#/components/schemas/PendingLogs"
+     }
+    },
+    "required": [
+     "generalLogGroup",
+     "general"
+    ],
+    "type": "object"
+   },
+   "PendingLogs": {
+    "additionalProperties": false,
+    "properties": {
+     "audit": {
+      "type": "boolean"
+     },
+     "general": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "SanitizationWarning": {
+    "additionalProperties": false,
+    "properties": {
+     "attributeName": {
+      "type": "string"
+     },
+     "elementName": {
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "DISALLOWED_ELEMENT_REMOVED",
+       "DISALLOWED_ATTRIBUTE_REMOVED",
+       "INVALID_ATTRIBUTE_VALUE_REMOVED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "type": "object"
+   },
+   "User": {
+    "additionalProperties": false,
+    "properties": {
+     "consoleAccess": {
+      "type": "boolean"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "password": {
+      "type": "string"
+     },
+     "replicationUser": {
+      "type": "boolean"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "password"
+    ],
+    "type": "object"
+   },
+   "UserPendingChanges": {
+    "additionalProperties": false,
+    "properties": {
+     "consoleAccess": {
+      "type": "boolean"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "pendingChange": {
+      "enum": [
+       "CREATE",
+       "UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "pendingChange"
+    ],
+    "type": "object"
+   },
+   "UserSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "pendingChange": {
+      "enum": [
+       "CREATE",
+       "UPDATE",
+       "DELETE"
+      ],
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "username"
+    ],
+    "type": "object"
+   },
+   "WeeklyStartTime": {
+    "additionalProperties": false,
+    "properties": {
+     "dayOfWeek": {
+      "enum": [
+       "MONDAY",
+       "TUESDAY",
+       "WEDNESDAY",
+       "THURSDAY",
+       "FRIDAY",
+       "SATURDAY",
+       "SUNDAY"
+      ],
+      "type": "string"
+     },
+     "timeOfDay": {
+      "type": "string"
+     },
+     "timeZone": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "timeOfDay",
+     "dayOfWeek"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AmazonMQ API (2017-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Only broker configurations are stored: no ActiveMQ or RabbitMQ broker runs and no message is sent or consumed. Brokers and broker users are not implemented because they require user passwords or LDAP service account passwords, which the simulator never stores; their APIs return UnknownOperationException with HTTP 501. Each configuration keeps revision 1 with no stored XML or Cuttlefish data and no generated description: UpdateConfiguration, DescribeConfigurationRevision and ListConfigurationRevisions are not implemented. Configuration IDs use c- followed by 32 hexadecimal digits.",
+  "description": "Bounded simulator subset of the official AmazonMQ API (2017-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Configurations, brokers and ActiveMQ users are stored locally. The simulator serves no broker endpoint, web console URL or message transport: brokers carry no BrokerInstances, users cannot authenticate, and no message is accepted, stored or delivered. Message delivery needs its own protocol and is not implemented. A broker is CREATION_IN_PROGRESS, REBOOT_IN_PROGRESS or DELETION_IN_PROGRESS for 3 seconds (a simulator choice) and then RUNNING or gone, evaluated on each read against the engine clock. Updates, reboots, deletion and user changes require RUNNING: UpdateBroker, CreateUser and UpdateUser answer ConflictException, while RebootBroker, DeleteBroker and DeleteUser, which model none, answer BadRequestException. CREATION_FAILED, CRITICAL_ACTION_REQUIRED and REPLICA are never reported. UpdateBroker records EngineVersion, HostInstanceType, SecurityGroups and Configuration as pending values that RebootBroker applies when it is accepted; AutoMinorVersionUpgrade and MaintenanceWindowStartTime apply at once. Engine versions, instance types, subnets, security groups and KMS keys are not checked against a catalog or another service. Revision 1 of a configuration holds no document: DescribeConfigurationRevision refuses it and UpdateConfiguration writes revision 2 onward. Data is checked for syntax only (well-formed ActiveMQ XML under the activemq core namespace, or Cuttlefish key = value lines) and is neither sanitized nor applied to a broker. Passwords are validated against the documented rules and then discarded; they are never stored or returned. User changes apply at once rather than at the next reboot, and UserPendingChanges is never reported. LDAP and CONFIG_MANAGED authentication, LdapServerMetadata, CloudWatch logging, customer managed keys, data replication (including Promote and DataReplicationMode), DescribeBrokerEngineTypes and DescribeBrokerInstanceOptions are refused or answer HTTP 501. Page size is 5 to 100 (default 20) as documented. Local caps: 50 brokers and 100 configurations per Region, 100 revisions per configuration, 100 users per broker, 32 KiB of configuration data.",
   "title": "Amazon MQ (simulator catalog)",
   "version": "2017-11-27"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/v1/brokers": {
+   "get": {
+    "operationId": "mqListBrokers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "brokerSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/BrokerSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBrokers",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "post": {
+    "operationId": "mqCreateBroker",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "authenticationStrategy": {
+          "enum": [
+           "SIMPLE",
+           "LDAP",
+           "CONFIG_MANAGED"
+          ],
+          "type": "string"
+         },
+         "autoMinorVersionUpgrade": {
+          "type": "boolean"
+         },
+         "brokerName": {
+          "type": "string"
+         },
+         "configuration": {
+          "$ref": "#/components/schemas/ConfigurationId"
+         },
+         "creatorRequestId": {
+          "type": "string"
+         },
+         "dataReplicationMode": {
+          "enum": [
+           "NONE",
+           "CRDR"
+          ],
+          "type": "string"
+         },
+         "dataReplicationPrimaryBrokerArn": {
+          "type": "string"
+         },
+         "deploymentMode": {
+          "enum": [
+           "SINGLE_INSTANCE",
+           "ACTIVE_STANDBY_MULTI_AZ",
+           "CLUSTER_MULTI_AZ"
+          ],
+          "type": "string"
+         },
+         "encryptionOptions": {
+          "$ref": "#/components/schemas/EncryptionOptions"
+         },
+         "engineType": {
+          "enum": [
+           "ACTIVEMQ",
+           "RABBITMQ"
+          ],
+          "type": "string"
+         },
+         "engineVersion": {
+          "type": "string"
+         },
+         "hostInstanceType": {
+          "type": "string"
+         },
+         "ldapServerMetadata": {
+          "$ref": "#/components/schemas/LdapServerMetadataInput"
+         },
+         "logs": {
+          "$ref": "#/components/schemas/Logs"
+         },
+         "maintenanceWindowStartTime": {
+          "$ref": "#/components/schemas/WeeklyStartTime"
+         },
+         "publiclyAccessible": {
+          "type": "boolean"
+         },
+         "securityGroups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "storageType": {
+          "enum": [
+           "EBS",
+           "EFS"
+          ],
+          "type": "string"
+         },
+         "subnetIds": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "tags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "users": {
+          "items": {
+           "$ref": "#/components/schemas/User"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "brokerName",
+         "deploymentMode",
+         "engineType",
+         "hostInstanceType",
+         "publiclyAccessible"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "brokerArn": {
+           "type": "string"
+          },
+          "brokerId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBroker",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/brokers/{broker-id}": {
+   "delete": {
+    "operationId": "mqDeleteBroker",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "brokerId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBroker",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "get": {
+    "operationId": "mqDescribeBroker",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "actionsRequired": {
+           "items": {
+            "$ref": "#/components/schemas/ActionRequired"
+           },
+           "type": "array"
+          },
+          "authenticationStrategy": {
+           "enum": [
+            "SIMPLE",
+            "LDAP",
+            "CONFIG_MANAGED"
+           ],
+           "type": "string"
+          },
+          "autoMinorVersionUpgrade": {
+           "type": "boolean"
+          },
+          "brokerArn": {
+           "type": "string"
+          },
+          "brokerId": {
+           "type": "string"
+          },
+          "brokerInstances": {
+           "items": {
+            "$ref": "#/components/schemas/BrokerInstance"
+           },
+           "type": "array"
+          },
+          "brokerName": {
+           "type": "string"
+          },
+          "brokerState": {
+           "enum": [
+            "CREATION_IN_PROGRESS",
+            "CREATION_FAILED",
+            "DELETION_IN_PROGRESS",
+            "RUNNING",
+            "REBOOT_IN_PROGRESS",
+            "CRITICAL_ACTION_REQUIRED",
+            "REPLICA"
+           ],
+           "type": "string"
+          },
+          "configurations": {
+           "$ref": "#/components/schemas/Configurations"
+          },
+          "created": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "dataReplicationMetadata": {
+           "$ref": "#/components/schemas/DataReplicationMetadataOutput"
+          },
+          "dataReplicationMode": {
+           "enum": [
+            "NONE",
+            "CRDR"
+           ],
+           "type": "string"
+          },
+          "deploymentMode": {
+           "enum": [
+            "SINGLE_INSTANCE",
+            "ACTIVE_STANDBY_MULTI_AZ",
+            "CLUSTER_MULTI_AZ"
+           ],
+           "type": "string"
+          },
+          "encryptionOptions": {
+           "$ref": "#/components/schemas/EncryptionOptions"
+          },
+          "engineType": {
+           "enum": [
+            "ACTIVEMQ",
+            "RABBITMQ"
+           ],
+           "type": "string"
+          },
+          "engineVersion": {
+           "type": "string"
+          },
+          "hostInstanceType": {
+           "type": "string"
+          },
+          "ldapServerMetadata": {
+           "$ref": "#/components/schemas/LdapServerMetadataOutput"
+          },
+          "logs": {
+           "$ref": "#/components/schemas/LogsSummary"
+          },
+          "maintenanceWindowStartTime": {
+           "$ref": "#/components/schemas/WeeklyStartTime"
+          },
+          "pendingAuthenticationStrategy": {
+           "enum": [
+            "SIMPLE",
+            "LDAP",
+            "CONFIG_MANAGED"
+           ],
+           "type": "string"
+          },
+          "pendingDataReplicationMetadata": {
+           "$ref": "#/components/schemas/DataReplicationMetadataOutput"
+          },
+          "pendingDataReplicationMode": {
+           "enum": [
+            "NONE",
+            "CRDR"
+           ],
+           "type": "string"
+          },
+          "pendingEngineVersion": {
+           "type": "string"
+          },
+          "pendingHostInstanceType": {
+           "type": "string"
+          },
+          "pendingLdapServerMetadata": {
+           "$ref": "#/components/schemas/LdapServerMetadataOutput"
+          },
+          "pendingSecurityGroups": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "publiclyAccessible": {
+           "type": "boolean"
+          },
+          "securityGroups": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "storageType": {
+           "enum": [
+            "EBS",
+            "EFS"
+           ],
+           "type": "string"
+          },
+          "subnetIds": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "users": {
+           "items": {
+            "$ref": "#/components/schemas/UserSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeBroker",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "put": {
+    "operationId": "mqUpdateBroker",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "authenticationStrategy": {
+          "enum": [
+           "SIMPLE",
+           "LDAP",
+           "CONFIG_MANAGED"
+          ],
+          "type": "string"
+         },
+         "autoMinorVersionUpgrade": {
+          "type": "boolean"
+         },
+         "configuration": {
+          "$ref": "#/components/schemas/ConfigurationId"
+         },
+         "dataReplicationMode": {
+          "enum": [
+           "NONE",
+           "CRDR"
+          ],
+          "type": "string"
+         },
+         "engineVersion": {
+          "type": "string"
+         },
+         "hostInstanceType": {
+          "type": "string"
+         },
+         "ldapServerMetadata": {
+          "$ref": "#/components/schemas/LdapServerMetadataInput"
+         },
+         "logs": {
+          "$ref": "#/components/schemas/Logs"
+         },
+         "maintenanceWindowStartTime": {
+          "$ref": "#/components/schemas/WeeklyStartTime"
+         },
+         "securityGroups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "authenticationStrategy": {
+           "enum": [
+            "SIMPLE",
+            "LDAP",
+            "CONFIG_MANAGED"
+           ],
+           "type": "string"
+          },
+          "autoMinorVersionUpgrade": {
+           "type": "boolean"
+          },
+          "brokerId": {
+           "type": "string"
+          },
+          "configuration": {
+           "$ref": "#/components/schemas/ConfigurationId"
+          },
+          "dataReplicationMetadata": {
+           "$ref": "#/components/schemas/DataReplicationMetadataOutput"
+          },
+          "dataReplicationMode": {
+           "enum": [
+            "NONE",
+            "CRDR"
+           ],
+           "type": "string"
+          },
+          "engineVersion": {
+           "type": "string"
+          },
+          "hostInstanceType": {
+           "type": "string"
+          },
+          "ldapServerMetadata": {
+           "$ref": "#/components/schemas/LdapServerMetadataOutput"
+          },
+          "logs": {
+           "$ref": "#/components/schemas/Logs"
+          },
+          "maintenanceWindowStartTime": {
+           "$ref": "#/components/schemas/WeeklyStartTime"
+          },
+          "pendingDataReplicationMetadata": {
+           "$ref": "#/components/schemas/DataReplicationMetadataOutput"
+          },
+          "pendingDataReplicationMode": {
+           "enum": [
+            "NONE",
+            "CRDR"
+           ],
+           "type": "string"
+          },
+          "securityGroups": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateBroker",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/brokers/{broker-id}/reboot": {
+   "post": {
+    "operationId": "mqRebootBroker",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RebootBroker",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/brokers/{broker-id}/users": {
+   "get": {
+    "operationId": "mqListUsers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "brokerId": {
+           "type": "string"
+          },
+          "maxResults": {
+           "maximum": 100,
+           "minimum": 5,
+           "type": "integer"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "users": {
+           "items": {
+            "$ref": "#/components/schemas/UserSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListUsers",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/brokers/{broker-id}/users/{username}": {
+   "delete": {
+    "operationId": "mqDeleteUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteUser",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "get": {
+    "operationId": "mqDescribeUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "brokerId": {
+           "type": "string"
+          },
+          "consoleAccess": {
+           "type": "boolean"
+          },
+          "groups": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "pending": {
+           "$ref": "#/components/schemas/UserPendingChanges"
+          },
+          "replicationUser": {
+           "type": "boolean"
+          },
+          "username": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeUser",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "post": {
+    "operationId": "mqCreateUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "consoleAccess": {
+          "type": "boolean"
+         },
+         "groups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "password": {
+          "type": "string"
+         },
+         "replicationUser": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "password"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateUser",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "put": {
+    "operationId": "mqUpdateUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "broker-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "consoleAccess": {
+          "type": "boolean"
+         },
+         "groups": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "password": {
+          "type": "string"
+         },
+         "replicationUser": {
+          "type": "boolean"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateUser",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
   "/v1/configurations": {
    "get": {
     "operationId": "mqListConfigurations",
@@ -158,7 +1722,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -271,7 +1835,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -328,7 +1892,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -426,13 +1990,273 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
      }
     },
     "summary": "DescribeConfiguration",
+    "tags": [
+     "Amazon MQ"
+    ]
+   },
+   "put": {
+    "operationId": "mqUpdateConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "data": {
+          "type": "string"
+         },
+         "description": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "data"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "created": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "id": {
+           "type": "string"
+          },
+          "latestRevision": {
+           "$ref": "#/components/schemas/ConfigurationRevision"
+          },
+          "name": {
+           "type": "string"
+          },
+          "warnings": {
+           "items": {
+            "$ref": "#/components/schemas/SanitizationWarning"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateConfiguration",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/configurations/{configuration-id}/revisions": {
+   "get": {
+    "operationId": "mqListConfigurationRevisions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "configurationId": {
+           "type": "string"
+          },
+          "maxResults": {
+           "type": "integer"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "revisions": {
+           "items": {
+            "$ref": "#/components/schemas/ConfigurationRevision"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListConfigurationRevisions",
+    "tags": [
+     "Amazon MQ"
+    ]
+   }
+  },
+  "/v1/configurations/{configuration-id}/revisions/{configuration-revision}": {
+   "get": {
+    "operationId": "mqDescribeConfigurationRevision",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "mq"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration-id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "configuration-revision",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "configurationId": {
+           "type": "string"
+          },
+          "created": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "data": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeConfigurationRevision",
     "tags": [
      "Amazon MQ"
     ]
@@ -481,7 +2305,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -539,7 +2363,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -599,7 +2423,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -620,7 +2444,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AmazonMQ API (2017-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Only broker configurations are stored: no ActiveMQ or RabbitMQ broker runs and no message is sent or consumed. Brokers and broker users are not implemented because they require user passwords or LDAP service account passwords, which the simulator never stores; their APIs return UnknownOperationException with HTTP 501. Each configuration keeps revision 1 with no stored XML or Cuttlefish data and no generated description: UpdateConfiguration, DescribeConfigurationRevision and ListConfigurationRevisions are not implemented. Configuration IDs use c- followed by 32 hexadecimal digits.",
+   "description": "Bounded simulator subset of the official AmazonMQ API (2017-11-27). Every other official operation returns HTTP 501 UnknownOperationException. Configurations, brokers and ActiveMQ users are stored locally. The simulator serves no broker endpoint, web console URL or message transport: brokers carry no BrokerInstances, users cannot authenticate, and no message is accepted, stored or delivered. Message delivery needs its own protocol and is not implemented. A broker is CREATION_IN_PROGRESS, REBOOT_IN_PROGRESS or DELETION_IN_PROGRESS for 3 seconds (a simulator choice) and then RUNNING or gone, evaluated on each read against the engine clock. Updates, reboots, deletion and user changes require RUNNING: UpdateBroker, CreateUser and UpdateUser answer ConflictException, while RebootBroker, DeleteBroker and DeleteUser, which model none, answer BadRequestException. CREATION_FAILED, CRITICAL_ACTION_REQUIRED and REPLICA are never reported. UpdateBroker records EngineVersion, HostInstanceType, SecurityGroups and Configuration as pending values that RebootBroker applies when it is accepted; AutoMinorVersionUpgrade and MaintenanceWindowStartTime apply at once. Engine versions, instance types, subnets, security groups and KMS keys are not checked against a catalog or another service. Revision 1 of a configuration holds no document: DescribeConfigurationRevision refuses it and UpdateConfiguration writes revision 2 onward. Data is checked for syntax only (well-formed ActiveMQ XML under the activemq core namespace, or Cuttlefish key = value lines) and is neither sanitized nor applied to a broker. Passwords are validated against the documented rules and then discarded; they are never stored or returned. User changes apply at once rather than at the next reboot, and UserPendingChanges is never reported. LDAP and CONFIG_MANAGED authentication, LdapServerMetadata, CloudWatch logging, customer managed keys, data replication (including Promote and DataReplicationMode), DescribeBrokerEngineTypes and DescribeBrokerInstanceOptions are refused or answer HTTP 501. Page size is 5 to 100 (default 20) as documented. Local caps: 50 brokers and 100 configurations per Region, 100 revisions per configuration, 100 users per broker, 32 KiB of configuration data.",
    "name": "Amazon MQ"
   }
  ],

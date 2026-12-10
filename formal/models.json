@@ -52523,6 +52523,138 @@
           "expect_invariant": "RegionFrame"
         }
       ]
+    },
+    {
+      "id": "MQBrokerLifecycle",
+      "model": "formal/MQBrokerLifecycle.tla",
+      "config": "formal/MQBrokerLifecycle.cfg",
+      "bounds": "One broker name, a clock of seven ticks with a three-state transition delay of two, create, update, reboot, delete, configuration deletion and read, with a configuration the broker references.",
+      "properties": [
+        "TypeOK",
+        "WriteOnlyWhenRunning",
+        "RefusedWriteFrame",
+        "PendingAppliedAtReboot",
+        "NameReuseAfterDeletion",
+        "ReadMatchesClock",
+        "ConfigurationInUse"
+      ],
+      "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide.",
+      "source_scope": [
+        "internal/aws/catalog/mq.go",
+        "internal/aws/catalog/mq_broker.go",
+        "internal/aws/catalog/mq_config.go",
+        "internal/aws/catalog/mq_user.go",
+        "internal/aws/catalog/mq_test.go",
+        "internal/aws/catalog/mq_faults_test.go",
+        "internal/aws/catalog/mq_review_test.go",
+        "internal/aws/catalog/models/mq.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/mq.json",
+        "test/e2e/mq_broker.py",
+        "tools/console/src/mq-brokers.jsx",
+        "tools/console/src/mq-brokers.mjs",
+        "tools/console/test/mq-brokers.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/MQBrokerLifecycle.tla",
+        "formal/MQBrokerLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "EscapeClockBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < Last",
+              "new": "Tick == /\\ clock < Last + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AcceptWriteWhileTransitioning",
+          "edits": [
+            {
+              "old": "accepted == Reported=\"RUNNING\"",
+              "new": "accepted == Reported # \"GONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WriteOnlyWhenRunning"
+        },
+        {
+          "id": "RecordPendingOnRefusedWrite",
+          "edits": [
+            {
+              "old": "THEN TRUE ELSE IF accepted /\\ k=\"reboot\" THEN FALSE ELSE pend",
+              "new": "THEN TRUE ELSE IF accepted /\\ k=\"reboot\" THEN FALSE ELSE IF k=\"update\" THEN TRUE ELSE pend",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ApplyUpdateBeforeReboot",
+          "edits": [
+            {
+              "old": "ver'=IF accepted /\\ k=\"reboot\" /\\ pend THEN \"v2\" ELSE ver",
+              "new": "ver'=IF accepted /\\ (k=\"update\" \\/ (k=\"reboot\" /\\ pend)) THEN \"v2\" ELSE ver",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingAppliedAtReboot"
+        },
+        {
+          "id": "DropPendingAtReboot",
+          "edits": [
+            {
+              "old": "THEN \"v2\" ELSE ver\n",
+              "new": "THEN ver ELSE ver\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingAppliedAtReboot"
+        },
+        {
+          "id": "FreeNameWhileDeleting",
+          "edits": [
+            {
+              "old": "Create == /\\ Reported=\"GONE\" /\\ cfg",
+              "new": "Create == /\\ (Reported=\"GONE\" \\/ phase=\"deleting\") /\\ cfg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameReuseAfterDeletion"
+        },
+        {
+          "id": "ReadStoredPhase",
+          "edits": [
+            {
+              "old": "seen'=Reported /\\ ok'=TRUE",
+              "new": "seen'=(CASE phase=\"creating\" -> \"CREATING\" [] phase=\"rebooting\" -> \"REBOOTING\" [] phase=\"deleting\" -> \"DELETING\" [] phase=\"none\" -> \"GONE\" [] OTHER -> \"RUNNING\") /\\ ok'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadMatchesClock"
+        },
+        {
+          "id": "DeleteConfigurationInUse",
+          "edits": [
+            {
+              "old": "/\\ cfg /\\ ~inUse /\\ cfg'=FALSE",
+              "new": "/\\ cfg /\\ cfg'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigurationInUse"
+        }
+      ]
     }
   ]
 }
