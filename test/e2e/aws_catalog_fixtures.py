@@ -190,7 +190,7 @@ def run_group(fixtures, owner_flags=()):
                 model = fixture.get('model', path.stem)
                 assert model in services, f'{path.stem} fixture has no catalog service {model}'
                 saved, called = {}, set()
-                if model in ("timestream-write", "timestream-query"):
+                if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services

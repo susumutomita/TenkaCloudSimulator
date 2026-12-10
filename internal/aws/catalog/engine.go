@@ -112,6 +112,7 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	bkPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
@@ -285,6 +286,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "amp" {
 			if err := e.initManagedPrometheus(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "backup" {
+			if err := e.initBackup(); err != nil {
 				return nil, err
 			}
 		}
@@ -1075,6 +1081,12 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 func (b *binding) status(code, kind string) int {
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
+	}
+	// The AWS Backup API reference documents every modeled client exception
+	// as HTTP 400. ServiceUnavailableException (HTTP 500) is never chosen: an
+	// internal failure answers the internal family.
+	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
+		return http.StatusBadRequest
 	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest

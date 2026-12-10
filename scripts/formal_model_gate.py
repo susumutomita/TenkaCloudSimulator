@@ -10099,3 +10099,55 @@ REQUIRED_SOURCE_SCOPES['UserNotificationsDelivery'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# AWS Backup recovery points: snapshot copies, restore into new tables, retention on read and Region isolation.
+BASE_MODELS.add('BackupRecoveryPoints')
+BASE_INVARIANTS['BackupRecoveryPoints'] = {
+    'TypeOK',
+    'SnapshotCopy',
+    'RestoreFromCopy',
+    'FailedRestoreFrame',
+    'DeleteKeepsTables',
+    'RetentionOnRead',
+    'VaultGuard',
+    'DeniedFrame',
+    'RefusedFrame',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['BackupRecoveryPoints'] = {
+    'RestoreFromLiveTable',
+    'WriteDestinationOnFailedRestore',
+    'AliasRecoveryPointToTable',
+    'DeleteRestoredTableWithPoint',
+    'ReadAtDeleteAt',
+    'DeleteVaultWithRecoveryPoint',
+    'BackUpWithoutPermission',
+    'BackUpIntoDeletedVault',
+    'RestoreIntoEveryRegion',
+    'PurgeEveryRegion',
+    'PurgeOnRefusedDeletion',
+}
+REQUIRED_SOURCE_SCOPES['BackupRecoveryPoints'] = {
+    'internal/aws/catalog/backup_store.go',
+    'internal/aws/catalog/backup_plans.go',
+    'internal/aws/catalog/backup_jobs.go',
+    'internal/aws/catalog/backup_points.go',
+    'internal/aws/catalog/backup_test.go',
+    'internal/aws/catalog/backup_boundaries_test.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/catalog/models/backup.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/backup.json',
+    'test/e2e/backup_restore.py',
+    'tools/console/src/backup-recovery.jsx',
+    'tools/console/src/backup-recovery.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/backup-recovery.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

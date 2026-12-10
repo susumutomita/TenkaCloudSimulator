@@ -1,6 +1,476 @@
 {
  "components": {
   "schemas": {
+   "AdvancedBackupSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "BackupOptions": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "ResourceType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AggregatedScanResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedScan": {
+      "type": "boolean"
+     },
+     "Findings": {
+      "items": {
+       "enum": [
+        "MALWARE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "LastComputed": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "BackupJob": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "BackupJobId": {
+      "type": "string"
+     },
+     "BackupOptions": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "BackupSizeInBytes": {
+      "type": "integer"
+     },
+     "BackupType": {
+      "type": "string"
+     },
+     "BackupVaultArn": {
+      "type": "string"
+     },
+     "BackupVaultName": {
+      "type": "string"
+     },
+     "BytesTransferred": {
+      "type": "integer"
+     },
+     "CompletionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatedBy": {
+      "$ref": "#/components/schemas/RecoveryPointCreator"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EncryptionKeyArn": {
+      "type": "string"
+     },
+     "ExpectedCompletionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "IamRoleArn": {
+      "type": "string"
+     },
+     "InitiationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "IsEncrypted": {
+      "type": "boolean"
+     },
+     "IsParent": {
+      "type": "boolean"
+     },
+     "MessageCategory": {
+      "type": "string"
+     },
+     "ParentJobId": {
+      "type": "string"
+     },
+     "PercentDone": {
+      "type": "string"
+     },
+     "RecoveryPointArn": {
+      "type": "string"
+     },
+     "RecoveryPointLifecycle": {
+      "$ref": "#/components/schemas/Lifecycle"
+     },
+     "ResourceArn": {
+      "type": "string"
+     },
+     "ResourceName": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "type": "string"
+     },
+     "StartBy": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "State": {
+      "enum": [
+       "CREATED",
+       "PENDING",
+       "RUNNING",
+       "ABORTING",
+       "ABORTED",
+       "COMPLETED",
+       "FAILED",
+       "EXPIRED",
+       "PARTIAL"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "VaultLockState": {
+      "type": "string"
+     },
+     "VaultType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BackupPlan": {
+    "additionalProperties": false,
+    "properties": {
+     "AdvancedBackupSettings": {
+      "items": {
+       "$ref": "#/components/schemas/AdvancedBackupSetting"
+      },
+      "type": "array"
+     },
+     "BackupPlanName": {
+      "type": "string"
+     },
+     "Rules": {
+      "items": {
+       "$ref": "#/components/schemas/BackupRule"
+      },
+      "type": "array"
+     },
+     "ScanSettings": {
+      "items": {
+       "$ref": "#/components/schemas/ScanSetting"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "BackupPlanName",
+     "Rules"
+    ],
+    "type": "object"
+   },
+   "BackupPlanInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AdvancedBackupSettings": {
+      "items": {
+       "$ref": "#/components/schemas/AdvancedBackupSetting"
+      },
+      "type": "array"
+     },
+     "BackupPlanName": {
+      "type": "string"
+     },
+     "Rules": {
+      "items": {
+       "$ref": "#/components/schemas/BackupRuleInput"
+      },
+      "type": "array"
+     },
+     "ScanSettings": {
+      "items": {
+       "$ref": "#/components/schemas/ScanSetting"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "BackupPlanName",
+     "Rules"
+    ],
+    "type": "object"
+   },
+   "BackupPlansListMember": {
+    "additionalProperties": false,
+    "properties": {
+     "AdvancedBackupSettings": {
+      "items": {
+       "$ref": "#/components/schemas/AdvancedBackupSetting"
+      },
+      "type": "array"
+     },
+     "BackupPlanArn": {
+      "type": "string"
+     },
+     "BackupPlanId": {
+      "type": "string"
+     },
+     "BackupPlanName": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatorRequestId": {
+      "type": "string"
+     },
+     "DeletionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastExecutionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "VersionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BackupRule": {
+    "additionalProperties": false,
+    "properties": {
+     "CompletionWindowMinutes": {
+      "type": "integer"
+     },
+     "CopyActions": {
+      "items": {
+       "$ref": "#/components/schemas/CopyAction"
+      },
+      "type": "array"
+     },
+     "EnableContinuousBackup": {
+      "type": "boolean"
+     },
+     "IndexActions": {
+      "items": {
+       "$ref": "#/components/schemas/IndexAction"
+      },
+      "type": "array"
+     },
+     "Lifecycle": {
+      "$ref": "#/components/schemas/Lifecycle"
+     },
+     "RecoveryPointTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RuleId": {
+      "type": "string"
+     },
+     "RuleName": {
+      "type": "string"
+     },
+     "ScanActions": {
+      "items": {
+       "$ref": "#/components/schemas/ScanAction"
+      },
+      "type": "array"
+     },
+     "ScheduleExpression": {
+      "type": "string"
+     },
+     "ScheduleExpressionTimezone": {
+      "type": "string"
+     },
+     "StartWindowMinutes": {
+      "type": "integer"
+     },
+     "TargetBackupVaultName": {
+      "type": "string"
+     },
+     "TargetLogicallyAirGappedBackupVaultArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "RuleName",
+     "TargetBackupVaultName"
+    ],
+    "type": "object"
+   },
+   "BackupRuleInput": {
+    "additionalProperties": false,
+    "properties": {
+     "CompletionWindowMinutes": {
+      "type": "integer"
+     },
+     "CopyActions": {
+      "items": {
+       "$ref": "#/components/schemas/CopyAction"
+      },
+      "type": "array"
+     },
+     "EnableContinuousBackup": {
+      "type": "boolean"
+     },
+     "IndexActions": {
+      "items": {
+       "$ref": "#/components/schemas/IndexAction"
+      },
+      "type": "array"
+     },
+     "Lifecycle": {
+      "$ref": "#/components/schemas/Lifecycle"
+     },
+     "RecoveryPointTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "RuleName": {
+      "type": "string"
+     },
+     "ScanActions": {
+      "items": {
+       "$ref": "#/components/schemas/ScanAction"
+      },
+      "type": "array"
+     },
+     "ScheduleExpression": {
+      "type": "string"
+     },
+     "ScheduleExpressionTimezone": {
+      "type": "string"
+     },
+     "StartWindowMinutes": {
+      "type": "integer"
+     },
+     "TargetBackupVaultName": {
+      "type": "string"
+     },
+     "TargetLogicallyAirGappedBackupVaultArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "RuleName",
+     "TargetBackupVaultName"
+    ],
+    "type": "object"
+   },
+   "BackupSelection": {
+    "additionalProperties": false,
+    "properties": {
+     "Conditions": {
+      "$ref": "#/components/schemas/Conditions"
+     },
+     "IamRoleArn": {
+      "type": "string"
+     },
+     "ListOfTags": {
+      "items": {
+       "$ref": "#/components/schemas/Condition"
+      },
+      "type": "array"
+     },
+     "NotResources": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Resources": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SelectionName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SelectionName",
+     "IamRoleArn"
+    ],
+    "type": "object"
+   },
+   "BackupSelectionsListMember": {
+    "additionalProperties": false,
+    "properties": {
+     "BackupPlanId": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatorRequestId": {
+      "type": "string"
+     },
+     "IamRoleArn": {
+      "type": "string"
+     },
+     "SelectionId": {
+      "type": "string"
+     },
+     "SelectionName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "BackupVaultListMember": {
     "additionalProperties": false,
     "properties": {
@@ -68,6 +538,91 @@
     },
     "type": "object"
    },
+   "CalculatedLifecycle": {
+    "additionalProperties": false,
+    "properties": {
+     "DeleteAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MoveToColdStorageAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Condition": {
+    "additionalProperties": false,
+    "properties": {
+     "ConditionKey": {
+      "type": "string"
+     },
+     "ConditionType": {
+      "enum": [
+       "STRINGEQUALS"
+      ],
+      "type": "string"
+     },
+     "ConditionValue": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConditionType",
+     "ConditionKey",
+     "ConditionValue"
+    ],
+    "type": "object"
+   },
+   "ConditionParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "ConditionKey": {
+      "type": "string"
+     },
+     "ConditionValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Conditions": {
+    "additionalProperties": false,
+    "properties": {
+     "StringEquals": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionParameter"
+      },
+      "type": "array"
+     },
+     "StringLike": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionParameter"
+      },
+      "type": "array"
+     },
+     "StringNotEquals": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionParameter"
+      },
+      "type": "array"
+     },
+     "StringNotLike": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionParameter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ControlInputParameter": {
     "additionalProperties": false,
     "properties": {
@@ -104,6 +659,21 @@
       "type": "object"
      }
     },
+    "type": "object"
+   },
+   "CopyAction": {
+    "additionalProperties": false,
+    "properties": {
+     "DestinationBackupVaultArn": {
+      "type": "string"
+     },
+     "Lifecycle": {
+      "$ref": "#/components/schemas/Lifecycle"
+     }
+    },
+    "required": [
+     "DestinationBackupVaultArn"
+    ],
     "type": "object"
    },
    "Framework": {
@@ -159,6 +729,18 @@
     ],
     "type": "object"
    },
+   "IndexAction": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceTypes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "LatestMpaApprovalTeamUpdate": {
     "additionalProperties": false,
     "properties": {
@@ -188,6 +770,266 @@
       "type": "string"
      },
      "StatusMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Lifecycle": {
+    "additionalProperties": false,
+    "properties": {
+     "DeleteAfterDays": {
+      "type": "integer"
+     },
+     "DeleteAfterEvent": {
+      "enum": [
+       "DELETE_AFTER_COPY"
+      ],
+      "type": "string"
+     },
+     "MoveToColdStorageAfterDays": {
+      "type": "integer"
+     },
+     "OptInToArchiveForSupportedResources": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "RecoveryPointByBackupVault": {
+    "additionalProperties": false,
+    "properties": {
+     "AggregatedScanResult": {
+      "$ref": "#/components/schemas/AggregatedScanResult"
+     },
+     "BackupSizeInBytes": {
+      "type": "integer"
+     },
+     "BackupVaultArn": {
+      "type": "string"
+     },
+     "BackupVaultName": {
+      "type": "string"
+     },
+     "CalculatedLifecycle": {
+      "$ref": "#/components/schemas/CalculatedLifecycle"
+     },
+     "CompletionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CompositeMemberIdentifier": {
+      "type": "string"
+     },
+     "CreatedBy": {
+      "$ref": "#/components/schemas/RecoveryPointCreator"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EncryptionKeyArn": {
+      "type": "string"
+     },
+     "EncryptionKeyType": {
+      "enum": [
+       "AWS_OWNED_KMS_KEY",
+       "CUSTOMER_MANAGED_KMS_KEY"
+      ],
+      "type": "string"
+     },
+     "IamRoleArn": {
+      "type": "string"
+     },
+     "IndexStatus": {
+      "enum": [
+       "PENDING",
+       "ACTIVE",
+       "FAILED",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "IndexStatusMessage": {
+      "type": "string"
+     },
+     "InitiationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "IsEncrypted": {
+      "type": "boolean"
+     },
+     "IsParent": {
+      "type": "boolean"
+     },
+     "LastRestoreTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Lifecycle": {
+      "$ref": "#/components/schemas/Lifecycle"
+     },
+     "ParentRecoveryPointArn": {
+      "type": "string"
+     },
+     "RecoveryPointArn": {
+      "type": "string"
+     },
+     "ResourceArn": {
+      "type": "string"
+     },
+     "ResourceName": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "type": "string"
+     },
+     "SourceBackupVaultArn": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "COMPLETED",
+       "PARTIAL",
+       "DELETING",
+       "EXPIRED",
+       "AVAILABLE",
+       "STOPPED",
+       "CREATING"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "VaultType": {
+      "enum": [
+       "BACKUP_VAULT",
+       "LOGICALLY_AIR_GAPPED_BACKUP_VAULT",
+       "RESTORE_ACCESS_BACKUP_VAULT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecoveryPointByResource": {
+    "additionalProperties": false,
+    "properties": {
+     "AggregatedScanResult": {
+      "$ref": "#/components/schemas/AggregatedScanResult"
+     },
+     "BackupSizeBytes": {
+      "type": "integer"
+     },
+     "BackupVaultName": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EncryptionKeyArn": {
+      "type": "string"
+     },
+     "EncryptionKeyType": {
+      "enum": [
+       "AWS_OWNED_KMS_KEY",
+       "CUSTOMER_MANAGED_KMS_KEY"
+      ],
+      "type": "string"
+     },
+     "IndexStatus": {
+      "enum": [
+       "PENDING",
+       "ACTIVE",
+       "FAILED",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "IndexStatusMessage": {
+      "type": "string"
+     },
+     "IsParent": {
+      "type": "boolean"
+     },
+     "ParentRecoveryPointArn": {
+      "type": "string"
+     },
+     "RecoveryPointArn": {
+      "type": "string"
+     },
+     "ResourceName": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "COMPLETED",
+       "PARTIAL",
+       "DELETING",
+       "EXPIRED",
+       "AVAILABLE",
+       "STOPPED",
+       "CREATING"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "VaultType": {
+      "enum": [
+       "BACKUP_VAULT",
+       "LOGICALLY_AIR_GAPPED_BACKUP_VAULT",
+       "RESTORE_ACCESS_BACKUP_VAULT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecoveryPointCreator": {
+    "additionalProperties": false,
+    "properties": {
+     "BackupPlanArn": {
+      "type": "string"
+     },
+     "BackupPlanId": {
+      "type": "string"
+     },
+     "BackupPlanName": {
+      "type": "string"
+     },
+     "BackupPlanVersion": {
+      "type": "string"
+     },
+     "BackupRuleCron": {
+      "type": "string"
+     },
+     "BackupRuleId": {
+      "type": "string"
+     },
+     "BackupRuleName": {
+      "type": "string"
+     },
+     "BackupRuleTimezone": {
       "type": "string"
      }
     },
@@ -301,11 +1143,226 @@
      "ReportTemplate"
     ],
     "type": "object"
+   },
+   "RestoreJobCreator": {
+    "additionalProperties": false,
+    "properties": {
+     "RestoreTestingPlanArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RestoreJobsListMember": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "type": "string"
+     },
+     "BackupSizeInBytes": {
+      "type": "integer"
+     },
+     "BackupVaultArn": {
+      "type": "string"
+     },
+     "CompletionDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatedBy": {
+      "$ref": "#/components/schemas/RestoreJobCreator"
+     },
+     "CreatedResourceArn": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DeletionStatus": {
+      "enum": [
+       "DELETING",
+       "FAILED",
+       "SUCCESSFUL"
+      ],
+      "type": "string"
+     },
+     "DeletionStatusMessage": {
+      "type": "string"
+     },
+     "ExpectedCompletionTimeMinutes": {
+      "type": "integer"
+     },
+     "IamRoleArn": {
+      "type": "string"
+     },
+     "IsParent": {
+      "type": "boolean"
+     },
+     "ParentJobId": {
+      "type": "string"
+     },
+     "PercentDone": {
+      "type": "string"
+     },
+     "RecoveryPointArn": {
+      "type": "string"
+     },
+     "RecoveryPointCreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceType": {
+      "type": "string"
+     },
+     "RestoreJobId": {
+      "type": "string"
+     },
+     "SourceResourceArn": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "RUNNING",
+       "COMPLETED",
+       "ABORTED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "ValidationStatus": {
+      "enum": [
+       "FAILED",
+       "SUCCESSFUL",
+       "TIMED_OUT",
+       "VALIDATING"
+      ],
+      "type": "string"
+     },
+     "ValidationStatusMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanAction": {
+    "additionalProperties": false,
+    "properties": {
+     "MalwareScanner": {
+      "enum": [
+       "GUARDDUTY"
+      ],
+      "type": "string"
+     },
+     "ScanMode": {
+      "enum": [
+       "FULL_SCAN",
+       "INCREMENTAL_SCAN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanResult": {
+    "additionalProperties": false,
+    "properties": {
+     "Findings": {
+      "items": {
+       "enum": [
+        "MALWARE"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "LastScanTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MalwareScanner": {
+      "enum": [
+       "GUARDDUTY"
+      ],
+      "type": "string"
+     },
+     "ScanJobState": {
+      "enum": [
+       "COMPLETED",
+       "COMPLETED_WITH_ISSUES",
+       "FAILED",
+       "CANCELED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "MalwareScanner": {
+      "enum": [
+       "GUARDDUTY"
+      ],
+      "type": "string"
+     },
+     "ResourceTypes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ScannerRoleArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScheduledPlanExecutionMember": {
+    "additionalProperties": false,
+    "properties": {
+     "ExecutionTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "RuleExecutionType": {
+      "enum": [
+       "CONTINUOUS",
+       "SNAPSHOTS",
+       "CONTINUOUS_AND_SNAPSHOTS"
+      ],
+      "type": "string"
+     },
+     "RuleId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Backup API (2018-11-15). Every other official operation returns HTTP 501 UnknownOperationException. Backup vaults, audit frameworks and report plans are stored configuration: no backup, copy, restore, scan or report job runs, vaults never hold recovery points, and StartBackupJob, StartRestoreJob, StartReportJob and the other job APIs return UnknownOperationException with HTTP 501. Backup plans and selections, legal holds, restore testing, logically air-gapped and restore access vaults, vault access policies, notifications and Vault Lock, and global and Region settings are not implemented. Encryption keys are stored without contacting KMS, and the AWS managed backup key is not reported when EncryptionKeyArn is omitted. Frameworks report FrameworkStatus INACTIVE and no DeploymentStatus or NumberOfControls because no AWS Config rule is deployed or evaluated. Report plans store their S3 delivery channel without writing to it, ReportDeliveryChannel.Formats defaults to CSV, and framework ARNs in report settings are not checked. CreatorRequestId and IdempotencyToken are client tokens and are not echoed.",
+  "description": "Bounded simulator subset of the official AWS Backup API (2018-11-15). Every other official operation returns HTTP 501 UnknownOperationException. StartBackupJob backs up an Amazon Timestream for LiveAnalytics table of the same account and Region, the only resource type the simulator can copy: the job copies every record the table holds in its memory-store window at the engine clock into a new recovery point and completes in the request, reporting State COMPLETED, PercentDone 100.0 and the simulator's byte count (dimensions, measure name and value plus 16 bytes per record) as BackupSizeInBytes. Any other ResourceArn is refused with InvalidParameterValueException, as are BackupOptions, Index ENABLED and LogicallyAirGappedBackupVaultArn. IamRoleArn needs iam:PassRole by the caller; the role is not assumed and its permissions on the table are not evaluated. StopBackupJob, copy, scan, index, report and restore-testing jobs return UnknownOperationException with HTTP 501. StartRestoreJob restores a Timestream recovery point into a new table of an existing database with the documented metadata keys DatabaseName and TableName (required), MemoryStoreRetentionPeriodInHours and MagneticStoreRetentionPeriodInDays (whole numbers; omitted ones take the backed-up table's values), EnableMagneticStoreWrites and MagneticStoreWriteProperties (without either, the backed-up magnetic store write properties are kept). The table Schema is copied from the backed-up table. Records older than the new table's memory-store window are not restored, because the simulator has no magnetic store. A restore whose database is missing, whose table exists, or that would exceed the Timestream limits of 100 tables per database or 1024 records per team is recorded as a FAILED restore job and changes nothing else. CopySourceTagsToRestoredResource copies the table tags captured at backup time. Recovery points report Status AVAILABLE and IsEncrypted false. Lifecycle DeleteAfterDays and MoveToColdStorageAfterDays (1 to 36500, DeleteAfterDays at least 90 days after the move, or -1 for both to keep indefinitely) are evaluated on read against the engine clock: StorageClass becomes COLD at MoveToColdStorageAt, and at DeleteAt the recovery point disappears from every read, including the tag operations, and the next native AWS Backup write (a plan, selection, job, lifecycle, recovery point or vault deletion request) removes it with its records. A recovery point without a lifecycle is kept until DeleteRecoveryPoint. UpdateRecoveryPointLifecycle without Lifecycle leaves it unchanged, refuses a new MoveToColdStorageAfterDays after the move to cold storage with InvalidRequestException, and deletes the recovery point at once when the new retention has already ended. Backup plans and resource selections are stored configuration: no rule schedule ever starts a job, so LastExecutionDate is never set, GetBackupPlan refuses MaxScheduledRunsPreview above 0, and no recovery point has CreatedBy. Rules accept RuleName, TargetBackupVaultName (an existing vault), a six-field cron() ScheduleExpression (default cron(0 5 ? * * *)), ScheduleExpressionTimezone, StartWindowMinutes (60 to 52,560,000), CompletionWindowMinutes, Lifecycle, RecoveryPointTags and EnableContinuousBackup false; copy, index and scan actions, advanced backup settings and scan settings are refused. A rule keeps its RuleId across versions while its RuleName stays the same. Selections are stored with their ARNs and tag conditions and never evaluated against resources. Documented quotas are enforced: 300 vaults and 300 backup plans per Region, 10 rules per plan, 2,000 versions per plan, 100 selections per plan of which 10 may use tags, 30 tag conditions and 30 conditions per selection, and 500 ARNs (30 with wildcards) in Resources and NotResources. A limit answers LimitExceededException where the operation models it and InvalidParameterValueException on UpdateBackupPlan and StartRestoreJob, which do not. Simulator budgets: 1,000 recovery points per Region, 16,384 backed-up records and 10,000 job records per team, selection documents of 64 KiB, and a default page size of 1,000. Backup and restore job records are kept for 30 days after completion, a simulator choice. DeleteBackupPlan refuses a plan with selections with InvalidRequestException and removes the plan with all its versions, so ListBackupPlans IncludeDeleted lists no deleted plan. DeleteBackupVault refuses a vault holding retained recovery points with InvalidRequestException. An IdempotencyToken of StartBackupJob or StartRestoreJob returns the first result for 24 hours and is refused with InvalidRequestException when the other parameters differ; a CreatorRequestId of CreateBackupPlan or CreateBackupSelection returns the plan or selection it created. CreateBackupPlan checks backup:TagResource only when BackupPlanTags is given. Vaults shared from another account, logically air-gapped and restore access vaults, vault access policies, notifications and Vault Lock, legal holds, restore testing, protected-resource reads, global and Region settings are not implemented. Encryption keys are stored without contacting KMS, and the AWS managed backup key is not reported when EncryptionKeyArn is omitted. Frameworks report FrameworkStatus INACTIVE and no DeploymentStatus or NumberOfControls because no AWS Config rule is deployed or evaluated. Report plans store their S3 delivery channel without writing to it, ReportDeliveryChannel.Formats defaults to CSV, and framework ARNs in report settings are not checked. IdempotencyToken of the framework and report plan operations is a client token and is not echoed.",
   "title": "AWS Backup (simulator catalog)",
   "version": "2018-11-15"
  },
@@ -1073,6 +2130,489 @@
     ]
    }
   },
+  "/backup-jobs": {
+   "put": {
+    "operationId": "backupStartBackupJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BackupOptions": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "BackupVaultName": {
+          "type": "string"
+         },
+         "CompleteWindowMinutes": {
+          "type": "integer"
+         },
+         "IamRoleArn": {
+          "type": "string"
+         },
+         "IdempotencyToken": {
+          "type": "string"
+         },
+         "Index": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "Lifecycle": {
+          "$ref": "#/components/schemas/Lifecycle"
+         },
+         "LogicallyAirGappedBackupVaultArn": {
+          "type": "string"
+         },
+         "RecoveryPointTags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "ResourceArn": {
+          "type": "string"
+         },
+         "StartWindowMinutes": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "BackupVaultName",
+         "IamRoleArn",
+         "ResourceArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupJobId": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "IsParent": {
+           "type": "boolean"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartBackupJob",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup-jobs/": {
+   "get": {
+    "operationId": "backupListBackupJobs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "accountId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "backupVaultName",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "completeAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "completeBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "messageCategory",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "parentJobId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceType",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "state",
+      "schema": {
+       "enum": [
+        "CREATED",
+        "PENDING",
+        "RUNNING",
+        "ABORTING",
+        "ABORTED",
+        "COMPLETED",
+        "FAILED",
+        "EXPIRED",
+        "PARTIAL"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupJobs": {
+           "items": {
+            "$ref": "#/components/schemas/BackupJob"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBackupJobs",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup-jobs/{backupJobId}": {
+   "get": {
+    "operationId": "backupDescribeBackupJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupJobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccountId": {
+           "type": "string"
+          },
+          "BackupJobId": {
+           "type": "string"
+          },
+          "BackupOptions": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "BackupSizeInBytes": {
+           "type": "integer"
+          },
+          "BackupType": {
+           "type": "string"
+          },
+          "BackupVaultArn": {
+           "type": "string"
+          },
+          "BackupVaultName": {
+           "type": "string"
+          },
+          "BytesTransferred": {
+           "type": "integer"
+          },
+          "ChildJobsInState": {
+           "additionalProperties": {
+            "type": "integer"
+           },
+           "type": "object"
+          },
+          "CompletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "CreatedBy": {
+           "$ref": "#/components/schemas/RecoveryPointCreator"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "EncryptionKeyArn": {
+           "type": "string"
+          },
+          "ExpectedCompletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "IamRoleArn": {
+           "type": "string"
+          },
+          "InitiationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "IsEncrypted": {
+           "type": "boolean"
+          },
+          "IsParent": {
+           "type": "boolean"
+          },
+          "MessageCategory": {
+           "type": "string"
+          },
+          "NumberOfChildJobs": {
+           "type": "integer"
+          },
+          "ParentJobId": {
+           "type": "string"
+          },
+          "PercentDone": {
+           "type": "string"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          },
+          "RecoveryPointLifecycle": {
+           "$ref": "#/components/schemas/Lifecycle"
+          },
+          "ResourceArn": {
+           "type": "string"
+          },
+          "ResourceName": {
+           "type": "string"
+          },
+          "ResourceType": {
+           "type": "string"
+          },
+          "StartBy": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "State": {
+           "enum": [
+            "CREATED",
+            "PENDING",
+            "RUNNING",
+            "ABORTING",
+            "ABORTED",
+            "COMPLETED",
+            "FAILED",
+            "EXPIRED",
+            "PARTIAL"
+           ],
+           "type": "string"
+          },
+          "StatusMessage": {
+           "type": "string"
+          },
+          "VaultLockState": {
+           "type": "string"
+          },
+          "VaultType": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeBackupJob",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
   "/backup-vaults/": {
    "get": {
     "operationId": "backupListBackupVaults",
@@ -1428,6 +2968,1880 @@
     ]
    }
   },
+  "/backup-vaults/{backupVaultName}/recovery-points/": {
+   "get": {
+    "operationId": "backupListRecoveryPointsByBackupVault",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "backupVaultAccountId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupVaultName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "backupPlanId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "parentRecoveryPointArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceType",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "RecoveryPoints": {
+           "items": {
+            "$ref": "#/components/schemas/RecoveryPointByBackupVault"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRecoveryPointsByBackupVault",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup-vaults/{backupVaultName}/recovery-points/{recoveryPointArn}": {
+   "delete": {
+    "operationId": "backupDeleteRecoveryPoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupVaultName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recoveryPointArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteRecoveryPoint",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "get": {
+    "operationId": "backupDescribeRecoveryPoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "backupVaultAccountId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupVaultName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recoveryPointArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupSizeInBytes": {
+           "type": "integer"
+          },
+          "BackupVaultArn": {
+           "type": "string"
+          },
+          "BackupVaultName": {
+           "type": "string"
+          },
+          "CalculatedLifecycle": {
+           "$ref": "#/components/schemas/CalculatedLifecycle"
+          },
+          "CompletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "CompositeMemberIdentifier": {
+           "type": "string"
+          },
+          "CreatedBy": {
+           "$ref": "#/components/schemas/RecoveryPointCreator"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "EncryptionKeyArn": {
+           "type": "string"
+          },
+          "EncryptionKeyType": {
+           "enum": [
+            "AWS_OWNED_KMS_KEY",
+            "CUSTOMER_MANAGED_KMS_KEY"
+           ],
+           "type": "string"
+          },
+          "IamRoleArn": {
+           "type": "string"
+          },
+          "IndexStatus": {
+           "enum": [
+            "PENDING",
+            "ACTIVE",
+            "FAILED",
+            "DELETING"
+           ],
+           "type": "string"
+          },
+          "IndexStatusMessage": {
+           "type": "string"
+          },
+          "InitiationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "IsEncrypted": {
+           "type": "boolean"
+          },
+          "IsParent": {
+           "type": "boolean"
+          },
+          "LastRestoreTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "Lifecycle": {
+           "$ref": "#/components/schemas/Lifecycle"
+          },
+          "ParentRecoveryPointArn": {
+           "type": "string"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          },
+          "ResourceArn": {
+           "type": "string"
+          },
+          "ResourceName": {
+           "type": "string"
+          },
+          "ResourceType": {
+           "type": "string"
+          },
+          "ScanResults": {
+           "items": {
+            "$ref": "#/components/schemas/ScanResult"
+           },
+           "maxItems": 5,
+           "minItems": 0,
+           "type": "array"
+          },
+          "SourceBackupVaultArn": {
+           "type": "string"
+          },
+          "Status": {
+           "enum": [
+            "COMPLETED",
+            "PARTIAL",
+            "DELETING",
+            "EXPIRED",
+            "AVAILABLE",
+            "STOPPED",
+            "CREATING"
+           ],
+           "type": "string"
+          },
+          "StatusMessage": {
+           "type": "string"
+          },
+          "StorageClass": {
+           "enum": [
+            "WARM",
+            "COLD",
+            "DELETED"
+           ],
+           "type": "string"
+          },
+          "VaultType": {
+           "enum": [
+            "BACKUP_VAULT",
+            "LOGICALLY_AIR_GAPPED_BACKUP_VAULT",
+            "RESTORE_ACCESS_BACKUP_VAULT"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeRecoveryPoint",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "post": {
+    "operationId": "backupUpdateRecoveryPointLifecycle",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupVaultName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recoveryPointArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Lifecycle": {
+          "$ref": "#/components/schemas/Lifecycle"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupVaultArn": {
+           "type": "string"
+          },
+          "CalculatedLifecycle": {
+           "$ref": "#/components/schemas/CalculatedLifecycle"
+          },
+          "Lifecycle": {
+           "$ref": "#/components/schemas/Lifecycle"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateRecoveryPointLifecycle",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup-vaults/{backupVaultName}/recovery-points/{recoveryPointArn}/restore-metadata": {
+   "get": {
+    "operationId": "backupGetRecoveryPointRestoreMetadata",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "backupVaultAccountId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupVaultName",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recoveryPointArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupVaultArn": {
+           "type": "string"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          },
+          "ResourceType": {
+           "type": "string"
+          },
+          "RestoreMetadata": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetRecoveryPointRestoreMetadata",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/": {
+   "get": {
+    "operationId": "backupListBackupPlans",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "includeDeleted",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupPlansList": {
+           "items": {
+            "$ref": "#/components/schemas/BackupPlansListMember"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBackupPlans",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "put": {
+    "operationId": "backupCreateBackupPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BackupPlan": {
+          "$ref": "#/components/schemas/BackupPlanInput"
+         },
+         "BackupPlanTags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "CreatorRequestId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "BackupPlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AdvancedBackupSettings": {
+           "items": {
+            "$ref": "#/components/schemas/AdvancedBackupSetting"
+           },
+           "type": "array"
+          },
+          "BackupPlanArn": {
+           "type": "string"
+          },
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "VersionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBackupPlan",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/{backupPlanId}": {
+   "delete": {
+    "operationId": "backupDeleteBackupPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupPlanArn": {
+           "type": "string"
+          },
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "DeletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "VersionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBackupPlan",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "post": {
+    "operationId": "backupUpdateBackupPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BackupPlan": {
+          "$ref": "#/components/schemas/BackupPlanInput"
+         }
+        },
+        "required": [
+         "BackupPlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AdvancedBackupSettings": {
+           "items": {
+            "$ref": "#/components/schemas/AdvancedBackupSetting"
+           },
+           "type": "array"
+          },
+          "BackupPlanArn": {
+           "type": "string"
+          },
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "ScanSettings": {
+           "items": {
+            "$ref": "#/components/schemas/ScanSetting"
+           },
+           "type": "array"
+          },
+          "VersionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateBackupPlan",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/{backupPlanId}/": {
+   "get": {
+    "operationId": "backupGetBackupPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxScheduledRunsPreview",
+      "schema": {
+       "maximum": 10,
+       "minimum": 0,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "versionId",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AdvancedBackupSettings": {
+           "items": {
+            "$ref": "#/components/schemas/AdvancedBackupSetting"
+           },
+           "type": "array"
+          },
+          "BackupPlan": {
+           "$ref": "#/components/schemas/BackupPlan"
+          },
+          "BackupPlanArn": {
+           "type": "string"
+          },
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "CreatorRequestId": {
+           "type": "string"
+          },
+          "DeletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "LastExecutionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "ScheduledRunsPreview": {
+           "items": {
+            "$ref": "#/components/schemas/ScheduledPlanExecutionMember"
+           },
+           "type": "array"
+          },
+          "VersionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetBackupPlan",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/{backupPlanId}/selections/": {
+   "get": {
+    "operationId": "backupListBackupSelections",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupSelectionsList": {
+           "items": {
+            "$ref": "#/components/schemas/BackupSelectionsListMember"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBackupSelections",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "put": {
+    "operationId": "backupCreateBackupSelection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "BackupSelection": {
+          "$ref": "#/components/schemas/BackupSelection"
+         },
+         "CreatorRequestId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "BackupSelection"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "SelectionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBackupSelection",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/{backupPlanId}/selections/{selectionId}": {
+   "delete": {
+    "operationId": "backupDeleteBackupSelection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "selectionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBackupSelection",
+    "tags": [
+     "AWS Backup"
+    ]
+   },
+   "get": {
+    "operationId": "backupGetBackupSelection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "selectionId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupPlanId": {
+           "type": "string"
+          },
+          "BackupSelection": {
+           "$ref": "#/components/schemas/BackupSelection"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "CreatorRequestId": {
+           "type": "string"
+          },
+          "SelectionId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetBackupSelection",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/backup/plans/{backupPlanId}/versions/": {
+   "get": {
+    "operationId": "backupListBackupPlanVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "backupPlanId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "BackupPlanVersionsList": {
+           "items": {
+            "$ref": "#/components/schemas/BackupPlansListMember"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBackupPlanVersions",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/resources/{resourceArn}/recovery-points/": {
+   "get": {
+    "operationId": "backupListRecoveryPointsByResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "managedByAWSBackupOnly",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "RecoveryPoints": {
+           "items": {
+            "$ref": "#/components/schemas/RecoveryPointByResource"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRecoveryPointsByResource",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/restore-jobs": {
+   "put": {
+    "operationId": "backupStartRestoreJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "CopySourceTagsToRestoredResource": {
+          "type": "boolean"
+         },
+         "IamRoleArn": {
+          "type": "string"
+         },
+         "IdempotencyToken": {
+          "type": "string"
+         },
+         "Metadata": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "RecoveryPointArn": {
+          "type": "string"
+         },
+         "ResourceType": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Metadata",
+         "RecoveryPointArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "RestoreJobId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartRestoreJob",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/restore-jobs/": {
+   "get": {
+    "operationId": "backupListRestoreJobs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "accountId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "completeAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "completeBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdAfter",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "createdBefore",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "parentJobId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resourceType",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "restoreTestingPlanArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "PENDING",
+        "RUNNING",
+        "COMPLETED",
+        "ABORTED",
+        "FAILED"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "type": "string"
+          },
+          "RestoreJobs": {
+           "items": {
+            "$ref": "#/components/schemas/RestoreJobsListMember"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRestoreJobs",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
+  "/restore-jobs/{restoreJobId}": {
+   "get": {
+    "operationId": "backupDescribeRestoreJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "backup"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "restoreJobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccountId": {
+           "type": "string"
+          },
+          "BackupSizeInBytes": {
+           "type": "integer"
+          },
+          "BackupVaultArn": {
+           "type": "string"
+          },
+          "CompletionDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "CreatedBy": {
+           "$ref": "#/components/schemas/RestoreJobCreator"
+          },
+          "CreatedResourceArn": {
+           "type": "string"
+          },
+          "CreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "DeletionStatus": {
+           "enum": [
+            "DELETING",
+            "FAILED",
+            "SUCCESSFUL"
+           ],
+           "type": "string"
+          },
+          "DeletionStatusMessage": {
+           "type": "string"
+          },
+          "ExpectedCompletionTimeMinutes": {
+           "type": "integer"
+          },
+          "IamRoleArn": {
+           "type": "string"
+          },
+          "IsParent": {
+           "type": "boolean"
+          },
+          "ParentJobId": {
+           "type": "string"
+          },
+          "PercentDone": {
+           "type": "string"
+          },
+          "RecoveryPointArn": {
+           "type": "string"
+          },
+          "RecoveryPointCreationDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "ResourceType": {
+           "type": "string"
+          },
+          "RestoreJobId": {
+           "type": "string"
+          },
+          "SourceResourceArn": {
+           "type": "string"
+          },
+          "Status": {
+           "enum": [
+            "PENDING",
+            "RUNNING",
+            "COMPLETED",
+            "ABORTED",
+            "FAILED"
+           ],
+           "type": "string"
+          },
+          "StatusMessage": {
+           "type": "string"
+          },
+          "ValidationStatus": {
+           "enum": [
+            "FAILED",
+            "SUCCESSFUL",
+            "TIMED_OUT",
+            "VALIDATING"
+           ],
+           "type": "string"
+          },
+          "ValidationStatusMessage": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeRestoreJob",
+    "tags": [
+     "AWS Backup"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "post": {
     "operationId": "backupTagResource",
@@ -1646,7 +5060,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Backup API (2018-11-15). Every other official operation returns HTTP 501 UnknownOperationException. Backup vaults, audit frameworks and report plans are stored configuration: no backup, copy, restore, scan or report job runs, vaults never hold recovery points, and StartBackupJob, StartRestoreJob, StartReportJob and the other job APIs return UnknownOperationException with HTTP 501. Backup plans and selections, legal holds, restore testing, logically air-gapped and restore access vaults, vault access policies, notifications and Vault Lock, and global and Region settings are not implemented. Encryption keys are stored without contacting KMS, and the AWS managed backup key is not reported when EncryptionKeyArn is omitted. Frameworks report FrameworkStatus INACTIVE and no DeploymentStatus or NumberOfControls because no AWS Config rule is deployed or evaluated. Report plans store their S3 delivery channel without writing to it, ReportDeliveryChannel.Formats defaults to CSV, and framework ARNs in report settings are not checked. CreatorRequestId and IdempotencyToken are client tokens and are not echoed.",
+   "description": "Bounded simulator subset of the official AWS Backup API (2018-11-15). Every other official operation returns HTTP 501 UnknownOperationException. StartBackupJob backs up an Amazon Timestream for LiveAnalytics table of the same account and Region, the only resource type the simulator can copy: the job copies every record the table holds in its memory-store window at the engine clock into a new recovery point and completes in the request, reporting State COMPLETED, PercentDone 100.0 and the simulator's byte count (dimensions, measure name and value plus 16 bytes per record) as BackupSizeInBytes. Any other ResourceArn is refused with InvalidParameterValueException, as are BackupOptions, Index ENABLED and LogicallyAirGappedBackupVaultArn. IamRoleArn needs iam:PassRole by the caller; the role is not assumed and its permissions on the table are not evaluated. StopBackupJob, copy, scan, index, report and restore-testing jobs return UnknownOperationException with HTTP 501. StartRestoreJob restores a Timestream recovery point into a new table of an existing database with the documented metadata keys DatabaseName and TableName (required), MemoryStoreRetentionPeriodInHours and MagneticStoreRetentionPeriodInDays (whole numbers; omitted ones take the backed-up table's values), EnableMagneticStoreWrites and MagneticStoreWriteProperties (without either, the backed-up magnetic store write properties are kept). The table Schema is copied from the backed-up table. Records older than the new table's memory-store window are not restored, because the simulator has no magnetic store. A restore whose database is missing, whose table exists, or that would exceed the Timestream limits of 100 tables per database or 1024 records per team is recorded as a FAILED restore job and changes nothing else. CopySourceTagsToRestoredResource copies the table tags captured at backup time. Recovery points report Status AVAILABLE and IsEncrypted false. Lifecycle DeleteAfterDays and MoveToColdStorageAfterDays (1 to 36500, DeleteAfterDays at least 90 days after the move, or -1 for both to keep indefinitely) are evaluated on read against the engine clock: StorageClass becomes COLD at MoveToColdStorageAt, and at DeleteAt the recovery point disappears from every read, including the tag operations, and the next native AWS Backup write (a plan, selection, job, lifecycle, recovery point or vault deletion request) removes it with its records. A recovery point without a lifecycle is kept until DeleteRecoveryPoint. UpdateRecoveryPointLifecycle without Lifecycle leaves it unchanged, refuses a new MoveToColdStorageAfterDays after the move to cold storage with InvalidRequestException, and deletes the recovery point at once when the new retention has already ended. Backup plans and resource selections are stored configuration: no rule schedule ever starts a job, so LastExecutionDate is never set, GetBackupPlan refuses MaxScheduledRunsPreview above 0, and no recovery point has CreatedBy. Rules accept RuleName, TargetBackupVaultName (an existing vault), a six-field cron() ScheduleExpression (default cron(0 5 ? * * *)), ScheduleExpressionTimezone, StartWindowMinutes (60 to 52,560,000), CompletionWindowMinutes, Lifecycle, RecoveryPointTags and EnableContinuousBackup false; copy, index and scan actions, advanced backup settings and scan settings are refused. A rule keeps its RuleId across versions while its RuleName stays the same. Selections are stored with their ARNs and tag conditions and never evaluated against resources. Documented quotas are enforced: 300 vaults and 300 backup plans per Region, 10 rules per plan, 2,000 versions per plan, 100 selections per plan of which 10 may use tags, 30 tag conditions and 30 conditions per selection, and 500 ARNs (30 with wildcards) in Resources and NotResources. A limit answers LimitExceededException where the operation models it and InvalidParameterValueException on UpdateBackupPlan and StartRestoreJob, which do not. Simulator budgets: 1,000 recovery points per Region, 16,384 backed-up records and 10,000 job records per team, selection documents of 64 KiB, and a default page size of 1,000. Backup and restore job records are kept for 30 days after completion, a simulator choice. DeleteBackupPlan refuses a plan with selections with InvalidRequestException and removes the plan with all its versions, so ListBackupPlans IncludeDeleted lists no deleted plan. DeleteBackupVault refuses a vault holding retained recovery points with InvalidRequestException. An IdempotencyToken of StartBackupJob or StartRestoreJob returns the first result for 24 hours and is refused with InvalidRequestException when the other parameters differ; a CreatorRequestId of CreateBackupPlan or CreateBackupSelection returns the plan or selection it created. CreateBackupPlan checks backup:TagResource only when BackupPlanTags is given. Vaults shared from another account, logically air-gapped and restore access vaults, vault access policies, notifications and Vault Lock, legal holds, restore testing, protected-resource reads, global and Region settings are not implemented. Encryption keys are stored without contacting KMS, and the AWS managed backup key is not reported when EncryptionKeyArn is omitted. Frameworks report FrameworkStatus INACTIVE and no DeploymentStatus or NumberOfControls because no AWS Config rule is deployed or evaluated. Report plans store their S3 delivery channel without writing to it, ReportDeliveryChannel.Formats defaults to CSV, and framework ARNs in report settings are not checked. IdempotencyToken of the framework and report plan operations is a client token and is not echoed.",
    "name": "AWS Backup"
   }
  ],
