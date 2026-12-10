@@ -37,7 +37,7 @@ class ManifestTests(unittest.TestCase):
         self.directory = Path(self.temporary.name)
         self.info = {'source_commit': COMMIT, 'version': 'v0.1.0', 'host_protocol': 1,
                      'source_repository': 'https://github.com/susumutomita/TenkaCloudSimulator',
-                     'toolchain': 'go version go1.26.11 linux/amd64',
+                     'toolchain': 'go version go1.26.12 linux/amd64',
                      'cgo_enabled': False, 'build_flags': FLAGS,
                      'targets': [t.replace('_', '/') for t in verify.TARGETS]}
         for name in verify.ASSETS - {'BUILDINFO.json'}:
@@ -117,9 +117,9 @@ class ManifestTests(unittest.TestCase):
                 self.info[key] = old
 
     def test_previous_patch_toolchain_refused(self):
-        self.info['toolchain'] = 'go version go1.26.10 linux/amd64'
+        self.info['toolchain'] = 'go version go1.26.11 linux/amd64'
         self.refresh()
-        with self.assertRaisesRegex(ValueError, 'pinned Go 1.26.11'):
+        with self.assertRaisesRegex(ValueError, 'pinned Go 1.26.12'):
             self.check()
 
     def test_missing_host_protocol_refused(self):
@@ -156,7 +156,7 @@ class WorkflowTests(unittest.TestCase):
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
-            self.assertEqual(pins, ["go-version: '1.26.11'"] * count)
+            self.assertEqual(pins, ["go-version: '1.26.12'"] * count)
 
     FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
     HEAVY_JOBS = ('console-acceptance', 'go-test', 'platform-audit', 'ssm-documents-browser')
@@ -357,7 +357,7 @@ class BuildTests(unittest.TestCase):
 import json, os, pathlib, sys
 args = sys.argv[1:]
 if args == ['version']:
-    print('go version go1.26.11 linux/amd64')
+    print('go version go1.26.12 linux/amd64')
 elif args == ['mod', 'verify']:
     assert pathlib.Path('source.txt').read_text() == 'committed'
 else:
@@ -421,13 +421,13 @@ else:
         self.assertFalse((self.output / 'BUILDINFO.json').exists())
 
     def test_previous_patch_toolchain_refused_before_build(self):
-        self.go.write_text(self.go.read_text().replace('go1.26.11', 'go1.26.10'))
+        self.go.write_text(self.go.read_text().replace('go1.26.12', 'go1.26.11'))
         with self.assertRaises(SystemExit):
             self.invoke()
         self.assertEqual(list(self.output.iterdir()), [])
 
     def test_wrong_toolchain_refused(self):
-        self.go.write_text(self.go.read_text().replace('go1.26.11', 'go1.25.0'))
+        self.go.write_text(self.go.read_text().replace('go1.26.12', 'go1.25.0'))
         with self.assertRaises(SystemExit):
             self.invoke()
         self.assertEqual(list(self.output.iterdir()), [])
