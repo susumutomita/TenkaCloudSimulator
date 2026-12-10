@@ -103,6 +103,13 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 assert time.monotonic() < expires, 'Organizations account creation timed out'
                 time.sleep(0.1)
                 response = client.describe_create_account_status(**args)
+        if 'until' in step:
+            # Bounded asynchronous state: repeat the same read until it settles.
+            expires = time.monotonic() + 30
+            while any(lookup(response, path) != substitute(value, saved) for path, value in step['until'].items()):
+                assert time.monotonic() < expires, f"{name}.{step['op']} did not reach {step['until']}"
+                time.sleep(0.25)
+                response = getattr(client, step['op'])(**args)
         if client is primary:
             called.add(operation)
         if 'cur_delivery' in step:

@@ -148,6 +148,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "glacier" {
+			if _, err := db.Exec(glacierSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -331,6 +336,15 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
+		if op.BodyLimit != 0 {
+			payload := ""
+			if input != nil {
+				payload = input.Members[input.Payload].Shape
+			}
+			if op.BodyLimit < 0 || payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming {
+				return nil, fmt.Errorf("catalog %s operation %s bounds a body that is not a streaming blob payload", spec.Model, op.Name)
+			}
+		}
 		if op.HasMore != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.HasMore].Shape == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports more pages in a missing output member", spec.Model, op.Name)
 		}
@@ -448,7 +462,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, err)
 		return
 	}
-	body, err := readBody(w, r)
+	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
 		e.fail(w, b, op, err)
 		return
@@ -511,7 +525,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w}
+	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()
 	if err != nil {
 		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {

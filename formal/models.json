@@ -49110,6 +49110,336 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "GlacierArchiveJobs",
+      "model": "formal/GlacierArchiveJobs.tla",
+      "config": "formal/GlacierArchiveJobs.cfg",
+      "bounds": "One vault in one Region and an unchanged vault of another Region, two archives, one archive-retrieval and one inventory-retrieval job at a time, three clock values with a job delay and an output hold of one step each, and for every request an independent permission, validity and storage outcome of which at most one refuses.",
+      "properties": [
+        "TypeOK",
+        "RefusalFrame",
+        "OutputOnlyFromHeldJob",
+        "PopulatedVaultKept",
+        "RetrievalNeedsArchive",
+        "JobsKeepTheirCopy",
+        "IdempotentCreate",
+        "InventoryCurrent",
+        "DeletedVaultIsEmpty",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/glacier_archives.go",
+        "internal/aws/catalog/glacier_archives_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/rest_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/glacier.json",
+        "internal/aws/glacier_s3_separation_test.go",
+        "internal/server/apidocs/catalog/glacier.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/glacier.json",
+        "test/e2e/glacier_archives.py",
+        "tools/console/src/glacier-jobs.jsx",
+        "tools/console/src/glacier-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/glacier-jobs.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CreateVaultWhenDenied",
+          "edits": [
+            {
+              "old": "made == allowed /\\ durable",
+              "new": "made == TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreDeniedUpload",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == TRUE /\\ valid /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreInvalidUpload",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreUploadAfterStorageFailure",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ valid /\\ TRUE /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteArchiveWhenDenied",
+          "edits": [
+            {
+              "old": "removed == allowed /\\ durable /\\ vault",
+              "new": "removed == TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StartJobWhenDenied",
+          "edits": [
+            {
+              "old": "started == allowed /\\ valid /\\ durable",
+              "new": "started == TRUE /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StartJobWithRefusedParameters",
+          "edits": [
+            {
+              "old": "started == allowed /\\ valid /\\ durable",
+              "new": "started == allowed /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteVaultWhenDenied",
+          "edits": [
+            {
+              "old": "dropped == allowed /\\ durable /\\ vault",
+              "new": "dropped == TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ReadWhenDenied",
+          "edits": [
+            {
+              "old": "readable == allowed /\\ job.kind # \"free\"",
+              "new": "readable == TRUE /\\ job.kind # \"free\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadMissingJob",
+          "edits": [
+            {
+              "old": "readable == allowed /\\ job.kind # \"free\"",
+              "new": "readable == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadRunningJob",
+          "edits": [
+            {
+              "old": "job.ready <= now /\\ now < job.ready + Held",
+              "new": "TRUE /\\ now < job.ready + Held",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadExpiredJob",
+          "edits": [
+            {
+              "old": "job.ready <= now /\\ now < job.ready + Held",
+              "new": "job.ready <= now /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "DeleteVaultHoldingArchives",
+          "edits": [
+            {
+              "old": "durable /\\ vault /\\ archives = {} /\\ ~written",
+              "new": "durable /\\ vault /\\ TRUE /\\ ~written",
+              "count": 1
+            },
+            {
+              "old": "allowed /\\ durable /\\ archives = {} /\\ ~written",
+              "new": "allowed /\\ durable /\\ TRUE /\\ ~written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PopulatedVaultKept"
+        },
+        {
+          "id": "DeleteVaultBeforeInventory",
+          "edits": [
+            {
+              "old": "durable /\\ vault /\\ archives = {} /\\ ~written",
+              "new": "durable /\\ vault /\\ archives = {} /\\ TRUE",
+              "count": 1
+            },
+            {
+              "old": "allowed /\\ durable /\\ archives = {} /\\ ~written",
+              "new": "allowed /\\ durable /\\ archives = {} /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PopulatedVaultKept"
+        },
+        {
+          "id": "RetrieveMissingArchive",
+          "edits": [
+            {
+              "old": "(kind = \"inventory\" \\/ a \\in archives)",
+              "new": "TRUE",
+              "count": 1
+            },
+            {
+              "old": "(a \\in archives \\/ kind = \"inventory\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetrievalNeedsArchive"
+        },
+        {
+          "id": "DeleteArchiveEmptiesItsJob",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<vault, inventoried, listed, jobs>>",
+              "new": "     /\\ UNCHANGED <<vault, inventoried, listed>>\n     /\\ jobs' = (IF removed THEN [j \\in Jobs |-> IF a \\in jobs[j].content THEN Free ELSE jobs[j]] ELSE jobs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsKeepTheirCopy"
+        },
+        {
+          "id": "CreateVaultClearsArchives",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<archives, written, inventoried, listed, jobs>>",
+              "new": "     /\\ archives' = (IF made THEN {} ELSE archives)\n     /\\ UNCHANGED <<written, inventoried, listed, jobs>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdempotentCreate"
+        },
+        {
+          "id": "UploadKeepsInventoryCurrent",
+          "edits": [
+            {
+              "old": "written' = IF stored THEN TRUE ELSE written",
+              "new": "written' = IF stored THEN written ELSE written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "DeleteArchiveKeepsInventoryCurrent",
+          "edits": [
+            {
+              "old": "written' = IF removed /\\ a \\in archives THEN TRUE ELSE written",
+              "new": "written' = IF removed /\\ a \\in archives THEN written ELSE written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "InventoryJobKeepsOldList",
+          "edits": [
+            {
+              "old": "listed' = IF started /\\ kind = \"inventory\" THEN archives ELSE listed",
+              "new": "listed' = IF started /\\ kind = \"inventory\" THEN listed ELSE listed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "UploadWithoutVault",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ valid /\\ durable /\\ TRUE",
+              "count": 1
+            },
+            {
+              "old": "uploadSaid == vault /\\ allowed",
+              "new": "uploadSaid == TRUE /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "DeleteVaultKeepsItsJobs",
+          "edits": [
+            {
+              "old": "jobs' = IF dropped THEN [j \\in Jobs |-> Free] ELSE jobs",
+              "new": "jobs' = IF dropped THEN jobs ELSE jobs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "DeleteVaultKeepsItsInventoryDate",
+          "edits": [
+            {
+              "old": "inventoried' = IF dropped THEN FALSE ELSE inventoried",
+              "new": "inventoried' = IF dropped THEN inventoried ELSE inventoried",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "WriteReachesPeerRegion",
+          "edits": [
+            {
+              "old": "  /\\ UNCHANGED <<now, peer>>",
+              "new": "  /\\ UNCHANGED now /\\ peer' = [peer EXCEPT !.archives = {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }
