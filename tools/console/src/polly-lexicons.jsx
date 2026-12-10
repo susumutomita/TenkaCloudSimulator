@@ -1,0 +1,94 @@
+import React, {useEffect, useRef, useState} from 'react';
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
+import Textarea from '@cloudscape-design/components/textarea';
+import {useLocale} from './i18n.jsx';
+import {POLLY_MAX_CONTENT, lexiconCanSave, lexiconContentLength, lexiconError, lexiconPath, lexiconRow, lexiconRows} from './polly-lexicons.mjs';
+
+export default function PollyLexicons({region, request, onPending}) {
+  const {t} = useLocale();
+  const [rows, setRows] = useState([]);
+  const [name, setName] = useState('');
+  const [content, setContent] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const active = useRef(null);
+  useEffect(() => {refresh(); return () => {if (active.current) {active.current.abort(); active.current = null; onPending(false);}};}, []);
+  async function send(method, path, body) {
+    const controller = new AbortController();
+    active.current = controller; setBusy(true); onPending(true); setFeedback(null);
+    try {
+      const response = await request(path, {method, signal: controller.signal,
+        headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'polly', 'X-Simulator-Region': region},
+        body: body === undefined ? undefined : JSON.stringify(body)});
+      const text = await response.text();
+      const result = text ? JSON.parse(text) : {};
+      if (!response.ok) throw Error(lexiconError(result, response.status));
+      return active.current === controller ? result : null;
+    } catch (error) {
+      if (active.current === controller) setFeedback({type: 'error', message: error.message});
+      return null;
+    } finally {
+      if (active.current === controller) {active.current = null; setBusy(false); onPending(false);}
+    }
+  }
+  async function refresh() {
+    const result = await send('GET', '/v1/lexicons');
+    if (result) setRows(lexiconRows(result));
+  }
+  async function load(item) {
+    const result = await send('GET', lexiconPath(item.name));
+    if (!result) return;
+    setSelected(lexiconRow(result)); setName(result.Lexicon.Name); setContent(result.Lexicon.Content);
+  }
+  async function save() {
+    if (await send('PUT', lexiconPath(name), {Content: content}) === null) return;
+    setFeedback({type: 'success', message: t('Lexicon saved', 'レキシコンを保存しました')});
+    await refresh();
+  }
+  async function remove() {
+    if (await send('DELETE', lexiconPath(selected.name)) === null) return;
+    setSelected(null); setName(''); setContent('');
+    setFeedback({type: 'success', message: t('Lexicon deleted', 'レキシコンを削除しました')});
+    await refresh();
+  }
+  const length = lexiconContentLength(content);
+  return <SpaceBetween size="m">
+    <Alert type="info">{t('Speech synthesis is not available: the simulator has no speech engine, so voices and synthesis tasks are refused and stored lexicons are never applied.',
+      '音声合成は利用できません。シミュレーターには音声エンジンがないため、音声の一覧と合成タスクは拒否され、保存したレキシコンは適用されません。')}</Alert>
+    <Container header={<Header variant="h2" actions={<Button disabled={busy} onClick={refresh}>{t('Refresh', '更新')}</Button>}>{t('Pronunciation lexicons', '発音レキシコン')}</Header>}>
+      <Table items={rows} trackBy="name" variant="embedded" selectionType="single" loading={busy}
+        selectedItems={selected ? rows.filter(row => row.name === selected.name) : []}
+        onSelectionChange={({detail}) => detail.selectedItems[0] && !busy && load(detail.selectedItems[0])}
+        empty={<Box textAlign="center">{t('No lexicons in this Region', 'このリージョンにレキシコンはありません')}</Box>}
+        columnDefinitions={[
+          {id: 'name', header: t('Name', '名前'), cell: row => row.name, minWidth: 120},
+          {id: 'alphabet', header: t('Alphabet', '音素表記'), cell: row => row.alphabet, minWidth: 100},
+          {id: 'language', header: t('Language', '言語'), cell: row => row.language, minWidth: 100},
+          {id: 'lexemes', header: t('Lexemes', 'レキセム数'), cell: row => row.lexemes, minWidth: 100},
+          {id: 'size', header: t('Size (characters)', 'サイズ (文字)'), cell: row => row.size, minWidth: 140},
+          {id: 'modified', header: t('Last modified', '最終更新'), cell: row => row.modified && <time dateTime={row.modified}>{row.modified}</time>, minWidth: 220}]}/>
+    </Container>
+    <Container header={<Header variant="h2">{t('Store a lexicon', 'レキシコンを保存')}</Header>}>
+      <SpaceBetween size="m">
+        <FormField label={t('Lexicon name', 'レキシコン名')} constraintText={t('1 to 20 letters or digits. An existing name is replaced.', '英数字 1〜20 文字。既存の名前は置き換えられます。')}>
+          <Input value={name} disabled={busy} onChange={({detail}) => setName(detail.value)}/></FormField>
+        <FormField label={t('PLS content', 'PLS の内容')} constraintText={length + ' / ' + POLLY_MAX_CONTENT + ' ' + t('characters', '文字')}>
+          <Textarea value={content} disabled={busy} rows={10} onChange={({detail}) => setContent(detail.value)}/></FormField>
+        <SpaceBetween direction="horizontal" size="s">
+          <Button variant="primary" disabled={busy || !lexiconCanSave(name, content)} onClick={save}>{t('Save lexicon', 'レキシコンを保存')}</Button>
+          <Button disabled={busy || !selected} onClick={remove}>{t('Delete lexicon', 'レキシコンを削除')}</Button>
+        </SpaceBetween>
+        {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
+      </SpaceBetween>
+    </Container>
+  </SpaceBetween>;
+}

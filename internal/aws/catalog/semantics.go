@@ -984,6 +984,12 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	var certificate *acmMaterial
+	if r.Service == "acm" {
+		if certificate, err = q.acmIssue(&r); err != nil {
+			return nil, err
+		}
+	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
 	tx, err := q.beginMutation()
@@ -1072,6 +1078,14 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if authorityKey != nil {
 		if err := authorityKey.store(tx, r.ARN); err != nil {
+			return nil, err
+		}
+	}
+	if certificate != nil {
+		if err := pcaUnchanged(tx, *certificate.authority, "InvalidParameterException"); err != nil {
+			return nil, err
+		}
+		if err := certificate.store(tx, r.ARN); err != nil {
 			return nil, err
 		}
 	}
@@ -1348,7 +1362,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1369,7 +1383,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "wellarchitected", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "wellarchitected", "verifiedpermissions", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1568,6 +1582,9 @@ func (q *request) list() (map[string]any, error) {
 	for member := range q.op.Filters {
 		consumed[member] = true
 	}
+	if q.b.spec.Model == "acm" {
+		consumed["Includes"], consumed["CertificateStatuses"] = true, true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1609,6 +1626,9 @@ func (q *request) list() (map[string]any, error) {
 	filtered := rows[:0]
 	for _, r := range rows {
 		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
+			continue
+		}
+		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
 			continue
 		}
 		keep := true
@@ -1753,6 +1773,14 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "acm" {
+		if _, has := doc["Status"]; has {
+			doc["Status"] = acmStatus(doc, q.now())
+		}
+		if shapeName == "CertificateSummary" {
+			acmSummarize(doc)
+		}
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.

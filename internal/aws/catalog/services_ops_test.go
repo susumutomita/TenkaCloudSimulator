@@ -311,7 +311,8 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 	if got := h.rest("ssm-incidents", "GET", "/getResponsePlan?arn="+url.QueryEscape(planArn), nil); got.body["displayName"] != "Severity 2" || got.body["incidentTemplate"].(map[string]any)["title"] != "Outage" {
 		t.Fatalf("response plan %v", got.body)
 	}
-	expect(t, h.rest("ssm-incidents", "POST", "/startIncident", map[string]any{"responsePlanArn": planArn}), 501, "UnknownOperationException")
+	expect(t, h.rest("ssm-incidents", "POST", "/startIncident", map[string]any{"responsePlanArn": planArn}), 404, "ResourceNotFoundException")
+	expect(t, h.rest("ssm-incidents", "POST", "/putResourcePolicy", map[string]any{"resourceArn": planArn, "policy": "{}"}), 501, "UnknownOperationException")
 	expect(t, h.rest("ssm-incidents", "POST", "/deleteResponsePlan", map[string]any{"arn": planArn}), 204, "")
 	expect(t, h.rest("ssm-incidents", "POST", "/deleteResponsePlan", map[string]any{"arn": planArn}), 204, "")
 

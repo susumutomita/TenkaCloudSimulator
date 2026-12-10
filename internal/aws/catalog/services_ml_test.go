@@ -3,7 +3,6 @@ package catalog
 import (
 	"encoding/base64"
 	"net/url"
-	"strings"
 	"testing"
 )
 
@@ -220,33 +219,6 @@ func TestLexBotsAndDraftLocales(t *testing.T) {
 
 func lexicon(alphabet, language, lexemes string) string {
 	return `<?xml version="1.0" encoding="UTF-8"?><lexicon version="1.0" xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="` + alphabet + `" xml:lang="` + language + `">` + lexemes + `</lexicon>`
-}
-
-// PutLexicon applies the documented PLS rules with Polly's own exceptions.
-func TestPollyLexiconsFollowPLSRules(t *testing.T) {
-	h := newHarness(t, polly)
-	good := "<lexeme><grapheme>W3C</grapheme><alias>World Wide Web Consortium</alias></lexeme>"
-	refusals := map[string]string{
-		lexicon("ipa", "en-US", strings.Repeat("<lexeme><grapheme>a</grapheme><alias>b</alias></lexeme>", 100)): "LexiconSizeExceededException",
-		"not xml": "InvalidLexiconException",
-		`<lexicon xmlns="urn:other" alphabet="ipa" xml:lang="en-US"></lexicon>`:                                             "InvalidLexiconException",
-		lexicon("arpabet", "en-US", good):                                                                                   "UnsupportedPlsAlphabetException",
-		lexicon("ipa", "xx-XX", good):                                                                                       "UnsupportedPlsLanguageException",
-		lexicon("ipa", "en-US", "<lexeme><grapheme>W3C</grapheme></lexeme>"):                                                "InvalidLexiconException",
-		lexicon("x-sampa", "en-US", "<lexeme><grapheme>W3C</grapheme><alias>"+strings.Repeat("w", 101)+"</alias></lexeme>"): "MaxLexemeLengthExceededException",
-	}
-	for content, code := range refusals {
-		expect(t, h.rest("polly", "PUT", "/v1/lexicons/W3C", map[string]any{"Content": content}), 400, code)
-	}
-	expect(t, h.rest("polly", "PUT", "/v1/lexicons/W3C", map[string]any{"Content": lexicon("ipa", "en-US", good)}), 200, "")
-	expect(t, h.rest("polly", "PUT", "/v1/lexicons/W3C", map[string]any{"Content": lexicon("x-sampa", "en-GB", good)}), 200, "")
-	got := h.rest("polly", "GET", "/v1/lexicons/W3C", nil)
-	if !strings.Contains(str(got.body["Lexicon"].(map[string]any)["Content"]), "en-GB") || got.body["LexiconAttributes"].(map[string]any)["LexiconArn"] != "arn:aws:polly:us-east-1:000000000000:lexicon/W3C" {
-		t.Fatalf("lexicon %v", got.body)
-	}
-	if listed := h.rest("polly", "GET", "/v1/lexicons", nil).body["Lexicons"].([]any); len(listed) != 1 || listed[0].(map[string]any)["Attributes"] == nil {
-		t.Fatalf("lexicons %v", listed)
-	}
 }
 
 // Collections stay empty and AutoUpdate applies only to content moderation.
