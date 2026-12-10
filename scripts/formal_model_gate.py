@@ -10003,3 +10003,51 @@ REQUIRED_SOURCE_SCOPES['GuardDutyFindings'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('AWSLicenseManagerAssociations')
+BASE_INVARIANTS['AWSLicenseManagerAssociations'] = {
+    'TypeOK',
+    'FailedUpdateFrame',
+    'NoOrphanAssociation',
+    'SameRegion',
+    'CountableInstances',
+    'PerResourceQuota',
+    'HardLimitAdmission',
+    'DisabledServesNoInstance',
+    'DurableRestart',
+}
+REQUIRED_MUTANTS['AWSLicenseManagerAssociations'] = {
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitAfterStorageFailure',
+    'CommitInvalidInput',
+    'KeepRemovalOfRefusedUpdate',
+    'DeleteConfigurationInUse',
+    'AssociateAcrossRegions',
+    'CountVcpuInstances',
+    'ExceedPerResourceQuota',
+    'SkipHardLimit',
+    'AssociateDisabled',
+    'DeactivateWithInstances',
+    'ForgetAssociationsOnRestart',
+    'ReportUnknownOperation',
+}
+REQUIRED_SOURCE_SCOPES['AWSLicenseManagerAssociations'] = {
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/licensemanager.go',
+    'internal/aws/catalog/licensemanager_test.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/license-manager.json',
+    'test/e2e/catalog_fixtures/license-manager.json',
+    'test/e2e/license_manager_associations.py',
+    'tools/console/src/license-associations.jsx',
+    'tools/console/src/license-associations.mjs',
+    'tools/console/test/license-associations.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

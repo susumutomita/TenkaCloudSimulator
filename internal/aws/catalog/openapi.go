@@ -93,6 +93,12 @@ func (b *binding) openAPI() map[string]any {
 			// The API reference documents every Global Accelerator error, AccessDeniedException included, as HTTP 400.
 			responses["400"] = map[string]any{"description": "Modeled Global Accelerator exception in __type, including AccessDeniedException; requests outside us-west-2 are refused."}
 		}
+		if b.spec.Model == "license-manager" {
+			// The License Manager API reference gives every client error,
+			// AccessDeniedException included, HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled License Manager exception in __type, including AccessDeniedException for local identity policy refusals, InvalidParameterValueException, LicenseUsageException, FilterLimitExceededException and ResourceLimitExceededException."}
+			responses["500"] = map[string]any{"description": "ServerInternalException when the local license transaction or storage fails."}
+		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}

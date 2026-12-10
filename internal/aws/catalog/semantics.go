@@ -1888,7 +1888,7 @@ func (q *request) list() (map[string]any, error) {
 			identifier, _ := name.(string)
 			var match *row
 			for i := range filtered {
-				if filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
+				if !res.IdentityOnly && filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
 					match = &filtered[i]
 				}
 			}
@@ -2024,6 +2024,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "apprunner" && res.Kind == "autoScalingConfiguration" {
 		q.appRunnerAssociated(doc)
 	}
+	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
+		q.lmDecorate(r.ARN, doc)
+	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
 	if q.b.spec.Model == "resource-groups" && shapeName == "Group" {
@@ -2053,6 +2056,15 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
+		// The official output is the resource shape itself.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		q.lmDecorate(r.ARN, document)
 		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)

@@ -55673,6 +55673,199 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "AWSLicenseManagerAssociations",
+      "model": "formal/AWSLicenseManagerAssociations.tla",
+      "config": "formal/AWSLicenseManagerAssociations.cfg",
+      "bounds": "Three license configurations in two Regions (one vCPU, one with an enforced count of 0 to 2), three instances and one AMI, at most one configuration associated per resource, one removal and one addition per update, four outcomes (allow, explicit deny, implicit deny, storage failure), delete, deactivate, count changes and restart.",
+      "properties": [
+        "TypeOK",
+        "FailedUpdateFrame",
+        "NoOrphanAssociation",
+        "SameRegion",
+        "CountableInstances",
+        "PerResourceQuota",
+        "HardLimitAdmission",
+        "DisabledServesNoInstance",
+        "DurableRestart"
+      ],
+      "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise.",
+      "source_scope": [
+        "internal/aws/catalog/licensemanager.go",
+        "internal/aws/catalog/licensemanager_test.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/license-manager.json",
+        "test/e2e/catalog_fixtures/license-manager.json",
+        "test/e2e/license_manager_associations.py",
+        "tools/console/src/license-associations.jsx",
+        "tools/console/src/license-associations.mjs",
+        "tools/console/test/license-associations.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == outcome = \"allow\" /\\ valid",
+              "new": "ok == outcome # \"implicit\" /\\ outcome # \"storageFailure\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == outcome = \"allow\" /\\ valid",
+              "new": "ok == outcome # \"deny\" /\\ outcome # \"storageFailure\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == outcome = \"allow\" /\\ valid",
+              "new": "ok == outcome # \"deny\" /\\ outcome # \"implicit\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "ok == outcome = \"allow\" /\\ valid",
+              "new": "ok == outcome = \"allow\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateFrame"
+        },
+        {
+          "id": "KeepRemovalOfRefusedUpdate",
+          "edits": [
+            {
+              "old": "assoc' = IF ok THEN next ELSE assoc\n",
+              "new": "assoc' = IF ok THEN next ELSE assoc \\ {<<c,r>> : c \\in rem}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateFrame"
+        },
+        {
+          "id": "DeleteConfigurationInUse",
+          "edits": [
+            {
+              "old": "decision = \"allow\" /\\ c \\in live /\\ ~\\E r \\in Resources : <<c,r>> \\in assoc\n",
+              "new": "decision = \"allow\" /\\ c \\in live\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "AssociateAcrossRegions",
+          "edits": [
+            {
+              "old": "/\\ c \\in live /\\ CfgRegion[c] = g",
+              "new": "/\\ c \\in live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameRegion"
+        },
+        {
+          "id": "CountVcpuInstances",
+          "edits": [
+            {
+              "old": "/\\ (IsInstance(r) => Counting[c] = \"Instance\")",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountableInstances"
+        },
+        {
+          "id": "ExceedPerResourceQuota",
+          "edits": [
+            {
+              "old": "/\\ OnResource(r, next) <= MaxPerResource",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PerResourceQuota"
+        },
+        {
+          "id": "SkipHardLimit",
+          "edits": [
+            {
+              "old": "/\\ \\A c \\in add : (Hard[c] /\\ IsInstance(r)) => Consumed(c, next) <= count",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HardLimitAdmission"
+        },
+        {
+          "id": "AssociateDisabled",
+          "edits": [
+            {
+              "old": "/\\ <<c,r>> \\notin assoc /\\ status[c] = \"AVAILABLE\"",
+              "new": "/\\ <<c,r>> \\notin assoc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisabledServesNoInstance"
+        },
+        {
+          "id": "DeactivateWithInstances",
+          "edits": [
+            {
+              "old": "ok == c \\in live /\\ ~\\E r \\in Resources : <<c,r>> \\in assoc /\\ IsInstance(r)",
+              "new": "ok == c \\in live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisabledServesNoInstance"
+        },
+        {
+          "id": "ForgetAssociationsOnRestart",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<assoc,live,status,count>>\n",
+              "new": "/\\ assoc' = {} /\\ UNCHANGED <<live,status,count>>\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DurableRestart"
+        },
+        {
+          "id": "ReportUnknownOperation",
+          "edits": [
+            {
+              "old": "Restart == /\\ prior' = assoc /\\ op' = \"restart\"",
+              "new": "Restart == /\\ prior' = assoc /\\ op' = \"reboot\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

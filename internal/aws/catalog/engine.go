@@ -340,6 +340,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "license-manager" {
+			if _, err := db.Exec(lmSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -918,6 +923,10 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
+	// The License Manager API reference documents ServerInternalException (HTTP 500) for internal failures.
+	if b.spec.Model == "license-manager" && f.kind == "internal" {
+		code, status = "ServerInternalException", http.StatusInternalServerError
+	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
 	}
@@ -1082,7 +1091,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel:
 		return true
 	}
 	return false
