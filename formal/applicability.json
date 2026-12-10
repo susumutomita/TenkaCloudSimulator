@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "eeeafc28a20d2ac5828368f12f20d2f315998a7f669d299dca6516858259db95",
+      "sha256": "ebd29889204e4cbb6c9b4b99de4a76e1e0ec718b3b7eeb631179ab0a353c196a",
       "disposition": "documentation",
       "reason": "Regenerated service table row for marketplace-catalog.",
       "models": []
     },
     {
       "path": "docs/aws-marketplace-catalog.md",
-      "sha256": "6a518f07b440a653c94e315eb5211480833bd869e3abe1c422f6a3710e75ed96",
+      "sha256": "f6ffe8d75d3b728e71556a9901ebb5139600f0901a47eec2abe8ad2bfe04954e",
       "disposition": "documentation",
       "reason": "Operations, IAM actions, change set lifecycle, errors, limits, sources and what is not served for the Marketplace Catalog API.",
       "models": []
@@ -67,7 +67,7 @@
     },
     {
       "path": "formal/MarketplaceChangeSets.tla",
-      "sha256": "e9f7f873990bebdb98deede83e8b17a97bb3749a434929bf8d71bdf9844f00d5",
+      "sha256": "e7a53b5ebbfd040354b1c8538c8f84bb0f3af1d16fcf647a28fe8ca1b481a14c",
       "disposition": "modeled",
       "reason": "AWS Marketplace Catalog change sets (#217): the finite model of entity locks, the open change set quota, all-or-nothing settlement, cancellation before the due time, settlement at the due time and stable terminal states, with seven mutants that each break one invariant.",
       "models": [
@@ -88,7 +88,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "7729c96ea5f97416d8d5d44c38a24a062c6e975df411ef386f05b3ddabc7fa00",
+      "sha256": "df4460f905eafae90c236ca00db6a066265f3bf65376d8dcae768ddeb10d4c23",
       "disposition": "formal-infrastructure",
       "reason": "Registers MarketplaceChangeSets with its properties, limits, source scope and seven mutants.",
       "models": []
@@ -965,7 +965,7 @@
     },
     {
       "path": "internal/aws/catalog/marketplace_catalog.go",
-      "sha256": "650fc3cfd027042290023a3c35c1f94bca787084dd1522e67a570d0c33f53e3a",
+      "sha256": "988d7404e27c42661b1e9ce62a03bfb2b6210f155ba1cc52ab0a0e7e8b094e7b",
       "disposition": "modeled",
       "reason": "AWS Marketplace Catalog SaaS product drafts and change sets (#217): native handlers, tables, tests, fixtures, the SDK script or the formal model whose entity locks, open change set quota, all-or-nothing settlement, cancellation before the due time and settlement at the due time MarketplaceChangeSets checks; the wire, validation, tags, pagination and authorization are covered by native tests and the SDK fixture.",
       "models": [
@@ -986,7 +986,7 @@
     },
     {
       "path": "internal/aws/catalog/marketplace_catalog_test.go",
-      "sha256": "7d443549f24e46e0fd4a0bb651f5d25eab0ee5ef98e3f490e7d62e15710924b3",
+      "sha256": "8545efe2aa725a1a5ef15a1c07017ccd58b907693fe3c1b96fb73f4c99597335",
       "disposition": "modeled",
       "reason": "AWS Marketplace Catalog SaaS product drafts and change sets (#217): native handlers, tables, tests, fixtures, the SDK script or the formal model whose entity locks, open change set quota, all-or-nothing settlement, cancellation before the due time and settlement at the due time MarketplaceChangeSets checks; the wire, validation, tags, pagination and authorization are covered by native tests and the SDK fixture.",
       "models": [
@@ -1007,7 +1007,7 @@
     },
     {
       "path": "internal/aws/catalog/marketplace_changes.go",
-      "sha256": "f8d0ca996934ca855c0056e9d9d59b99ac9c4dc807b77e3e63777d5ca5f1d880",
+      "sha256": "9dc51b4e231524b763ebe971dca9632ee8b8a1588534954a5becad2709a2b82d",
       "disposition": "modeled",
       "reason": "AWS Marketplace Catalog SaaS product drafts and change sets (#217): native handlers, tables, tests, fixtures, the SDK script or the formal model whose entity locks, open change set quota, all-or-nothing settlement, cancellation before the due time and settlement at the due time MarketplaceChangeSets checks; the wire, validation, tags, pagination and authorization are covered by native tests and the SDK fixture.",
       "models": [
@@ -1028,7 +1028,7 @@
     },
     {
       "path": "internal/aws/catalog/marketplace_entities.go",
-      "sha256": "c979173bec287e8a1e6ac38519279e23037a31855c5e13714379334a75eadaaf",
+      "sha256": "7bbf1a693de5b00b3f2f51147af3355fd741d7fbcc89bedc3041429f52aa623d",
       "disposition": "modeled",
       "reason": "AWS Marketplace Catalog SaaS product drafts and change sets (#217): native handlers, tables, tests, fixtures, the SDK script or the formal model whose entity locks, open change set quota, all-or-nothing settlement, cancellation before the due time and settlement at the due time MarketplaceChangeSets checks; the wire, validation, tags, pagination and authorization are covered by native tests and the SDK fixture.",
       "models": [
@@ -2965,7 +2965,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/marketplace-catalog.json",
-      "sha256": "3dde6ab8c799f95eaac057756d03c1ce175726936d0a269ede5faf79fe6441ba",
+      "sha256": "9cc726bc0f44b852bda237e48c7a57db107c3f4503da8954cf595fbfbfc93509",
       "disposition": "presentation",
       "reason": "Marketplace Catalog console panel, its helpers and test, navigation mapping or regenerated API reference (#217); no runtime state or authorization.",
       "models": []
