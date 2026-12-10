@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"sort"
 	"strings"
@@ -65,13 +66,7 @@ func parseEventPattern(text string) (*eventNode, error) {
 	if len(text) > eventPatternMaxChars {
 		return nil, eventPatternError("the pattern is longer than %d characters.", eventPatternMaxChars)
 	}
-	decoder := json.NewDecoder(strings.NewReader(text))
-	decoder.UseNumber()
-	var raw any
-	if err := decoder.Decode(&raw); err != nil || decoder.More() {
-		return nil, eventPatternError("it is not a single JSON object.")
-	}
-	object, ok := raw.(map[string]any)
+	object, ok := decodeEventObject(text)
 	if !ok {
 		return nil, eventPatternError("it is not a single JSON object.")
 	}
@@ -245,17 +240,29 @@ func parseNumeric(key string, argument any) (eventMatcher, error) {
 
 // parseEventDocument decodes an event for matching, with numbers kept exact.
 func parseEventDocument(text string) (map[string]any, error) {
-	decoder := json.NewDecoder(strings.NewReader(text))
-	decoder.UseNumber()
-	var raw any
-	if err := decoder.Decode(&raw); err != nil || decoder.More() {
-		return nil, fmt.Errorf("the event is not a single JSON object")
-	}
-	object, ok := raw.(map[string]any)
+	object, ok := decodeEventObject(text)
 	if !ok {
 		return nil, fmt.Errorf("the event is not a single JSON object")
 	}
 	return object, nil
+}
+
+// decodeEventObject decodes text that holds exactly one JSON object, with
+// numbers kept exact. Decoder.More does not prove the input has ended (it
+// reports false before a stray "]" or "}"), so a second Decode must reach
+// the end of the input.
+func decodeEventObject(text string) (map[string]any, bool) {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var raw, extra any
+	if err := decoder.Decode(&raw); err != nil {
+		return nil, false
+	}
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return nil, false
+	}
+	object, ok := raw.(map[string]any)
+	return object, ok
 }
 
 func (n *eventNode) matches(event map[string]any) bool {

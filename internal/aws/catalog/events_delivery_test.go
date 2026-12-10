@@ -230,6 +230,44 @@ func TestEventPatternRefusesOperatorsOutsideTheSubset(t *testing.T) {
 	}
 }
 
+// A pattern or a Detail with text after its one JSON value is malformed:
+// Decoder.More stops at a closing bracket, so only reaching the end of the
+// input proves the value is whole.
+func TestEventBridgeRefusesJSONWithTrailingText(t *testing.T) {
+	h, _ := newEventsHarness(t)
+	h.bus("orders")
+	trailing := []string{`{"source":["shop"]}]`, `{"source":["shop"]}}`, `{"source":["shop"]} {"source":["shop"]}`, `{"source":["shop"]}x`}
+	for _, text := range trailing {
+		if _, err := parseEventPattern(text); err == nil {
+			t.Errorf("parseEventPattern accepted %s", text)
+		}
+		expect(t, h.json1("events", "PutRule", map[string]any{"Name": "r", "EventBusName": "orders", "EventPattern": text}), 400, "InvalidEventPatternException")
+	}
+	expect(t, h.json1("events", "DescribeRule", map[string]any{"Name": "r", "EventBusName": "orders"}), 400, "ResourceNotFoundException")
+	// A refused update keeps the stored pattern.
+	h.rule("orders", "r", `{"source":["shop"]}`)
+	expect(t, h.json1("events", "PutRule", map[string]any{"Name": "r", "EventBusName": "orders", "EventPattern": `{"source":["other"]}]`}), 400, "InvalidEventPatternException")
+	if got := h.json1("events", "DescribeRule", map[string]any{"Name": "r", "EventBusName": "orders"}); got.body["EventPattern"] != `{"source":["shop"]}` {
+		t.Fatalf("stored pattern changed: %v", got.body)
+	}
+	expect(t, h.target("orders", "r", map[string]any{"Id": "q", "Arn": evQueue}), 200, "")
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":[],"detail-type":"Order","detail":{}}`
+	expect(t, h.json1("events", "TestEventPattern", map[string]any{"EventPattern": `{"source":["shop"]}`, "Event": event + "]"}), 400, "InvalidEventPatternException")
+	put := h.put(entry("orders", "shop", "Order", `{}]`), entry("orders", "shop", "Order", `{} {}`), entry("orders", "shop", "Order", `{"a":1}}`))
+	expect(t, put, 200, "")
+	if fmt.Sprint(put.body["FailedEntryCount"]) != "3" {
+		t.Fatalf("failed %v", put.body)
+	}
+	for i, item := range put.body["Entries"].([]any) {
+		if got := item.(map[string]any); got["ErrorCode"] != "MalformedDetail" || got["EventId"] != nil {
+			t.Errorf("entry %d: %v", i, got)
+		}
+	}
+	if rows := h.deliveries(); len(rows) != 0 {
+		t.Fatalf("a malformed Detail was routed: %v", rows)
+	}
+}
+
 func TestTestEventPatternAnswersFromTheRealMatcher(t *testing.T) {
 	h, _ := newEventsHarness(t)
 	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":[],"detail-type":"Order","detail":{"n":3}}`
