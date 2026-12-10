@@ -41,7 +41,7 @@ export default function DlmSchedules({region, request}) {
     empty: t('The policy lists no schedule.', 'ポリシーにスケジュールがありません。'),
     unsupported: view?.unsupported,
   };
-  return <Container header={<Header variant="h2" description={t('Next start times computed from the saved policy and the simulator clock. No snapshot is created.', '保存済みポリシーとシミュレーターの時計から計算した次回開始時刻です。スナップショットは作成されません。')}>{t('Schedule evaluation', 'スケジュール評価')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Schedule slots computed from the saved policy and the simulator clock, not run times: an interval run starts within an hour after its slot. No snapshot is created.', '保存済みポリシーとシミュレーターの時計から計算したスケジュールのスロットです（実行時刻ではありません。間隔スケジュールは、スロットから 1 時間以内に開始されます）。スナップショットは作成されません。')}>{t('Schedule evaluation', 'スケジュール評価')}</Header>}>
     <SpaceBetween size="m">
       <FormField label={t('Policy ID', 'ポリシー ID')} constraintText={t('For example policy-0123456789abcdef0', '例: policy-0123456789abcdef0')}>
         <Input value={policy} onChange={e => setPolicy(e.detail.value)} disabled={busy}/>
@@ -57,7 +57,8 @@ export default function DlmSchedules({region, request}) {
         columnDefinitions={[
           {id: 'name', header: t('Schedule', 'スケジュール'), cell: r => r.name || '-', minWidth: 140},
           {id: 'kind', header: t('Type', '種別'), cell: r => r.kind === 'cron' ? 'cron' : t('Interval', '間隔'), minWidth: 100},
-          {id: 'at', header: t('Next start (UTC)', '次回開始 (UTC)'), cell: r => r.at || t('None in the search horizon', '検索範囲内になし'), minWidth: 220},
+          {id: 'window', header: t('Run starts within', '実行開始の猶予'), cell: r => r.window ? t(r.window + ' minutes after the slot', 'スロットから ' + r.window + ' 分以内') : '-', minWidth: 180},
+          {id: 'at', header: t('Next start (UTC)', '次回開始 (UTC)'), cell: r => r.end ? t('No further start time before ', 'これ以降の開始時刻なし (検索上限): ') + r.end : r.at || t('None in the search horizon', '検索範囲内になし'), minWidth: 220},
         ]}/>}
     </SpaceBetween>
   </Container>;

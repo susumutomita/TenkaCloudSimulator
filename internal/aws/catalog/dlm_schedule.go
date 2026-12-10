@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -37,6 +38,7 @@ var dlmIntervals = []int64{1, 2, 3, 4, 6, 8, 12, 24}
 
 var (
 	dlmPolicyID = regexp.MustCompile(`^policy-[0-9a-f]{17}$`)
+	dlmDigits   = regexp.MustCompile(`^[0-9]+$`)
 	dlmClock    = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
 	dlmCronForm = regexp.MustCompile(`^cron\(([^\n]{11,100})\)$`)
 )
@@ -81,6 +83,29 @@ func customLifecyclePolicy(input map[string]any) error {
 	return dlmValidateDetails(details)
 }
 
+// dlmPolicyShape is the policy type and resource type of stored details.
+func dlmPolicyShape(document map[string]any) (string, any) {
+	details, _ := document["PolicyDetails"].(map[string]any)
+	kind, ok := details["PolicyType"].(string)
+	if !ok {
+		kind = "EBS_SNAPSHOT_MANAGEMENT"
+	}
+	return kind, details["ResourceTypes"]
+}
+
+// replacedLifecyclePolicy refuses a change of policy type or resource type:
+// the pinned model documents "You cannot update the policy type or the
+// resource type." PolicyDetails replaces the stored structure, so an omitted
+// PolicyType means the default type.
+func replacedLifecyclePolicy(previous, next map[string]any) error {
+	oldKind, oldTypes := dlmPolicyShape(previous)
+	newKind, newTypes := dlmPolicyShape(next)
+	if oldKind != newKind || !reflect.DeepEqual(oldTypes, newTypes) {
+		return Failure("InvalidRequestException", "You cannot update the policy type or the resource type.")
+	}
+	return nil
+}
+
 // updatedLifecyclePolicy validates PolicyDetails only when the request
 // replaces it.
 func updatedLifecyclePolicy(input map[string]any) error {
@@ -95,8 +120,11 @@ func dlmValidateDetails(raw any) error {
 	if !ok {
 		return dlmRefuse("PolicyDetails must be a structure.")
 	}
-	if err := dlmOnly("PolicyDetails", details, "PolicyType", "ResourceTypes", "ResourceLocations", "TargetTags", "Schedules"); err != nil {
+	if err := dlmOnly("PolicyDetails", details, "PolicyType", "PolicyLanguage", "ResourceTypes", "ResourceLocations", "TargetTags", "Schedules"); err != nil {
 		return err
+	}
+	if language, ok := details["PolicyLanguage"]; ok && language != "STANDARD" {
+		return dlmRefuse("PolicyLanguage %v is not supported: SIMPLIFIED creates a default policy.", language)
 	}
 	if t, ok := details["PolicyType"]; ok && t != "EBS_SNAPSHOT_MANAGEMENT" && t != "IMAGE_MANAGEMENT" {
 		return dlmRefuse("PolicyType %v is not supported: only EBS_SNAPSHOT_MANAGEMENT and IMAGE_MANAGEMENT schedules can be evaluated.", t)
@@ -131,6 +159,9 @@ func dlmValidateSchedule(index int, schedule map[string]any) error {
 		_, unit := rule["IntervalUnit"]
 		if count == (interval || unit) || interval != unit {
 			return dlmRefuse("%s.RetainRule needs either Count or both Interval and IntervalUnit.", where)
+		}
+		if n, _ := dlmInt(rule["Count"]); count && n < 1 {
+			return dlmRefuse("%s.RetainRule.Count must be at least 1: a count of 0 needs an ArchiveRule, which the simulator refuses.", where)
 		}
 	}
 	create, ok := schedule["CreateRule"].(map[string]any)
@@ -216,8 +247,9 @@ var (
 // accepted for months and weekdays. L, W and # are refused.
 func dlmField(text string, low, high int, names []string, nameBase int) ([]int, error) {
 	value := func(s string) (int, error) {
-		if n, err := strconv.Atoi(s); err == nil {
-			return n, nil
+		if dlmDigits.MatchString(s) {
+			n, err := strconv.Atoi(s)
+			return n, err
 		}
 		if i := slices.Index(names, strings.ToUpper(s)); i >= 0 {
 			return i + nameBase, nil
@@ -228,9 +260,10 @@ func dlmField(text string, low, high int, names []string, nameBase int) ([]int, 
 	for _, part := range strings.Split(text, ",") {
 		step := 1
 		body := part
-		if head, tail, ok := strings.Cut(part, "/"); ok {
+		head, tail, stepped := strings.Cut(part, "/")
+		if stepped {
 			n, err := strconv.Atoi(tail)
-			if err != nil || n < 1 {
+			if !dlmDigits.MatchString(tail) || err != nil || n < 1 || n > high-low {
 				return nil, fmt.Errorf("step %q is invalid", tail)
 			}
 			step, body = n, head
@@ -253,7 +286,7 @@ func dlmField(text string, low, high int, names []string, nameBase int) ([]int, 
 				return nil, err
 			}
 			last = first
-			if step > 1 {
+			if stepped {
 				last = high
 			}
 		}
@@ -397,22 +430,31 @@ func (s dlmSchedule) after(now time.Time, count int) []time.Time {
 // DLMScheduleEvaluation is the simulator's own read of one policy. It is not
 // an AWS Data Lifecycle Manager API member.
 type DLMScheduleEvaluation struct {
-	PolicyID    string            `json:"policyId"`
-	PolicyArn   string            `json:"policyArn"`
-	Region      string            `json:"region"`
-	State       string            `json:"state"`
-	EvaluatedAt string            `json:"evaluatedAt"`
-	Executes    bool              `json:"executes"`
-	Unsupported string            `json:"unsupported,omitempty"`
-	Schedules   []DLMScheduleView `json:"schedules"`
+	PolicyID    string `json:"policyId"`
+	PolicyArn   string `json:"policyArn"`
+	Region      string `json:"region"`
+	State       string `json:"state"`
+	EvaluatedAt string `json:"evaluatedAt"`
+	Executes    bool   `json:"executes"`
+	Unsupported string `json:"unsupported,omitempty"`
+	// SearchedUntil is the end of the bounded calendar search. A schedule with
+	// HorizonReached set has fewer start times than requested because none
+	// lies between the last one listed and this time.
+	SearchedUntil string            `json:"searchedUntil"`
+	Schedules     []DLMScheduleView `json:"schedules"`
 }
 
 // DLMScheduleView lists the next start times of one schedule.
 type DLMScheduleView struct {
-	Index       int      `json:"index"`
-	Name        string   `json:"name,omitempty"`
-	Kind        string   `json:"kind"`
-	Occurrences []string `json:"occurrences"`
+	Index int    `json:"index"`
+	Name  string `json:"name,omitempty"`
+	Kind  string `json:"kind"`
+	// WindowMinutes is how long after an interval slot the service may start
+	// the run: the listed times are schedule slots, not run times. It is
+	// absent for cron schedules, whose window is not stated by the model.
+	WindowMinutes  int      `json:"windowMinutes,omitempty"`
+	HorizonReached bool     `json:"horizonReached"`
+	Occurrences    []string `json:"occurrences"`
 }
 
 // DLMScheduleEvaluation evaluates every schedule of an enabled policy against
@@ -444,10 +486,7 @@ func (e *Engine) DLMScheduleEvaluation(ctx context.Context, principal, region, p
 		return DLMScheduleEvaluation{}, err
 	}
 	out := DLMScheduleEvaluation{PolicyID: policyID, PolicyArn: arn, Region: region, State: dlmText(r.Document["State"]),
-		EvaluatedAt: now.Format(time.RFC3339), Schedules: []DLMScheduleView{}}
-	if r.Region != region || r.Kind != "lifecyclePolicy" {
-		return DLMScheduleEvaluation{}, core.Fail("ResourceNotFoundException", "The lifecycle policy does not exist.")
-	}
+		EvaluatedAt: now.Format(time.RFC3339), SearchedUntil: now.AddDate(0, 0, dlmSearchDays).Format(time.RFC3339), Schedules: []DLMScheduleView{}}
 	if err := dlmValidateDetails(r.Document["PolicyDetails"]); err != nil {
 		// A row stored before schedules were validated is reported, not guessed.
 		out.Unsupported = err.Error()
@@ -467,6 +506,10 @@ func (e *Engine) DLMScheduleEvaluation(ctx context.Context, principal, region, p
 		view := DLMScheduleView{Index: i, Name: dlmText(schedule["Name"]), Kind: parsed.kind, Occurrences: []string{}}
 		for _, at := range parsed.after(now, count) {
 			view.Occurrences = append(view.Occurrences, at.Format(time.RFC3339))
+		}
+		view.HorizonReached = len(view.Occurrences) < count
+		if parsed.kind == "interval" {
+			view.WindowMinutes = 60
 		}
 		out.Schedules = append(out.Schedules, view)
 	}

@@ -16,11 +16,14 @@ test('the evaluation path encodes region and policy and bounds the count', () =>
     '/_simulator/v1/dlm/schedules?region=us-east-1&policy=policy-0123456789abcdef0&count=24');
 });
 
-test('every start time is a row and an empty schedule keeps one row', () => {
-  const rows = scheduleRows({schedules: [
-    {index: 0, name: 'daily', kind: 'interval', occurrences: ['2026-11-06T15:00:00Z', '2026-11-06T21:00:00Z']},
-    {index: 1, kind: 'cron', occurrences: []}]});
-  assert.deepEqual(rows.map(r => [r.key, r.at]), [['0:0', '2026-11-06T15:00:00Z'], ['0:1', '2026-11-06T21:00:00Z'], ['1:none', '']]);
+test('every start time is a row, a short list names the search bound and an empty schedule keeps one row', () => {
+  const rows = scheduleRows({searchedUntil: '2031-11-10T12:00:00Z', schedules: [
+    {index: 0, name: 'daily', kind: 'interval', windowMinutes: 60, occurrences: ['2026-11-06T15:00:00Z', '2026-11-06T21:00:00Z']},
+    {index: 1, kind: 'cron', horizonReached: true, occurrences: ['2028-02-29T00:00:00Z']},
+    {index: 2, kind: 'cron', horizonReached: true, occurrences: []}]});
+  assert.deepEqual(rows.map(r => [r.key, r.at, r.end]), [['0:0', '2026-11-06T15:00:00Z', ''], ['0:1', '2026-11-06T21:00:00Z', ''],
+    ['1:0', '2028-02-29T00:00:00Z', ''], ['1:end', '', '2031-11-10T12:00:00Z'], ['2:none', '', '']]);
+  assert.deepEqual(rows.map(r => r.window), [60, 60, 0, 0, 0]);
   assert.deepEqual(scheduleRows(null), []);
 });
 

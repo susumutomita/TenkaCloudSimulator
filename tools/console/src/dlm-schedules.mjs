@@ -16,14 +16,17 @@ export function evaluationPath(region, policy, count) {
     '&policy=' + encodeURIComponent(String(policy).trim()) + '&count=' + clampCount(count);
 }
 
-// One table row per upcoming start time; a schedule with none keeps one row so
-// the reader sees it was evaluated and nothing is due in the search horizon.
+// One table row per upcoming start time. A schedule whose bounded search ended
+// before the requested count gets a final row naming the bound, so a short list
+// is never mistaken for a complete one; a schedule with none keeps one row.
 export function scheduleRows(view) {
   const rows = [];
   for (const schedule of view?.schedules || []) {
+    const base = {name: schedule.name || '', kind: schedule.kind, window: schedule.windowMinutes || 0};
     const times = schedule.occurrences || [];
-    if (!times.length) rows.push({key: schedule.index + ':none', name: schedule.name || '', kind: schedule.kind, at: ''});
-    times.forEach((at, i) => rows.push({key: schedule.index + ':' + i, name: schedule.name || '', kind: schedule.kind, at}));
+    times.forEach((at, i) => rows.push({...base, key: schedule.index + ':' + i, at, end: ''}));
+    if (!times.length) rows.push({...base, key: schedule.index + ':none', at: '', end: ''});
+    else if (schedule.horizonReached) rows.push({...base, key: schedule.index + ':end', at: '', end: view.searchedUntil || ''});
   }
   return rows;
 }

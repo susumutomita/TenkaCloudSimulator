@@ -50435,7 +50435,7 @@
       "id": "DlmScheduleEvaluation",
       "model": "formal/DlmScheduleEvaluation.tla",
       "config": "formal/DlmScheduleEvaluation.cfg",
-      "bounds": "One policy that is refused, stored, enabled, disabled and deleted, a clock of four steps with start times at steps 1 and 3, and a schedule read after any step.",
+      "bounds": "One policy that is refused, stored, enabled, disabled and deleted, a clock of four steps with start times at steps 1 and 3, a schedule read after any step, and one cron step expansion over a three-value field with step 1 or 2.",
       "properties": [
         "TypeOK",
         "StrictlyFuture",
@@ -50443,9 +50443,9 @@
         "CompleteEvaluation",
         "RefusedStoresNothing",
         "DeleteLeavesNothing",
-        "NoSnapshotCreated"
+        "StepExpansion"
       ],
-      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that no snapshot is ever created. It abstracts cron and interval expansion, the HTTP wire, authorization, Regions and SQLite, which native tests, the SDK script and the console unit test exercise.",
+      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
       "source_scope": [
         "internal/aws/catalog/dlm_schedule.go",
         "internal/aws/catalog/services_management.go",
@@ -50521,15 +50521,15 @@
           "expect_invariant": "DeleteLeavesNothing"
         },
         {
-          "id": "RunSnapshotOnTick",
+          "id": "CollapseUnitStep",
           "edits": [
             {
-              "old": "Tick == /\\ now < 3 /\\ now'=now+1\n        /\\ UNCHANGED <<state,rows,before,last,shown,shownState,readAt,snapshots>>",
-              "new": "Tick == /\\ now < 3 /\\ now'=now+1 /\\ snapshots'=IF state=\"enabled\" /\\ (now+1) \\in Occ THEN 1 ELSE snapshots\n        /\\ UNCHANGED <<state,rows,before,last,shown,shownState,readAt>>",
+              "old": "Parse == /\\ \\E n \\in 1..2 : step'=n /\\ expanded'=Expand(n)",
+              "new": "Parse == /\\ \\E n \\in 1..2 : step'=n /\\ expanded'=IF n > 1 THEN Expand(n) ELSE {1}",
               "count": 1
             }
           ],
-          "expect_invariant": "NoSnapshotCreated"
+          "expect_invariant": "StepExpansion"
         }
       ]
     }

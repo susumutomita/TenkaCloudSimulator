@@ -54,7 +54,7 @@ func TestManagementCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"custom policy", customLifecyclePolicy, map[string]any{"PolicyDetails": dlmDetails(dlmInterval6())}, ""},
 		{"policy without schedules", customLifecyclePolicy, map[string]any{"PolicyDetails": map[string]any{}}, "InvalidRequestException"},
 		{"update without details", updatedLifecyclePolicy, map[string]any{}, ""},
-		{"update with bad details", updatedLifecyclePolicy, map[string]any{"PolicyDetails": map[string]any{"Parameters": map[string]any{}}}, "InvalidRequestException"},
+		{"update with bad details", updatedLifecyclePolicy, map[string]any{"PolicyDetails": withParameters(dlmDetails(dlmInterval6()))}, "InvalidRequestException"},
 		{"default policy", customLifecyclePolicy, map[string]any{"DefaultPolicy": "VOLUME"}, "InvalidRequestException"},
 		{"policy without details", customLifecyclePolicy, map[string]any{}, "InvalidRequestException"},
 		{"yaml rules", prometheusRules, map[string]any{"data": []byte("# rules\ngroups:\n  - name: g\n")}, ""},
@@ -179,4 +179,9 @@ func TestLifecyclePoliciesPrometheusGroupsAndPortfolios(t *testing.T) {
 	expect(t, h.json1("servicecatalog", "CreatePortfolio", map[string]any{"DisplayName": "P", "ProviderName": "Team", "IdempotencyToken": "token-2", "AcceptLanguage": "zh"}), 400, "InvalidParametersException")
 	expect(t, h.json1("servicecatalog", "UpdatePortfolio", map[string]any{"Id": detail["Id"], "AddTags": []any{map[string]any{"Key": "k", "Value": "v"}}}), 400, "")
 	expect(t, h.json1("servicecatalog", "DeletePortfolio", map[string]any{"Id": detail["Id"]}), 200, "")
+}
+
+func withParameters(details map[string]any) map[string]any {
+	details["Parameters"] = map[string]any{"NoReboot": true}
+	return details
 }

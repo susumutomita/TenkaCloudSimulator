@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"reflect"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 const dlmRole = "arn:aws:iam::000000000000:role/AWSDataLifecycleManagerDefaultRole"
@@ -52,15 +54,16 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 		return d
 	}
 	cases := map[string]map[string]any{
-		"parameters":        mutate(func(d, _, _ map[string]any) { d["Parameters"] = map[string]any{"ExcludeBootVolume": true} }),
-		"event policy":      mutate(func(d, _, _ map[string]any) { d["PolicyType"] = "EVENT_BASED_POLICY" }),
-		"outpost location":  mutate(func(d, _, _ map[string]any) { d["ResourceLocations"] = []any{"OUTPOST"} }),
-		"policy language":   mutate(func(d, _, _ map[string]any) { d["PolicyLanguage"] = "STANDARD" }),
-		"tags to add":       mutate(func(_, s, _ map[string]any) { s["TagsToAdd"] = []any{map[string]any{"Key": "a", "Value": "b"}} }),
-		"copy tags":         mutate(func(_, s, _ map[string]any) { s["CopyTags"] = true }),
-		"cross region copy": mutate(func(_, s, _ map[string]any) { s["CrossRegionCopyRules"] = []any{} }),
+		"parameters":          mutate(func(d, _, _ map[string]any) { d["Parameters"] = map[string]any{"ExcludeBootVolume": true} }),
+		"event policy":        mutate(func(d, _, _ map[string]any) { d["PolicyType"] = "EVENT_BASED_POLICY" }),
+		"outpost location":    mutate(func(d, _, _ map[string]any) { d["ResourceLocations"] = []any{"OUTPOST"} }),
+		"simplified language": mutate(func(d, _, _ map[string]any) { d["PolicyLanguage"] = "SIMPLIFIED" }),
+		"zero retain count":   mutate(func(_, s, _ map[string]any) { s["RetainRule"] = map[string]any{"Count": 0} }),
+		"tags to add":         mutate(func(_, s, _ map[string]any) { s["TagsToAdd"] = []any{map[string]any{"Key": "a", "Value": "b"}} }),
+		"copy tags":           mutate(func(_, s, _ map[string]any) { s["CopyTags"] = true }),
+		"cross region copy":   mutate(func(_, s, _ map[string]any) { s["CrossRegionCopyRules"] = []any{} }),
 		"fast restore": mutate(func(_, s, _ map[string]any) {
-			s["FastRestoreRule"] = map[string]any{"Count": 1, "IntervalUnit": "DAYS", "Interval": 1}
+			s["FastRestoreRule"] = map[string]any{"AvailabilityZones": []any{"us-east-1a"}, "Count": 1}
 		}),
 		"share rules":      mutate(func(_, s, _ map[string]any) { s["ShareRules"] = []any{} }),
 		"scripts":          mutate(func(_, _, c map[string]any) { c["Scripts"] = []any{} }),
@@ -80,7 +83,7 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 		}),
 		"retain without unit": mutate(func(_, s, _ map[string]any) { s["RetainRule"] = map[string]any{"Interval": 3} }),
 	}
-	for _, expression := range []string{"cron(0/30 * * * ? *)", "cron(0 18 * * * *)", "cron(0 18 ? * MON-FRI#2 *)", "cron(0 18 L * ? *)", "cron(0 18 ? * FRI-MON *)", "cron(0 25 * * ? *)", "cron(0 18 ? * * *"} {
+	for _, expression := range []string{"cron(0/1 12 * * ? *)", "cron(+0 12 * * ? *)", "cron(*/60 12 * * ? *)", "cron(0/30 * * * ? *)", "cron(0 18 * * * *)", "cron(0 18 ? * MON-FRI#2 *)", "cron(0 18 L * ? *)", "cron(0 18 ? * FRI-MON *)", "cron(0 25 * * ? *)", "cron(0 18 ? * * *"} {
 		cases[expression] = mutate(func(_, _, c map[string]any) {
 			c["CronExpression"] = expression
 			delete(c, "Interval")
@@ -88,11 +91,25 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 			delete(c, "Times")
 		})
 	}
+	// Each refusal must come from the simulator's own guard, which names the
+	// member, and not from the generic shape decoder.
+	named := map[string]string{"parameters": "Parameters", "tags to add": "TagsToAdd", "copy tags": "CopyTags",
+		"cross region copy": "CrossRegionCopyRules", "fast restore": "FastRestoreRule", "share rules": "ShareRules", "scripts": "Scripts",
+		"local zone": "Location", "simplified language": "SIMPLIFIED", "zero retain count": "Count must be at least 1", "event policy": "EVENT_BASED_POLICY"}
 	for name, details := range cases {
-		if r := dlmCreate(h, details, "ENABLED"); r.status != 400 || r.code() != "InvalidRequestException" {
+		r := dlmCreate(h, details, "ENABLED")
+		if r.status != 400 || r.code() != "InvalidRequestException" {
 			t.Errorf("%s: want InvalidRequestException, got %d %s", name, r.status, r.raw)
 		}
+		if want := named[name]; want != "" && !strings.Contains(r.raw, want) {
+			t.Errorf("%s: refused by something other than the simulator guard: %s", name, r.raw)
+		}
 	}
+	custom := dlmDetails(dlmInterval6())
+	custom["PolicyLanguage"] = "STANDARD"
+	stored := dlmCreate(h, custom, "ENABLED")
+	expect(t, stored, 200, "")
+	expect(t, h.rest("dlm", "DELETE", "/policies/"+str(stored.body["PolicyId"]), nil), 200, "")
 	if n := dlmPolicyCount(h); n != 0 {
 		t.Fatalf("refused calls stored %d rows", n)
 	}
@@ -118,6 +135,59 @@ func TestDLMUpdateValidatesAndRefusalChangesNothing(t *testing.T) {
 		t.Fatalf("%+v %v", view, err)
 	}
 	expect(t, h.rest("dlm", "PATCH", "/policies/"+id, map[string]any{"State": "DISABLED"}), 200, "")
+}
+
+func TestDLMUpdateCannotChangePolicyTypeOrResourceType(t *testing.T) {
+	h := newHarness(t, dataLifecycleManager)
+	id := str(dlmCreate(h, dlmDetails(dlmInterval6()), "ENABLED").body["PolicyId"])
+	before := h.rest("dlm", "GET", "/policies/"+id, nil).raw
+	image := dlmDetails(dlmInterval6())
+	image["PolicyType"] = "IMAGE_MANAGEMENT"
+	image["ResourceTypes"] = []any{"INSTANCE"}
+	instance := dlmDetails(dlmInterval6())
+	instance["ResourceTypes"] = []any{"INSTANCE"}
+	omitted := dlmDetails(dlmInterval6())
+	delete(omitted, "ResourceTypes")
+	for name, details := range map[string]map[string]any{"both": image, "resource type": instance, "omitted resource type": omitted} {
+		r := h.rest("dlm", "PATCH", "/policies/"+id, map[string]any{"PolicyDetails": details})
+		if r.status != 400 || !strings.Contains(r.raw, "cannot update the policy type or the resource type") {
+			t.Errorf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if after := h.rest("dlm", "GET", "/policies/"+id, nil).raw; after != before {
+		t.Fatalf("a refused update changed the policy:\n%s\n%s", before, after)
+	}
+	same := dlmDetails(map[string]any{"CronExpression": "cron(30 18 ? * MON-FRI *)"})
+	expect(t, h.rest("dlm", "PATCH", "/policies/"+id, map[string]any{"PolicyDetails": same}), 200, "")
+	typed := dlmDetails(dlmInterval6())
+	typed["PolicyType"] = "IMAGE_MANAGEMENT"
+	typed["ResourceTypes"] = []any{"INSTANCE"}
+	imageID := str(dlmCreate(h, typed, "ENABLED").body["PolicyId"])
+	dropped := dlmDetails(dlmInterval6())
+	dropped["ResourceTypes"] = []any{"INSTANCE"}
+	expect(t, h.rest("dlm", "PATCH", "/policies/"+imageID, map[string]any{"PolicyDetails": dropped}), 400, "InvalidRequestException")
+}
+
+func TestDLMCronStepsAndHorizon(t *testing.T) {
+	h := newHarness(t, dataLifecycleManager) // 2026-11-06 12:00 UTC
+	id := str(dlmCreate(h, dlmDetails(map[string]any{"CronExpression": "cron(0 5/1 * * ? *)"}), "ENABLED").body["PolicyId"])
+	view, err := dlmEvaluate(h, "us-east-1", id, 3)
+	if err != nil || times(view.Schedules[0]) != "2026-11-06T13:00:00Z 2026-11-06T14:00:00Z 2026-11-06T15:00:00Z" {
+		t.Fatalf("5/1 must run every hour from 05:00: %+v %v", view, err)
+	}
+	if view.Schedules[0].HorizonReached || view.Schedules[0].WindowMinutes != 0 {
+		t.Fatalf("%+v", view.Schedules[0])
+	}
+	leapID := str(dlmCreate(h, dlmDetails(map[string]any{"CronExpression": "cron(0 0 29 FEB ? *)"}), "ENABLED").body["PolicyId"])
+	view, _ = dlmEvaluate(h, "us-east-1", leapID, 3)
+	if got := view.Schedules[0]; len(got.Occurrences) != 1 || !got.HorizonReached || view.SearchedUntil != "2031-11-10T12:00:00Z" {
+		t.Fatalf("a short list must say the horizon was reached: %+v until %s", got, view.SearchedUntil)
+	}
+	intervalID := str(dlmCreate(h, dlmDetails(dlmInterval6()), "ENABLED").body["PolicyId"])
+	view, _ = dlmEvaluate(h, "us-east-1", intervalID, 2)
+	if got := view.Schedules[0]; got.WindowMinutes != 60 || got.HorizonReached {
+		t.Fatalf("%+v", got)
+	}
 }
 
 func TestDLMEvaluatesIntervalAndCronAgainstTheEngineClock(t *testing.T) {
@@ -245,19 +315,43 @@ func TestDLMDeleteLeavesNothingBehindAndRowsFromBeforeAreReported(t *testing.T) 
 }
 
 func TestDLMEvaluationSurvivesARestart(t *testing.T) {
-	h := newHarness(t, dataLifecycleManager)
-	id := str(dlmCreate(h, dlmDetails(dlmInterval6()), "ENABLED").body["PolicyId"])
-	before, _ := dlmEvaluate(h, "us-east-1", id, 4)
-	restarted, err := New(h.db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{dataLifecycleManager})
-	if err != nil {
-		t.Fatal(err)
+	path := filepath.Join(t.TempDir(), "state.db")
+	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+	open := func() (*Engine, func()) {
+		store, err := core.New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		engine, err := New(store.Database(), Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: (&policy{deny: map[string]bool{}}).authorize, Now: func() time.Time { return now }}, []*Service{dataLifecycleManager})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return engine, func() { _ = store.Close() }
 	}
-	after, err := restarted.DLMScheduleEvaluation(context.Background(), "simulator-admin", "us-east-1", id, 4)
-	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatalf("%+v %+v %v", before, after, err)
+	first, closeFirst := open()
+	body, _ := json.Marshal(map[string]any{"ExecutionRoleArn": dlmRole, "Description": "kept", "State": "ENABLED", "PolicyDetails": dlmDetails(dlmInterval6())})
+	req := httptest.NewRequest("POST", "/policies", bytes.NewReader(body))
+	sign(req, "dlm", "us-east-1")
+	recorder := httptest.NewRecorder()
+	first.ServeHTTP(recorder, req)
+	var created struct{ PolicyId string }
+	if recorder.Code != 200 || json.Unmarshal(recorder.Body.Bytes(), &created) != nil {
+		t.Fatal(recorder.Body.String())
 	}
-	if n := dlmPolicyCount(h); n != 1 {
-		t.Fatal(n)
+	closeFirst()
+	// A new process opens the same file with a later clock: the policy is
+	// still there and the evaluation follows the new clock.
+	now = now.Add(7 * time.Hour)
+	second, closeSecond := open()
+	defer closeSecond()
+	view, err := second.DLMScheduleEvaluation(context.Background(), "simulator-admin", "us-east-1", created.PolicyId, 2)
+	if err != nil || times(view.Schedules[0]) != "2026-11-06T21:00:00Z 2026-11-07T03:00:00Z" {
+		t.Fatalf("%+v %v", view, err)
+	}
+	var rows int
+	if err := second.store.db.QueryRow("SELECT COUNT(*) FROM aws_catalog_resources WHERE service='dlm'").Scan(&rows); err != nil || rows != 1 {
+		t.Fatal(rows, err)
 	}
 }
 

@@ -8427,7 +8427,7 @@ BASE_INVARIANTS['DlmScheduleEvaluation'] = {
     'CompleteEvaluation',
     'RefusedStoresNothing',
     'DeleteLeavesNothing',
-    'NoSnapshotCreated',
+    'StepExpansion',
 }
 REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
     'IncludeOccurrenceAtClock',
@@ -8435,7 +8435,7 @@ REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
     'DropFutureOccurrence',
     'StoreRefusedPolicy',
     'DeleteKeepsRow',
-    'RunSnapshotOnTick',
+    'CollapseUnitStep',
 }
 REQUIRED_SOURCE_SCOPES['DlmScheduleEvaluation'] = {
     'internal/aws/catalog/dlm_schedule.go',

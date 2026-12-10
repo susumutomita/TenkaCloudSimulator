@@ -37623,6 +37623,77 @@
       ],
       "format": "esm"
     },
+    "src/dlm-schedules.mjs": {
+      "bytes": 1747,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/dlm-schedules.jsx": {
+      "bytes": 4704,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/dlm-schedules.mjs",
+          "kind": "import-statement",
+          "original": "./dlm-schedules.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -39154,7 +39225,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 76141,
+      "bytes": 76282,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39210,6 +39281,11 @@
           "path": "src/dsql-cluster.mjs",
           "kind": "import-statement",
           "original": "./dsql-cluster.mjs"
+        },
+        {
+          "path": "src/dlm-schedules.jsx",
+          "kind": "import-statement",
+          "original": "./dlm-schedules.jsx"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -41677,13 +41753,13 @@
           "bytesInOutput": 1338
         },
         "node_modules/@cloudscape-design/components/box/index.js": {
-          "bytesInOutput": 123
+          "bytesInOutput": 125
         },
         "node_modules/@cloudscape-design/components/box/internal-do-not-use-core.js": {
-          "bytesInOutput": 314
+          "bytesInOutput": 316
         },
         "node_modules/@cloudscape-design/components/box/internal.js": {
-          "bytesInOutput": 1117
+          "bytesInOutput": 1122
         },
         "node_modules/@cloudscape-design/components/box/styles.scoped.css": {
           "bytesInOutput": 0
@@ -44491,7 +44567,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 53003
+          "bytesInOutput": 53077
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44522,6 +44598,12 @@
         },
         "src/dsql-cluster.mjs": {
           "bytesInOutput": 2407
+        },
+        "src/dlm-schedules.jsx": {
+          "bytesInOutput": 3920
+        },
+        "src/dlm-schedules.mjs": {
+          "bytesInOutput": 812
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12272
@@ -44749,7 +44831,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3480329
+      "bytes": 3485144
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

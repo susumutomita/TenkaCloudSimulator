@@ -63,7 +63,7 @@ def main():
 
             now = datetime.now(timezone.utc)
             view = evaluate(team, policy)
-            assert view['executes'] is False and view['state'] == 'ENABLED'
+            assert view['executes'] is False and view['state'] == 'ENABLED' and view['schedules'][0]['windowMinutes'] == 60 and not view['schedules'][0]['horizonReached']
             first = [datetime.fromisoformat(t.replace('Z', '+00:00')) for t in view['schedules'][0]['occurrences']]
             assert len(first) == 3 and first[0] > now - timedelta(seconds=5) and first[0] <= now + timedelta(hours=24, seconds=5), first
             assert all(t.strftime('%H:%M') == clock for t in first) and first[1] - first[0] == timedelta(days=1)
