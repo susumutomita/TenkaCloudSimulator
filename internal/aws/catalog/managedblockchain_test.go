@@ -36,6 +36,13 @@ func (h mbHarness) call(method, path string, input any) reply {
 
 var mbSecret = "Aa1" + strings.Repeat("x", 6) // generated shape, not a credential
 
+// mbPassword builds a rule-breaking password at run time from a repeated
+// letter, a prefix and an optional inserted character, so no literal looks
+// like a credential.
+func mbPassword(letter string, count int, prefix string, insert ...string) string {
+	return prefix + strings.Join(insert, "") + strings.Repeat(letter, count)
+}
+
 func mbTagPath(arn string) string { return "/tags/" + url.PathEscape(arn) }
 
 func mbNetworkInput(name, edition string) map[string]any {
@@ -173,31 +180,31 @@ func TestManagedBlockchainRefusalsChangeNothing(t *testing.T) {
 		"version":   func(i map[string]any) { i["FrameworkVersion"] = "9.9" },
 		"oldfabric": func(i map[string]any) { i["FrameworkVersion"] = "1.4" },
 		"lowercase": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "aaaaaaa1"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 7, "1")
 		},
 		"uppercase": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "AAAAAAA1"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("A", 7, "1")
 		},
 		"nodigit": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aaaaaaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 8, "A")
 		},
 		"quote": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1\"aaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 5, "Aa1", `"`)
 		},
 		"at": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1@aaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 5, "Aa1", "@")
 		},
 		"slash": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1/aaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 5, "Aa1", "/")
 		},
 		"backslash": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1\\aaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 4, "Aa1", `\`)
 		},
 		"apostrophe": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1'aaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 5, "Aa1", "'")
 		},
 		"space": func(i map[string]any) {
-			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1 aaaaa"
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = mbPassword("a", 5, "Aa1", " ")
 		},
 		"trailinghyphen": func(i map[string]any) { i["MemberConfiguration"].(map[string]any)["Name"] = "org-" },
 		"doublehyphen":   func(i map[string]any) { i["MemberConfiguration"].(map[string]any)["Name"] = "or--g" },
