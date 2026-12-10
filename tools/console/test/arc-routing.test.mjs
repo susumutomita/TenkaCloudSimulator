@@ -28,6 +28,21 @@ test('an update names a routing control, a state and only the overrides given', 
   assert.throws(() => arcUpdateInput(control, 'on', ''), /On or Off/);
 });
 
+test('ARNs accept the 1 to 64 letter and digit identifiers the server accepts', () => {
+  const base = 'arn:aws:route53-recovery-control::000000000000:controlpanel/';
+  const short = base + 'P1/routingcontrol/Z';
+  const long = base + 'A'.repeat(64) + '/routingcontrol/' + 'Zz9'.repeat(21) + 'q';
+  assert.deepEqual(arcUpdateInput(short, 'On', ''), {RoutingControlArn: short, RoutingControlState: 'On'});
+  assert.deepEqual(arcUpdateInput(long, 'Off', ''), {RoutingControlArn: long, RoutingControlState: 'Off'});
+  assert.deepEqual(arcOverrides(base + 'P1/safetyrule/Rule7'), [base + 'P1/safetyrule/Rule7']);
+  assert.deepEqual(arcRows({RoutingControls: [{RoutingControlArn: short, RoutingControlState: 'Off'}]}).map(r => r.arn), [short]);
+  assert.throws(() => arcUpdateInput(base + 'A'.repeat(65) + '/routingcontrol/Z', 'On', ''), /routing control ARN/);
+  assert.throws(() => arcUpdateInput(base + 'P1/routingcontrol/' + 'Z'.repeat(65), 'On', ''), /routing control ARN/);
+  assert.throws(() => arcUpdateInput(base + 'P-1/routingcontrol/Z', 'On', ''), /routing control ARN/);
+  assert.throws(() => arcOverrides(base + 'P1/safetyrule/rule_7'), /Not a safety rule ARN/);
+  assert.throws(() => arcOverrides(base + '/safetyrule/R'), /Not a safety rule ARN/);
+});
+
 test('rows are checked before they are shown', () => {
   assert.deepEqual(arcRows({RoutingControls: [{RoutingControlArn: control, RoutingControlName: 'east', RoutingControlState: 'On', ControlPanelName: 'app'}]}),
     [{arn: control, name: 'east', state: 'On', panel: 'app'}]);

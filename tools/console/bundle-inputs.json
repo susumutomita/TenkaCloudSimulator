@@ -37472,7 +37472,7 @@
       "format": "esm"
     },
     "src/arc-routing.mjs": {
-      "bytes": 3442,
+      "bytes": 3624,
       "imports": [],
       "format": "esm"
     },
@@ -44804,7 +44804,7 @@
           "bytesInOutput": 3845
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1890
+          "bytesInOutput": 1910
         },
         "src/xray-traces.jsx": {
           "bytesInOutput": 6080
@@ -45062,7 +45062,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3504276
+      "bytes": 3504296
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
