@@ -849,7 +849,7 @@
  {
   "model": "mq",
   "official": 24,
-  "operations": 7,
+  "operations": 21,
   "protocol": "rest-json",
   "title": "Amazon MQ"
  },
@@ -912,7 +912,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 11,
+  "operations": 16,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },

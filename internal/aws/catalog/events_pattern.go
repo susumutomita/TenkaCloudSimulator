@@ -268,7 +268,7 @@ func (n *eventNode) matches(event map[string]any) bool {
 		child := n.object[key]
 		value, present := event[key]
 		if child.object != nil {
-			if !child.matchesValue(value, present) {
+			if !child.matchesValue(value) {
 				return false
 			}
 			continue
@@ -280,24 +280,37 @@ func (n *eventNode) matches(event map[string]any) bool {
 	return true
 }
 
-func (n *eventNode) matchesValue(value any, present bool) bool {
+// matchesValue matches a nested pattern against the event value of its field.
+func (n *eventNode) matchesValue(value any) bool {
+	// Ruler crushes arrays out at any depth: each object, also one inside a
+	// nested array, is matched on its own as the field's value.
+	objects := eventObjects(value)
+	for _, object := range objects {
+		if n.matches(object) {
+			return true
+		}
+	}
+	// A missing field, a scalar and an array holding no object have no field
+	// below them, so the nested pattern is matched against no fields: only
+	// exists:false leaves can hold, as Ruler's flattened keys show (an event
+	// with "status":"PAID" has no status.x key).
+	return len(objects) == 0 && n.matches(map[string]any{})
+}
+
+// eventObjects crushes the arrays of an event field out, at any depth, as
+// Ruler does, and returns the objects the field holds.
+func eventObjects(value any) []map[string]any {
 	switch v := value.(type) {
 	case map[string]any:
-		return n.matches(v)
+		return []map[string]any{v}
 	case []any:
-		// Ruler crushes arrays out at any depth: an object element, or one in
-		// a nested array, matches on its own.
+		var objects []map[string]any
 		for _, item := range v {
-			if n.matchesValue(item, true) {
-				return true
-			}
+			objects = append(objects, eventObjects(item)...)
 		}
-		return false
+		return objects
 	}
-	if !present {
-		return n.matches(map[string]any{})
-	}
-	return false
+	return nil
 }
 
 // eventLeaves crushes the arrays of an event field out, at any depth, as

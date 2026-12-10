@@ -1852,13 +1852,27 @@
     "UpdateWave"
   ],
   "mq": [
+    "CreateBroker",
     "CreateConfiguration",
     "CreateTags",
+    "CreateUser",
+    "DeleteBroker",
     "DeleteConfiguration",
     "DeleteTags",
+    "DeleteUser",
+    "DescribeBroker",
     "DescribeConfiguration",
+    "DescribeConfigurationRevision",
+    "DescribeUser",
+    "ListBrokers",
+    "ListConfigurationRevisions",
     "ListConfigurations",
-    "ListTags"
+    "ListTags",
+    "ListUsers",
+    "RebootBroker",
+    "UpdateBroker",
+    "UpdateConfiguration",
+    "UpdateUser"
   ],
   "mwaa": [
     "CreateEnvironment",
@@ -1996,11 +2010,16 @@
     "DeleteSite",
     "GetOutpost",
     "GetSite",
+    "GetSiteAddress",
+    "ListOutposts",
+    "ListSites",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
     "UpdateOutpost",
-    "UpdateSite"
+    "UpdateSite",
+    "UpdateSiteAddress",
+    "UpdateSiteRackPhysicalProperties"
   ],
   "payment-cryptography": [
     "CreateAlias",

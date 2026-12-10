@@ -27,6 +27,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 import tempfile
 import time
@@ -206,6 +207,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'application-autoscaling':
                     from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
                     saved['future_schedule'] = future_schedule()
+                if model == 'mq':
+                    # Credentials are generated for each run, never kept in the repository.
+                    saved.update(password=secrets.token_urlsafe(16), password2=secrets.token_urlsafe(16))
                 if model == 'xray':
                     from xray_traces import fixture_values
                     saved.update(fixture_values())

@@ -20,7 +20,7 @@ PutRule, CreateArchive, UpdateArchive and TestEventPattern accept this subset of
 
 | Form | Meaning |
 | --- | --- |
-| nested object | The same object in the event. An event array of objects matches when any element does, including objects inside nested arrays. |
+| nested object | The same object in the event. An event array of objects matches when any element does, including objects inside nested arrays. A scalar, null or an array that holds no object has no field below it, so only the `exists: false` leaves of the nested pattern match there (an event with `"status": "PAID"` has no `status.x` field); beside an object in the same array, a scalar adds no field. |
 | `[a, b]` | Alternatives (OR). All fields of a pattern must match (AND). An event array matches when any element matches; nested arrays are flattened at any depth, so `["x"]` matches `[["x"]]`. |
 | `"x"`, `1`, `true`, `null`, `""` | Exact value. Strings are case sensitive. Numbers compare as binary64 (`150` matches `150.0`). `null` does not match `""`. |
 | `{"prefix": "x"}`, `{"suffix": "x"}` | String prefix or suffix. |

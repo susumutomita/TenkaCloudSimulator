@@ -52370,6 +52370,431 @@
           "expect_invariant": "RefusedFrame"
         }
       ]
+    },
+    {
+      "id": "OutpostsSiteInventory",
+      "model": "formal/OutpostsSiteInventory.tla",
+      "config": "formal/OutpostsSiteInventory.cfg",
+      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
+      "properties": [
+        "TypeOK",
+        "OutpostNeedsSite",
+        "FailedWriteFrame",
+        "ReadMatchesStored",
+        "PagesCoverOnce",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
+      "source_scope": [
+        "internal/aws/catalog/outposts_sites.go",
+        "internal/aws/catalog/outposts_sites_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/review_test.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/outposts.json",
+        "test/e2e/catalog_fixtures/outposts.json",
+        "test/e2e/outposts_inventory.py",
+        "tools/console/src/outposts-sites.jsx",
+        "tools/console/src/outposts-sites.mjs",
+        "tools/console/test/outposts-sites.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/query_test.go",
+        "internal/aws/catalog/securityir.go",
+        "tools/console/tests/outposts-list.test.mjs",
+        "tools/console/tests/fixtures/catalog-descriptors.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteSiteWithOutpost",
+          "edits": [
+            {
+              "old": "k=\"deleteSite\" -> s.site=\"present\" /\\ s.outpost=\"none\"",
+              "new": "k=\"deleteSite\" -> s.site=\"present\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutpostNeedsSite"
+        },
+        {
+          "id": "CreateOutpostWithoutSite",
+          "edits": [
+            {
+              "old": "k=\"createOutpost\" -> s.site=\"present\" /\\ s.outpost=\"none\"",
+              "new": "k=\"createOutpost\" -> s.outpost=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutpostNeedsSite"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\",
+              "new": "ok == auth # \"none\" /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\",
+              "new": "ok == auth # \"deny\" /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "/\\ valid /\\ durable /\\ guard",
+              "new": "/\\ TRUE /\\ durable /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "/\\ valid /\\ durable /\\ guard",
+              "new": "/\\ valid /\\ TRUE /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportStaleCity",
+          "edits": [
+            {
+              "old": "shown'=st[rg].city",
+              "new": "shown'=prior[rg].city",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadMatchesStored"
+        },
+        {
+          "id": "SkipOnNextPage",
+          "edits": [
+            {
+              "old": "after'=after + limit",
+              "new": "after'=after + limit + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PagesCoverOnce"
+        },
+        {
+          "id": "RepeatPage",
+          "edits": [
+            {
+              "old": "after'=after + limit",
+              "new": "after'=after",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PagesCoverOnce"
+        },
+        {
+          "id": "WriteBothRegions",
+          "edits": [
+            {
+              "old": "[st EXCEPT ![r]=next]",
+              "new": "[r2 \\in Regions |-> next]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
+    },
+    {
+      "id": "MQBrokerLifecycle",
+      "model": "formal/MQBrokerLifecycle.tla",
+      "config": "formal/MQBrokerLifecycle.cfg",
+      "bounds": "One broker name, a clock of seven ticks with a three-state transition delay of two, create, update, reboot, delete, configuration deletion and read, with a configuration the broker references.",
+      "properties": [
+        "TypeOK",
+        "WriteOnlyWhenRunning",
+        "RefusedWriteFrame",
+        "PendingAppliedAtReboot",
+        "NameReuseAfterDeletion",
+        "ReadMatchesClock",
+        "ConfigurationInUse"
+      ],
+      "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide.",
+      "source_scope": [
+        "internal/aws/catalog/mq.go",
+        "internal/aws/catalog/mq_broker.go",
+        "internal/aws/catalog/mq_config.go",
+        "internal/aws/catalog/mq_user.go",
+        "internal/aws/catalog/mq_test.go",
+        "internal/aws/catalog/mq_faults_test.go",
+        "internal/aws/catalog/mq_review_test.go",
+        "internal/aws/catalog/models/mq.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/mq.json",
+        "test/e2e/mq_broker.py",
+        "tools/console/src/mq-brokers.jsx",
+        "tools/console/src/mq-brokers.mjs",
+        "tools/console/test/mq-brokers.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/MQBrokerLifecycle.tla",
+        "formal/MQBrokerLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "EscapeClockBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < Last",
+              "new": "Tick == /\\ clock < Last + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AcceptWriteWhileTransitioning",
+          "edits": [
+            {
+              "old": "accepted == Reported=\"RUNNING\"",
+              "new": "accepted == Reported # \"GONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WriteOnlyWhenRunning"
+        },
+        {
+          "id": "RecordPendingOnRefusedWrite",
+          "edits": [
+            {
+              "old": "THEN TRUE ELSE IF accepted /\\ k=\"reboot\" THEN FALSE ELSE pend",
+              "new": "THEN TRUE ELSE IF accepted /\\ k=\"reboot\" THEN FALSE ELSE IF k=\"update\" THEN TRUE ELSE pend",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ApplyUpdateBeforeReboot",
+          "edits": [
+            {
+              "old": "ver'=IF accepted /\\ k=\"reboot\" /\\ pend THEN \"v2\" ELSE ver",
+              "new": "ver'=IF accepted /\\ (k=\"update\" \\/ (k=\"reboot\" /\\ pend)) THEN \"v2\" ELSE ver",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingAppliedAtReboot"
+        },
+        {
+          "id": "DropPendingAtReboot",
+          "edits": [
+            {
+              "old": "THEN \"v2\" ELSE ver\n",
+              "new": "THEN ver ELSE ver\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingAppliedAtReboot"
+        },
+        {
+          "id": "FreeNameWhileDeleting",
+          "edits": [
+            {
+              "old": "Create == /\\ Reported=\"GONE\" /\\ cfg",
+              "new": "Create == /\\ (Reported=\"GONE\" \\/ phase=\"deleting\") /\\ cfg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameReuseAfterDeletion"
+        },
+        {
+          "id": "ReadStoredPhase",
+          "edits": [
+            {
+              "old": "seen'=Reported /\\ ok'=TRUE",
+              "new": "seen'=(CASE phase=\"creating\" -> \"CREATING\" [] phase=\"rebooting\" -> \"REBOOTING\" [] phase=\"deleting\" -> \"DELETING\" [] phase=\"none\" -> \"GONE\" [] OTHER -> \"RUNNING\") /\\ ok'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadMatchesClock"
+        },
+        {
+          "id": "DeleteConfigurationInUse",
+          "edits": [
+            {
+              "old": "/\\ cfg /\\ ~inUse /\\ cfg'=FALSE",
+              "new": "/\\ cfg /\\ cfg'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigurationInUse"
+        }
+      ]
+    },
+    {
+      "id": "MWAAEnvironmentRules",
+      "model": "formal/MWAAEnvironmentRules.tla",
+      "config": "formal/MWAAEnvironmentRules.cfg",
+      "bounds": "Two Regions, two environment names, a limit of one environment per Region, a worker range that is ordered or inverted, scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), create, update and delete each with an authorization and a storage outcome, a time step that changes nothing, and a reopen step.",
+      "properties": [
+        "TypeOK",
+        "CapacityOrdered",
+        "ClassSchedulers",
+        "FailedWriteFrame",
+        "RegionIsolation",
+        "RegionLimit",
+        "StatusStaysCreating",
+        "DeleteRemoves",
+        "VersionFamilyStable"
+      ],
+      "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
+      "source_scope": [
+        "internal/aws/catalog/mwaa.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/semantics.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreCapacityOrder",
+          "edits": [
+            {
+              "old": "/\\ Valid(ord,cls,sch)",
+              "new": "/\\ (cls=\"micro\" => sch=1)",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "CapacityOrdered"
+        },
+        {
+          "id": "AcceptTwoSchedulersOnMicro",
+          "edits": [
+            {
+              "old": "Valid(ord,cls,sch) == ord /\\ (cls=\"micro\" => sch=1)",
+              "new": "Valid(ord,cls,sch) == ord",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClassSchedulers"
+        },
+        {
+          "id": "CommitDeniedWrite",
+          "edits": [
+            {
+              "old": "okDelete == allowed /\\ durable /\\ exists",
+              "new": "okDelete == durable /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okUpdate == allowed /\\ durable /\\ exists",
+              "new": "okUpdate == allowed /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplaceExistingName",
+          "edits": [
+            {
+              "old": "okCreate == allowed /\\ durable /\\ ~exists /\\",
+              "new": "okCreate == allowed /\\ durable /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "WriteOtherRegion",
+          "edits": [
+            {
+              "old": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged]",
+              "new": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged, ![Other(r)][n]=merged]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "ExceedRegionLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live(env,r) \\ {n}) < Limit",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RegionLimit"
+        },
+        {
+          "id": "AdvanceStatusWithTime",
+          "edits": [
+            {
+              "old": "/\\ env'=env\n",
+              "new": "/\\ env'=[r \\in Regions |-> [n \\in Names |-> IF ~env[r][n].on THEN Absent ELSE [env[r][n] EXCEPT !.status=\"AVAILABLE\"]]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusStaysCreating"
+        },
+        {
+          "id": "DeleteKeepsRow",
+          "edits": [
+            {
+              "old": "[] OTHER -> [env EXCEPT ![r][n]=Absent]",
+              "new": "[] OTHER -> env",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemoves"
+        },
+        {
+          "id": "AllowMajorVersionChange",
+          "edits": [
+            {
+              "old": "okUpdate == allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "okUpdate == allowed /\\ durable /\\ exists /\\ Valid(",
+              "count": 1
+            },
+            {
+              "old": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ fam = env[r][n].fam /\\ Valid(",
+              "new": "[] k=\"update\" -> allowed /\\ durable /\\ exists /\\ Valid(",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionFamilyStable"
+        }
+      ]
     }
   ]
 }

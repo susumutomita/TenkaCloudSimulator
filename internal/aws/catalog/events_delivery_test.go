@@ -163,6 +163,20 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 		{`{"absent":{"deeper":[{"exists":false}]}}`, true},
 		{`{"absent":{"deeper":["x"]}}`, false},
 		{`{"detail":{"status":{"x":["y"]}}}`, false},
+		// A scalar, null or an array holding no object has no field below it:
+		// the event has no detail.status.x key, so exists:false holds there, as
+		// it does when detail.status is missing, and exists:true does not.
+		{`{"detail":{"status":{"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"status":{"x":[{"exists":true}]}}}`, false},
+		{`{"detail":{"status":{"x":{"y":[{"exists":false}]}}}}`, true},
+		{`{"detail":{"note":{"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"tags":{"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"tags":{"x":[{"exists":true}]}}}`, false},
+		{`{"detail":{"tags":{"x":["y"]}}}`, false},
+		{`{"detail":{"grid":{"x":[{"exists":false}]}}}`, true},
+		// Beside an object, a scalar element adds no field: mixed.a exists.
+		{`{"detail":{"mixed":{"a":[{"exists":false}]}}}`, false},
+		{`{"detail":{"mixed":{"b":[{"exists":false}]}}}`, true},
 		{`{"detail":{"items":{"sku":["b"],"qty":[{"numeric":[">",5]}]}}}`, true},
 		{`{"detail":{"items":{"sku":["a"],"qty":[{"numeric":[">",5]}]}}}`, false},
 		{`{"detail":{"file":[{"suffix":".png"}]}}`, false},

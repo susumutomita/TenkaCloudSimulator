@@ -1,23 +1,381 @@
 {
  "client": "mq",
+ "denied": "ForbiddenException",
+ "denied_status": 403,
  "steps": [
-  {"op": "create_configuration", "args": {"Name": "fixture-config", "EngineType": "ACTIVEMQ", "EngineVersion": "5.18", "Tags": {"team": "a"}}, "save": {"config": "Id", "arn": "Arn"}, "expect": {"AuthenticationStrategy": "SIMPLE", "LatestRevision.Revision": 1}},
-  {"op": "describe_configuration", "args": {"ConfigurationId": "${config}"}, "expect": {"Arn": "${arn}", "EngineType": "ACTIVEMQ", "EngineVersion": "5.18", "Tags": {"team": "a"}}},
-  {"op": "list_configurations", "args": {}, "expect": {"Configurations#count": 1, "Configurations[0].Id": "${config}"}},
-  {"op": "create_tags", "args": {"ResourceArn": "${arn}", "Tags": {"stage": "dev"}}},
-  {"op": "delete_tags", "args": {"ResourceArn": "${arn}", "TagKeys": ["stage"]}},
-  {"op": "list_tags", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags": {"team": "a"}}},
-  {"op": "list_brokers", "args": {}, "error": "UnknownOperationException", "status": 501},
-  {"op": "describe_configuration", "args": {"ConfigurationId": "c-00000000000000000000000000000000"}, "error": "NotFoundException"}
+  {
+   "op": "create_configuration",
+   "args": {
+    "Name": "fixture-config",
+    "EngineType": "ACTIVEMQ",
+    "EngineVersion": "5.17.6",
+    "Tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "config": "Id",
+    "config_arn": "Arn"
+   },
+   "expect": {
+    "AuthenticationStrategy": "SIMPLE",
+    "LatestRevision.Revision": 1
+   }
+  },
+  {
+   "op": "describe_configuration",
+   "args": {
+    "ConfigurationId": "${config}"
+   },
+   "expect": {
+    "Arn": "${config_arn}",
+    "EngineType": "ACTIVEMQ",
+    "EngineVersion": "5.17.6",
+    "Tags": {
+     "team": "a"
+    }
+   }
+  },
+  {
+   "op": "update_configuration",
+   "args": {
+    "ConfigurationId": "${config}",
+    "Data": "PGJyb2tlciB4bWxucz0iaHR0cDovL2FjdGl2ZW1xLmFwYWNoZS5vcmcvc2NoZW1hL2NvcmUiPjxkZXN0aW5hdGlvblBvbGljeS8+PC9icm9rZXI+",
+    "Description": "second revision"
+   },
+   "expect": {
+    "LatestRevision.Revision": 2
+   }
+  },
+  {
+   "op": "describe_configuration_revision",
+   "args": {
+    "ConfigurationId": "${config}",
+    "ConfigurationRevision": "2"
+   },
+   "expect": {
+    "Data": "PGJyb2tlciB4bWxucz0iaHR0cDovL2FjdGl2ZW1xLmFwYWNoZS5vcmcvc2NoZW1hL2NvcmUiPjxkZXN0aW5hdGlvblBvbGljeS8+PC9icm9rZXI+",
+    "Description": "second revision"
+   }
+  },
+  {
+   "op": "describe_configuration_revision",
+   "args": {
+    "ConfigurationId": "${config}",
+    "ConfigurationRevision": "1"
+   },
+   "error": "BadRequestException",
+   "status": 400
+  },
+  {
+   "op": "list_configuration_revisions",
+   "args": {
+    "ConfigurationId": "${config}"
+   },
+   "expect": {
+    "Revisions#count": 2
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {},
+   "expect": {
+    "Configurations#count": 1,
+    "Configurations[0].Id": "${config}"
+   }
+  },
+  {
+   "op": "create_broker",
+   "args": {
+    "BrokerName": "fixture-broker",
+    "EngineType": "ACTIVEMQ",
+    "EngineVersion": "5.17.6",
+    "HostInstanceType": "mq.t3.micro",
+    "DeploymentMode": "SINGLE_INSTANCE",
+    "PubliclyAccessible": false,
+    "SubnetIds": [
+     "subnet-0123456789abcdef0"
+    ],
+    "Configuration": {
+     "Id": "${config}",
+     "Revision": 2
+    },
+    "Users": [
+     {
+      "Username": "admin1",
+      "Password": "${password}",
+      "ConsoleAccess": true
+     }
+    ],
+    "Tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "broker": "BrokerId",
+    "broker_arn": "BrokerArn"
+   }
+  },
+  {
+   "op": "create_broker",
+   "args": {
+    "BrokerName": "fixture-broker",
+    "EngineType": "ACTIVEMQ",
+    "EngineVersion": "5.17.6",
+    "HostInstanceType": "mq.t3.micro",
+    "DeploymentMode": "SINGLE_INSTANCE",
+    "PubliclyAccessible": false,
+    "SubnetIds": [
+     "subnet-0123456789abcdef0"
+    ]
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "update_broker",
+   "args": {
+    "BrokerId": "${broker}",
+    "AutoMinorVersionUpgrade": true
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "describe_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "until": {
+    "BrokerState": "RUNNING"
+   },
+   "expect": {
+    "BrokerName": "fixture-broker",
+    "Configurations.Current.Revision": 2,
+    "Users#count": 1,
+    "Tags": {
+     "team": "a"
+    }
+   }
+  },
+  {
+   "op": "create_user",
+   "args": {
+    "BrokerId": "${broker}",
+    "Username": "worker1",
+    "Password": "${password2}",
+    "Groups": [
+     "workers"
+    ]
+   }
+  },
+  {
+   "op": "describe_user",
+   "args": {
+    "BrokerId": "${broker}",
+    "Username": "worker1"
+   },
+   "expect": {
+    "Groups": [
+     "workers"
+    ],
+    "ConsoleAccess": false
+   }
+  },
+  {
+   "op": "update_user",
+   "args": {
+    "BrokerId": "${broker}",
+    "Username": "worker1",
+    "ConsoleAccess": true
+   }
+  },
+  {
+   "op": "list_users",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "expect": {
+    "Users#count": 2
+   }
+  },
+  {
+   "op": "delete_user",
+   "args": {
+    "BrokerId": "${broker}",
+    "Username": "worker1"
+   }
+  },
+  {
+   "op": "update_broker",
+   "args": {
+    "BrokerId": "${broker}",
+    "EngineVersion": "5.17.7"
+   },
+   "expect": {
+    "EngineVersion": "5.17.7"
+   }
+  },
+  {
+   "op": "describe_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "expect": {
+    "EngineVersion": "5.17.6",
+    "PendingEngineVersion": "5.17.7"
+   }
+  },
+  {
+   "op": "reboot_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   }
+  },
+  {
+   "op": "describe_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "until": {
+    "BrokerState": "RUNNING"
+   },
+   "expect": {
+    "EngineVersion": "5.17.7"
+   }
+  },
+  {
+   "op": "create_tags",
+   "args": {
+    "ResourceArn": "${broker_arn}",
+    "Tags": {
+     "stage": "dev"
+    }
+   }
+  },
+  {
+   "op": "list_tags",
+   "args": {
+    "ResourceArn": "${broker_arn}"
+   },
+   "expect": {
+    "Tags": {
+     "team": "a",
+     "stage": "dev"
+    }
+   }
+  },
+  {
+   "op": "delete_tags",
+   "args": {
+    "ResourceArn": "${broker_arn}",
+    "TagKeys": [
+     "stage"
+    ]
+   }
+  },
+  {
+   "op": "list_brokers",
+   "args": {},
+   "expect": {
+    "BrokerSummaries#count": 1,
+    "BrokerSummaries[0].BrokerId": "${broker}"
+   }
+  },
+  {
+   "op": "delete_configuration",
+   "args": {
+    "ConfigurationId": "${config}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "describe_broker_engine_types",
+   "args": {},
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "describe_broker",
+   "args": {
+    "BrokerId": "b-00000000-0000-4000-8000-000000000000"
+   },
+   "error": "NotFoundException",
+   "status": 404
+  }
  ],
  "isolation": [
-  {"op": "list_configurations", "args": {}, "expect": {"Configurations#count": 0}}
+  {
+   "op": "list_brokers",
+   "args": {},
+   "expect": {
+    "BrokerSummaries#count": 0
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {},
+   "expect": {
+    "Configurations#count": 0
+   }
+  }
  ],
  "after_restart": [
-  {"op": "describe_configuration", "args": {"ConfigurationId": "${config}"}, "expect": {"Name": "fixture-config"}}
+  {
+   "op": "describe_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "expect": {
+    "BrokerName": "fixture-broker",
+    "BrokerState": "RUNNING",
+    "EngineVersion": "5.17.7"
+   }
+  },
+  {
+   "op": "describe_configuration_revision",
+   "args": {
+    "ConfigurationId": "${config}",
+    "ConfigurationRevision": "2"
+   },
+   "expect": {
+    "Data": "PGJyb2tlciB4bWxucz0iaHR0cDovL2FjdGl2ZW1xLmFwYWNoZS5vcmcvc2NoZW1hL2NvcmUiPjxkZXN0aW5hdGlvblBvbGljeS8+PC9icm9rZXI+"
+   }
+  }
  ],
  "cleanup": [
-  {"op": "delete_configuration", "args": {"ConfigurationId": "${config}"}, "expect": {"ConfigurationId": "${config}"}},
-  {"op": "list_configurations", "args": {}, "expect": {"Configurations#count": 0}}
+  {
+   "op": "delete_broker",
+   "args": {
+    "BrokerId": "${broker}"
+   },
+   "expect": {
+    "BrokerId": "${broker}"
+   }
+  },
+  {
+   "op": "list_brokers",
+   "args": {},
+   "until": {
+    "BrokerSummaries": []
+   }
+  },
+  {
+   "op": "delete_configuration",
+   "args": {
+    "ConfigurationId": "${config}"
+   },
+   "expect": {
+    "ConfigurationId": "${config}"
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {},
+   "expect": {
+    "Configurations#count": 0
+   }
+  }
  ]
 }

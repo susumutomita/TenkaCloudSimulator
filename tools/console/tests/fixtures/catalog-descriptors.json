@@ -5787,6 +5787,810 @@
    }
   },
   {
+   "model": "outposts",
+   "title": "AWS Outposts",
+   "serviceId": "Outposts",
+   "apiVersion": "2019-12-03",
+   "protocol": "rest-json",
+   "jsonVersion": "1.1",
+   "signingName": "outposts",
+   "iamPrefix": "outposts",
+   "account": "000000000000",
+   "issues": [
+    108
+   ],
+   "operations": [
+    "CreateOutpost",
+    "CreateSite",
+    "DeleteOutpost",
+    "DeleteSite",
+    "GetOutpost",
+    "GetSite",
+    "GetSiteAddress",
+    "ListOutposts",
+    "ListSites",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateOutpost",
+    "UpdateSite",
+    "UpdateSiteAddress",
+    "UpdateSiteRackPhysicalProperties"
+   ],
+   "officialOperations": 35,
+   "resources": [
+    {
+     "kind": "site",
+     "arnMember": "SiteArn",
+     "nameMember": "Name",
+     "idMember": "SiteId",
+     "arnWire": "SiteArn",
+     "nameWire": "Name",
+     "idWire": "SiteId",
+     "limit": 50,
+     "operations": {
+      "create": {
+       "name": "CreateSite",
+       "method": "POST",
+       "uri": "/sites",
+       "members": [
+        {
+         "name": "Description",
+         "type": "string",
+         "min": 1,
+         "max": 1001,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "Name",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1000,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "Notes",
+         "type": "string",
+         "min": 1,
+         "max": 2000,
+         "pattern": "^[\\S \\n]+$"
+        },
+        {
+         "name": "OperatingAddress",
+         "type": "structure",
+         "shape": "Address"
+        },
+        {
+         "name": "RackPhysicalProperties",
+         "type": "structure",
+         "shape": "RackPhysicalProperties"
+        },
+        {
+         "name": "ShippingAddress",
+         "type": "structure",
+         "shape": "Address"
+        },
+        {
+         "name": "Tags",
+         "type": "map",
+         "min": 1,
+         "max": 50,
+         "shape": "TagMap"
+        }
+       ],
+       "wrapper": "Site"
+      },
+      "delete": {
+       "name": "DeleteSite",
+       "method": "DELETE",
+       "uri": "/sites/{SiteId}",
+       "members": [
+        {
+         "name": "SiteId",
+         "location": "uri",
+         "locationName": "SiteId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:site/)?(os-[a-f0-9]{17})$"
+        }
+       ],
+       "lookup": "SiteId",
+       "lookupKey": "id"
+      },
+      "list": {
+       "name": "ListSites",
+       "method": "GET",
+       "uri": "/sites",
+       "members": [
+        {
+         "name": "MaxResults",
+         "location": "querystring",
+         "locationName": "MaxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 1000
+        },
+        {
+         "name": "NextToken",
+         "location": "querystring",
+         "locationName": "NextToken",
+         "type": "string",
+         "min": 1,
+         "max": 2048,
+         "pattern": "^(\\d+)##(\\S+)$"
+        },
+        {
+         "name": "OperatingAddressCityFilter",
+         "location": "querystring",
+         "locationName": "OperatingAddressCityFilter",
+         "type": "list",
+         "element": "string"
+        },
+        {
+         "name": "OperatingAddressCountryCodeFilter",
+         "location": "querystring",
+         "locationName": "OperatingAddressCountryCodeFilter",
+         "type": "list",
+         "element": "string"
+        },
+        {
+         "name": "OperatingAddressStateOrRegionFilter",
+         "location": "querystring",
+         "locationName": "OperatingAddressStateOrRegionFilter",
+         "type": "list",
+         "element": "string"
+        }
+       ],
+       "items": "Sites",
+       "itemName": "Name",
+       "itemArn": "SiteArn",
+       "itemId": "SiteId",
+       "inputToken": "NextToken",
+       "outputToken": "NextToken"
+      },
+      "read": {
+       "name": "GetSite",
+       "method": "GET",
+       "uri": "/sites/{SiteId}",
+       "members": [
+        {
+         "name": "SiteId",
+         "location": "uri",
+         "locationName": "SiteId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:site/)?(os-[a-f0-9]{17})$"
+        }
+       ],
+       "wrapper": "Site",
+       "lookup": "SiteId",
+       "lookupKey": "id"
+      },
+      "update": {
+       "name": "UpdateSite",
+       "method": "PATCH",
+       "uri": "/sites/{SiteId}",
+       "members": [
+        {
+         "name": "Description",
+         "type": "string",
+         "min": 1,
+         "max": 1001,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "Name",
+         "type": "string",
+         "min": 1,
+         "max": 1000,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "Notes",
+         "type": "string",
+         "min": 1,
+         "max": 2000,
+         "pattern": "^[\\S \\n]+$"
+        },
+        {
+         "name": "SiteId",
+         "location": "uri",
+         "locationName": "SiteId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:site/)?(os-[a-f0-9]{17})$"
+        }
+       ],
+       "wrapper": "Site",
+       "lookup": "SiteId",
+       "lookupKey": "id",
+       "editable": [
+        "Description",
+        "Name",
+        "Notes"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "outpost",
+     "arnMember": "OutpostArn",
+     "nameMember": "Name",
+     "idMember": "OutpostId",
+     "arnWire": "OutpostArn",
+     "nameWire": "Name",
+     "idWire": "OutpostId",
+     "limit": 50,
+     "operations": {
+      "create": {
+       "name": "CreateOutpost",
+       "method": "POST",
+       "uri": "/outposts",
+       "members": [
+        {
+         "name": "AvailabilityZone",
+         "type": "string",
+         "min": 1,
+         "max": 1000,
+         "pattern": "^([a-zA-Z]+-){1,3}([a-zA-Z]+)?(\\d+[a-zA-Z]?)?$"
+        },
+        {
+         "name": "AvailabilityZoneId",
+         "type": "string",
+         "min": 1,
+         "max": 255,
+         "pattern": "^[a-zA-Z]+\\d-[a-zA-Z]+\\d$"
+        },
+        {
+         "name": "Description",
+         "type": "string",
+         "min": 0,
+         "max": 1000,
+         "pattern": "^[\\S ]*$"
+        },
+        {
+         "name": "Name",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "SiteId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 255,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:site/)?(os-[a-f0-9]{17})$"
+        },
+        {
+         "name": "SupportedHardwareType",
+         "type": "string",
+         "enum": [
+          "RACK",
+          "SERVER"
+         ]
+        },
+        {
+         "name": "Tags",
+         "type": "map",
+         "min": 1,
+         "max": 50,
+         "shape": "TagMap"
+        }
+       ],
+       "wrapper": "Outpost"
+      },
+      "delete": {
+       "name": "DeleteOutpost",
+       "method": "DELETE",
+       "uri": "/outposts/{OutpostId}",
+       "members": [
+        {
+         "name": "OutpostId",
+         "location": "uri",
+         "locationName": "OutpostId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 180,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:outpost/)?op-[a-f0-9]{17}$"
+        }
+       ],
+       "lookup": "OutpostId",
+       "lookupKey": "id"
+      },
+      "list": {
+       "name": "ListOutposts",
+       "method": "GET",
+       "uri": "/outposts",
+       "members": [
+        {
+         "name": "AvailabilityZoneFilter",
+         "location": "querystring",
+         "locationName": "AvailabilityZoneFilter",
+         "type": "list",
+         "element": "string",
+         "min": 1,
+         "max": 5
+        },
+        {
+         "name": "AvailabilityZoneIdFilter",
+         "location": "querystring",
+         "locationName": "AvailabilityZoneIdFilter",
+         "type": "list",
+         "element": "string",
+         "min": 1,
+         "max": 5
+        },
+        {
+         "name": "LifeCycleStatusFilter",
+         "location": "querystring",
+         "locationName": "LifeCycleStatusFilter",
+         "type": "list",
+         "element": "string",
+         "min": 1,
+         "max": 5
+        },
+        {
+         "name": "MaxResults",
+         "location": "querystring",
+         "locationName": "MaxResults",
+         "type": "integer",
+         "min": 1,
+         "max": 1000
+        },
+        {
+         "name": "NextToken",
+         "location": "querystring",
+         "locationName": "NextToken",
+         "type": "string",
+         "min": 1,
+         "max": 2048,
+         "pattern": "^(\\d+)##(\\S+)$"
+        }
+       ],
+       "items": "Outposts",
+       "itemName": "Name",
+       "itemArn": "OutpostArn",
+       "itemId": "OutpostId",
+       "inputToken": "NextToken",
+       "outputToken": "NextToken"
+      },
+      "read": {
+       "name": "GetOutpost",
+       "method": "GET",
+       "uri": "/outposts/{OutpostId}",
+       "members": [
+        {
+         "name": "OutpostId",
+         "location": "uri",
+         "locationName": "OutpostId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 180,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:outpost/)?op-[a-f0-9]{17}$"
+        }
+       ],
+       "wrapper": "Outpost",
+       "lookup": "OutpostId",
+       "lookupKey": "id"
+      },
+      "update": {
+       "name": "UpdateOutpost",
+       "method": "PATCH",
+       "uri": "/outposts/{OutpostId}",
+       "members": [
+        {
+         "name": "Description",
+         "type": "string",
+         "min": 0,
+         "max": 1000,
+         "pattern": "^[\\S ]*$"
+        },
+        {
+         "name": "Name",
+         "type": "string",
+         "min": 1,
+         "max": 255,
+         "pattern": "^[\\S ]+$"
+        },
+        {
+         "name": "OutpostId",
+         "location": "uri",
+         "locationName": "OutpostId",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 180,
+         "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:outpost/)?op-[a-f0-9]{17}$"
+        },
+        {
+         "name": "SupportedHardwareType",
+         "type": "string",
+         "enum": [
+          "RACK",
+          "SERVER"
+         ]
+        }
+       ],
+       "wrapper": "Outpost",
+       "lookup": "OutpostId",
+       "lookupKey": "id",
+       "editable": [
+        "Description",
+        "Name",
+        "SupportedHardwareType"
+       ]
+      }
+     }
+    }
+   ],
+   "tagging": {
+    "list-tags": {
+     "name": "ListTagsForResource",
+     "method": "GET",
+     "uri": "/tags/{ResourceArn}",
+     "members": [
+      {
+       "name": "ResourceArn",
+       "location": "uri",
+       "locationName": "ResourceArn",
+       "type": "string",
+       "required": true,
+       "max": 1011,
+       "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:([a-z\\d-]+)/)[a-z]{2,8}-[a-f0-9]{17}$"
+      }
+     ],
+     "lookup": "ResourceArn",
+     "lookupKey": "arn"
+    },
+    "tag": {
+     "name": "TagResource",
+     "method": "POST",
+     "uri": "/tags/{ResourceArn}",
+     "members": [
+      {
+       "name": "ResourceArn",
+       "location": "uri",
+       "locationName": "ResourceArn",
+       "type": "string",
+       "required": true,
+       "max": 1011,
+       "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:([a-z\\d-]+)/)[a-z]{2,8}-[a-f0-9]{17}$"
+      },
+      {
+       "name": "Tags",
+       "type": "map",
+       "required": true,
+       "min": 1,
+       "max": 50,
+       "shape": "TagMap"
+      }
+     ],
+     "lookup": "ResourceArn",
+     "lookupKey": "arn"
+    },
+    "untag": {
+     "name": "UntagResource",
+     "method": "DELETE",
+     "uri": "/tags/{ResourceArn}",
+     "members": [
+      {
+       "name": "ResourceArn",
+       "location": "uri",
+       "locationName": "ResourceArn",
+       "type": "string",
+       "required": true,
+       "max": 1011,
+       "pattern": "^(arn:aws([a-z-]+)?:outposts:[a-z\\d-]+:\\d{12}:([a-z\\d-]+)/)[a-z]{2,8}-[a-f0-9]{17}$"
+      },
+      {
+       "name": "TagKeys",
+       "location": "querystring",
+       "locationName": "tagKeys",
+       "type": "list",
+       "element": "string",
+       "required": true,
+       "min": 1,
+       "max": 50
+      }
+     ],
+     "lookup": "ResourceArn",
+     "lookupKey": "arn"
+    }
+   },
+   "bounds": [
+    "Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented.",
+    "A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded.",
+    "RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable.",
+    "CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name.",
+    "ListSites and ListOutposts return resources in creation order with NextToken in the official form (digits, then ##, then a digest bound to the operation, Region and filters). Each filter keeps the resources that equal any of its values and the filters combine with AND; matching is exact and case-sensitive. A page holds at most MaxResults and, without it, 100 resources (the simulator's choice; each Region holds at most 50 sites and 50 Outposts, local limits). Names need not be unique. Tags apply to both kinds by ARN. Authorization follows the service authorization reference: CreateSite and the list operations on \"*\", CreateOutpost on the site, the others on the resource."
+   ],
+   "source": {
+    "package": "botocore",
+    "version": "1.41.6",
+    "file": "botocore/data/outposts/2019-12-03/service-2.json",
+    "sha256": "ce39d2f1f61ec728c507d8b8ee902e19a9de968ea485482669a743aa91875071",
+    "license": "Apache-2.0"
+   },
+   "inputShapes": {
+    "Address": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "AddressLine1",
+       "shape": "AddressLine1",
+       "required": true
+      },
+      {
+       "name": "AddressLine2",
+       "shape": "AddressLine2"
+      },
+      {
+       "name": "AddressLine3",
+       "shape": "AddressLine3"
+      },
+      {
+       "name": "City",
+       "shape": "City",
+       "required": true
+      },
+      {
+       "name": "ContactName",
+       "shape": "ContactName",
+       "required": true
+      },
+      {
+       "name": "ContactPhoneNumber",
+       "shape": "ContactPhoneNumber",
+       "required": true
+      },
+      {
+       "name": "CountryCode",
+       "shape": "CountryCode",
+       "required": true
+      },
+      {
+       "name": "DistrictOrCounty",
+       "shape": "DistrictOrCounty"
+      },
+      {
+       "name": "Municipality",
+       "shape": "Municipality"
+      },
+      {
+       "name": "PostalCode",
+       "shape": "PostalCode",
+       "required": true
+      },
+      {
+       "name": "StateOrRegion",
+       "shape": "StateOrRegion",
+       "required": true
+      }
+     ]
+    },
+    "AddressLine1": {
+     "type": "string",
+     "min": 1,
+     "max": 180
+    },
+    "AddressLine2": {
+     "type": "string",
+     "min": 0,
+     "max": 60
+    },
+    "AddressLine3": {
+     "type": "string",
+     "min": 0,
+     "max": 60
+    },
+    "City": {
+     "type": "string",
+     "min": 1,
+     "max": 50
+    },
+    "ContactName": {
+     "type": "string",
+     "min": 1,
+     "max": 255
+    },
+    "ContactPhoneNumber": {
+     "type": "string",
+     "min": 1,
+     "max": 20
+    },
+    "CountryCode": {
+     "type": "string",
+     "min": 2,
+     "max": 2
+    },
+    "DistrictOrCounty": {
+     "type": "string",
+     "min": 1,
+     "max": 60
+    },
+    "FiberOpticCableType": {
+     "type": "string",
+     "enum": [
+      "SINGLE_MODE",
+      "MULTI_MODE"
+     ]
+    },
+    "MaximumSupportedWeightLbs": {
+     "type": "string",
+     "enum": [
+      "NO_LIMIT",
+      "MAX_1400_LBS",
+      "MAX_1600_LBS",
+      "MAX_1800_LBS",
+      "MAX_2000_LBS"
+     ]
+    },
+    "Municipality": {
+     "type": "string",
+     "min": 0,
+     "max": 180
+    },
+    "OpticalStandard": {
+     "type": "string",
+     "enum": [
+      "OPTIC_10GBASE_SR",
+      "OPTIC_10GBASE_IR",
+      "OPTIC_10GBASE_LR",
+      "OPTIC_40GBASE_SR",
+      "OPTIC_40GBASE_ESR",
+      "OPTIC_40GBASE_IR4_LR4L",
+      "OPTIC_40GBASE_LR4",
+      "OPTIC_100GBASE_SR4",
+      "OPTIC_100GBASE_CWDM4",
+      "OPTIC_100GBASE_LR4",
+      "OPTIC_100G_PSM4_MSA",
+      "OPTIC_1000BASE_LX",
+      "OPTIC_1000BASE_SX"
+     ]
+    },
+    "PostalCode": {
+     "type": "string",
+     "min": 1,
+     "max": 20
+    },
+    "PowerConnector": {
+     "type": "string",
+     "enum": [
+      "L6_30P",
+      "IEC309",
+      "AH530P7W",
+      "AH532P6W",
+      "CS8365C"
+     ]
+    },
+    "PowerDrawKva": {
+     "type": "string",
+     "enum": [
+      "POWER_5_KVA",
+      "POWER_10_KVA",
+      "POWER_15_KVA",
+      "POWER_30_KVA"
+     ]
+    },
+    "PowerFeedDrop": {
+     "type": "string",
+     "enum": [
+      "ABOVE_RACK",
+      "BELOW_RACK"
+     ]
+    },
+    "PowerPhase": {
+     "type": "string",
+     "enum": [
+      "SINGLE_PHASE",
+      "THREE_PHASE"
+     ]
+    },
+    "RackPhysicalProperties": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "FiberOpticCableType",
+       "shape": "FiberOpticCableType"
+      },
+      {
+       "name": "MaximumSupportedWeightLbs",
+       "shape": "MaximumSupportedWeightLbs"
+      },
+      {
+       "name": "OpticalStandard",
+       "shape": "OpticalStandard"
+      },
+      {
+       "name": "PowerConnector",
+       "shape": "PowerConnector"
+      },
+      {
+       "name": "PowerDrawKva",
+       "shape": "PowerDrawKva"
+      },
+      {
+       "name": "PowerFeedDrop",
+       "shape": "PowerFeedDrop"
+      },
+      {
+       "name": "PowerPhase",
+       "shape": "PowerPhase"
+      },
+      {
+       "name": "UplinkCount",
+       "shape": "UplinkCount"
+      },
+      {
+       "name": "UplinkGbps",
+       "shape": "UplinkGbps"
+      }
+     ]
+    },
+    "StateOrRegion": {
+     "type": "string",
+     "min": 1,
+     "max": 50
+    },
+    "TagKey": {
+     "type": "string",
+     "min": 1,
+     "max": 128
+    },
+    "TagMap": {
+     "type": "map",
+     "key": {
+      "shape": "TagKey"
+     },
+     "value": {
+      "shape": "TagValue"
+     },
+     "min": 1,
+     "max": 50
+    },
+    "TagValue": {
+     "type": "string",
+     "max": 256
+    },
+    "UplinkCount": {
+     "type": "string",
+     "enum": [
+      "UPLINK_COUNT_1",
+      "UPLINK_COUNT_2",
+      "UPLINK_COUNT_3",
+      "UPLINK_COUNT_4",
+      "UPLINK_COUNT_5",
+      "UPLINK_COUNT_6",
+      "UPLINK_COUNT_7",
+      "UPLINK_COUNT_8",
+      "UPLINK_COUNT_12",
+      "UPLINK_COUNT_16"
+     ]
+    },
+    "UplinkGbps": {
+     "type": "string",
+     "enum": [
+      "UPLINK_1G",
+      "UPLINK_10G",
+      "UPLINK_40G",
+      "UPLINK_100G"
+     ]
+    }
+   }
+  },
+  {
    "model": "rds",
    "title": "Amazon Relational Database Service",
    "serviceId": "RDS",

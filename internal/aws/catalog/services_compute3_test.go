@@ -212,21 +212,13 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 		site["RackPhysicalProperties"].(map[string]any)["PowerDrawKva"] != "POWER_10_KVA" || site["OperatingAddressCity"] != nil {
 		t.Fatalf("site %v", site)
 	}
-	address := map[string]any{"ContactName": "Ops", "ContactPhoneNumber": "0", "AddressLine1": "1", "City": "Tokyo", "StateOrRegion": "Tokyo", "PostalCode": "1", "CountryCode": "JP"}
-	for _, member := range []string{"OperatingAddress", "ShippingAddress"} {
-		refused := h.rest("outposts", "POST", "/sites", map[string]any{"Name": "x", member: address})
-		expect(t, refused, 400, "ValidationException")
-		if !strings.Contains(refused.raw, member+" is not stored") {
-			t.Fatalf("refusal %s", refused.raw)
-		}
-	}
 	got := h.rest("outposts", "GET", "/sites/"+siteID, nil)
 	expect(t, got, 200, "")
 	if got.body["Site"].(map[string]any)["SiteId"] != siteID {
 		t.Fatalf("get %v", got.body)
 	}
 	expect(t, h.rest("outposts", "GET", "/sites/os-00000000000000000", nil), 404, "NotFoundException")
-	expect(t, h.rest("outposts", "GET", "/sites", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("outposts", "GET", "/sites", nil), 200, "")
 	updated := h.rest("outposts", "PATCH", "/sites/"+siteID, map[string]any{"Name": "renamed", "Notes": "later"})
 	expect(t, updated, 200, "")
 	if updated.body["Site"].(map[string]any)["Name"] != "renamed" || updated.body["Site"].(map[string]any)["Description"] != "lab" {
@@ -239,7 +231,7 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 	op := outpost.body["Outpost"].(map[string]any)
 	opID := str(op["OutpostId"])
 	if !strings.HasPrefix(opID, "op-") || op["OutpostArn"] != "arn:aws:outposts:us-east-1:000000000000:outpost/"+opID || op["SiteId"] != siteID ||
-		op["LifeCycleStatus"] != "REQUESTED" || op["OwnerId"] != "000000000000" || op["SiteArn"] != nil {
+		op["LifeCycleStatus"] != nil || op["OwnerId"] != "000000000000" || op["SiteArn"] != site["SiteArn"] {
 		t.Fatalf("outpost %v", op)
 	}
 	plain := h.rest("outposts", "POST", "/outposts", map[string]any{"Name": "op two", "SiteId": siteID, "Description": "d"})
@@ -250,7 +242,7 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 	expect(t, h.rest("outposts", "POST", "/outposts", map[string]any{"Name": "op", "SiteId": "bad"}), 400, "ValidationException")
 	expect(t, h.rest("outposts", "GET", "/outposts/"+opID, nil), 200, "")
 	expect(t, h.rest("outposts", "GET", "/outposts/op-00000000000000000", nil), 404, "NotFoundException")
-	expect(t, h.rest("outposts", "GET", "/outposts", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("outposts", "GET", "/outposts", nil), 200, "")
 	expect(t, h.rest("outposts", "PATCH", "/outposts/"+opID, map[string]any{"Name": "op uno", "Description": "x", "SupportedHardwareType": "SERVER"}), 200, "")
 	expect(t, h.rest("outposts", "PATCH", "/outposts/"+opID, map[string]any{"SiteId": siteID}), 400, "ValidationException")
 
@@ -262,10 +254,12 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 	}
 	expect(t, h.rest("outposts", "DELETE", "/outposts/"+opID, nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/outposts/"+opID, nil), 404, "NotFoundException")
+	expect(t, h.rest("outposts", "DELETE", "/sites/"+siteID, nil), 409, "ConflictException")
+	expect(t, h.rest("outposts", "DELETE", "/outposts/"+str(plain.body["Outpost"].(map[string]any)["OutpostId"]), nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/sites/"+siteID, nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/sites/"+siteID, nil), 404, "NotFoundException")
 
-	expect(t, h.rest("outposts", "GET", "/sites/"+siteID+"/address?AddressType=SHIPPING_ADDRESS", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("outposts", "GET", "/sites/"+siteID+"/address?AddressType=SHIPPING_ADDRESS", nil), 404, "NotFoundException")
 	expect(t, h.rest("outposts", "POST", "/orders", map[string]any{"OutpostIdentifier": opID, "LineItems": []any{}}), 501, "UnknownOperationException")
 }
 
