@@ -94,7 +94,7 @@ func TestAppFlowRefusesConnectorsThatNeedCredentials(t *testing.T) {
 	if err := appFlowDefinition(map[string]any{"tasks": []any{}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(appFlow.Bounds[1], "connector profile") {
+	if !strings.Contains(appFlow.Bounds[2], "connector profiles hold third-party credentials") {
 		t.Fatal("Bounds must say why connector profiles are unbound")
 	}
 }

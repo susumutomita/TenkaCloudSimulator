@@ -51668,6 +51668,125 @@
           "expect_invariant": "RefusalFrame"
         }
       ]
+    },
+    {
+      "id": "AppFlowRuns",
+      "model": "formal/AppFlowRuns.tla",
+      "config": "formal/AppFlowRuns.cfg",
+      "bounds": "Two Regions with one flow name each, a flow that is or is not runnable, two client tokens or none, three run identifiers, a history of the two newest runs, and each StartFlow outcome: run, replay of a stored token, or refusal (not runnable, bucket missing, over the object or byte limit).",
+      "properties": [
+        "TypeOK",
+        "RecordsBelongToLiveFlows",
+        "RecordsInOwnRegion",
+        "ReplayCreatesNoRun",
+        "RefusedRecordsNothing",
+        "HistoryBounded",
+        "NewestKept",
+        "WritesAreRecorded",
+        "TokensPointToRecords"
+      ],
+      "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/appflow.go",
+        "internal/aws/catalog/appflow_transfer_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/appflow_trigger_contract_test.go",
+        "internal/aws/appflow_transfer.go",
+        "internal/aws/appflow_transfer_test.go",
+        "test/e2e/appflow_transfer.py",
+        "test/e2e/catalog_fixtures/appflow.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeepRecordsOnDelete",
+          "edits": [
+            {
+              "old": "/\\ records'=[records EXCEPT ![k] = <<>>] /\\ tokens'",
+              "new": "/\\ records'=records /\\ tokens'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsBelongToLiveFlows"
+        },
+        {
+          "id": "RecordInPeerRegion",
+          "edits": [
+            {
+              "old": "runRegion'=[runRegion EXCEPT ![n]=k[1]]",
+              "new": "runRegion'=[runRegion EXCEPT ![n]=IF k[1]=\"e\" THEN \"t\" ELSE \"e\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsInOwnRegion"
+        },
+        {
+          "id": "ReplayRunsAgain",
+          "edits": [
+            {
+              "old": "/\\ replay /\\ outcome'=\"replayed\"\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,recorded,runRegion,next,lastKey,lastId>>",
+              "new": "/\\ replay /\\ outcome'=\"replayed\"\n           /\\ recorded'=recorded \\cup {next} /\\ next'=next+1\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,runRegion,lastKey,lastId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplayCreatesNoRun"
+        },
+        {
+          "id": "RecordOnRefusal",
+          "edits": [
+            {
+              "old": "/\\ ~replay /\\ ~admit /\\ outcome'=\"refused\"\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,recorded,runRegion,next,lastKey,lastId>>",
+              "new": "/\\ ~replay /\\ ~admit /\\ outcome'=\"refused\"\n           /\\ recorded'=recorded \\cup {next} /\\ next'=next+1\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,runRegion,lastKey,lastId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRecordsNothing"
+        },
+        {
+          "id": "SkipPruning",
+          "edits": [
+            {
+              "old": "Prune(s) == IF Len(s) > K THEN SubSeq(s, Len(s)-K+1, Len(s)) ELSE s",
+              "new": "Prune(s) == s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryBounded"
+        },
+        {
+          "id": "PruneNewest",
+          "edits": [
+            {
+              "old": "SubSeq(s, Len(s)-K+1, Len(s))",
+              "new": "SubSeq(s, 1, K)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NewestKept"
+        },
+        {
+          "id": "CopyWithoutRecord",
+          "edits": [
+            {
+              "old": "written'=written \\cup {n} /\\ recorded'=recorded \\cup {n}",
+              "new": "written'=written \\cup {n} /\\ recorded'=recorded",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesAreRecorded"
+        },
+        {
+          "id": "KeepTokenOfPrunedRun",
+          "edits": [
+            {
+              "old": "tokens'=[tokens EXCEPT ![k]=Keep(newTok, newRec)]",
+              "new": "tokens'=[tokens EXCEPT ![k]=newTok]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokensPointToRecords"
+        }
+      ]
     }
   ]
 }

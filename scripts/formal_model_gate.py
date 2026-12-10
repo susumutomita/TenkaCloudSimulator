@@ -8772,3 +8772,39 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# Amazon AppFlow on-demand runs: records, replay, refusal and retention.
+BASE_MODELS.add('AppFlowRuns')
+BASE_INVARIANTS['AppFlowRuns'] = {
+    'TypeOK',
+    'RecordsBelongToLiveFlows',
+    'RecordsInOwnRegion',
+    'ReplayCreatesNoRun',
+    'RefusedRecordsNothing',
+    'HistoryBounded',
+    'NewestKept',
+    'WritesAreRecorded',
+    'TokensPointToRecords',
+}
+REQUIRED_MUTANTS['AppFlowRuns'] = {
+    'KeepRecordsOnDelete',
+    'RecordInPeerRegion',
+    'ReplayRunsAgain',
+    'RecordOnRefusal',
+    'SkipPruning',
+    'PruneNewest',
+    'CopyWithoutRecord',
+    'KeepTokenOfPrunedRun',
+}
+REQUIRED_SOURCE_SCOPES['AppFlowRuns'] = {
+    'internal/aws/catalog/appflow.go',
+    'internal/aws/catalog/appflow_transfer_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/appflow_trigger_contract_test.go',
+    'internal/aws/appflow_transfer.go',
+    'internal/aws/appflow_transfer_test.go',
+    'test/e2e/appflow_transfer.py',
+    'test/e2e/catalog_fixtures/appflow.json',
+}

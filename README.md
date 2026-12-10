@@ -263,9 +263,11 @@ console, CloudFormation adapter or Challenge integration.
   configuration. Instance status is still `creating` (`deleting` in a successful
   delete response), with no database endpoint.
   These do not run workloads, provide data planes or provision real cloud resources.
-  AppFlow stores S3-to-S3 flow definitions only. An `OnDemand` definition
+  AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
   rejects schedule settings; a `Scheduled` definition requires a nonblank
-  schedule expression. AppFlow does not start jobs or move objects.
+  schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
+  local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
+  no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
   AWS Batch validates job-queue time-limit actions against the queue family
   and allows time limits from 600 to 86,400 seconds; it does not execute them.
   A scheduling policy cannot be deleted while a saved job queue references it.

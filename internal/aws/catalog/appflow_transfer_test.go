@@ -462,3 +462,24 @@ func TestAppFlowStartFlowWithoutAnS3StoreIsRefused(t *testing.T) {
 	expect(t, h.rest("appflow", "POST", "/create-flow", runnableFlow("none")), 200, "")
 	expect(t, h.rest("appflow", "POST", "/start-flow", map[string]any{"flowName": "none"}), 409, "ConflictException")
 }
+
+func TestAppFlowStartsOnADatabaseFromBeforeExecutionRecords(t *testing.T) {
+	h := appFlowHarness(t)
+	appFlowBuckets(t, h, map[string]string{"in/a.json": "{}"})
+	call := func(path string, body any) reply { return h.rest("appflow", "POST", path, body) }
+	expect(t, call("/create-flow", runnableFlow("old")), 200, "")
+	inject(t, h.db, "DROP TABLE aws_appflow_executions")
+	engine, err := New(h.db, h.engine.cfg, []*Service{appFlow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	if list := call("/describe-flow-execution-records", map[string]any{"flowName": "old"}).body["flowExecutions"].([]any); len(list) != 0 {
+		t.Fatal("an upgraded flow has no runs")
+	}
+	expect(t, call("/start-flow", map[string]any{"flowName": "old"}), 200, "")
+	var rows int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='appflow'").Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("start-up or a run must not add catalog rows: %d %v", rows, err)
+	}
+}
