@@ -11,9 +11,9 @@
     },
     {
       "path": ".github/workflows/sakura-sdk.yml",
-      "sha256": "36087e4f82e065d3e93380406a7c02cdbc2916006b60187b9a8a179ffc212f0a",
+      "sha256": "6128effb1c4b86bd28aa4b547e18d498692c80689ac27227770d68202d3d0649",
       "disposition": "formal-infrastructure",
-      "reason": "Integration: the Sakura SDK acceptance workflow runs on a pull request or main push only when the Sakura provider, its SDK fixture or the workflow file changes, and on a manual run; its job is unchanged.",
+      "reason": "Integration: the Sakura SDK acceptance workflow runs on a pull request or main push only when the Sakura provider, its wiring into the server and the command line, its SDK fixture, the scripts that drive it or the workflow file changes, and on a manual run; its job is unchanged.",
       "models": []
     },
     {
@@ -67,9 +67,9 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "463b6b93ae0de333b1b3f3e6af284c0b2d6f00401ab918a8f4fdfa50e7bf9ab7",
+      "sha256": "698fa8fd7780f5c6d7bb7be9be9a624d089a463b48dfbc36d9052080e10d9951",
       "disposition": "documentation",
-      "reason": "Integration: describes the quick run of pull requests and main pushes and the full run of release tags and manual runs, which script gates each runs, and the shard count and go test deadline of the Go race test matrix.",
+      "reason": "Integration: describes the quick run of pull requests and main pushes and the full run of release tags and manual runs, which script gates each runs, how to read CI in other documents, and the shard count and go test deadline of the Go race test matrix.",
       "models": []
     },
     {
@@ -77,6 +77,13 @@
       "sha256": "7d821577b7c30a7d1795a29ce4963e581f2e7eec58893d8f3e1a9d47a44acf62",
       "disposition": "documentation",
       "reason": "Integration: section 7 lists the review findings that blocked earlier service pull requests, stated for the current code. Its coverage note says which floors a full run and make before-commit check.",
+      "models": []
+    },
+    {
+      "path": "docs/contributing/software-factory.md",
+      "sha256": "259be3d7be26a34272b43d8ca456d9304647520849fe70de4bd29ef19efc1a06",
+      "disposition": "documentation",
+      "reason": "Integration: says that hosted CI runs the factory acceptance gate in a full run only, and that make test and make before-commit still run it.",
       "models": []
     },
     {
@@ -88,7 +95,7 @@
     },
     {
       "path": "docs/sakura.md",
-      "sha256": "e78207e47c165ebe3bf384c7c23a4609f4039d537e67659e7833561cfabd3a48",
+      "sha256": "94b53c497f5fa750f298e65e73b194d4257fedda2455660e260a44ad6ec641d7",
       "disposition": "documentation",
       "reason": "Integration: states when the Sakura SDK acceptance workflow runs after its path filter was added.",
       "models": []
@@ -6685,9 +6692,9 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "373f350bf1c5137cc33c6b189a1b73b71ed718d4703d6bf5f22b76a0130b90c5",
+      "sha256": "52d4a8da58d901e07d11f49bdb02b5816891cc54d5269611418022924de294d2",
       "disposition": "test-support",
-      "reason": "Integration: pins the quick and full runs of ci.yml (which jobs and steps carry the full-run condition, that the quick checks start no Go test or build and list the make test-scripts commands, the Go version pin count with the go-static job) and runs the gate script of the ci job for every combination of job results.",
+      "reason": "Integration: pins the quick and full runs of ci.yml (which jobs and steps carry the full-run condition, that the quick checks start no Go test or build and list the make test-scripts commands, the Go version pin count with the go-static job) and runs the gate script of the ci job with each job result set to success, failure, cancelled and skipped in turn, in a quick and in a full run.",
       "models": []
     },
     {
@@ -6860,6 +6867,13 @@
       "sha256": "4973a574b6e58f11036dc0a59697f3018dab374f82956f09b13156491a064161",
       "disposition": "test-support",
       "reason": "Integration: the pinned needs list of the ci job gains go-static.",
+      "models": []
+    },
+    {
+      "path": "test/platform/README.md",
+      "sha256": "704370196680254e0cb36b2574634f4d691820777004c0a619e6f09104007569",
+      "disposition": "test-support",
+      "reason": "Integration: says that the SDK lifecycle script runs in the platform-audit job of a full run, not on pull requests.",
       "models": []
     },
     {
