@@ -13,9 +13,13 @@ import (
 // (CreateEnvironmentInput, Environment) or from the Amazon MWAA service quotas
 // page of the AWS General Reference; docs/aws-mwaa.md lists what is unchecked.
 
-// mwaaAirflowVersions are the "Valid values" of AirflowVersion in the model.
-// The last entry is the latest version, which is the documented default.
-var mwaaAirflowVersions = []string{"1.10.12", "2.0.2", "2.2.2", "2.4.3", "2.5.1", "2.6.3", "2.7.2", "2.8.1", "2.9.2", "2.10.1", "2.10.3"}
+// mwaaAirflowVersions are the "Valid values" of AirflowVersion in the current
+// CreateEnvironment and UpdateEnvironment API reference. The pinned botocore
+// model lists an older set (1.10.12 to 2.10.3). Versions the service has
+// deprecated since cannot be told apart from the documentation, so an
+// environment keeps reading with any version it stores. The last entry is the
+// latest version, which is the documented default.
+var mwaaAirflowVersions = []string{"2.7.2", "2.8.1", "2.9.2", "2.10.1", "2.10.3", "2.11.0", "3.0.6"}
 
 // mwaaEnvironmentClasses are the "Valid values" of EnvironmentClass.
 var mwaaEnvironmentClasses = []string{"mw1.micro", "mw1.small", "mw1.medium", "mw1.large", "mw1.xlarge", "mw1.2xlarge"}
@@ -24,7 +28,6 @@ const (
 	// Default service quotas: workers per environment and web servers per environment.
 	mwaaMaxWorkersQuota   = 25
 	mwaaMaxWebserverQuota = 5
-	mwaaAirflowV1         = "1.10.12"
 	mwaaMicro             = "mw1.micro"
 )
 
@@ -65,15 +68,15 @@ func mwaaValidate(document, supplied map[string]any) error {
 			return err
 		}
 	}
-	class, version := mwaaText(document, "EnvironmentClass"), mwaaText(document, "AirflowVersion")
-	if has("Schedulers", "AirflowVersion", "EnvironmentClass") {
-		if count, ok := Number(document["Schedulers"]); ok {
-			if version == mwaaAirflowV1 && count != 1 {
-				return Failure("ValidationException", "Schedulers must be 1 for Apache Airflow "+mwaaAirflowV1+".")
-			}
-			if version != mwaaAirflowV1 && class != "" && class != mwaaMicro && (count < 2 || count > 5) {
-				return Failure("ValidationException", "Schedulers must be from 2 to 5 for an environment larger than "+mwaaMicro+".")
-			}
+	class := mwaaText(document, "EnvironmentClass")
+	if has("Schedulers") {
+		if count, ok := Number(document["Schedulers"]); ok && count < 1 {
+			return Failure("ValidationException", "Schedulers must be at least 1.")
+		}
+	}
+	if has("Schedulers", "EnvironmentClass") {
+		if count, ok := Number(document["Schedulers"]); ok && class != "" && class != mwaaMicro && (count < 2 || count > 5) {
+			return Failure("ValidationException", "Schedulers must be from 2 to 5 for an environment larger than "+mwaaMicro+".")
 		}
 	}
 	if has("MinWebservers", "MaxWebservers", "EnvironmentClass") && class != "" && class != mwaaMicro {
@@ -83,13 +86,21 @@ func mwaaValidate(document, supplied map[string]any) error {
 			}
 		}
 	}
+	// mw1.micro has one web server, one worker and one scheduler and does not auto-scale.
+	if class == mwaaMicro && has("Schedulers", "MinWorkers", "MaxWorkers", "MinWebservers", "MaxWebservers", "EnvironmentClass") {
+		for _, member := range []string{"Schedulers", "MinWorkers", "MaxWorkers", "MinWebservers", "MaxWebservers"} {
+			if count, ok := Number(document[member]); ok && count > 1 {
+				return Failure("ValidationException", member+" must be 1 on "+mwaaMicro+", which does not scale.")
+			}
+		}
+	}
 	return nil
 }
 
 // mwaaInit stores the documented defaults of a new environment: the latest
-// Airflow version and the scheduler count that follows from the version and
-// size. EnvironmentClass has no documented default, so a count is stored only
-// when the class or a version 1 environment decides it.
+// Airflow version and the scheduler count that follows from the size.
+// EnvironmentClass has no documented default, so a count is stored only when
+// the class decides it.
 func mwaaInit(document map[string]any) {
 	if mwaaText(document, "AirflowVersion") == "" {
 		document["AirflowVersion"] = mwaaAirflowVersions[len(mwaaAirflowVersions)-1]
@@ -98,11 +109,25 @@ func mwaaInit(document map[string]any) {
 		return
 	}
 	switch class := mwaaText(document, "EnvironmentClass"); {
-	case mwaaText(document, "AirflowVersion") == mwaaAirflowV1 || class == mwaaMicro:
+	case class == mwaaMicro:
 		document["Schedulers"] = int64(1)
 	case class != "":
 		document["Schedulers"] = int64(2)
 	}
+}
+
+// mwaaTransition refuses an Airflow version change to another major version,
+// which the user guide does not support in either direction. A stored version
+// that is absent (a row of an earlier release) cannot be judged and is allowed.
+func mwaaTransition(previous, next map[string]any) error {
+	from, to := mwaaText(previous, "AirflowVersion"), mwaaText(next, "AirflowVersion")
+	if from == "" || to == "" || from == to {
+		return nil
+	}
+	if strings.SplitN(from, ".", 2)[0] != strings.SplitN(to, ".", 2)[0] {
+		return Failure("ValidationException", "AirflowVersion "+from+" cannot move to "+to+": an environment can change its version only within a major version.")
+	}
+	return nil
 }
 
 // mwaaMerged validates the merged document of an update.
@@ -118,6 +143,7 @@ func (q *request) mwaaReferences(tx *sql.Tx, document map[string]any) error {
 	if key == "" {
 		return nil
 	}
+	key = strings.TrimPrefix(key, "key/")
 	if strings.Contains(key, "alias/") {
 		return Failure("ValidationException", "The simulator does not resolve KMS aliases for KmsKey; pass a key ID or a key ARN.")
 	}

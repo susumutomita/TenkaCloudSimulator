@@ -35,7 +35,7 @@ def main():
             arn = sdk.create_environment(Name='etl', EnvironmentClass='mw1.small', MinWorkers=1, MaxWorkers=4, Tags={'team': 'a'}, **environment())['Arn']
             assert arn == 'arn:aws:airflow:us-east-1:000000000000:environment/etl', arn
             got = sdk.get_environment(Name='etl')['Environment']
-            assert got['Status'] == 'CREATING' and got['AirflowVersion'] == '2.10.3' and got['Schedulers'] == 2, got
+            assert got['Status'] == 'CREATING' and got['AirflowVersion'] == '3.0.6' and got['Schedulers'] == 2, got
             assert 'WebserverUrl' not in got and 'LastUpdate' not in got, got
             for name in ('b', 'c', 'd'):
                 sdk.create_environment(Name=name, **environment())
@@ -51,7 +51,7 @@ def main():
             # Documented rules are refused, and a refusal changes nothing.
             refused('ValidationException', lambda: sdk.create_environment(Name='bad', AirflowVersion='3.0.0', **environment()), 400)
             refused('ValidationException', lambda: sdk.create_environment(Name='bad', MaxWorkers=26, **environment()), 400)
-            refused('ValidationException', lambda: sdk.create_environment(Name='bad', AirflowVersion='1.10.12', Schedulers=2, **environment()), 400)
+            refused('ValidationException', lambda: sdk.create_environment(Name='bad', EnvironmentClass='mw1.micro', Schedulers=2, **environment()), 400)
             refused('ValidationException', lambda: sdk.update_environment(Name='etl', MinWorkers=5), 400)
             refused('ValidationException', lambda: sdk.update_environment(Name='etl', MinWebservers=1), 400)
             refused('ValidationException', lambda: sdk.update_environment(Name='etl', NetworkConfiguration={'SecurityGroupIds': ['sg-9']}), 400)

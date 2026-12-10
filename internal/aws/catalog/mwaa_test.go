@@ -115,7 +115,7 @@ func TestMWAAEnvironmentWireShapeAndDefaults(t *testing.T) {
 		t.Fatalf("CreateEnvironment returns only the Arn: %v", created.body)
 	}
 	env := m.get("us-east-1", "etl")
-	if env["Status"] != "CREATING" || env["AirflowVersion"] != "2.10.3" || env["Name"] != "etl" || env["Tags"].(map[string]any)["team"] != "a" {
+	if env["Status"] != "CREATING" || env["AirflowVersion"] != "3.0.6" || env["Name"] != "etl" || env["Tags"].(map[string]any)["team"] != "a" {
 		t.Fatalf("environment %v", env)
 	}
 	for _, absent := range []string{"WebserverUrl", "ServiceRoleArn", "LastUpdate", "Schedulers", "EnvironmentClass", "WebserverVpcEndpointService", "DatabaseVpcEndpointService", "CeleryExecutorQueue"} {
@@ -130,7 +130,6 @@ func TestMWAAEnvironmentWireShapeAndDefaults(t *testing.T) {
 	}{
 		"micro": {map[string]any{"EnvironmentClass": "mw1.micro"}, "1"},
 		"small": {map[string]any{"EnvironmentClass": "mw1.small"}, "2"},
-		"v1":    {map[string]any{"AirflowVersion": "1.10.12"}, "1"},
 		"given": {map[string]any{"EnvironmentClass": "mw1.large", "Schedulers": 4}, "4"},
 	} {
 		expect(t, m.call("us-east-1", "PUT", "/environments/"+name, mwaaEnvironment(tc.extra)), 200, "")
@@ -153,7 +152,12 @@ func TestMWAARefusesInputTheDocumentationForbids(t *testing.T) {
 		"one web server on a small class": {"MinWebservers": 1, "EnvironmentClass": "mw1.small"},
 		"inverted workers":                {"MinWorkers": 3, "MaxWorkers": 2},
 		"inverted web servers":            {"MinWebservers": 4, "MaxWebservers": 3, "EnvironmentClass": "mw1.small"},
-		"two schedulers on Airflow 1":     {"AirflowVersion": "1.10.12", "Schedulers": 2},
+		"a deprecated Airflow version":    {"AirflowVersion": "1.10.12"},
+		"negative schedulers":             {"Schedulers": -3},
+		"zero schedulers on micro":        {"EnvironmentClass": "mw1.micro", "Schedulers": 0},
+		"two schedulers on micro":         {"EnvironmentClass": "mw1.micro", "Schedulers": 2},
+		"auto-scaling workers on micro":   {"EnvironmentClass": "mw1.micro", "MaxWorkers": 20},
+		"two web servers on micro":        {"EnvironmentClass": "mw1.micro", "MaxWebservers": 5},
 		"one scheduler on a small class":  {"EnvironmentClass": "mw1.small", "Schedulers": 1},
 		"six schedulers":                  {"Schedulers": 6},
 		"one subnet":                      {"NetworkConfiguration": map[string]any{"SubnetIds": []any{"subnet-1"}, "SecurityGroupIds": []any{"sg-1"}}},
@@ -169,26 +173,41 @@ func TestMWAARefusesInputTheDocumentationForbids(t *testing.T) {
 	m.refused("a duplicate name", before, m.call("us-east-1", "PUT", "/environments/base", mwaaEnvironment(nil)), 400, "ValidationException")
 	// The boundary values of every limit are accepted.
 	expect(t, m.call("us-east-1", "PUT", "/environments/edge", mwaaEnvironment(map[string]any{"EnvironmentClass": "mw1.small", "MinWorkers": 25, "MaxWorkers": 25, "MinWebservers": 2, "MaxWebservers": 5, "Schedulers": 5})), 200, "")
-	expect(t, m.call("us-east-1", "PUT", "/environments/v1", mwaaEnvironment(map[string]any{"AirflowVersion": "1.10.12", "Schedulers": 1})), 200, "")
+	expect(t, m.call("us-east-1", "PUT", "/environments/v3", mwaaEnvironment(map[string]any{"AirflowVersion": "3.0.6", "EnvironmentClass": "mw1.large", "Schedulers": 3})), 200, "")
 	expect(t, m.call("us-east-1", "PUT", "/environments/micro", mwaaEnvironment(map[string]any{"EnvironmentClass": "mw1.micro", "MinWebservers": 1, "MaxWebservers": 1})), 200, "")
 }
 
 func TestMWAAUpdateValidatesTheMergedEnvironmentAndRecordsLastUpdate(t *testing.T) {
 	m := newMWAATest(t)
-	expect(t, m.call("us-east-1", "PUT", "/environments/etl", mwaaEnvironment(map[string]any{"EnvironmentClass": "mw1.small", "MinWorkers": 2, "MaxWorkers": 4})), 200, "")
+	expect(t, m.call("us-east-1", "PUT", "/environments/etl", mwaaEnvironment(map[string]any{"AirflowVersion": "2.10.3", "EnvironmentClass": "mw1.small", "MinWorkers": 2, "MaxWorkers": 4})), 200, "")
+	expect(t, m.call("us-east-1", "PUT", "/environments/tiny", mwaaEnvironment(map[string]any{"EnvironmentClass": "mw1.micro"})), 200, "")
+	expect(t, m.call("us-east-1", "PUT", "/environments/solo", mwaaEnvironment(map[string]any{"EnvironmentClass": "mw1.micro", "MinWebservers": 1, "MaxWebservers": 1})), 200, "")
+	inject(t, m.db, `UPDATE aws_catalog_resources SET document=json_remove(document,'$.Schedulers') WHERE service='mwaa' AND name='solo'`)
 	before := m.snapshot()
+	m.refused("micro to small with the stored one web server", before, m.call("us-east-1", "PATCH", "/environments/solo", map[string]any{"EnvironmentClass": "mw1.small"}), 400, "ValidationException")
+	// Only the class changes: the stored scheduler count and worker range decide.
+	m.refused("micro to small with the stored one scheduler", before, m.call("us-east-1", "PATCH", "/environments/tiny", map[string]any{"EnvironmentClass": "mw1.small"}), 400, "ValidationException")
+	m.refused("small to micro with the stored workers", before, m.call("us-east-1", "PATCH", "/environments/etl", map[string]any{"EnvironmentClass": "mw1.micro"}), 400, "ValidationException")
 	for name, body := range map[string]map[string]any{
-		"a minimum above the stored maximum":       {"MinWorkers": 5},
-		"a maximum below the stored minimum":       {"MaxWorkers": 1},
-		"Airflow 1 with the stored two schedulers": {"AirflowVersion": "1.10.12"},
-		"web servers of one on the stored class":   {"MinWebservers": 1},
-		"workers above the quota":                  {"MaxWorkers": 26},
-		"an unsupported network change":            {"NetworkConfiguration": map[string]any{"SecurityGroupIds": []any{"sg-2"}}},
-		"an unsupported member":                    {"KmsKey": mwaaKeyID},
-		"a bad strategy":                           {"WorkerReplacementStrategy": "SOON"},
+		"a minimum above the stored maximum":     {"MinWorkers": 5},
+		"a maximum below the stored minimum":     {"MaxWorkers": 1},
+		"a move to another major version":        {"AirflowVersion": "3.0.6"},
+		"a deprecated version":                   {"AirflowVersion": "1.10.12"},
+		"micro with the stored workers":          {"EnvironmentClass": "mw1.micro", "MaxWorkers": 4},
+		"zero schedulers":                        {"Schedulers": 0},
+		"web servers of one on the stored class": {"MinWebservers": 1},
+		"workers above the quota":                {"MaxWorkers": 26},
+		"an unsupported network change":          {"NetworkConfiguration": map[string]any{"SecurityGroupIds": []any{"sg-2"}}},
+		"an unsupported member":                  {"KmsKey": mwaaKeyID},
+		"a bad strategy":                         {"WorkerReplacementStrategy": "SOON"},
 	} {
 		m.refused(name, before, m.call("us-east-1", "PATCH", "/environments/etl", body), 400, "ValidationException")
 	}
+	// A version moves freely inside its major version, up or down.
+	expect(t, m.call("us-east-1", "PATCH", "/environments/etl", map[string]any{"AirflowVersion": "2.9.2"}), 200, "")
+	expect(t, m.call("us-east-1", "PATCH", "/environments/etl", map[string]any{"AirflowVersion": "2.11.0"}), 200, "")
+	before = m.snapshot()
+	m.refused("a move to another major version", before, m.call("us-east-1", "PATCH", "/environments/etl", map[string]any{"AirflowVersion": "3.0.6"}), 400, "ValidationException")
 	m.refused("a missing environment", before, m.call("us-east-1", "PATCH", "/environments/none", map[string]any{"MaxWorkers": 3}), 404, "ResourceNotFoundException")
 	m.now = m.now.Add(36 * 24 * time.Hour)
 	expect(t, m.call("us-east-1", "PATCH", "/environments/etl", map[string]any{"MaxWorkers": 8, "WorkerReplacementStrategy": "GRACEFUL"}), 200, "")
@@ -296,9 +315,7 @@ func TestMWAAEnvironmentLimitPerRegion(t *testing.T) {
 	}
 	before := m.snapshot()
 	r := m.call("us-east-1", "PUT", "/environments/env-10", mwaaEnvironment(nil))
-	if r.status < 400 || m.snapshot() != before {
-		t.Fatalf("the eleventh environment is refused without a write: %d %s", r.status, r.raw)
-	}
+	m.refused("the eleventh environment", before, r, 400, "ValidationException")
 	expect(t, m.call("ap-northeast-1", "PUT", "/environments/env-10", mwaaEnvironment(nil)), 200, "")
 	expect(t, m.call("us-east-1", "DELETE", "/environments/env-0", nil), 200, "")
 	expect(t, m.call("us-east-1", "PUT", "/environments/env-10", mwaaEnvironment(nil)), 200, "")
@@ -310,6 +327,7 @@ func TestMWAACustomerManagedKeyMustBeAnEnabledNativeKMSKey(t *testing.T) {
 	m.keys["us-east-1/"+mwaaKeyID] = "Enabled"
 	m.keys["us-east-1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"] = "Disabled"
 	expect(t, m.call("us-east-1", "PUT", "/environments/keyed", mwaaEnvironment(map[string]any{"KmsKey": keyARN})), 200, "")
+	expect(t, m.call("us-east-1", "PUT", "/environments/keypath", mwaaEnvironment(map[string]any{"KmsKey": "key/" + mwaaKeyID})), 200, "")
 	expect(t, m.call("us-east-1", "PUT", "/environments/keyid", mwaaEnvironment(map[string]any{"KmsKey": mwaaKeyID})), 200, "")
 	before := m.snapshot()
 	for name, key := range map[string]string{

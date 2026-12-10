@@ -3,7 +3,7 @@
  "inject_host_prefix": false,
  "steps": [
   {"op": "create_environment", "args": {"Name": "etl", "ExecutionRoleArn": "arn:aws:iam::000000000000:role/mwaa-execution", "SourceBucketArn": "arn:aws:s3:::fixture-dags", "DagS3Path": "dags", "NetworkConfiguration": {"SubnetIds": ["subnet-0a", "subnet-0b"], "SecurityGroupIds": ["sg-0a"]}, "MaxWorkers": 5, "MinWorkers": 1, "Tags": {"team": "a"}}, "save": {"environment": "Arn"}},
-  {"op": "get_environment", "args": {"Name": "etl"}, "expect": {"Environment.Arn": "${environment}", "Environment.Status": "CREATING", "Environment.AirflowVersion": "2.10.3", "Environment.Tags.team": "a", "Environment.NetworkConfiguration.SubnetIds#count": 2}},
+  {"op": "get_environment", "args": {"Name": "etl"}, "expect": {"Environment.Arn": "${environment}", "Environment.Status": "CREATING", "Environment.AirflowVersion": "3.0.6", "Environment.Tags.team": "a", "Environment.NetworkConfiguration.SubnetIds#count": 2}},
   {"op": "update_environment", "args": {"Name": "etl", "MaxWorkers": 8, "WorkerReplacementStrategy": "GRACEFUL", "AirflowConfigurationOptions": {"core.default_timezone": "utc"}}, "expect": {"Arn": "${environment}"}},
   {"op": "get_environment", "args": {"Name": "etl"}, "expect": {"Environment.LastUpdate.WorkerReplacementStrategy": "GRACEFUL", "Environment.Status": "CREATING"}},
   {"op": "list_environments", "args": {}, "expect": {"Environments": ["etl"]}},

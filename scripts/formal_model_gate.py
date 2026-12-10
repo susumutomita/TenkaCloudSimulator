@@ -8564,16 +8564,17 @@ BASE_MODELS.add('MWAAEnvironmentRules')
 BASE_INVARIANTS['MWAAEnvironmentRules'] = {
     'TypeOK',
     'CapacityOrdered',
-    'VersionSchedulers',
+    'ClassSchedulers',
     'FailedWriteFrame',
     'RegionIsolation',
     'RegionLimit',
     'StatusStaysCreating',
     'DeleteRemoves',
+    'VersionFamilyStable',
 }
 REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
     'IgnoreCapacityOrder',
-    'AcceptSchedulersAboveOneOnAirflow1',
+    'AcceptTwoSchedulersOnMicro',
     'CommitDeniedWrite',
     'CommitAfterStorageFailure',
     'ReplaceExistingName',
@@ -8581,6 +8582,7 @@ REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
     'ExceedRegionLimit',
     'AdvanceStatusWithTime',
     'DeleteKeepsRow',
+    'AllowMajorVersionChange',
 }
 REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
     'internal/aws/catalog/mwaa.go',
