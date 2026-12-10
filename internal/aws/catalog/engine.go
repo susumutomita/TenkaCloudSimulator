@@ -27,8 +27,10 @@ type Config struct {
 
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
-	CloudControl       func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
-	FirehoseS3         FirehoseSink
+	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
+	FirehoseS3   FirehoseSink
+	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
+	DataExchangeS3     *DataExchangeObjects
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -118,6 +120,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "firehose" {
 			if _, err := db.Exec(firehoseSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "dataexchange" {
+			if _, err := db.Exec(dataExchangeSchema); err != nil {
 				return nil, err
 			}
 		}

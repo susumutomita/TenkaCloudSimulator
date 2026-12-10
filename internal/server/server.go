@@ -218,6 +218,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	catalogConfig.Organizations = organizationStore.Invoke
+	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}

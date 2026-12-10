@@ -746,14 +746,23 @@
     "PutReportDefinition"
   ],
   "dataexchange": [
+    "CancelJob",
     "CreateDataSet",
+    "CreateJob",
     "CreateRevision",
+    "DeleteAsset",
     "DeleteDataSet",
     "DeleteRevision",
+    "GetAsset",
     "GetDataSet",
+    "GetJob",
     "GetRevision",
     "ListDataSetRevisions",
     "ListDataSets",
+    "ListJobs",
+    "ListRevisionAssets",
+    "StartJob",
+    "UpdateAsset",
     "UpdateDataSet",
     "UpdateRevision"
   ],
