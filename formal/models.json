@@ -49110,6 +49110,147 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "ResourceExplorerSearch",
+      "model": "formal/ResourceExplorerSearch.tla",
+      "config": "formal/ResourceExplorerSearch.cfg",
+      "bounds": "Two Regions with no, LOCAL or AGGREGATOR indexes (at most one aggregator), three stored resources (one per Region and one global), a view filter of all resources or Region a, a default view that can be associated and deleted, and one Search by an allowed or denied principal with a supported or unsupported query, with or without an explicit view.",
+      "properties": [
+        "TypeOK",
+        "Stored",
+        "RegionIsolation",
+        "IndexedRegionsOnly",
+        "FilterHonoured",
+        "Complete",
+        "NoIndexNoAnswer",
+        "NoDisclosure",
+        "UnsupportedRefused",
+        "DefaultNeedsView",
+        "SingleAggregator"
+      ],
+      "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those.",
+      "source_scope": [
+        "internal/aws/catalog/resource_explorer.go",
+        "internal/aws/catalog/resource_explorer_query.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/resource-explorer-2.json"
+      ],
+      "mutants": [
+        {
+          "id": "InventStoredResource",
+          "edits": [
+            {
+              "old": "Matching(exists, idx, filter, region)",
+              "new": "Matching(exists \\cup {\"rb\"}, idx, filter, region)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Stored"
+        },
+        {
+          "id": "LocalSeesEveryRegion",
+          "edits": [
+            {
+              "old": "ELSE {region}",
+              "new": "ELSE Regions",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "AggregatorIgnoresIndex",
+          "edits": [
+            {
+              "old": "{x \\in Regions : i[x] # \"none\"}",
+              "new": "Regions",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexedRegionsOnly"
+        },
+        {
+          "id": "IgnoreViewFilter",
+          "edits": [
+            {
+              "old": ": f = \"all\" \\/ Reg(r) = \"a\"}",
+              "new": ": TRUE}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FilterHonoured"
+        },
+        {
+          "id": "DropGlobalResources",
+          "edits": [
+            {
+              "old": "r \\in e : Reg(r) = \"g\" \\/ Reg(r) \\in Covered(i, region)",
+              "new": "r \\in e : Reg(r) \\in Covered(i, region)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Complete"
+        },
+        {
+          "id": "AnswerWithoutIndex",
+          "edits": [
+            {
+              "old": "ELSE IF idx[region] = \"none\" THEN \"notfound\"",
+              "new": "ELSE IF FALSE THEN \"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoIndexNoAnswer"
+        },
+        {
+          "id": "DeniedStillAnswers",
+          "edits": [
+            {
+              "old": "ans |-> IF out = \"ok\" THEN",
+              "new": "ans |-> IF out # \"refused\" /\\ out # \"notfound\" /\\ out # \"unauthorized\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDisclosure"
+        },
+        {
+          "id": "AnswerUnsupportedQuery",
+          "edits": [
+            {
+              "old": "ELSE IF kind = \"unsupported\" THEN \"refused\"",
+              "new": "ELSE IF FALSE THEN \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsupportedRefused"
+        },
+        {
+          "id": "KeepDefaultAfterDelete",
+          "edits": [
+            {
+              "old": "view' = \"gone\" /\\ dflt' = FALSE",
+              "new": "view' = \"gone\" /\\ dflt' = dflt",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultNeedsView"
+        },
+        {
+          "id": "AllowSecondAggregator",
+          "edits": [
+            {
+              "old": "/\\ (t = \"AGG\" => \\A y \\in Regions \\ {x} : idx[y] # \"AGG\")",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleAggregator"
+        }
+      ]
     }
   ]
 }
