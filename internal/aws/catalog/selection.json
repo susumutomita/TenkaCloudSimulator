@@ -1871,6 +1871,18 @@
     "UpdateMember",
     "UpdateNode"
   ],
+  "marketplace-catalog": [
+    "BatchDescribeEntities",
+    "CancelChangeSet",
+    "DescribeChangeSet",
+    "DescribeEntity",
+    "ListChangeSets",
+    "ListEntities",
+    "ListTagsForResource",
+    "StartChangeSet",
+    "TagResource",
+    "UntagResource"
+  ],
   "mediaconnect": [
     "CreateGateway",
     "CreateRouterNetworkInterface",

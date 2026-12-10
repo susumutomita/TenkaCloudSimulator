@@ -10276,3 +10276,36 @@ REQUIRED_SOURCE_SCOPES['HealthEventVisibility'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('MarketplaceChangeSets')
+BASE_INVARIANTS['MarketplaceChangeSets'] = {
+    'TypeOK',
+    'LockExclusive',
+    'OpenQuota',
+    'OnlySucceededApplied',
+    'CancelledBeforeDue',
+    'SettledAtDue',
+    'TerminalStable',
+}
+REQUIRED_MUTANTS['MarketplaceChangeSets'] = {
+    'IgnoreEntityLock',
+    'IgnoreOpenQuota',
+    'ApplyFailedChangeSet',
+    'ApplyCancelledChangeSet',
+    'CancelAfterDue',
+    'SettleBeforeDue',
+    'SettleCancelledChangeSet',
+}
+REQUIRED_SOURCE_SCOPES['MarketplaceChangeSets'] = {
+    'internal/aws/catalog/marketplace_catalog.go',
+    'internal/aws/catalog/marketplace_changes.go',
+    'internal/aws/catalog/marketplace_entities.go',
+    'internal/aws/catalog/marketplace_catalog_test.go',
+    'internal/aws/catalog/models/marketplace-catalog.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/marketplace-catalog.json',
+    'test/e2e/marketplace_catalog.py',
+}
