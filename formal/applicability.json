@@ -4,9 +4,16 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "1e648421621307d544089a9c2dc6d5410f58aa595b0f8f9c7f49816b8f217d88",
+      "sha256": "3bc1c075b9ecb668c54adef97b629ecc5689407be59e22202b4775ca9bab8d04",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the LightsailRecords model and its mutants in the gate, or adds the Lightsail console helper test to the existing native catalog panel step; no other step changes. Appends the Glue job run panel unit test to the existing native catalog service panels step; nothing else changes. Registers and gates the EmrClusterSteps model and its mutants. Appends the Data Pipeline console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Integration: the native catalog service panels step runs the Lightsail, Glue, EMR and Data Pipeline panel tests on its one command line, with the tests already there; no other step changes. The Go race test matrix runs internal/server in three shards (0/3, 1/3, 2/3) where it ran two, and gives a package 15 minutes through GOFLAGS where go test allowed 10, so that the share holding the poisoned-state sweep finishes on a slow runner; the tests run and the coverage gate are unchanged.",
+      "reason": "Registers the LightsailRecords model and its mutants in the gate, or adds the Lightsail console helper test to the existing native catalog panel step; no other step changes. Appends the Glue job run panel unit test to the existing native catalog service panels step; nothing else changes. Registers and gates the EmrClusterSteps model and its mutants. Appends the Data Pipeline console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Integration: the native catalog service panels step runs the Lightsail, Glue, EMR and Data Pipeline panel tests on its one command line, with the tests already there; no other step changes. Pull requests and pushes to main run a quick run: only the checks job without its build, cross-compile and govulncheck steps, and the new go-static job (Go format, vet, go mod verify); the race test shards, the three browser jobs and the coverage merge run only for a release tag or a manual run, and the ci job requires them skipped or succeeded accordingly. Formal validation is a separate workflow and is unchanged. The Go race test matrix runs internal/server in three shards (0/3, 1/3, 2/3) where it ran two, and gives a package 15 minutes through GOFLAGS where go test allowed 10, so that the share holding the poisoned-state sweep finishes on a slow runner; the tests run and the coverage gate are unchanged.",
+      "models": []
+    },
+    {
+      "path": ".github/workflows/sakura-sdk.yml",
+      "sha256": "36087e4f82e065d3e93380406a7c02cdbc2916006b60187b9a8a179ffc212f0a",
+      "disposition": "formal-infrastructure",
+      "reason": "Integration: the Sakura SDK acceptance workflow runs on a pull request or main push only when the Sakura provider, its SDK fixture or the workflow file changes, and on a manual run; its job is unchanged.",
       "models": []
     },
     {
@@ -60,16 +67,16 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "50ab6a90eee1ca8c0e5194a4cab52520e3dc77bf73d1c19d3935605053fb7dbc",
+      "sha256": "874648ee558f84460e550b0ae6dbad78d61b41e8920faa111d4554b4ec2648d9",
       "disposition": "documentation",
-      "reason": "Integration: states the shard count and the go test deadline of the Go race test matrix after internal/server was split into three shards, and why.",
+      "reason": "Integration: describes the quick run of pull requests and main pushes and the full run of release tags and manual runs, and the shard count and go test deadline of the Go race test matrix.",
       "models": []
     },
     {
       "path": "docs/closing-a-service-issue.md",
-      "sha256": "60400eb52a1ebb2a1e31b8e46ef76500422968c085c56cb86d62041c4a4fe502",
+      "sha256": "7d821577b7c30a7d1795a29ce4963e581f2e7eec58893d8f3e1a9d47a44acf62",
       "disposition": "documentation",
-      "reason": "Integration: section 7 lists the review findings that blocked earlier service pull requests, stated for the current code.",
+      "reason": "Integration: section 7 lists the review findings that blocked earlier service pull requests, stated for the current code. Its coverage note says which floors a full run and make before-commit check.",
       "models": []
     },
     {
@@ -77,6 +84,13 @@
       "sha256": "a03aa3df8da66681b0a6949abe7acc4f4d9e1dcc1a60d1c217afc73ac3ed79c3",
       "disposition": "documentation",
       "reason": "Documents or links the Amazon Lightsail disk and static IP records, or regenerates the service table from them. Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table. Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations. Adds the Japanese design paragraph for AWS Data Pipeline. Integration: keeps the Glue, EMR, Lightsail and Data Pipeline paragraphs as written, each separated from its neighbours by one blank line.",
+      "models": []
+    },
+    {
+      "path": "docs/sakura.md",
+      "sha256": "e78207e47c165ebe3bf384c7c23a4609f4039d537e67659e7833561cfabd3a48",
+      "disposition": "documentation",
+      "reason": "Integration: states when the Sakura SDK acceptance workflow runs after its path filter was added.",
       "models": []
     },
     {
@@ -6670,6 +6684,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "bb973afd7a3fca8eb237790e1fd419ab28113e98ddb367aac356c09575eb5e90",
+      "disposition": "test-support",
+      "reason": "Integration: pins the quick and full runs of ci.yml (which jobs carry the full-run condition, the Go version pin count with the go-static job) and runs the gate script of the ci job for every combination of job results.",
+      "models": []
+    },
+    {
       "path": "test/e2e/catalog_fixtures/datapipeline.json",
       "sha256": "21ce8ca37065bb741d44416e20239b2a015a3a6a7cd55548f8c1c9908e819e8b",
       "disposition": "modeled",
@@ -6832,6 +6853,13 @@
       "sha256": "1a2f6e712fd0161e5e3feac026416c9278ea8977a813bff7e388f4245424a96b",
       "disposition": "test-support",
       "reason": "Runs the Lightsail disk and static IP lifecycle, paging across a restart, quota and team isolation through the pinned boto3 client by hand.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_s3_multipart_paging_launcher.py",
+      "sha256": "4973a574b6e58f11036dc0a59697f3018dab374f82956f09b13156491a064161",
+      "disposition": "test-support",
+      "reason": "Integration: the pinned needs list of the ci job gains go-static.",
       "models": []
     },
     {
