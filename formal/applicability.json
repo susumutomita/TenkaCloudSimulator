@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b3cace81c6de950dcf2459f4059446c0a0e80158389efc156c07ee5468f0c6e6",
+      "sha256": "20ae6a4da7120733ccede6bc48d78b6f4e4269add4929e5f36d015c98ab17368",
       "disposition": "documentation",
       "reason": "Documents or links the Amazon Lightsail disk and static IP records, or regenerates the service table from them.",
       "models": []
     },
     {
       "path": "docs/aws-lightsail.md",
-      "sha256": "1f0888864b1e47e4148e256371c0f390e80002f686685d07e4feec480afdd987",
+      "sha256": "e44a1277685981c548f28599857a40f68d1cf213682108922c6236841130d9a8",
       "disposition": "documentation",
       "reason": "Documents or links the Amazon Lightsail disk and static IP records, or regenerates the service table from them.",
       "models": []
@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "dd99fdd640c6729ebe42a4c242829def44aba02f987f7c6bb7d02041c49dac14",
+      "sha256": "2d9aeb0d1ff7d92a0982758b701b620fae4ac41fa0bd0ffe10f5b5893ec97a64",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests.",
       "models": [
@@ -808,7 +808,7 @@
     },
     {
       "path": "internal/aws/catalog/lightsail.go",
-      "sha256": "1c20ef1a9f166d7f0f70c567b1506428a2d461c0c7b6844f303238fd128faf15",
+      "sha256": "f46c2c30cae17bf7c2105e7ffe55f7651644eaa5a284ab288b9b68312b2a6ca5",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests.",
       "models": [
@@ -830,7 +830,7 @@
     },
     {
       "path": "internal/aws/catalog/lightsail_test.go",
-      "sha256": "552dd2cf2f1405f94d14f69351eaa5b009ed8ae4785e72ff963044aa79242e2a",
+      "sha256": "e3af640fefdfe40b17dbe509d487737ff67d8d4b1d0612db0dd2cc9a7a4f6554",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests.",
       "models": [
@@ -2122,7 +2122,7 @@
     },
     {
       "path": "internal/aws/catalog/services_lightsail.go",
-      "sha256": "83eeb00ac415b7ebb52a419c1d168fdda484cb8fa092cdd2e922d3f7fca3c329",
+      "sha256": "df1d934b5bd5b213d3aab61327dc9a9f3a379ce0628c9fc74ceb214c443ca35d",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests.",
       "models": [
@@ -2391,7 +2391,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/lightsail.json",
-      "sha256": "e3c09e47c4bbf611c2f67a4e96b284dc1eb4c8bcf36d822e6ad7ccfaee9808c1",
+      "sha256": "6e3c9515ce24b148f486586a47601b36a9c3190ec4254763a5ba7f71ce3df6dd",
       "disposition": "presentation",
       "reason": "Amazon Lightsail console panel, its generated bundle or the generated local Scalar reference.",
       "models": []
@@ -3582,7 +3582,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/lightsail.json",
-      "sha256": "4bd3de5e45c67fec8110ea41ef6560a15cf9f5addd7cf321532f0a3912d76c92",
+      "sha256": "bd2f962c5a306a53871365271a02f81fea1f2899ca56497723e07f54b1430018",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests.",
       "models": [
