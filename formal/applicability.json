@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-b2b-data-interchange.md",
-      "sha256": "b120be949bfa026d7f29dbc90195bdfb82d3f4b3bd855ee16057af9453212288",
+      "sha256": "36e70a4fc625b10aaf0846cc7500b4576b0e62b97d313f296eab1fd90bda2216",
       "disposition": "documentation",
       "reason": "Documents the transformer job operations, their limits and IAM choices.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cb00f6cd68d29bf7dd69f1b8e8278b2f49febb52accd5362dc6a9019a0be69ef",
+      "sha256": "00fdc6d58c3038c67d4ca48def02a0579bce5404d2d68bb5d41cff81f0f928f8",
       "disposition": "documentation",
       "reason": "Documents the transformer job operations, their limits and IAM choices.",
       "models": []
@@ -53,13 +53,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "formal/B2BITransformerJob.tla",
-      "sha256": "fdc45afae3c77599994381461743cc3ec19a0bd749a75eb056def10812096878",
+      "sha256": "854f825ff0a56f8f8ccbec6503cd5ec6861b60f5710173d68cb118de907377aa",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -73,20 +73,20 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "d5cc89da457d850d0fbc7399d6ea2b77d0aaa2c8396bfa505662a503de44bad6",
+      "sha256": "ab6d7e38c9ce422fa670215d88e3cf0370f680fdd83a94d897376f26335b73bf",
       "disposition": "formal-infrastructure",
       "reason": "Registers the B2B transformer job model, its mutants and the console panel test in existing gates.",
       "models": []
     },
     {
       "path": "internal/aws/b2bi_objects.go",
-      "sha256": "0b76b0b903d5c11472f9db2ef1e2c4b7e7342919a18148b87ff863125aedf8ee",
+      "sha256": "d68381f866824be8e93cc6e31fbe57b96259aa8614c8e8b5bff9b83b901091a5",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -100,7 +100,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -120,13 +120,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/b2bi_jobs.go",
-      "sha256": "6e009b72ac3073fd0c91725b57b83a92cc920a2926895bf1287e1a58669bfe9c",
+      "sha256": "c7472343ecd85fd5de3850b1f5d8fcad8fa932c707123e1e2c1630713b9702f3",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -140,13 +140,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/b2bi_jobs_test.go",
-      "sha256": "50865ce2dfb016d1330c6915765e565acccf47bbe134f791453ef83f019fca04",
+      "sha256": "dfab8630df395e24813a52d46c5a8d8c99873013ad8b4a873ca9d41153d4240d",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -160,13 +160,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/b2bi_x12.go",
-      "sha256": "36f0203805f6e2ed4dec3c6487928da4a5a00fbc268b43ce50154901dabb9cd9",
+      "sha256": "ec5a3ea283799627ee2714001b08d8725f930fd5dc9f57638b1a27d9ca5a6027",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -180,7 +180,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -839,7 +839,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -877,7 +877,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -1335,7 +1335,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -1870,13 +1870,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_business.go",
-      "sha256": "b8e2305525d9f36fb7474e5c0ebed8344517b337c34b4ddb9be8ce75b0424f36",
+      "sha256": "8e7788f9504428ab70a9408dd4a515c5388cdf9e77f9dcf0f239fe79adf5abbc",
       "disposition": "modeled",
       "reason": "StartTransformerJob and GetTransformerJob create, store and read job rows and S3 output objects. The listed models govern the applicable refusal, output, scope and retention rules; the X12 parser content, wire and SQLite are exercised by native tests.",
       "models": [
@@ -1926,7 +1926,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -1954,13 +1954,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/b2bi.json",
-      "sha256": "7dd978f561e79192d1cae3c733c880159f6a36ecf096f10e52db8b030acb4b5f",
+      "sha256": "618e8a06795c3994c9714f29d9a6ab1bd7a85045623755c5de352b11cd3d1019",
       "disposition": "presentation",
       "reason": "Generated reference or bundle for the selected B2B Data Interchange operations and the first-party panel.",
       "models": []
@@ -3440,7 +3440,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -4508,13 +4508,13 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c4e92ab87d8f2df86318eaf45556b2bc5c080c0faec0f4aede9fa7b583a664d4",
+      "sha256": "b7a2b662ba022440c38707a50283bd1d46ca01b3471c217282810725b06fa22b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the B2B transformer job model, its mutants and the console panel test in existing gates.",
       "models": []
@@ -4542,7 +4542,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -4562,7 +4562,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -4949,7 +4949,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -5336,7 +5336,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -5356,7 +5356,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -5376,7 +5376,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
@@ -5847,7 +5847,7 @@
             "ReadScope",
             "Retention"
           ],
-          "limits": "The finite model checks that a start is accepted only when authorized, eligible and given an input, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
+          "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts."
         }
       ]
     },
