@@ -51,6 +51,10 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// KMSKey resolves a customer managed key by key ID or key ARN in the native
+	// KMS service inside the caller's transaction: its ARN, whether it exists in
+	// this account and Region, and whether it is enabled.
+	KMSKey func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -183,6 +187,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["dsql"] {
+		if _, err := db.Exec(dsqlSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -704,6 +713,9 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		}
 	}
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
 		return
 	}
 	writeError(w, b.model, code, status, f.message)
