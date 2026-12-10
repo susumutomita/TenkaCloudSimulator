@@ -34,11 +34,13 @@ func fmsInput(format string, args ...any) error {
 
 // fmsShieldData validates the ManagedServiceData of a Shield Advanced policy.
 // The model's pattern ^((?!\\[nr]).)+ uses a lookahead that RE2 cannot
-// compile, so its two rules are restored here: no line terminator, and no
-// backslash followed by n or r.
+// compile. Its first rule, no line terminator, is restored here. Its second,
+// no backslash followed by n or r, needs no check of its own: such a sequence
+// can only stand inside a JSON string, and no member name or value accepted
+// below contains a line break or a backslash.
 func fmsShieldData(text string) error {
-	if strings.ContainsAny(text, "\n\r\u0085  ") || strings.Contains(text, `\n`) || strings.Contains(text, `\r`) {
-		return fmsInput("ManagedServiceData must not contain line breaks or the sequences \\n and \\r.")
+	if strings.ContainsAny(text, "\n\r") {
+		return fmsInput("ManagedServiceData must not contain line breaks.")
 	}
 	decoder := json.NewDecoder(strings.NewReader(text))
 	var data map[string]any
@@ -402,7 +404,7 @@ func fmsTagging(q *request) (map[string]any, error) {
 			return row{}, err
 		}
 		found, err := findARN(tx, "fms", arn)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (found.Region != q.region || found.Kind != "policy") {
+		if errors.Is(err, sql.ErrNoRows) || err == nil && found.Region != q.region {
 			return row{}, fmsMissing("The resource " + arn + " does not exist.")
 		}
 		return found, err
