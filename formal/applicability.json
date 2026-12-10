@@ -6,7 +6,7 @@
       "path": ".github/workflows/ci.yml",
       "sha256": "54677d04679a909643b9a94a4dcba1e7156312a1dc8df397c338e515fd9aefd3",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the schedule evaluation model with its mutants and required controls.",
+      "reason": "Adds one CI step that runs the Data Lifecycle Manager console helper unit test.",
       "models": []
     },
     {
@@ -350,7 +350,7 @@
       "path": "tools/console/test/dlm-schedules.test.mjs",
       "sha256": "b67ac93fe2d39239bf036d04d2e8c9c6d7e9b34f270b8d56c459e1d9479ffa9b",
       "disposition": "presentation",
-      "reason": "Generated local Scalar reference for the official Data Lifecycle Manager operations.",
+      "reason": "Unit test of the pure helpers of the Data Lifecycle Manager schedule panel.",
       "models": []
     }
   ]
