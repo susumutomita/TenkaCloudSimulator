@@ -835,6 +835,43 @@ func TestTrustedAdvisorWritesWithoutDataKeepStoredState(t *testing.T) {
 	}
 }
 
+// A batch in which every entry is refused stores nothing, so it is not the
+// write that removes stale state, even when the loaded file lists nothing.
+func TestTrustedAdvisorBatchThatStoresNoEntryRemovesNothing(t *testing.T) {
+	h := taHarness(t)
+	expect(t, taLifecycle(h, taPriARN, map[string]any{"lifecycleStage": "in_progress"}), 200, "")
+	expect(t, taExclude(h, taEntry(taResPfx+"rec-std/res-err", true)), 200, "")
+	before := taRows(t, h.db)
+	refused := func(r reply, codes ...string) {
+		t.Helper()
+		expect(t, r, 200, "")
+		var got []string
+		for _, e := range r.body["batchUpdateRecommendationResourceExclusionErrors"].([]any) {
+			got = append(got, e.(map[string]any)["errorCode"].(string))
+		}
+		if strings.Join(got, " ") != strings.Join(codes, " ") {
+			t.Fatalf("entry errors %v, want %v: %s", got, codes, r.raw)
+		}
+	}
+	taRestart(t, h, `{}`)
+	refused(taExclude(h, taEntry(taResPfx+"rec-std/res-err", false)), "404")
+	if after := taRows(t, h.db); after != before {
+		t.Fatalf("a batch that stored nothing removed stored state:\nbefore %s\nafter %s", before, after)
+	}
+	taRestart(t, h, taDataJSON())
+	inject(t, h.db, "INSERT INTO aws_ta_lifecycle VALUES('gone','resolved',NULL,NULL,1,1)", "INSERT INTO aws_ta_exclusions VALUES('gone','gone',1,1)")
+	stale := taRows(t, h.db)
+	refused(taExclude(h, taEntry(taResPfx+"rec-pri/res-pri", true), taEntry(taResPfx+"rec-std/missing", true)), "400", "404")
+	if after := taRows(t, h.db); after != stale {
+		t.Fatalf("a batch of refused entries removed stale state:\nbefore %s\nafter %s", stale, after)
+	}
+	// One stored entry beside a refused one makes the batch a write.
+	refused(taExclude(h, taEntry(taResPfx+"rec-std/missing", true), taEntry(taResPfx+"rec-std/res-ok", true)), "404")
+	if after := taRows(t, h.db); strings.Contains(after, "gone") || !strings.Contains(after, "rec-std:res-ok:1") || !strings.Contains(after, "rec-pri:in_progress") || !strings.Contains(after, "rec-std:res-err:1") {
+		t.Fatalf("after a batch that stored an entry: %s", after)
+	}
+}
+
 func TestTrustedAdvisorOrganizationOperationsAreNotImplemented(t *testing.T) {
 	h := taHarness(t)
 	org := url.PathEscape("arn:aws:trustedadvisor:::organization-recommendation/abc")

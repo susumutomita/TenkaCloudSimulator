@@ -499,6 +499,7 @@ func (q *request) taExclusions() (map[string]any, error) {
 	err := q.commit(func(tx *sql.Tx) error {
 		failures = failures[:0]
 		now := q.now().UnixMilli()
+		stored := false
 		for _, e := range unique {
 			code, message := q.taExclusionTarget(e.arn)
 			if code != "" {
@@ -510,6 +511,12 @@ func (q *request) taExclusions() (map[string]any, error) {
 				ON CONFLICT(recommendation, resource) DO UPDATE SET excluded=excluded.excluded, updated_ms=excluded.updated_ms`, rec, res, e.excluded, now); err != nil {
 				return err
 			}
+			stored = true
+		}
+		if !stored {
+			// A batch whose entries were all refused wrote nothing, so it is
+			// not the write that removes stale state.
+			return nil
 		}
 		return q.taPrune(tx)
 	})
