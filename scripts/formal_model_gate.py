@@ -8558,44 +8558,6 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'tools/console/bundle-inputs.json',
 }
 
-BASE_MODELS.add('BeanstalkEnvironmentDeployments')
-BASE_INVARIANTS['BeanstalkEnvironmentDeployments'] = {
-    'TypeOK',
-    'NeverHealthy',
-    'FailedUpdateKeepsVersion',
-    'RefusedFrame',
-    'OnlyReadyChanges',
-    'OnlyLegitimateChanges',
-    'FailureNotEarly',
-    'TerminatedUnlisted',
-    'RegionIsolation',
-}
-REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
-    'ReportHealthyEnvironment',
-    'DeployFailedVersion',
-    'UpdateBusyEnvironment',
-    'TerminateBusyEnvironment',
-    'TerminateWithoutPermission',
-    'CreateInvalidEnvironment',
-    'RefusedCreateStillLaunches',
-    'ShowFailureEarly',
-    'ListTerminatedByDefault',
-    'TouchPeerRegion',
-}
-REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
-    'tools/console/test/beanstalk-environments.test.mjs',
-    'internal/aws/catalog/beanstalk_environments.go',
-    'internal/aws/catalog/beanstalk_environments_test.go',
-    'internal/aws/catalog/services_compute2.go',
-    'internal/aws/catalog/services_compute2_test.go',
-    'internal/aws/catalog/selection.json',
-    'internal/aws/catalog/models/elasticbeanstalk.json',
-    'internal/aws/catalog/engine.go',
-    'internal/aws/catalog/semantics.go',
-    'test/e2e/catalog_fixtures/elasticbeanstalk.json',
-    'test/e2e/beanstalk_environments.py',
-    'tools/console/src/beanstalk-environments.jsx',
-    'tools/console/src/beanstalk-environments.mjs',
 BASE_MODELS.add('VerifiedPermissionsDecision')
 BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
     'TypeOK',
@@ -8805,6 +8767,50 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'tools/console/test/acm-certificate.test.mjs',
     'tools/console/src/acm-certificate.jsx',
     'tools/console/src/acm-certificate.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('BeanstalkEnvironmentDeployments')
+BASE_INVARIANTS['BeanstalkEnvironmentDeployments'] = {
+    'TypeOK',
+    'NeverHealthy',
+    'FailedUpdateKeepsVersion',
+    'RefusedFrame',
+    'OnlyReadyChanges',
+    'OnlyLegitimateChanges',
+    'FailureNotEarly',
+    'TerminatedUnlisted',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
+    'ReportHealthyEnvironment',
+    'DeployFailedVersion',
+    'UpdateBusyEnvironment',
+    'TerminateBusyEnvironment',
+    'TerminateWithoutPermission',
+    'CreateInvalidEnvironment',
+    'RefusedCreateStillLaunches',
+    'ShowFailureEarly',
+    'ListTerminatedByDefault',
+    'TouchPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
+    'internal/aws/catalog/beanstalk_environments.go',
+    'internal/aws/catalog/beanstalk_environments_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/elasticbeanstalk.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/elasticbeanstalk.json',
+    'test/e2e/beanstalk_environments.py',
+    'tools/console/src/beanstalk-environments.jsx',
+    'tools/console/src/beanstalk-environments.mjs',
+    'tools/console/test/beanstalk-environments.test.mjs',
     'tools/console/src/catalog.jsx',
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
