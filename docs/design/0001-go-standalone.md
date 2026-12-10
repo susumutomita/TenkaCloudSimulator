@@ -24,6 +24,8 @@ AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジ�
 
 AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
 
+AWS Artifact は、AWS が公開するコンプライアンスレポートと、アカウントが承諾して初めて存在するカスタマー契約を扱うが、固定した公式モデル（botocore 1.41.6）にはどちらも作成する操作がない。そのため本体は何も持たず、オペレーターが `--artifact-documents-file` で渡す合成データの JSON だけを起動時に公式の `ReportDetail` と `CustomerAgreementSummary` の形に照らして全体検証し、読み取り専用で保持する（不正なファイルは起動を止め、SQLite には書かない）。`ListReports`、`GetReportMetadata`、`ListCustomerAgreements` はこのファイルをファイル順で返し、ページトークンは操作とファイル内容に結び付ける。認可は開示より先に行い、`GetReportMetadata` はレポート ARN（`arn:aws:artifact:us-east-1::report/<id>:<version>`）で評価するので、拒否された呼び出し元にはレポートの有無が分からない。`GetTermForReport` と `GetReport` は出力が署名付き S3 URL だけであり、本体は署名付き URL を提供せず、条項トークンの有効期間や再利用の規則も公式に記載がないため HTTP 501 のままとする。契約の承諾・終了、レポートのバージョン一覧などは現行の API リファレンスにはあるが固定モデルにないため提供しない。保存するのは通知設定だけで、通知は送らない。詳細は [AWS Artifact](../aws-artifact.md)。
+
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)

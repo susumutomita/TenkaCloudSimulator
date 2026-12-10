@@ -54606,6 +54606,157 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ArtifactDocumentCatalog",
+      "model": "formal/ArtifactDocumentCatalog.tla",
+      "config": "formal/ArtifactDocumentCatalog.cfg",
+      "bounds": "One operator file of three records, a second file content, pages of one or two records, one outstanding page token, restarts with the same or the other file, and one metadata read of a held or unknown report at no, the held or another version under an allow, an explicit deny or an implicit deny.",
+      "properties": [
+        "TypeOK",
+        "NoRepeat",
+        "NoSkip",
+        "TokenBound",
+        "DeniedLearnsNothing",
+        "HeldVersionOnly",
+        "CheckedResource"
+      ],
+      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/artifact_documents.go",
+        "internal/aws/catalog/artifact_documents_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/models/artifact.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/artifact_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/artifact.json",
+        "test/e2e/artifact_documents.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/artifact-documents.jsx",
+        "tools/console/src/artifact-documents.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/artifact-documents.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RepeatLastRecordOfPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRepeat"
+        },
+        {
+          "id": "SkipFirstRecordOfNextPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter + 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "EndListBeforeLastRecord",
+          "edits": [
+            {
+              "old": "more == end < N\n",
+              "new": "more == end < N - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "AcceptTokenOfAnotherFile",
+          "edits": [
+            {
+              "old": "/\\ tokFile # \"none\" /\\ tokFile = file /\\ tokAfter >= 1",
+              "new": "/\\ tokFile # \"none\" /\\ tokAfter >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenBound"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
+              "new": "answer'=IF d = \"implicit\" THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
+              "new": "answer'=IF d = \"deny\" THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "ReportMissingBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
+              "new": "answer'=IF id # \"unknown\" /\\ d # \"allow\" THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "ReturnAnotherVersion",
+          "edits": [
+            {
+              "old": "ELSE IF id=\"held\" /\\ version \\in {\"none\",\"held\"} THEN \"detail\"",
+              "new": "ELSE IF id=\"held\" /\\ version \\in {\"none\",\"held\",\"other\"} THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldVersionOnly"
+        },
+        {
+          "id": "AuthorizeWildcardForHeldReport",
+          "edits": [
+            {
+              "old": "ELSE IF id=\"held\" THEN \"held\" ELSE \"any\"",
+              "new": "ELSE IF id=\"held\" THEN \"any\" ELSE \"any\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CheckedResource"
+        },
+        {
+          "id": "AuthorizeHeldVersionDespiteRequest",
+          "edits": [
+            {
+              "old": "checked'=IF version # \"none\" THEN version ELSE",
+              "new": "checked'=IF version # \"none\" THEN \"held\" ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CheckedResource"
+        }
+      ]
     }
   ]
 }
