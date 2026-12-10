@@ -708,6 +708,14 @@ var sageMaker = &Service{
 			ARN:       "arn:{partition}:sagemaker:{region}:{account}:code-repository/{name}",
 			ARNMember: "CodeRepositoryArn", NameMember: "CodeRepositoryName", Unique: true, Limit: 100,
 			Generate: map[string]any{"CreationTime": "$now", "LastModifiedTime": "$now"}},
+		{Kind: "project", Shape: "DescribeProjectOutput", Summary: "ProjectSummary", ID: "alnum:12:p-",
+			ARN:       "arn:{partition}:sagemaker:{region}:{account}:project/{name}",
+			ARNMember: "ProjectArn", NameMember: "ProjectName", IDMember: "ProjectId", Unique: true, Limit: 100,
+			Generate: map[string]any{"ProjectStatus": "CreateCompleted", "CreationTime": "$now", "LastModifiedTime": "$now"}},
+		{Kind: "domain", Shape: "DescribeDomainResponse", Summary: "DomainDetails", ID: "alnum:12:d-",
+			ARN:       "arn:{partition}:sagemaker:{region}:{account}:domain/{id}",
+			ARNMember: "DomainArn", NameMember: "DomainName", IDMember: "DomainId", Limit: 100,
+			Generate: map[string]any{"Status": "InService", "CreationTime": "$now", "LastModifiedTime": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateHumanTaskUi", Kind: Create, Resource: "humanTaskUi", Check: humanTaskTemplate},
@@ -733,6 +741,17 @@ var sageMaker = &Service{
 		{Name: "DescribeCodeRepository", Kind: Read, Resource: "codeRepository", Lookup: "CodeRepositoryName"},
 		{Name: "ListCodeRepositories", Kind: List, Resource: "codeRepository"},
 		{Name: "DeleteCodeRepository", Kind: Delete, Resource: "codeRepository", Lookup: "CodeRepositoryName"},
+		{Name: "CreateProject", Kind: Create, Resource: "project", Check: sageMakerProject},
+		{Name: "DescribeProject", Kind: Read, Resource: "project", Lookup: "ProjectName"},
+		{Name: "ListProjects", Kind: List, Resource: "project"},
+		{Name: "UpdateProject", Kind: Update, Resource: "project", Lookup: "ProjectName", Fields: []string{"ProjectDescription"}, Touch: []string{"LastModifiedTime"}, Check: sageMakerProjectUpdate},
+		{Name: "DeleteProject", Kind: Delete, Resource: "project", Lookup: "ProjectName"},
+		{Name: "CreateDomain", Kind: Create, Resource: "domain", Check: sageMakerDomain},
+		{Name: "DescribeDomain", Kind: Read, Resource: "domain", Lookup: "DomainId"},
+		{Name: "ListDomains", Kind: List, Resource: "domain"},
+		{Name: "UpdateDomain", Kind: Update, Resource: "domain", Lookup: "DomainId", Touch: []string{"LastModifiedTime"}, Check: sageMakerDomain,
+			Fields: []string{"DefaultUserSettings", "SubnetIds", "AppNetworkAccessType", "AppSecurityGroupManagement", "VpcId"}},
+		{Name: "DeleteDomain", Kind: Delete, Resource: "domain", Lookup: "DomainId", Accept: []string{"RetentionPolicy"}},
 		{Name: "AddTags", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
@@ -741,7 +760,9 @@ var sageMaker = &Service{
 		"Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url.",
 		"Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged.",
 		"List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400.",
-		"Training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, Studio domains and apps, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
+		"Projects are stored metadata with ProjectStatus CreateCompleted: no AWS Service Catalog product or template provider is provisioned, so ServiceCatalogProvisioningDetails, ServiceCatalogProvisioningUpdateDetails, TemplateProviders, TemplateProvidersToUpdate and Tags on UpdateProject are refused with ValidationException (tags change through AddTags and DeleteTags), and no ServiceCatalogProvisionedProductDetails, TemplateProviderDetails, CreatedBy or LastModifiedBy is returned. ProjectId is p- and 12 lowercase letters or digits. A duplicate name returns ConflictException, which CreateProject does not model, and a missing project returns ResourceNotFoundException with HTTP 400. At most 100 projects per Region is the simulator's own limit, not a documented quota.",
+		"Domains hold identity and connection metadata only, with Status InService: DomainName, AuthMode IAM, VpcId, SubnetIds, AppNetworkAccessType, AppSecurityGroupManagement and DefaultUserSettings ExecutionRole and SecurityGroups. The VPC, subnets, security groups, role and ARNs are not checked against Amazon EC2 or IAM, and no Amazon EFS volume, Studio application, user profile, space or Url exists, so none is returned. AuthMode SSO (no IAM Identity Center), DomainSettings, DomainSettingsForUpdate, DefaultSpaceSettings, KmsKeyId, HomeEfsFileSystemKmsKeyId, TagPropagation ENABLED and every other DefaultUserSettings member are refused with ValidationException. UpdateDomain replaces each supplied member, applies at once and does not merge settings; DeleteDomain accepts RetentionPolicy because no file system exists and removes the domain. A domain name need not be unique; DomainId is d- and 12 lowercase letters or digits; a missing domain returns ResourceNotFound with HTTP 400; at most 100 domains per Region is the simulator's own limit. The official documentation for the Studio-only optional VpcId and SubnetIds rule and for update merge semantics was not checked, so VpcId and SubnetIds stay optional.",
+		"ListProjects and ListDomains return pages in creation order with the simulator's NextToken; the project list filters (NameContains, CreationTimeAfter, CreationTimeBefore) and SortBy and SortOrder are refused. CreatePresignedDomainUrl, user profiles, spaces, apps, training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -790,6 +811,49 @@ func lifecycleScripts(input map[string]any) error {
 			if _, err := base64.StdEncoding.DecodeString(content); err != nil {
 				return Failure("ValidationException", hook+" Content must be a base64-encoded script.")
 			}
+		}
+	}
+	return nil
+}
+
+// sageMakerProject refuses provisioning members: no AWS Service Catalog
+// product or template is provisioned, so a project holds metadata only.
+func sageMakerProject(input map[string]any) error {
+	if err := refuseMembers(input, "ValidationException", "the simulator provisions no AWS Service Catalog product or template provider.",
+		"ServiceCatalogProvisioningDetails", "ServiceCatalogProvisioningUpdateDetails", "TemplateProviders", "TemplateProvidersToUpdate"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// sageMakerProjectUpdate also refuses Tags: the official update needs tag
+// update constraints from Service Catalog, so tags change through AddTags
+// and DeleteTags only.
+func sageMakerProjectUpdate(input map[string]any) error {
+	if err := sageMakerProject(input); err != nil {
+		return err
+	}
+	return refuseMembers(input, "ValidationException", "change tags with AddTags and DeleteTags.", "Tags")
+}
+
+// sageMakerDomain keeps a domain to identity and connection metadata. The
+// members refused here would configure Studio applications, storage
+// encryption or tag propagation that nothing in the simulator performs.
+func sageMakerDomain(input map[string]any) error {
+	if mode, supplied := input["AuthMode"]; supplied && mode != "IAM" {
+		return Failure("ValidationException", "AuthMode SSO is not supported: the simulator has no IAM Identity Center.")
+	}
+	if err := refuseMembers(input, "ValidationException", "the simulator runs no Studio application and creates no Amazon EFS or encryption.",
+		"DomainSettings", "DomainSettingsForUpdate", "DefaultSpaceSettings", "KmsKeyId", "HomeEfsFileSystemKmsKeyId"); err != nil {
+		return err
+	}
+	if value, supplied := input["TagPropagation"]; supplied && value != "DISABLED" {
+		return Failure("ValidationException", "TagPropagation ENABLED is not supported: no resource is created in the domain.")
+	}
+	settings, _ := input["DefaultUserSettings"].(map[string]any)
+	for member := range settings {
+		if member != "ExecutionRole" && member != "SecurityGroups" {
+			return Failure("ValidationException", "DefaultUserSettings."+member+" is not supported: only ExecutionRole and SecurityGroups are stored.")
 		}
 	}
 	return nil
