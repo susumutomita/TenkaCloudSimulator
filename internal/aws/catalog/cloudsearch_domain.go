@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -49,6 +50,8 @@ func (e *Engine) serveCloudSearchDomain(w http.ResponseWriter, r *http.Request) 
 	target := cloudSearchEndpointRequest{region: partAt(parts, 0), domain: partAt(parts, 1), seq: seq}
 	tail := strings.Join(parts[min(len(parts), 4):], "/")
 	method, exception := "", "SearchException"
+	// botocore turns the official GET of Search into a POST whose form body
+	// carries the same parameters, so the search endpoint takes both.
 	switch {
 	case partAt(parts, 3) == "doc" && tail == cloudSearchAPIVersion+"/documents/batch":
 		target.purpose, method, exception = "document", http.MethodPost, "DocumentServiceException"
@@ -59,7 +62,7 @@ func (e *Engine) serveCloudSearchDomain(w http.ResponseWriter, r *http.Request) 
 		cloudSearchWriteError(w, http.StatusNotFound, exception, "Unknown CloudSearch endpoint.")
 		return true
 	}
-	if r.Method != method {
+	if r.Method != method && !(target.purpose == "search" && r.Method == http.MethodPost) {
 		cloudSearchWriteError(w, http.StatusMethodNotAllowed, exception, "Use "+method+" on this CloudSearch endpoint.")
 		return true
 	}
@@ -355,9 +358,18 @@ func cloudSearchWords(value string) []string {
 }
 
 func (e *Engine) cloudSearchSearch(w http.ResponseWriter, r *http.Request, target cloudSearchEndpointRequest) error {
-	values, err := url.ParseQuery(r.URL.RawQuery)
+	encoded := r.URL.RawQuery
+	if r.Method == http.MethodPost {
+		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+		if err != nil || r.URL.RawQuery != "" || media != "application/x-www-form-urlencoded" {
+			return cloudSearchRefusal(http.StatusBadRequest, "A POST search carries its parameters only in a form-encoded body of at most 16 KiB.")
+		}
+		encoded = string(raw)
+	}
+	values, err := url.ParseQuery(encoded)
 	if err != nil {
-		return cloudSearchRefusal(http.StatusBadRequest, "The query string is not valid.")
+		return cloudSearchRefusal(http.StatusBadRequest, "The search parameters are not valid.")
 	}
 	single := func(name string) (string, bool, error) {
 		list := values[name]

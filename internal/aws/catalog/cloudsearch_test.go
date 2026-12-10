@@ -562,6 +562,32 @@ func TestCloudSearchRefusesSearchesItWouldNotAnswerCorrectly(t *testing.T) {
 	}
 }
 
+func TestCloudSearchSearchAcceptsTheFormPostTheSDKSends(t *testing.T) {
+	h := newHarness(t, cloudSearch)
+	h.cs("CreateDomain", "DomainName", "movies").result(t, "CreateDomain")
+	h.cs("DefineIndexField", csFieldPairs("title")...).result(t, "DefineIndexField")
+	ep := h.csDeploy("us-east-1", "movies")
+	h.mustUpload(ep, csBatch(csAdd("a", map[string]any{"title": "alpha beta"})))
+	post := func(path, query, media, body string) reply {
+		return h.csData("POST", "us-east-1", path, query, media, body)
+	}
+	form := "application/x-www-form-urlencoded"
+	if found, ids := csHitIDs(t, post(ep.search+"/2013-01-01/search", "", form, "format=sdk&pretty=true&q=beta&size=5&return=title")); found != 1 || ids[0] != "a" {
+		t.Fatalf("form search %v", ids)
+	}
+	for name, r := range map[string]reply{
+		"query string": post(ep.search+"/2013-01-01/search", "q=beta", form, ""),
+		"json body":    post(ep.search+"/2013-01-01/search", "", "application/json", "q=beta"),
+		"bad form":     post(ep.search+"/2013-01-01/search", "", form, "q=%zz"),
+		"unsupported":  post(ep.search+"/2013-01-01/search", "", form, "q=beta&sort=title+asc"),
+		"large":        post(ep.search+"/2013-01-01/search", "", form, "q=beta&x="+strings.Repeat("a", 17<<10)),
+	} {
+		if r.status != 400 {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+}
+
 func TestCloudSearchEndpointsAreBoundToTheirDomainRegionAndPurpose(t *testing.T) {
 	h := newHarness(t, cloudSearch)
 	create := func(region string) csEndpoints {
