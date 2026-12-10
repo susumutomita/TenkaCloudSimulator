@@ -1,6 +1,6 @@
 # Closing a per-service issue in TenkaCloudSimulator
 
-`<scratch>` below is any directory outside the repository. Facts from closing the first per-service issues (AWS X-Ray, Amazon S3 Glacier). Paths are relative to the repository root.
+`<scratch>` below is any directory outside the repository. Facts from closing the first per-service issues (AWS X-Ray, Amazon S3 Glacier, AWS Private CA). Paths are relative to the repository root.
 
 ```
 GO=$(ls -d "$(go env GOMODCACHE)"/golang.org/toolchain@*go<version in go.mod>*/bin/go)   # the toolchain named by `go` in go.mod
