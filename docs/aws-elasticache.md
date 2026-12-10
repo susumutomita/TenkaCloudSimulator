@@ -1,0 +1,95 @@
+# Amazon ElastiCache
+
+Amazon ElastiCache in the simulator is a local record of cache configuration with a lifecycle. It runs no Valkey, Redis OSS or Memcached engine and serves no cache protocol: no node, shard, endpoint, address or port exists or is returned, and no key is stored or read. The "separately verified cache protocol" of issue #125 is therefore not delivered, and the issue is only partly closed. A cache protocol would need a listener of its own with its own authentication inside the simulator's loopback perimeter, which this change does not add.
+
+The service uses the Query protocol of the pinned botocore model (botocore 1.41.6, API version 2015-02-02) with the IAM prefix `elasticache`. Each team keeps its own process, SQLite database and token authority, and Regions are isolated.
+
+## Operations
+
+| Area | Operations | Local behaviour |
+| --- | --- | --- |
+| Cache clusters | CreateCacheCluster, DescribeCacheClusters, ModifyCacheCluster, DeleteCacheCluster | Stored configuration with the status `creating`, `available`, `modifying` or `snapshotting`. |
+| Replication groups | CreateReplicationGroup, DescribeReplicationGroups, ModifyReplicationGroup, DeleteReplicationGroup | Stored configuration with the same statuses; a group has no member clusters or node groups. |
+| Snapshots | CreateSnapshot, DescribeSnapshots, DeleteSnapshot | The stored configuration of the source when the snapshot was taken; no data file. |
+| Serverless caches | CreateServerlessCache, DescribeServerlessCaches, ModifyServerlessCache, DeleteServerlessCache | Stored configuration that stays `creating` (unchanged by this issue). |
+| Parameter groups, subnet groups, users | CreateCacheParameterGroup, DescribeCacheParameterGroups, DeleteCacheParameterGroup, CreateCacheSubnetGroup, DescribeCacheSubnetGroups, ModifyCacheSubnetGroup, DeleteCacheSubnetGroup, CreateUser, DescribeUsers, ModifyUser, DeleteUser | Stored configuration. |
+| Tags | AddTagsToResource, RemoveTagsFromResource, ListTagsForResource | The seven resource kinds, by ARN. |
+
+Every other operation of the pinned model answers HTTP 501 `UnknownOperationException`, among them CopySnapshot, RebootCacheCluster, TestFailover, IncreaseReplicaCount, DecreaseReplicaCount, the serverless cache snapshot operations, the user group operations, DescribeEvents and DescribeCacheEngineVersions. An action the model does not have answers HTTP 400 `InvalidAction`.
+
+## Lifecycle
+
+Status is evaluated on every read against the engine clock; no background goroutine writes it, and a restart changes nothing.
+
+| Trigger | Status | Lasts |
+| --- | --- | --- |
+| CreateCacheCluster, CreateReplicationGroup | `creating` | 3 seconds |
+| ModifyCacheCluster, ModifyReplicationGroup | `modifying` | 3 seconds |
+| CreateSnapshot (on the source) | `snapshotting` | 3 seconds |
+| otherwise | `available` | until the next write |
+| CreateSnapshot, FinalSnapshotIdentifier (on the snapshot) | `creating`, then `available` | 3 seconds |
+
+The status names are those the pinned model documents for `CacheClusterStatus`, `ReplicationGroup.Status` and `SnapshotStatus`; the 3 seconds are a simulator choice, not an AWS duration. The statuses `deleted`, `incompatible-network`, `rebooting cluster nodes`, `restore-failed`, `create-failed`, `restoring` and `copying` are never reported.
+
+Modify, Delete and CreateSnapshot need an `available` source and otherwise answer `InvalidCacheClusterState` or `InvalidReplicationGroupState` (HTTP 400) without changing anything; the model documents both faults as "not in the available state", and DeleteCacheCluster documents that it is not valid for "a cluster that is not in the available state". Of concurrent Modify or CreateSnapshot requests for one resource, one wins and the others receive the same fault; of concurrent deletes, one wins and the others find the resource gone.
+
+- **Modify** applies every change at once, whatever ApplyImmediately says, because no maintenance window ever occurs in the simulator; `PendingModifiedValues` is never returned. AWS defers some changes when ApplyImmediately is false.
+- **Delete** removes the cluster or group in the same request and returns it with status `deleting`. No `deleting` period can be observed afterwards and the identifier can be reused immediately. `RetainPrimaryCluster` true is refused (`InvalidParameterValue`): a replication group has no primary cluster to retain.
+- **FinalSnapshotIdentifier** stores the final snapshot in the transaction that deletes the source. If the snapshot is refused (name taken, quota, Memcached), nothing is deleted.
+
+## Snapshots
+
+A snapshot copies the members of the official `Snapshot` shape that the source holds: for a cluster CacheClusterId, CacheNodeType, Engine, EngineVersion, NumCacheNodes, PreferredAvailabilityZone, CacheClusterCreateTime, PreferredMaintenanceWindow, TopicArn, CacheParameterGroupName, CacheSubnetGroupName, AutoMinorVersionUpgrade, SnapshotRetentionLimit and SnapshotWindow; for a replication group ReplicationGroupId, ReplicationGroupDescription, CacheNodeType, Engine, AutoMinorVersionUpgrade, SnapshotRetentionLimit, SnapshotWindow, AutomaticFailover and DataTiering. `SnapshotSource` is always `manual`: no automatic snapshot is taken, whatever SnapshotRetentionLimit says. `NodeSnapshots`, `Port`, `VpcId`, `NumNodeGroups` and `KmsKeyId` are never returned. A later change of the source does not change the snapshot, and a snapshot outlives its source.
+
+| Request | Answer |
+| --- | --- |
+| Neither or both of CacheClusterId and ReplicationGroupId | `InvalidParameterCombination` |
+| Source does not exist in the Region | `CacheClusterNotFound`, `ReplicationGroupNotFoundFault` (404) |
+| Source is not `available` | `InvalidCacheClusterState`, `InvalidReplicationGroupState` |
+| Memcached cluster, or node type `cache.t1.micro` | `SnapshotFeatureNotSupportedFault` (both cases are in the fault's documentation) |
+| Cluster stored without an Engine | `InvalidParameterValue` (simulator rule: it cannot tell that the cluster runs Valkey or Redis OSS) |
+| Name already used in the Region | `SnapshotAlreadyExistsFault` |
+| 100 snapshots already exist in the Region | `SnapshotQuotaExceededFault` |
+| KmsKeyId | `InvalidParameterValue`: nothing is encrypted and no key is checked |
+| DeleteSnapshot of a snapshot that is still `creating` | `InvalidSnapshotState` (the model declares the fault without listing states) |
+| DescribeSnapshots or DeleteSnapshot of an unknown name | `SnapshotNotFoundFault` (404) |
+
+DeleteSnapshot removes the snapshot at once and returns it with status `deleting`. DescribeSnapshots filters by SnapshotName, CacheClusterId, ReplicationGroupId and SnapshotSource (`user` or `system`; `system` lists nothing), pages with `Marker` and MaxRecords 20 to 50 (default 50, as documented) and refuses `ShowNodeGroupConfig` true. A cluster or group identifier that has no snapshots lists none; it is not checked for existence, because snapshots outlive their source.
+
+The pinned model states no constraint for a snapshot name. The simulator accepts 1 to 255 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, keeps the case, and refuses anything else with `InvalidParameterValue`. This is a simulator rule; AWS's own rule was not confirmed from an official page.
+
+## IAM
+
+Each operation is authorized as the action of its name before any state is read; a denied caller receives `AccessDenied` (HTTP 403) whether or not the resource exists. The resources and dependent actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/elasticache/elasticache.json):
+
+| Operation | Checks |
+| --- | --- |
+| Create operations (all seven kinds) | the Create action on the new resource; with tags, also `elasticache:AddTagsToResource` on it |
+| CreateSnapshot | `elasticache:CreateSnapshot` on the source cluster or replication group and on the new snapshot; with tags, also `elasticache:AddTagsToResource` on the snapshot |
+| DeleteCacheCluster, DeleteReplicationGroup | the Delete action on the cluster or group; with FinalSnapshotIdentifier also the Delete action on the final snapshot and `elasticache:CreateSnapshot` on the source and on the final snapshot |
+| Describe operations | the action on `arn:aws:elasticache:<region>:<account>:<type>:*` |
+| Modify, DeleteSnapshot | the action on the resource |
+
+The reference lists further resource types for some actions (parameter group, security group, subnet group for CreateCacheCluster, for example); those are not checked because the simulator does not resolve them. Condition keys are not evaluated.
+
+## Quotas
+
+From "Amazon ElastiCache endpoints and quotas" (AWS General Reference): 300 nodes per Region, 40 serverless caches, 300 parameter groups, 300 subnet groups, 2,000 users per Region and 20 subnets per subnet group. The node quota is the sum of NumCacheNodes over the Region's cache clusters, counted inside the write transaction; a cluster that names no NumCacheNodes counts as one node; exceeding it answers `NodeQuotaForCustomerExceeded` on CreateCacheCluster and ModifyCacheCluster. The page's other node quotas (60 per Memcached cluster, 90 per cluster mode enabled cluster, 6 per shard) are not applied: NumCacheNodes keeps the 1 to 40 range of its member documentation and no shard exists.
+
+Simulator limits, which that page does not list: 50 replication groups per Region (`ClusterQuotaForCustomerExceeded`) and 100 snapshots per Region (`SnapshotQuotaExceededFault`).
+
+## Not checked against AWS
+
+- Engine versions, node types, parameter group families beyond the documented list, maintenance and snapshot windows are stored as given. Engine version end-of-life schedules are not applied, and AWS's ElastiCache end-of-life pages were not read for this change.
+- Subnets, security groups, SNS topics, parameter groups and subnet groups named by a cluster are not resolved.
+- Tag operations work in any lifecycle state; AWS documents that ListTagsForResource fails while a cluster is not available.
+
+## Upgrade
+
+Cache clusters and replication groups stored by the previous release (a stored status of `creating`, a creation time and no transition) load unchanged. Their stored status is ignored: the creation time decides, so they are `available` once 3 seconds have passed since creation. They count toward the node quota as they are, and a Region that already holds more than 300 nodes keeps its clusters and accepts no further node until it is below the quota. Start-up writes no row. A row whose creation time or transition cannot be read answers HTTP 500 `InternalFailure` on every operation that would evaluate it and is left as it is.
+
+## Console and checks
+
+Open **AWS service catalog**, select **Amazon ElastiCache**. The **Cache lifecycle** panel lists the Region's cache clusters, replication groups and snapshots with the status the API reports, through DescribeCacheClusters, DescribeReplicationGroups and DescribeSnapshots; each list loads, pages (20 per page, following `Marker`) and reports errors on its own. The panel is read-only. The tabs below it create, modify and delete clusters and groups and create and delete snapshots through the same HTTP API as the SDK.
+
+`test/e2e/catalog_fixtures/elasticache.json` runs in CI through `test/e2e/aws_catalog_fixtures.py`. `test/e2e/elasticache_snapshots.py` (two teams, a participant policy, a restart during a snapshot, final snapshots) is run by hand; no CI step runs it. The bounded model `formal/ElastiCacheSnapshotLifecycle.tla` checks the lifecycle, refused-write, snapshot-name and final-snapshot rules; it does not prove the implementation.

@@ -9674,3 +9674,46 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('ElastiCacheSnapshotLifecycle')
+BASE_INVARIANTS['ElastiCacheSnapshotLifecycle'] = {
+    'TypeOK',
+    'WriteOnlyWhenAvailable',
+    'RefusedWriteFrame',
+    'SnapshotNameIsNew',
+    'FinalSnapshotWithDelete',
+    'SnapshotOutlivesSource',
+    'SnapshotDeletedWhenAvailable',
+    'ReadMatchesClock',
+}
+REQUIRED_MUTANTS['ElastiCacheSnapshotLifecycle'] = {
+    'EscapeClockBound',
+    'AcceptModifyWhileBusy',
+    'RecordTransitionOnRefusedModify',
+    'OverwriteSnapshot',
+    'KeepSourceAfterFinalSnapshot',
+    'CascadeSnapshotOnDelete',
+    'DeleteCreatingSnapshot',
+    'ReadStoredTransition',
+}
+REQUIRED_SOURCE_SCOPES['ElastiCacheSnapshotLifecycle'] = {
+    'internal/aws/catalog/elasticache_lifecycle.go',
+    'internal/aws/catalog/elasticache_lifecycle_test.go',
+    'internal/aws/catalog/services_data2.go',
+    'internal/aws/catalog/services_data2_test.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/models/elasticache.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/elasticache.json',
+    'test/e2e/elasticache_snapshots.py',
+    'tools/console/src/elasticache-caches.jsx',
+    'tools/console/src/elasticache-caches.mjs',
+    'tools/console/test/elasticache-caches.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/ElastiCacheSnapshotLifecycle.tla',
+    'formal/ElastiCacheSnapshotLifecycle.cfg',
+}
