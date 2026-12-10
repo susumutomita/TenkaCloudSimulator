@@ -115,10 +115,15 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
+	id, err := newID("uuid", "")
+	if err != nil {
+		return nil, err
+	}
+	setARN := q.incidentsARN("replication-set/" + id)
 	if tags, _ := q.input["tags"].(map[string]any); len(tags) > 0 {
 		// The service authorization reference maps CreateReplicationSet to
-		// CreateReplicationSet and TagResource.
-		if err := q.authorizeAction("ssm-incidents:TagResource", "*"); err != nil {
+		// CreateReplicationSet and TagResource, whose resource is the replication set.
+		if err := q.authorizeAction("ssm-incidents:TagResource", setARN); err != nil {
 			return nil, err
 		}
 	}
@@ -137,7 +142,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 	}
 	now := q.now().Format(time.RFC3339Nano)
 	var arn string
-	err := q.commit(func(tx *sql.Tx) error {
+	err = q.commit(func(tx *sql.Tx) error {
 		existing, err := q.incidentsSet(tx)
 		if err != nil {
 			return err
@@ -153,11 +158,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 			arn = replay.ARN
 			return nil
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
-		arn = q.incidentsARN("replication-set/" + id)
+		arn = setARN
 		regionMap := map[string]any{}
 		for _, name := range names {
 			info := map[string]any{"status": "ACTIVE", "statusUpdateDateTime": now}
@@ -228,6 +229,7 @@ func incidentsUpdateSet(q *request) (map[string]any, error) {
 		}
 		regionMap, _ := r.Document["regionMap"].(map[string]any)
 		_, present := regionMap[name]
+		added, addedKnown := incidentsRegionAdded(regionMap[name])
 		now := q.now().Format(time.RFC3339Nano)
 		switch {
 		case add != nil && present:
@@ -242,7 +244,9 @@ func incidentsUpdateSet(q *request) (map[string]any, error) {
 			regionMap[name] = info
 		case !present:
 			return invalid("The replication set does not contain %s.", name)
-		case incidentsRegionTooNew(regionMap[name], q.now()):
+		case !addedKnown:
+			return &fault{kind: "internal", message: fmt.Sprintf("The stored replication set cannot be read: the time %s was added is missing or invalid.", name)}
+		case q.now().Before(added.Add(24 * time.Hour)):
 			return &fault{kind: "conflict", message: "A Region can be deleted from a replication set only 24 hours after it was added."}
 		case len(regionMap) == 1:
 			return invalid("The final Region cannot be removed with UpdateReplicationSet; delete the replication set.")
@@ -898,11 +902,12 @@ func incidentsTagTarget(input map[string]any) error {
 	return nil
 }
 
-// incidentsRegionTooNew reports whether a Region was added less than 24 hours
-// before now. The user guide says deleting it sooner fails.
-func incidentsRegionTooNew(info any, now time.Time) bool {
+// incidentsRegionAdded reads when a Region was added to the replication set.
+// The user guide says deleting it within 24 hours of that fails, so a time
+// that is missing or unreadable must refuse the deletion, not allow it.
+func incidentsRegionAdded(info any) (time.Time, bool) {
 	fields, _ := info.(map[string]any)
 	text, _ := fields["statusUpdateDateTime"].(string)
 	added, err := time.Parse(time.RFC3339Nano, text)
-	return err == nil && now.Before(added.Add(24*time.Hour))
+	return added, err == nil
 }

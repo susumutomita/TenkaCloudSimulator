@@ -734,3 +734,78 @@ func TestIncidentTimelineUpdateRefusesUnknownRelatedItemReferences(t *testing.T)
 	related := incPost(h, "listRelatedItems", map[string]any{"incidentRecordArn": arn}).body["relatedItems"].([]any)[0].(map[string]any)["generatedId"]
 	expect(t, incPost(h, "updateTimelineEvent", map[string]any{"incidentRecordArn": arn, "eventId": id, "eventReferences": []any{map[string]any{"relatedItemId": related}}}), 204, "")
 }
+
+// The service authorization reference gives the replication set as the resource
+// of TagResource, so tags sent with CreateReplicationSet are authorized on the
+// new set's ARN: a Deny on replication sets refuses them and an Allow on
+// replication sets is enough.
+func TestCreateReplicationSetAuthorizesTagResourceOnTheNewSet(t *testing.T) {
+	const sets = "arn:aws:ssm-incidents::000000000000:replication-set/"
+	tagged := map[string]any{"regions": map[string]any{"us-east-1": map[string]any{}}, "tags": map[string]any{"a": "b"}}
+	// Allow ssm-incidents:* on *, Deny ssm-incidents:TagResource on replication-set/*.
+	h := incHarness(t)
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		switch {
+		case action == "ssm-incidents:TagResource" && strings.HasPrefix(resource, sets):
+			return "explicitDeny", nil
+		case strings.HasPrefix(action, "ssm-incidents:"):
+			return "allowed", nil
+		}
+		return "implicitDeny", nil
+	}
+	rows, next := incRows(t, h)
+	expect(t, incPost(h, "createReplicationSet", tagged), 403, "AccessDeniedException")
+	if r, n := incRows(t, h); r != rows || n != next {
+		t.Fatal("a create denied for tagging the new set must store nothing")
+	}
+	// Allow CreateReplicationSet on * and ssm-incidents:TagResource on replication-set/* only.
+	h = incHarness(t)
+	var taggedOn []string
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		switch {
+		case action == "ssm-incidents:CreateReplicationSet" && resource == "*":
+			return "allowed", nil
+		case action == "ssm-incidents:TagResource" && strings.HasPrefix(resource, sets):
+			taggedOn = append(taggedOn, resource)
+			return "allowed", nil
+		}
+		return "implicitDeny", nil
+	}
+	created := incPost(h, "createReplicationSet", tagged)
+	expect(t, created, 201, "")
+	if len(taggedOn) != 1 || taggedOn[0] != created.body["arn"] {
+		t.Fatalf("TagResource was authorized on %v, not on the new set %v", taggedOn, created.body["arn"])
+	}
+}
+
+// A Region whose stored addition time is missing or unreadable cannot be held
+// to the 24-hour rule, so deleting it is refused and nothing changes.
+func TestReplicationSetRegionDeletionRefusesAnUnreadableAddedTime(t *testing.T) {
+	for name, damage := range map[string]string{
+		"missing":    `json_remove(document, '$.regionMap."ap-northeast-1".statusUpdateDateTime')`,
+		"unreadable": `json_set(document, '$.regionMap."ap-northeast-1".statusUpdateDateTime', 'yesterday')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := incHarness(t)
+			arn := incSet(t, h, "us-east-1", "ap-northeast-1")
+			h.now = h.now.Add(48 * time.Hour)
+			inject(t, h.db, "UPDATE aws_catalog_resources SET document="+damage+" WHERE kind='replicationSet'")
+			stored := func() string {
+				var document string
+				if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE kind='replicationSet'").Scan(&document); err != nil {
+					t.Fatal(err)
+				}
+				return document
+			}
+			before := stored()
+			rows, next := incRows(t, h)
+			got := incPost(h, "updateReplicationSet", map[string]any{"arn": arn, "actions": []any{map[string]any{"deleteRegionAction": map[string]any{"regionName": "ap-northeast-1"}}}})
+			if got.status != 500 || got.code() != "InternalServerException" || !strings.Contains(got.raw, "The stored replication set cannot be read") {
+				t.Fatalf("the deletion must be refused as unreadable: %d %s", got.status, got.raw)
+			}
+			if r, n := incRows(t, h); stored() != before || r != rows || n != next {
+				t.Fatal("a refused Region deletion changed the stored replication set")
+			}
+		})
+	}
+}
