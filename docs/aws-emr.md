@@ -34,9 +34,9 @@ Cluster states: STARTING, then RUNNING while a step waits, WAITING otherwise; a 
 
 ## Limits
 
-64 live clusters per Region, 256 steps per cluster, 16 steps per request, 16 step IDs for CancelSteps, 10 cluster IDs for TerminateJobFlows, 50 results per page. The newest 256 terminated clusters per Region are kept and older ones are deleted when the next RunJobFlow arrives. These are simulator limits. `Marker` values are bound to the operation, caller, Region, cluster and filters; another request answers `InvalidRequestException`. Clusters of another Region or team do not exist: reads answer `InvalidRequestException`, and RunJobFlow, AddJobFlowSteps and TerminateJobFlows answer `ValidationException`. The exact error code AWS uses for those three is not confirmed from an official page; the simulator uses the common `ValidationException`.
+64 live clusters per Region, 256 steps per cluster, 16 steps per request, 256 step IDs for CancelSteps and 10 cluster IDs for TerminateJobFlows (both documented by the [CancelSteps](https://docs.aws.amazon.com/emr/latest/APIReference/API_CancelSteps.html) and [TerminateJobFlows](https://docs.aws.amazon.com/emr/latest/APIReference/API_TerminateJobFlows.html) pages), 50 results per page. The newest 256 terminated clusters per Region are kept and older ones are deleted when the next RunJobFlow arrives. These are simulator limits. `Marker` values are bound to the operation, caller, Region, cluster and filters; another request answers `InvalidRequestException`. Clusters of another Region or team do not exist: reads answer `InvalidRequestException`, and RunJobFlow, AddJobFlowSteps and TerminateJobFlows answer `ValidationException`. The exact error code AWS uses for those three is not confirmed from an official page; the simulator uses the common `ValidationException`.
 
-Not verified against official sources: the `ValidationException` code above, the 8-tag, 16-ID and 10-ID limits, and AWS's own start-up and step timings.
+Not verified against official sources: the `ValidationException` code above, the 8-tag limit, and AWS's own start-up and step timings.
 
 ## Console and checks
 

@@ -89,3 +89,8 @@ test('CancelSteps results keep each step status and reason', () => {
     [{id: 's-1', status: 'SUBMITTED', reason: ''}, {id: 's-2', status: 'FAILED', reason: 'done'}]);
   assert.throws(() => cancelRows({}), /Invalid EMR cancel response/);
 });
+
+test('a failure whose message is capitalised (InvalidRequestException) is shown, not just the status', async () => {
+  const {request} = answering({status: 400, body: {__type: 'InvalidRequestException', Message: 'Cluster id is not valid.'}});
+  await assert.rejects(emrCall(request, 'us-east-1', 'DescribeCluster', {ClusterId: 'j-X'}), /Cluster id is not valid/);
+});

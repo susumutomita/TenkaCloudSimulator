@@ -19,7 +19,7 @@ export async function emrCall(request, region, operation, input, signal) {
   const response = await request(path, {...options, signal, redirect: 'error'});
   const text = await response.text();
   const body = text ? JSON.parse(text) : {};
-  if (response.ok === false) throw Error(body.message || 'HTTP ' + response.status);
+  if (response.ok === false) throw Error(body.message || body.Message || 'HTTP ' + response.status);
   return body;
 }
 

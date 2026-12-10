@@ -14,8 +14,8 @@ const (
 	emrInstanceType     = "m5.xlarge"
 	emrStepsPerRequest  = 16
 	emrMaxTags          = 8
-	emrMaxCancelIDs     = 16
-	emrMaxTerminateIDs  = 10
+	emrMaxCancelIDs     = 256 // documented: "A maximum of 256 steps are allowed in each CancelSteps request"
+	emrMaxTerminateIDs  = 10  // documented: "The maximum number of clusters allowed is 10"
 	emrDistCpCommand    = "command-runner.jar"
 	emrDistCpSubcommand = "s3-dist-cp"
 )

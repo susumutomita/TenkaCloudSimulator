@@ -1,7 +1,7 @@
 ---------------------------- MODULE EmrClusterSteps ----------------------------
 EXTENDS Naturals
-\* Amazon EMR clusters and S3DistCp steps: one SQLite store, two Regions with two
-\* clusters each and two ordered steps per cluster, a logical clock. A step is run
+\* Amazon EMR clusters and S3DistCp steps: one SQLite store, two Regions with one
+\* cluster each (two clusters in total) and two ordered steps per cluster, a logical clock. A step is run
 \* by the first request after it is due; there is no background worker.
 Clusters == {"a1","b1"}
 Region(c) == IF c = "a1" THEN "r1" ELSE "r2"

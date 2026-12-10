@@ -203,7 +203,7 @@ func emrState(c emrCluster, steps []emrStep, now time.Time) (state, code, messag
 		return "STARTING", "", ""
 	}
 	for _, s := range steps {
-		if s.state == "PENDING" && !s.cancel.Valid {
+		if s.state == "PENDING" && (!s.cancel.Valid || now.Before(time.UnixMilli(s.cancel.Int64).Add(emrCancelDelay))) {
 			return "RUNNING", "", ""
 		}
 	}
@@ -270,11 +270,15 @@ func (q *request) emrAdvance(tx *sql.Tx, id string, now time.Time) error {
 	}
 	idle := ready
 	for _, s := range steps {
-		if s.state == "PENDING" && !s.cancel.Valid {
+		if s.state == "PENDING" && (!s.cancel.Valid || now.Before(time.UnixMilli(s.cancel.Int64).Add(emrCancelDelay))) {
 			return nil
 		}
-		if s.ended.Valid && s.ended.Int64 > idle.UnixMilli() {
-			idle = time.UnixMilli(s.ended.Int64)
+		end := s.ended.Int64
+		if s.cancel.Valid && s.state == "PENDING" {
+			end = time.UnixMilli(s.cancel.Int64).Add(emrCancelDelay).UnixMilli()
+		}
+		if end > idle.UnixMilli() {
+			idle = time.UnixMilli(end)
 		}
 	}
 	_, err = tx.ExecContext(q.ctx, "UPDATE aws_emr_clusters SET terminate_ms=?,terminate_reason='ALL_STEPS_COMPLETED' WHERE region=? AND id=? AND terminate_ms IS NULL", emrMS(idle), q.region, id)
@@ -491,6 +495,17 @@ func (q *request) emrRunJobFlow() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
+		// Bring every live cluster of the Region up to date first, so that the
+		// count never depends on an earlier read.
+		liveIDs, err := q.emrLiveIDs(tx)
+		if err != nil {
+			return err
+		}
+		for _, other := range liveIDs {
+			if err := q.emrAdvance(tx, other, now); err != nil {
+				return err
+			}
+		}
 		if err := q.emrRetire(tx, now); err != nil {
 			return err
 		}
@@ -534,6 +549,24 @@ func emrInsertSteps(q *request, tx *sql.Tx, cluster string, specs []emrStepSpec,
 		}
 	}
 	return nil
+}
+
+// emrLiveIDs lists the clusters of the Region that have not terminated.
+func (q *request) emrLiveIDs(tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(q.ctx, "SELECT id FROM aws_emr_clusters WHERE region=? AND terminate_ms IS NULL ORDER BY seq", q.region)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // emrRetire deletes the oldest terminated clusters beyond the retention bound.
@@ -608,20 +641,13 @@ func (q *request) emrListClusters() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT id FROM aws_emr_clusters WHERE region=? AND terminate_ms IS NULL", q.region)
-	if err != nil {
-		return nil, err
-	}
 	var live []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		live = append(live, id)
-	}
-	if err := rows.Close(); err != nil {
+	err = q.commit(func(tx *sql.Tx) error {
+		var err error
+		live, err = q.emrLiveIDs(tx)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	for _, id := range live {

@@ -385,3 +385,27 @@ func TestEMRRunJobFlowAuthorizationAndRestartKeepCopiedBytes(t *testing.T) {
 		t.Fatalf("%v %v", clusters, f.objects("out/"))
 	}
 }
+
+func TestEMRStepFailsWhenABucketIsInAnotherRegion(t *testing.T) {
+	f := newEMRFixture(t)
+	f.setup(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}`)
+	_, _ = f.s3.Put("versions-test", "in/a", "text/plain", []byte("a"), "", "")
+	if err := f.s3.Create("elsewhere", "us-west-2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dst := range []string{"elsewhere/out/", "versions-test/out/"} {
+		src := "versions-test/in/"
+		if dst == "versions-test/out/" {
+			src = "elsewhere/in/"
+			_, _ = f.s3.Put("elsewhere", "in/a", "text/plain", []byte("a"), "", "")
+		}
+		status := f.runStep(src, dst)
+		details, _ := status["FailureDetails"].(map[string]any)
+		if status["State"] != "FAILED" || details["Reason"] != "NoSuchBucket" {
+			t.Fatalf("%s -> %s: %v", src, dst, status)
+		}
+	}
+	if len(f.objects("out/")) != 0 {
+		t.Fatal("a cross-Region step wrote output")
+	}
+}

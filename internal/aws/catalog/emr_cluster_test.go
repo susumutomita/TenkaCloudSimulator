@@ -782,11 +782,12 @@ func TestEMRIdentitiesComeFromTheBridge(t *testing.T) {
 func TestEMRRequestBoundsAndUnknownTargets(t *testing.T) {
 	h, _ := newEMRHarness(t)
 	id := h.emrCluster(true, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
-	steps := make([]any, 17)
+	steps := make([]any, 257)
 	for i := range steps {
 		steps[i] = "s-ABCDEFGHIJKLM"
 	}
 	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": steps}), 400, "InvalidRequestException")
+	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": steps[:256]}), 200, "")
 	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": []any{}}), 400, "InvalidRequestException")
 	ids := make([]any, 11)
 	for i := range ids {
@@ -799,6 +800,8 @@ func TestEMRRequestBoundsAndUnknownTargets(t *testing.T) {
 	if h.emrState(id) != "STARTING" {
 		t.Fatal("a refused request changed the cluster")
 	}
+	// Ten IDs (here one cluster repeated) are the documented maximum.
+	expect(t, h.emr("TerminateJobFlows", map[string]any{"JobFlowIds": ids[:10]}), 200, "")
 }
 
 func TestEMRCancelIsRepeatableWhilePendingAndTagsAreReturned(t *testing.T) {
@@ -830,5 +833,37 @@ func TestEMRStepsOfAClusterWithoutTheBridgeAreNotExecuted(t *testing.T) {
 	var state string
 	if err := h.db.QueryRow("SELECT state FROM aws_emr_steps").Scan(&state); err != nil || state != "PENDING" {
 		t.Fatalf("%s %v", state, err)
+	}
+}
+
+func TestEMRLiveLimitCountsClustersThatAlreadyAutoTerminated(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	for i := 0; i < emrLiveClusters; i++ {
+		h.emrCluster(false)
+	}
+	expect(t, h.emr("RunJobFlow", emrRun("full", false)), 400, "ValidationException")
+	// No request has read the clusters since they ended; the limit must not
+	// depend on that.
+	h.advance(emrStartDelay + time.Second)
+	expect(t, h.emr("RunJobFlow", emrRun("room again", true)), 200, "")
+}
+
+func TestEMRAutoTerminationWaitsForACancelledStep(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	id := h.emrCluster(false, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	stepID := str(h.emr("ListSteps", map[string]any{"ClusterId": id}).body["Steps"].([]any)[0].(map[string]any)["Id"])
+	h.advance(2500 * time.Millisecond)
+	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": []any{stepID}}), 200, "")
+	h.advance(300 * time.Millisecond)
+	if got := h.emrState(id); got != "RUNNING" {
+		t.Fatalf("a cancel in progress keeps the cluster RUNNING: %s", got)
+	}
+	h.advance(time.Minute)
+	cluster := h.emr("DescribeCluster", map[string]any{"ClusterId": id}).body["Cluster"].(map[string]any)
+	clusterEnd, _ := Number(cluster["Status"].(map[string]any)["Timeline"].(map[string]any)["EndDateTime"])
+	step := h.emr("DescribeStep", map[string]any{"ClusterId": id, "StepId": stepID}).body["Step"].(map[string]any)
+	stepEnd, _ := Number(step["Status"].(map[string]any)["Timeline"].(map[string]any)["EndDateTime"])
+	if cluster["Status"].(map[string]any)["State"] != "TERMINATED" || stepEnd == 0 || clusterEnd < stepEnd {
+		t.Fatalf("the cluster ended (%v) before its cancelled step (%v)", clusterEnd, stepEnd)
 	}
 }

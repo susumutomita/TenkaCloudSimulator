@@ -52,7 +52,7 @@ def main():
             payload = bytes(range(256))
             s3.put_object(Bucket='emr-e2e', Key='in/data.bin', Body=payload, ContentType='application/x-emr-test')
             s3.put_object(Bucket='emr-e2e', Key='in/nested/doc.json', Body=b'{"a":1}', ContentType='text/x-emr-doc')
-            # The empty object goes last: a request after it on the same connection stalled in the local S3 server.
+            # The empty object goes last: botocore keeps the previous status line when the next request also sends Expect: 100-continue and misreads the 100 Continue then 200 OK (Content-Length 0) reply that follows an empty-body PUT, so the request after it hangs.
             s3.put_object(Bucket='emr-e2e', Key='in/nested/empty.txt', Body=b'', ContentType='text/plain')
 
             run = dict(Name='e2e', ReleaseLabel='emr-6.15.0', ServiceRole='emr-service', JobFlowRole='emr-ec2',
