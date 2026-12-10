@@ -17,6 +17,8 @@ import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import PrivateCAAuthority from './private-ca.jsx';
+import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
@@ -749,6 +751,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='acm-pca'&&resource.kind==='certificateAuthority'&&detail?.Arn&&privateCAOperations.every(op=>service.operations.includes(op))&&
+      <PrivateCAAuthority key={region+'-'+detail.Arn} request={request} service={service} region={region} detail={detail} t={t}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
