@@ -533,11 +533,18 @@ func TestMarketplaceCatalogRefusesUnsupportedOrInvalidChangesWithoutSideEffects(
 	dollars["ShortDescription"] = "$5 per month"
 	dollars["LogoUrl"] = "https://my_bucket.s3.amazonaws.com/logo.png"
 	dollars["AdditionalResources"] = []any{map[string]any{"Text": "$ docs", "Url": "http://example.com/a b"}}
+	// A reference is $ChangeName followed by a dot and a path; $Name alone is text.
+	dollars["Sku"] = "$Name"
+	dollars["Highlights"] = []any{"$Name and no path"}
 	accepted := h.mpc("StartChangeSet", update(dollars))
 	expect(t, accepted, 200, "")
 	h.now = h.now.Add(mpcPrepareWindow)
 	if got := h.mpcChangeSet(str(accepted.body["ChangeSetId"])); got["Status"] != "SUCCEEDED" {
 		t.Fatalf("dollar text %v", got)
+	}
+	stored := h.mpc("DescribeEntity", map[string]any{"EntityId": product}).body["DetailsDocument"].(map[string]any)["Description"].(map[string]any)
+	if stored["Sku"] != "$Name" || !reflect.DeepEqual(stored["Highlights"], []any{"$Name and no path"}) {
+		t.Fatalf("dollar text stored as %v", stored)
 	}
 	details := mpcCreate("x")
 	delete(details, "DetailsDocument")
