@@ -721,7 +721,9 @@ func TestARCPagination(t *testing.T) {
 		}
 		return "?MaxResults=2&NextToken=" + url.QueryEscape(token)
 	}
-	if n := pages("controls", "RoutingControls", func(tok string) reply { return h.cp("GET", "/controlpanel/"+esc(h.panel)+"/routingcontrols"+q(tok), nil) }); n != 5 {
+	if n := pages("controls", "RoutingControls", func(tok string) reply {
+		return h.cp("GET", "/controlpanel/"+esc(h.panel)+"/routingcontrols"+q(tok), nil)
+	}); n != 5 {
 		t.Fatalf("control plane controls %d", n)
 	}
 	if n := pages("rules", "SafetyRules", func(tok string) reply { return h.cp("GET", "/controlpanel/"+esc(h.panel)+"/safetyrules"+q(tok), nil) }); n != 5 {
@@ -862,7 +864,9 @@ func TestARCAuthorizationPrecedesDisclosure(t *testing.T) {
 		t.Fatal("the permitted entry of a denied batch was applied")
 	}
 	// A store failure in the policy store is reported without changing state.
-	h.engine.cfg.Authorize = func(context.Context, string, string, string) (string, error) { return "", fmt.Errorf("policy store unavailable") }
+	h.engine.cfg.Authorize = func(context.Context, string, string, string) (string, error) {
+		return "", fmt.Errorf("policy store unavailable")
+	}
 	expect(t, h.set(a, "On"), 500, "")
 }
 
