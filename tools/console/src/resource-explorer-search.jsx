@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {countLabel,searchInput,searchPage} from './resource-explorer-search.mjs';
+import {countLabel,pageToken,pageTokens,searchInput,searchPage} from './resource-explorer-search.mjs';
 
 // Runs the real Search operation of the selected Region against the same API the SDK uses.
 export default function ResourceSearch({request,region}) {
@@ -24,11 +24,11 @@ export default function ResourceSearch({request,region}) {
     setState(s=>({...s,busy:true,error:''}));
     try {
       const response=await request('/Search',{method:'POST',signal:controller.signal,headers:{'X-Simulator-Service':'resource-explorer-2','X-Simulator-Region':region,'Content-Type':'application/json'},
-        body:JSON.stringify(searchInput({query,viewArn:view,nextToken:tokens[index]||''}))});
+        body:JSON.stringify(searchInput({query,viewArn:view,nextToken:pageToken(tokens,index)}))});
       const body=JSON.parse((await response.text())||'{}');
       if(!response.ok)throw Error(body.message||body.Message||'Search failed.');
       const page=searchPage(body);
-      if(active.current===controller)setState({busy:false,error:'',page,tokens:page.next?[...tokens.slice(0,index+1),page.next]:tokens.slice(0,index+1),index});
+      if(active.current===controller)setState({busy:false,error:'',page,tokens:pageTokens(tokens,index,page.next),index});
     } catch(error) {
       if(active.current===controller)setState(s=>({...s,busy:false,error:error.message}));
     }
