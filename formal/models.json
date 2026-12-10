@@ -54606,6 +54606,153 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "FISExperimentFault",
+      "model": "formal/FISExperimentFault.tla",
+      "config": "formal/FISExperimentFault.cfg",
+      "bounds": "Two experiments, an active-experiment quota of one, a four-step clock, action durations of one or two steps, one stream with two incarnations and an unresolvable target, allowed and denied starts and stops, run-all and skip-all starts, and Kinesis data requests at every step.",
+      "properties": [
+        "TypeOK",
+        "FaultOnlyWhileRunning",
+        "RunningInjects",
+        "ActiveQuota",
+        "RefusedFrame",
+        "DataPlaneMatches"
+      ],
+      "limits": "The finite model checks that a fault window is open exactly while its experiment runs against the stream incarnation it resolved, that stopped, previewed and failed experiments inject nothing, that the active-experiment quota holds and that refused requests change nothing. It abstracts the HTTP wire, SQLite, IAM policy evaluation, multi-action schedules, pagination, retention and the console, which the native tests and the boto3 flows exercise; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/fis_experiments.go",
+        "internal/aws/catalog/fis_experiments_test.go",
+        "internal/aws/catalog/kinesis_records.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/fis.json",
+        "test/e2e/catalog_fixtures/fis.json",
+        "test/e2e/fis_experiment.py",
+        "formal/FISExperimentFault.tla",
+        "formal/FISExperimentFault.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "now < MaxTime /\\ now' = now + 1",
+              "new": "now' = now + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "KeepFaultAfterStop",
+          "edits": [
+            {
+              "old": "IF fault[e].from >= now THEN NoFault ELSE [fault[e] EXCEPT !.to = now]",
+              "new": "fault[e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FaultOnlyWhileRunning"
+        },
+        {
+          "id": "InjectDuringPreview",
+          "edits": [
+            {
+              "old": "IF ok /\\ outcome = \"run\" THEN [fault",
+              "new": "IF ok /\\ outcome # \"failed\" THEN [fault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FaultOnlyWhileRunning"
+        },
+        {
+          "id": "InjectForUnresolvedTarget",
+          "edits": [
+            {
+              "old": "IF ok /\\ outcome = \"run\" THEN [fault",
+              "new": "IF ok /\\ outcome # \"skipped\" THEN [fault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FaultOnlyWhileRunning"
+        },
+        {
+          "id": "StartWithoutFaultWindow",
+          "edits": [
+            {
+              "old": "IF ok /\\ outcome = \"run\" THEN [fault",
+              "new": "IF FALSE /\\ outcome = \"run\" THEN [fault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RunningInjects"
+        },
+        {
+          "id": "SkipActiveQuota",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Active < Quota",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            },
+            {
+              "old": "permit' = (Active < Quota /\\ allowed)",
+              "new": "permit' = (TRUE /\\ allowed)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveQuota"
+        },
+        {
+          "id": "StartWhenDenied",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Active < Quota",
+              "new": "ok == TRUE /\\ Active < Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "StopWhenDenied",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Running(e)",
+              "new": "ok == TRUE /\\ Running(e)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ThrottleRecreatedStream",
+          "edits": [
+            {
+              "old": "fault[e].on /\\ fault[e].gen = gen /\\ fault[e].from <= now",
+              "new": "fault[e].on /\\ fault[e].from <= now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataPlaneMatches"
+        },
+        {
+          "id": "ThrottlePastTheEnd",
+          "edits": [
+            {
+              "old": " /\\ fault[e].to > now",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataPlaneMatches"
+        }
+      ]
     }
   ]
 }

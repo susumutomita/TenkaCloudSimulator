@@ -513,7 +513,7 @@
  {
   "model": "fis",
   "official": 26,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Fault Injection Service"
  },

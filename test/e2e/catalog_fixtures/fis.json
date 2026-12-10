@@ -9,17 +9,33 @@
   {"op": "untag_resource", "args": {"resourceArn": "${templateArn}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${templateArn}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "create_experiment_template", "args": {"description": "Alarm without value", "roleArn": "arn:aws:iam::000000000000:role/fixture-fis", "stopConditions": [{"source": "aws:cloudwatch:alarm"}], "actions": {"wait": {"actionId": "aws:fis:wait", "parameters": {"duration": "PT1M"}}}}, "error": "ValidationException", "status": 400},
-  {"op": "start_experiment", "args": {"experimentTemplateId": "${template}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_experiment", "args": {"experimentTemplateId": "${template}"}, "error": "ValidationException", "status": 400},
+  {"client": "kinesis", "op": "create_stream", "args": {"StreamName": "fixture-fis-orders", "ShardCount": 1}},
+  {"op": "create_experiment_template", "args": {"description": "Throttle the orders stream", "roleArn": "arn:aws:iam::000000000000:role/fixture-fis", "stopConditions": [{"source": "none"}], "targets": {"orders": {"resourceType": "aws:kinesis:stream", "resourceArns": ["arn:aws:kinesis:us-east-1:000000000000:stream/fixture-fis-orders"], "selectionMode": "ALL"}}, "actions": {"throttle": {"actionId": "aws:kinesis:stream-provisioned-throughput-exception", "parameters": {"duration": "PT10M", "percentage": "100"}, "targets": {"KinesisStreams": "orders"}}, "after": {"actionId": "aws:fis:wait", "parameters": {"duration": "PT1M"}, "startAfter": ["throttle"]}}}, "save": {"runnable": "experimentTemplate.id"}},
+  {"op": "start_experiment", "args": {"experimentTemplateId": "${runnable}", "tags": {"run": "fixture"}}, "save": {"experiment": "experiment.id"}, "expect": {"experiment.state.status": "running", "experiment.actions.throttle.state.status": "running", "experiment.actions.after.state.status": "pending", "experiment.experimentOptions.actionsMode": "run-all", "experiment.tags": {"run": "fixture"}}},
+  {"op": "get_experiment", "args": {"id": "${experiment}"}, "expect": {"experiment.arn": "arn:aws:fis:us-east-1:000000000000:experiment/${experiment}", "experiment.experimentTemplateId": "${runnable}", "experiment.state.status": "running"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "fixture-fis-orders", "PartitionKey": "k", "Data": "during the experiment"}, "error": "ProvisionedThroughputExceededException", "status": 400},
+  {"op": "list_experiments", "args": {"experimentTemplateId": "${runnable}"}, "expect": {"experiments#count": 1}},
+  {"op": "list_experiment_resolved_targets", "args": {"experimentId": "${experiment}"}, "expect": {"resolvedTargets#count": 1, "resolvedTargets[0].targetName": "orders", "resolvedTargets[0].targetInformation.arn": "arn:aws:kinesis:us-east-1:000000000000:stream/fixture-fis-orders"}},
+  {"op": "stop_experiment", "args": {"id": "${experiment}"}, "expect": {"experiment.state.status": "stopped", "experiment.actions.throttle.state.status": "stopped", "experiment.actions.after.state.status": "cancelled"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "fixture-fis-orders", "PartitionKey": "k", "Data": "after the experiment"}, "expect": {"ShardId": "shardId-000000000000"}},
+  {"op": "stop_experiment", "args": {"id": "${experiment}"}, "error": "ValidationException", "status": 400},
+  {"op": "get_experiment", "args": {"id": "EXPmissing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_actions", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_experiment_template", "args": {"id": "EXTmissing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_experiment_templates", "args": {}, "expect": {"experimentTemplates#count": 0}}
+  {"op": "list_experiment_templates", "args": {}, "expect": {"experimentTemplates#count": 0}},
+  {"op": "list_experiments", "args": {}, "expect": {"experiments#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_experiment", "args": {"id": "${experiment}"}, "expect": {"experiment.state.status": "stopped", "experiment.tags": {"run": "fixture"}}},
   {"op": "get_experiment_template", "args": {"id": "${template}"}, "expect": {"experimentTemplate.description": "Stop all web instances", "experimentTemplate.tags": {"k": "v"}}}
  ],
  "cleanup": [
   {"op": "delete_experiment_template", "args": {"id": "${template}"}, "expect": {"experimentTemplate.id": "${template}"}},
+  {"op": "delete_experiment_template", "args": {"id": "${runnable}"}, "expect": {"experimentTemplate.id": "${runnable}"}},
+  {"client": "kinesis", "op": "delete_stream", "args": {"StreamName": "fixture-fis-orders"}},
   {"op": "list_experiment_templates", "args": {}, "expect": {"experimentTemplates#count": 0}}
  ]
 }
