@@ -20,12 +20,12 @@ ListSites and ListOutposts return resources in creation order. `NextToken` has t
 
 ## Authorization
 
-Each operation checks its `outposts:` action named in the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/outposts/outposts.json) and no other, with these resources:
+Each operation checks the `outposts:` actions that the machine-readable [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/outposts/outposts.json) lists for it under `Operations[].AuthorizedActions`: its own action, and for CreateSite and CreateOutpost also `TagResource`. The human-readable action table of the reference shows no dependent action for them, so the two sources differ; the simulator follows the operation list, and a call without `Tags` checks only its own action. The resources are:
 
 - CreateSite and the two list operations: `*`. The reference lists no resource type for them.
 - CreateOutpost: the site ARN named by the request, not the new Outpost. A site ARN of another account or Region is authorized as written and then answers `NotFoundException`.
 - All other operations: the site or Outpost ARN.
-- Creating a site or an Outpost with tags also checks `outposts:TagResource` on the new resource.
+- `TagResource` (only when `Tags` is sent): the new site or Outpost.
 
 Authorization comes before any disclosure, so a denied caller cannot tell a missing site from an existing one. A refused call changes nothing.
 
@@ -35,4 +35,4 @@ Rows written by earlier releases stay readable as stored and are not promoted. A
 
 ## Console and checks
 
-Open **AWS service catalog**, select **AWS Outposts**, and use the generic resource tabs for sites and Outposts. The **Site address** panel reads and replaces an address through the native API, the same calls boto3 and Scalar make. `test/e2e/outposts_inventory.py` drives sites, addresses, rack properties, paging and a restart with boto3 against the built binary. It is run by hand; `test/e2e/aws_catalog_fixtures.py outposts` runs the catalog fixture. `formal/OutpostsSiteInventory.tla` is a bounded model of the site reference, the refusal frame, the reported city, the absent life cycle status and paging; it is not a proof of the implementation.
+Open **AWS service catalog**, select **AWS Outposts**, and use the generic resource tabs for sites and Outposts. The tables list through ListSites and ListOutposts and follow `NextToken`. The **Site address** panel reads and replaces an address through the native API, the same calls boto3 and Scalar make. `test/e2e/outposts_inventory.py` drives sites, addresses, rack properties, paging and a restart with boto3 against the built binary. It is run by hand; `test/e2e/aws_catalog_fixtures.py outposts` runs the catalog fixture. `formal/OutpostsSiteInventory.tla` is a bounded model of the site reference, the refusal frame, Region isolation, the reported city and paging; it is not a proof of the implementation.

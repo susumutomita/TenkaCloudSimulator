@@ -28,7 +28,7 @@ export default function OutpostsSites({region,request,onPending}) {
         headers:{'X-Simulator-Service':'outposts','X-Simulator-Region':region,...(mode==='put'&&{'Content-Type':'application/json'})},
         ...(mode==='put'&&{body:JSON.stringify(addressBody(type,values))})});
       const body = readBody(await response.text());
-      if(!response.ok) throw Error(errorMessage(response.status,body));
+      if(!response.ok||body.unreadable) throw Error(errorMessage(response.status,body));
       if(active.current!==controller) return;
       if(mode==='get') setValues(formValues(body.Address));
       setFeedback({type:'success',message:mode==='get'?t('Loaded','読み込みました'):t('Saved','保存しました')});

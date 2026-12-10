@@ -28,6 +28,10 @@ test('an empty or 204 body is an empty answer and an error body supplies its mes
   assert.deepEqual(readBody('{"AddressType":"OPERATING_ADDRESS"}'), {AddressType: 'OPERATING_ADDRESS'});
   assert.equal(errorMessage(404, {Message: 'The site has no stored SHIPPING_ADDRESS.'}), 'The site has no stored SHIPPING_ADDRESS.');
   assert.equal(errorMessage(500, {}), 'HTTP 500');
+  // A body that is not JSON reports the status, not a parser message.
+  const html = readBody('<html>Bad Gateway</html>');
+  assert.equal(errorMessage(502, html), 'HTTP 502');
+  assert.equal(errorMessage(200, readBody('"text"')), 'HTTP 200');
   assert.deepEqual(formValues(undefined), {});
   assert.deepEqual(formValues({City: 'Tokyo', Extra: 'x'}), {City: 'Tokyo'});
 });

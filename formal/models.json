@@ -50898,17 +50898,16 @@
       "id": "OutpostsSiteInventory",
       "model": "formal/OutpostsSiteInventory.tla",
       "config": "formal/OutpostsSiteInventory.cfg",
-      "bounds": "One site with at most one Outpost, an isolated peer Region, three operations (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
+      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
       "properties": [
         "TypeOK",
         "OutpostNeedsSite",
         "FailedWriteFrame",
         "ReadMatchesStored",
-        "NoInventedLifecycle",
         "PagesCoverOnce",
         "RegionFrame"
       ],
-      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions.",
+      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
       "source_scope": [
         "internal/aws/catalog/outposts_sites.go",
         "internal/aws/catalog/outposts_sites_test.go",
@@ -50928,15 +50927,20 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/query_test.go",
+        "internal/aws/catalog/securityir.go",
+        "tools/console/tests/outposts-list.test.mjs",
+        "tools/console/tests/fixtures/catalog-descriptors.json"
       ],
       "mutants": [
         {
           "id": "DeleteSiteWithOutpost",
           "edits": [
             {
-              "old": "k=\"deleteSite\" -> st.site=\"present\" /\\ st.outpost=\"none\"",
-              "new": "k=\"deleteSite\" -> st.site=\"present\"",
+              "old": "k=\"deleteSite\" -> s.site=\"present\" /\\ s.outpost=\"none\"",
+              "new": "k=\"deleteSite\" -> s.site=\"present\"",
               "count": 1
             }
           ],
@@ -50946,8 +50950,8 @@
           "id": "CreateOutpostWithoutSite",
           "edits": [
             {
-              "old": "k=\"createOutpost\" -> st.site=\"present\" /\\ st.outpost=\"none\"",
-              "new": "k=\"createOutpost\" -> st.outpost=\"none\"",
+              "old": "k=\"createOutpost\" -> s.site=\"present\" /\\ s.outpost=\"none\"",
+              "new": "k=\"createOutpost\" -> s.outpost=\"none\"",
               "count": 1
             }
           ],
@@ -51001,23 +51005,12 @@
           "id": "ReportStaleCity",
           "edits": [
             {
-              "old": "shown'=st.city",
-              "new": "shown'=prior.city",
+              "old": "shown'=st[rg].city",
+              "new": "shown'=prior[rg].city",
               "count": 1
             }
           ],
           "expect_invariant": "ReadMatchesStored"
-        },
-        {
-          "id": "InventLifecycle",
-          "edits": [
-            {
-              "old": "[st EXCEPT !.outpost=\"bound\"]",
-              "new": "[st EXCEPT !.outpost=\"bound\", !.lifecycle=\"REQUESTED\"]",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "NoInventedLifecycle"
         },
         {
           "id": "SkipOnNextPage",
@@ -51042,11 +51035,11 @@
           "expect_invariant": "PagesCoverOnce"
         },
         {
-          "id": "AlterPeerOnReopen",
+          "id": "WriteBothRegions",
           "edits": [
             {
-              "old": "UNCHANGED <<st,op,permit,shown,peer,after,seen>>",
-              "new": "UNCHANGED <<st,op,permit,shown,after,seen>> /\\ peer'=[peer EXCEPT !.site=\"absent\"]",
+              "old": "[st EXCEPT ![r]=next]",
+              "new": "[r2 \\in Regions |-> next]",
               "count": 1
             }
           ],

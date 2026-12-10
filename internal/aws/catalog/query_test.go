@@ -1015,7 +1015,7 @@ const consoleFixture = "../../../tools/console/tests/fixtures/catalog-descriptor
 // The console unit tests run against real descriptors of one service per
 // protocol family; regenerate with CATALOG_WRITE_DOCS=1.
 func TestConsoleDescriptorFixtureIsFresh(t *testing.T) {
-	h := newHarness(t, rds, elastiCache, redshift, ecr, amplify, memoryDB)
+	h := newHarness(t, rds, elastiCache, redshift, ecr, amplify, memoryDB, outposts)
 	data, err := json.MarshalIndent(map[string]any{"services": h.engine.Describe()}, "", " ")
 	if err != nil {
 		t.Fatal(err)

@@ -58,6 +58,10 @@ type Op struct {
 	AuthorizeParent bool
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
+	// Described publishes a native List handler in the console descriptors,
+	// which otherwise leave out every operation that has a Handle. The
+	// handler must serve the official list shape and its own token member.
+	Described bool
 	// AuthorizeResource names the IAM resource a create is authorized against
 	// when the service authorization reference gives it a resource other than
 	// the new resource's own ARN. It receives that ARN and returns the target.

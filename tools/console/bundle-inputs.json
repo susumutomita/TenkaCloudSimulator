@@ -37761,12 +37761,12 @@
       "format": "esm"
     },
     "src/outposts-sites.mjs": {
-      "bytes": 2341,
+      "bytes": 2663,
       "imports": [],
       "format": "esm"
     },
     "src/outposts-sites.jsx": {
-      "bytes": 4137,
+      "bytes": 4154,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44896,10 +44896,10 @@
           "bytesInOutput": 812
         },
         "src/outposts-sites.jsx": {
-          "bytesInOutput": 2822
+          "bytesInOutput": 2836
         },
         "src/outposts-sites.mjs": {
-          "bytesInOutput": 1483
+          "bytesInOutput": 1588
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -45139,7 +45139,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3508799
+      "bytes": 3508918
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

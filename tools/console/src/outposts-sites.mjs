@@ -35,12 +35,20 @@ export function addressBody(type, values) {
 }
 
 // An empty body is a valid answer (204 or 200 without content), not an error.
+// A body that is not JSON (a proxy page, for example) is marked, never thrown,
+// so the caller can report the HTTP status instead of a parser message.
 export function readBody(text) {
-  return text && text.trim() ? JSON.parse(text) : {};
+  if (!text || !text.trim()) return {};
+  try {
+    const body = JSON.parse(text);
+    return body && typeof body === 'object' ? body : {unreadable: true};
+  } catch {
+    return {unreadable: true};
+  }
 }
 
 export function errorMessage(status, body) {
-  return (body && (body.message || body.Message)) || 'HTTP ' + status;
+  return (body && !body.unreadable && (body.message || body.Message)) || 'HTTP ' + status;
 }
 
 export function formValues(address) {

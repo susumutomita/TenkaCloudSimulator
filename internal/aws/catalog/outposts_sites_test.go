@@ -190,7 +190,11 @@ func TestOutpostsResolveTheirSite(t *testing.T) {
 	}
 
 	// The site cannot be deleted while an Outpost names it, and nothing changes.
-	expect(t, h.rest("outposts", "DELETE", "/sites/"+id, nil), 409, "ConflictException")
+	blocked := h.rest("outposts", "DELETE", "/sites/"+id, nil)
+	expect(t, blocked, 409, "ConflictException")
+	if blocked.body["ResourceType"] != "OUTPOST" || blocked.body["ResourceId"] != str(byID["OutpostId"]) {
+		t.Fatalf("the conflict names the Outpost that blocks the delete: %s", blocked.raw)
+	}
 	expect(t, h.rest("outposts", "GET", "/sites/"+id, nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/outposts/"+str(byID["OutpostId"]), nil), 200, "")
 	expect(t, h.rest("outposts", "DELETE", "/sites/"+id, nil), 409, "ConflictException")
@@ -207,8 +211,11 @@ func TestOutpostsIdentifiersAreNotNames(t *testing.T) {
 	expect(t, h.rest("outposts", "PATCH", "/sites/"+lookalike, map[string]any{"Name": "x"}), 404, "NotFoundException")
 	expect(t, h.rest("outposts", "DELETE", "/sites/"+lookalike, nil), 404, "NotFoundException")
 	expect(t, h.rest("outposts", "POST", "/outposts", map[string]any{"Name": "o", "SiteId": lookalike}), 404, "NotFoundException")
-	// Names need not be unique.
+	// Names need not be unique, and two sites with the same ID-like name
+	// still answer NotFoundException, not a name ambiguity.
 	outpostsSite(t, h, map[string]any{"Name": lookalike})
+	expect(t, h.rest("outposts", "POST", "/outposts", map[string]any{"Name": "o", "SiteId": lookalike}), 404, "NotFoundException")
+	expect(t, h.rest("outposts", "GET", "/sites/"+lookalike, nil), 404, "NotFoundException")
 	opLook := "op-0123456789abcdef0"
 	site := outpostsSite(t, h, map[string]any{"Name": "s"})
 	outpostsOutpost(t, h, map[string]any{"Name": opLook, "SiteId": site["SiteId"]})
@@ -534,7 +541,7 @@ func TestOutpostsLimitsAndUnboundOperations(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		outpostsSite(t, h, map[string]any{"Name": "s"})
 	}
-	if r := h.rest("outposts", "POST", "/sites", map[string]any{"Name": "overflow"}); r.status != 402 && r.status != 400 && r.status != 409 || r.code() != "ServiceQuotaExceededException" {
+	if r := h.rest("outposts", "POST", "/sites", map[string]any{"Name": "overflow"}); r.status != 402 || r.code() != "ServiceQuotaExceededException" {
 		t.Fatalf("the 51st site: %d %s", r.status, r.raw)
 	}
 	if got := h.rest("outposts", "GET", "/sites", nil).body["Sites"].([]any); len(got) != 50 {
@@ -584,5 +591,28 @@ func TestOutpostsWritesStayConsistentUnderStorageFaults(t *testing.T) {
 			}
 		}
 		t.Run(name, func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+	}
+}
+
+// The console lists through the descriptor's list operation. A native list
+// handler is described only when it says so, so a missing descriptor is what
+// leaves the console tables empty.
+func TestOutpostsDescriptorsCarryTheNativeLists(t *testing.T) {
+	h := newHarness(t, outposts)
+	want := map[string]string{"site": "ListSites", "outpost": "ListOutposts"}
+	for _, d := range h.engine.Describe() {
+		if d.Model != "outposts" {
+			continue
+		}
+		for _, r := range d.Resources {
+			list, ok := r.Ops["list"]
+			if !ok || list.Name != want[r.Kind] || list.InputToken != "NextToken" || list.OutputToken != "NextToken" || list.Items == "" {
+				t.Fatalf("%s descriptor has no usable list operation: %+v", r.Kind, list)
+			}
+			delete(want, r.Kind)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("resources without descriptors: %v", want)
 	}
 }

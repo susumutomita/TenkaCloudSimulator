@@ -370,8 +370,24 @@ func TestPageTokensFitEveryOfficialTokenMember(t *testing.T) {
 	checked := 0
 	for _, b := range h.engine.bindings {
 		for name, op := range b.ops {
-			// A native handler issues its own tokens; its test checks their form.
-			if op.Kind != List || op.Handle != nil {
+			if op.Kind != List {
+				continue
+			}
+			// Only the two Outposts lists issue their own official-form token;
+			// the assertion after the loop checks that token against the same
+			// official member.
+			if b.spec.Model == "outposts" && (name == "ListSites" || name == "ListOutposts") {
+				own := outpostsToken(name, "us-east-1", "scope", 1<<40)
+				q := &request{b: b, op: op, official: b.model.Operations[name]}
+				inputToken, _, _ := q.pagination()
+				shape := b.model.shape(b.model.shape(q.official.Input).Members[inputToken].Shape)
+				if shape.Max != nil && float64(len(own)) > *shape.Max || shape.Min != nil && float64(len(own)) < *shape.Min || !compiledPattern(shape.Pattern).MatchString(own) {
+					t.Fatalf("outposts %s: token %q does not fit %s", name, own, shape.Pattern)
+				}
+				if after, ok := outpostsAfter(own, name, "us-east-1", "scope"); !ok || after != 1<<40 {
+					t.Fatalf("outposts %s: own token does not round-trip", name)
+				}
+				checked++
 				continue
 			}
 			q := &request{b: b, op: op, official: b.model.Operations[name]}

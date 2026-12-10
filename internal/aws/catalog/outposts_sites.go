@@ -58,8 +58,8 @@ func outpostsAnySite(*request, string) string { return "*" }
 func outpostsResolveSite(tx querier, r row) error {
 	given, _ := r.Document["SiteId"].(string)
 	id := given[strings.LastIndex(given, "/")+1:]
-	site, err := find(tx, r.Service, r.Region, "site", "", id)
-	if err == nil && site.ID == id && (given == id || given == site.ARN) {
+	site, err := findIdentity(tx, r.Service, r.Region, "site", "", id)
+	if err == nil && (given == id || given == site.ARN) {
 		r.Document["SiteId"] = site.ID
 		r.Document["SiteArn"] = site.ARN
 		return nil
@@ -78,7 +78,8 @@ func outpostsCheckDeleteSite(tx querier, site row) error {
 	}
 	for _, outpost := range outposts {
 		if outpost.Document["SiteId"] == site.ID {
-			return &fault{kind: "conflict", message: fmt.Sprintf("The site %s is still used by the Outpost %s.", site.ID, outpost.ID)}
+			return &fault{kind: "conflict", message: fmt.Sprintf("The site %s is still used by the Outpost %s.", site.ID, outpost.ID),
+				fields: map[string]any{"ResourceId": outpost.ID, "ResourceType": "OUTPOST"}}
 		}
 	}
 	return nil

@@ -8566,7 +8566,6 @@ BASE_INVARIANTS['OutpostsSiteInventory'] = {
     'OutpostNeedsSite',
     'FailedWriteFrame',
     'ReadMatchesStored',
-    'NoInventedLifecycle',
     'PagesCoverOnce',
     'RegionFrame',
 }
@@ -8578,10 +8577,9 @@ REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'CommitInvalidInput',
     'CommitAfterStorageFailure',
     'ReportStaleCity',
-    'InventLifecycle',
     'SkipOnNextPage',
     'RepeatPage',
-    'AlterPeerOnReopen',
+    'WriteBothRegions',
 }
 REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/outposts_sites.go',
@@ -8603,4 +8601,9 @@ REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/describe.go',
+    'internal/aws/catalog/query_test.go',
+    'internal/aws/catalog/securityir.go',
+    'tools/console/tests/outposts-list.test.mjs',
+    'tools/console/tests/fixtures/catalog-descriptors.json',
 }
