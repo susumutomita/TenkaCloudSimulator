@@ -30,7 +30,16 @@
   {"op": "batch_stop_job_run", "args": {"JobName": "fixture-etl", "JobRunIds": ["jr_x"]}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_job_run", "args": {"JobName": "fixture-etl", "RunId": "jr_missing"}, "error": "EntityNotFoundException"},
   {"op": "get_job_runs", "args": {"JobName": "fixture-etl"}, "expect": {"JobRuns#count": 0}},
-  {"op": "get_table", "args": {"DatabaseName": "fixture_sales", "Name": "missing"}, "error": "EntityNotFoundException"}
+  {"op": "get_table", "args": {"DatabaseName": "fixture_sales", "Name": "missing"}, "error": "EntityNotFoundException"},
+  {"op": "create_bucket", "client": "s3", "args": {"Bucket": "fixture-lake"}},
+  {"op": "put_object", "client": "s3", "args": {"Bucket": "fixture-lake", "Key": "raw/fruit.csv", "Body": "id,name\n1,apple\n2,pear\n"}},
+  {"op": "create_role", "client": "iam", "args": {"RoleName": "fixture-glue-visual", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"glue.amazonaws.com\"}}]}"}},
+  {"op": "put_role_policy", "client": "iam", "args": {"RoleName": "fixture-glue-visual", "PolicyName": "lake", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::fixture-lake/raw/*\"},{\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::fixture-lake/curated/*\"}]}"}},
+  {"op": "create_job", "args": {"Name": "fixture-visual", "JobMode": "VISUAL", "Role": "arn:aws:iam::000000000000:role/fixture-glue-visual", "Command": {"Name": "glueetl", "ScriptLocation": "s3://fixture-lake/scripts/visual.py"}, "GlueVersion": "4.0", "WorkerType": "G.1X", "NumberOfWorkers": 2, "CodeGenConfigurationNodes": {"src": {"S3CsvSource": {"Name": "Source", "Paths": ["s3://fixture-lake/raw/fruit.csv"], "QuoteChar": "quote", "Separator": "comma", "WithHeader": true}}, "map": {"ApplyMapping": {"Name": "Map", "Inputs": ["Source"], "Mapping": [{"FromPath": ["id"], "FromType": "int", "ToKey": "fruit_id", "ToType": "long"}, {"FromPath": ["name"], "FromType": "string", "ToKey": "label", "ToType": "string"}]}}, "dst": {"S3DirectTarget": {"Name": "Target", "Inputs": ["Map"], "Path": "s3://fixture-lake/curated/fruit", "Format": "csv"}}}}, "expect": {"Name": "fixture-visual"}},
+  {"op": "start_job_run", "args": {"JobName": "fixture-visual"}, "save": {"run": "JobRunId"}},
+  {"op": "get_job_run", "args": {"JobName": "fixture-visual", "RunId": "${run}"}, "expect": {"JobRun.JobRunState": "SUCCEEDED", "JobRun.JobName": "fixture-visual"}},
+  {"op": "head_object", "client": "s3", "args": {"Bucket": "fixture-lake", "Key": "curated/fruit/run-${run}-part-r-00000"}, "expect": {"ContentLength": 30}},
+  {"op": "get_job_runs", "args": {"JobName": "fixture-visual"}, "expect": {"JobRuns#count": 1, "JobRuns[0].Id": "${run}"}}
  ],
  "isolation": [
   {"op": "get_databases", "args": {}, "expect": {"DatabaseList#count": 0}},
@@ -40,12 +49,20 @@
   {"op": "get_database", "args": {"Name": "fixture_sales"}, "expect": {"Database.Description": "Curated sales lake"}},
   {"op": "get_table", "args": {"DatabaseName": "fixture_sales", "Name": "orders"}, "expect": {"Table.Description": "Orders by day", "Table.StorageDescriptor.Columns#count": 3}},
   {"op": "get_job", "args": {"JobName": "fixture-etl"}, "expect": {"Job.NumberOfWorkers": 4}},
-  {"op": "get_crawler", "args": {"Name": "fixture-crawler"}, "expect": {"Crawler.TablePrefix": "raw_"}}
+  {"op": "get_crawler", "args": {"Name": "fixture-crawler"}, "expect": {"Crawler.TablePrefix": "raw_"}},
+  {"op": "get_job_run", "args": {"JobName": "fixture-visual", "RunId": "${run}"}, "expect": {"JobRun.JobRunState": "SUCCEEDED"}}
  ],
  "cleanup": [
   {"op": "delete_table", "args": {"DatabaseName": "fixture_sales", "Name": "orders"}},
   {"op": "delete_database", "args": {"Name": "fixture_sales"}},
   {"op": "delete_job", "args": {"JobName": "fixture-etl"}, "expect": {"JobName": "fixture-etl"}},
+  {"op": "delete_job", "args": {"JobName": "fixture-visual"}, "expect": {"JobName": "fixture-visual"}},
+  {"op": "get_job_run", "args": {"JobName": "fixture-visual", "RunId": "${run}"}, "error": "EntityNotFoundException"},
+  {"op": "delete_object", "client": "s3", "args": {"Bucket": "fixture-lake", "Key": "curated/fruit/run-${run}-part-r-00000"}},
+  {"op": "delete_object", "client": "s3", "args": {"Bucket": "fixture-lake", "Key": "raw/fruit.csv"}},
+  {"op": "delete_bucket", "client": "s3", "args": {"Bucket": "fixture-lake"}},
+  {"op": "delete_role_policy", "client": "iam", "args": {"RoleName": "fixture-glue-visual", "PolicyName": "lake"}},
+  {"op": "delete_role", "client": "iam", "args": {"RoleName": "fixture-glue-visual"}},
   {"op": "delete_crawler", "args": {"Name": "fixture-crawler"}},
   {"op": "get_databases", "args": {}, "expect": {"DatabaseList#count": 0}},
   {"op": "list_jobs", "args": {}, "expect": {"JobNames#count": 0}},

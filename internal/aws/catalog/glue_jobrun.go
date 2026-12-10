@@ -87,9 +87,6 @@ func glueRunInput(input map[string]any) error {
 				return glueRefuse("Timeout must be at most %d minutes (7 days).", glueRunMaxTimeout)
 			}
 		case "ExecutionClass":
-			if value != "STANDARD" {
-				return glueRefuse("Only the STANDARD execution class is supported by the simulator.")
-			}
 		case "JobRunQueuingEnabled":
 			if value != false {
 				return glueRefuse("Job run queuing is not supported by the simulator.")
@@ -247,9 +244,6 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 		}
 		seen[from] = true
 		if dropped, _ := m["Dropped"].(bool); dropped {
-			if _, ok := m["ToKey"]; ok {
-				return nil, glueRefuse("A dropped mapping names no ToKey.")
-			}
 			continue
 		}
 		c := glueColumn{from: from, to: glueText(m, "ToKey"), fromType: glueText(m, "FromType"), toType: glueText(m, "ToType")}
@@ -368,6 +362,25 @@ func glueConvert(cell, kind string) (string, error) {
 	return strconv.FormatInt(n, 10), nil
 }
 
+// gluePassRole requires iam:PassRole on the role a job is created or updated
+// with, as AWS requires of Glue users (Glue developer guide, "Attach a policy
+// to users or groups that access AWS Glue"). It runs before any write and
+// outside the store transaction.
+func (q *request) gluePassRole() error {
+	role := dataText(q.input["Role"])
+	if q.op.Name == "UpdateJob" {
+		update, _ := q.input["JobUpdate"].(map[string]any)
+		role = dataText(update["Role"])
+	}
+	if role == "" {
+		return nil
+	}
+	if !strings.HasPrefix(role, "arn:") {
+		role = "arn:aws:iam::" + q.e.cfg.Account + ":role/" + role
+	}
+	return q.authorizeAction("iam:PassRole", role)
+}
+
 func glueNewRunID() (string, error) {
 	raw := make([]byte, glueRunIDBytes)
 	if _, err := rand.Read(raw); err != nil {
@@ -434,12 +447,22 @@ func glueStartJobRun(q *request) (map[string]any, error) {
 		}
 		run := map[string]any{"Id": runID, "Attempt": int64(0), "JobName": name, "JobMode": "VISUAL",
 			"StartedOn": now, "LastModifiedOn": now, "CompletedOn": now, "ExecutionTime": int64(0),
-			"JobRunState": "SUCCEEDED", "ExecutionClass": "STANDARD"}
+			"JobRunState": "SUCCEEDED", "ExecutionClass": "STANDARD", "Timeout": int64(2880)}
 		if failure != "" {
 			run["JobRunState"], run["ErrorMessage"] = "FAILED", failure
 		}
-		for _, member := range []string{"Timeout", "WorkerType", "NumberOfWorkers"} {
+		// A run reports the job's settings unless the request overrides them.
+		// MaxCapacity and AllocatedCapacity are not combined with worker settings.
+		members := []string{"Timeout", "ExecutionClass", "WorkerType", "NumberOfWorkers", "GlueVersion", "JobRunQueuingEnabled"}
+		_, workers := q.input["WorkerType"]
+		_, count := q.input["NumberOfWorkers"]
+		if !workers && !count {
+			members = append(members, "MaxCapacity", "AllocatedCapacity")
+		}
+		for _, member := range members {
 			if value, ok := q.input[member]; ok {
+				run[member] = value
+			} else if value, ok := job.Document[member]; ok {
 				run[member] = value
 			}
 		}

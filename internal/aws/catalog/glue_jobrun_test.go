@@ -215,3 +215,17 @@ func (h *harness) jsonIn(region, model, op string, input any) reply {
 	sign(req, b.signingName(), region)
 	return h.do(req)
 }
+
+// policyHarness replaces the harness authorizer with real policy documents
+// evaluated by core.Evaluate, so Allow, implicit deny and explicit Deny all
+// come from policy text.
+func (g *glueRunHarness) usePolicy(t *testing.T, document string) {
+	t.Helper()
+	parsed, err := core.ParsePolicy([]byte(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.engine.cfg.Authorize = func(_ context.Context, _ string, action, resource string) (string, error) {
+		return core.Evaluate(parsed, action, resource), nil
+	}
+}

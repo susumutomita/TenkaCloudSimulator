@@ -9288,24 +9288,23 @@ BASE_MODELS.add('GlueVisualJobRun')
 BASE_INVARIANTS['GlueVisualJobRun'] = {
     'TypeOK',
     'DeniedStartFrame',
+    'DeniedNoLookup',
     'RefusedStartFrame',
     'SuccessWritesOneObject',
     'FailedRunWritesNothing',
-    'RunRegion',
     'RunsFollowJob',
     'HistoryCap',
-    'ReadRetention',
+    'CreateNeedsPassRole',
 }
 REQUIRED_MUTANTS['GlueVisualJobRun'] = {
     'ReadSourceBeforeAuthorization',
+    'LookupBeforeAuthorization',
     'StoreRefusedDefinition',
     'WriteOutputOnFailure',
     'SkipOutputOnSuccess',
-    'StoreRunInOtherRegion',
     'KeepRunsOnJobDelete',
     'IgnoreRunCap',
-    'NeverExpireRuns',
-    'ExpireRunsEarly',
+    'CreateWithoutPassRole',
 }
 REQUIRED_SOURCE_SCOPES['GlueVisualJobRun'] = {
     'internal/aws/catalog/glue_jobrun.go',

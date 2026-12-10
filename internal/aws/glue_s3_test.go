@@ -19,7 +19,7 @@ func TestLocalGlueObjectUsesTheJobRoleNotTheCaller(t *testing.T) {
 	trust := func(service string) string {
 		return `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"Service":"` + service + `"}}]}`
 	}
-	policy := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::versions-test/in/*"},{"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::versions-test/out/*"}]}`
+	policy := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::versions-test/in/*"},{"Effect":"Allow","Action":"s3:PutObject","Resource":["arn:aws:s3:::versions-test/out/*","arn:aws:s3:::tokyo/out/*"]}]}`
 	for name, service := range map[string]string{"glue-role": "glue.amazonaws.com", "lambda-role": "lambda.amazonaws.com", "no-policy": "glue.amazonaws.com"} {
 		role, err := iam.Create(t.Context(), name, trust(service), "", 3600)
 		if err != nil {
@@ -92,6 +92,15 @@ func TestLocalGlueObjectUsesTheJobRoleNotTheCaller(t *testing.T) {
 		if err := read(mutate); !isRun(err) {
 			t.Fatalf("%s: want a run failure, got %v", name, err)
 		}
+	}
+	// The role may write to the tokyo bucket, but a run in us-east-1 may not: only the Region check refuses it.
+	if err := read(func(r *catalog.GlueObjectRequest) {
+		r.Bucket, r.Write, r.Key, r.Data = "tokyo", true, "out/x", []byte("x")
+	}); !isRun(err) {
+		t.Fatalf("cross-Region write: %v", err)
+	}
+	if _, err := s3.Get("tokyo", "out/x", ""); err == nil {
+		t.Fatal("a cross-Region write stored an object")
 	}
 	if _, err := s3.Get("versions-test", "in/new.csv", ""); err == nil {
 		t.Fatal("denied write stored an object")

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -73,9 +75,6 @@ func TestGlueJobRunRefusesDefinitionsItCannotRun(t *testing.T) {
 		"empty to": func(j map[string]any) {
 			glueNode(j, "node-2", "ApplyMapping")["Mapping"].([]any)[0].(map[string]any)["ToKey"] = ""
 		},
-		"dropped with to key": func(j map[string]any) {
-			glueNode(j, "node-2", "ApplyMapping")["Mapping"].([]any)[3].(map[string]any)["ToKey"] = "x"
-		},
 		"string to int": func(j map[string]any) {
 			m := glueNode(j, "node-2", "ApplyMapping")["Mapping"].([]any)[1].(map[string]any)
 			m["ToType"] = "int"
@@ -129,7 +128,6 @@ func TestGlueJobRunRefusesRequestMembersItWouldIgnore(t *testing.T) {
 		"allocated":         {"AllocatedCapacity": 2},
 		"notification":      {"NotificationProperty": map[string]any{"NotifyDelayAfter": 1}},
 		"session policy":    {"ExecutionRoleSessionPolicy": "{}"},
-		"flex":              {"ExecutionClass": "FLEX"},
 		"queuing":           {"JobRunQueuingEnabled": true},
 		"timeout too large": {"Timeout": 10081},
 		"timeout zero":      {"Timeout": 0},
@@ -166,15 +164,17 @@ func TestGlueJobRunRefusesRequestMembersItWouldIgnore(t *testing.T) {
 
 func TestGlueJobRunReportsDataProblemsAsFailedRunsWithoutOutput(t *testing.T) {
 	cases := map[string]struct{ csv, message string }{
-		"missing column": {"id,name,note\n1,a,x\n", `Column "qty" is not`},
-		"bad int":        {"id,name,qty,note\nx,a,2,n\n", `Row 1 column "id"`},
-		"int overflow":   {"id,name,qty,note\n1,a,2147483648,n\n", `Row 1 column "qty"`},
-		"ragged":         {"id,name,qty,note\n1,a,2\n", "Row 1 has 3 fields"},
-		"duplicate head": {"id,id,name,qty,note\n1,1,a,2,n\n", `repeats column "id"`},
-		"line break":     {"id,name,qty,note\n1,\"a\nb\",2,n\n", "line break"},
-		"bad quote":      {"id,name,qty,note\n1,a\"b,2,n\n", "malformed at row 1"},
-		"no header":      {"", "no header row"},
-		"not utf8":       {"id,name,qty,note\n1,\xff,2,n\n", "UTF-8"},
+		"missing column":  {"id,name,note\n1,a,x\n", `Column "qty" is not`},
+		"bad int":         {"id,name,qty,note\nx,a,2,n\n", `Row 1 column "id"`},
+		"int overflow":    {"id,name,qty,note\n1,a,2147483648,n\n", `Row 1 column "qty"`},
+		"ragged":          {"id,name,qty,note\n1,a,2\n", "Row 1 has 3 fields"},
+		"duplicate head":  {"id,id,name,qty,note\n1,1,a,2,n\n", `repeats column "id"`},
+		"line break":      {"id,name,qty,note\n1,\"a\nb\",2,n\n", "line break"},
+		"bad quote":       {"id,name,qty,note\n1,a\"b,2,n\n", "malformed at row 1"},
+		"no header":       {"", "no header row"},
+		"byte order mark": {"\ufeffid,name,qty,note\n1,a,2,n\n", `Column "id" is not`},
+		"spaced int":      {"id,name,qty,note\n 5,a,2,n\n", `Row 1 column "id"`},
+		"not utf8":        {"id,name,qty,note\n1,\xff,2,n\n", "UTF-8"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -602,5 +602,150 @@ func TestGlueJobRunHandlesEveryModelTimestampAsEpochSeconds(t *testing.T) {
 		if _, ok := run[member].(json.Number); !ok || !strings.Contains(r.raw, `"`+member+`":1793`) {
 			t.Fatalf("%s is %T in %s", member, run[member], r.raw)
 		}
+	}
+}
+
+const gluePolicyHead = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["glue:CreateJob","glue:UpdateJob","glue:GetJob","glue:StartJobRun"],"Resource":"*"}`
+
+func TestGlueJobRoleNeedsPassRoleOnCreateAndUpdate(t *testing.T) {
+	role := "arn:aws:iam::000000000000:role/glue-job"
+	jobs := func(g *glueRunHarness) int {
+		var n int
+		if err := g.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind='job'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	t.Run("implicit deny stores nothing", func(t *testing.T) {
+		g := newGlueRunHarness(t)
+		g.usePolicy(t, gluePolicyHead+`]}`)
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob(role)), 403, "")
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob("glue-job")), 403, "")
+		if jobs(g) != 0 {
+			t.Fatal("a refused CreateJob stored a job")
+		}
+	})
+	t.Run("allow on that role only", func(t *testing.T) {
+		g := newGlueRunHarness(t)
+		g.usePolicy(t, gluePolicyHead+`,{"Effect":"Allow","Action":"iam:PassRole","Resource":"`+role+`"}]}`)
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob(role)), 200, "")
+		other := glueVisualJob("arn:aws:iam::000000000000:role/other")
+		other["Name"] = "other"
+		expect(t, g.json1("glue", "CreateJob", other), 403, "")
+		bare := glueVisualJob("glue-job")
+		bare["Name"] = "bare"
+		expect(t, g.json1("glue", "CreateJob", bare), 200, "")
+		// UpdateJob without a Role needs no PassRole; with another Role it does and changes nothing when refused.
+		expect(t, g.json1("glue", "UpdateJob", map[string]any{"JobName": "visual", "JobUpdate": map[string]any{"Description": "d"}}), 200, "")
+		expect(t, g.json1("glue", "UpdateJob", map[string]any{"JobName": "visual", "JobUpdate": map[string]any{"Role": "other"}}), 403, "")
+		got := g.json1("glue", "GetJob", map[string]any{"JobName": "visual"})
+		if got.body["Job"].(map[string]any)["Role"] != role {
+			t.Fatalf("a refused UpdateJob changed the role: %s", got.raw)
+		}
+		expect(t, g.json1("glue", "UpdateJob", map[string]any{"JobName": "visual", "JobUpdate": map[string]any{"Role": "glue-job"}}), 200, "")
+	})
+	t.Run("explicit deny wins over allow", func(t *testing.T) {
+		g := newGlueRunHarness(t)
+		g.usePolicy(t, gluePolicyHead+`,{"Effect":"Allow","Action":"iam:PassRole","Resource":"*"},{"Effect":"Deny","Action":"iam:PassRole","Resource":"`+role+`"}]}`)
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob(role)), 403, "")
+		other := glueVisualJob("elsewhere")
+		other["Name"] = "other"
+		expect(t, g.json1("glue", "CreateJob", other), 200, "")
+		expect(t, g.json1("glue", "UpdateJob", map[string]any{"JobName": "other", "JobUpdate": map[string]any{"Role": "glue-job"}}), 403, "")
+		if jobs(g) != 1 {
+			t.Fatalf("jobs %d", jobs(g))
+		}
+	})
+	t.Run("the glue action is still required", func(t *testing.T) {
+		g := newGlueRunHarness(t)
+		g.usePolicy(t, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iam:PassRole","Resource":"*"}]}`)
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob(role)), 403, "")
+		if jobs(g) != 0 {
+			t.Fatal("job stored")
+		}
+	})
+	t.Run("a role borrowed by a participant cannot start a copy", func(t *testing.T) {
+		// Without PassRole the job never exists, so StartJobRun has nothing to run
+		// with the borrowed role and nothing is written.
+		g := newGlueRunHarness(t)
+		g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+		g.usePolicy(t, gluePolicyHead+`]}`)
+		expect(t, g.json1("glue", "CreateJob", glueVisualJob(role)), 403, "")
+		expect(t, g.start(map[string]any{"JobName": "visual"}), 400, "EntityNotFoundException")
+		if g.s3.count() != 0 || len(g.s3.written()) != 0 {
+			t.Fatalf("accesses %v", g.s3.accesses)
+		}
+	})
+}
+
+func TestGlueRunReportsTheSettingsOfItsJob(t *testing.T) {
+	g := newGlueRunHarness(t)
+	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+	job := glueMutate(glueVisualJob("glue-role"), func(j map[string]any) {
+		j["ExecutionClass"], j["Timeout"], j["JobRunQueuingEnabled"], j["MaxRetries"] = "FLEX", 90, true, 3
+	})
+	g.job(job)
+	run := g.run("visual", g.startOK("visual"))
+	for member, want := range map[string]any{"ExecutionClass": "FLEX", "Timeout": json.Number("90"), "WorkerType": "G.1X", "NumberOfWorkers": json.Number("2"), "GlueVersion": "4.0", "JobRunQueuingEnabled": true, "Attempt": json.Number("0")} {
+		if run[member] != want {
+			t.Fatalf("%s is %v, want %v in %v", member, run[member], want, run)
+		}
+	}
+	// The request overrides the job; a job without settings reports the documented timeout default.
+	r := g.start(map[string]any{"JobName": "visual", "Timeout": 5, "WorkerType": "G.2X", "NumberOfWorkers": 7, "ExecutionClass": "STANDARD", "JobRunQueuingEnabled": false})
+	expect(t, r, 200, "")
+	run = g.run("visual", str(r.body["JobRunId"]))
+	if run["Timeout"] != json.Number("5") || run["WorkerType"] != "G.2X" || run["NumberOfWorkers"] != json.Number("7") || run["ExecutionClass"] != "STANDARD" || run["JobRunQueuingEnabled"] != false {
+		t.Fatalf("override %v", run)
+	}
+	plain := glueVisualJob("glue-role")
+	plain["Name"] = "plain"
+	delete(plain, "WorkerType")
+	delete(plain, "NumberOfWorkers")
+	delete(plain, "GlueVersion")
+	g.job(plain)
+	run = g.run("plain", g.startOK("plain"))
+	if run["Timeout"] != json.Number("2880") || run["ExecutionClass"] != "STANDARD" || run["WorkerType"] != nil {
+		t.Fatalf("defaults %v", run)
+	}
+}
+
+func TestGlueRunAcceptsADroppedMappingThatNamesAToKey(t *testing.T) {
+	g := newGlueRunHarness(t)
+	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+	g.job(glueMutate(glueVisualJob("glue-role"), func(j map[string]any) {
+		glueNode(j, "node-2", "ApplyMapping")["Mapping"].([]any)[3].(map[string]any)["ToKey"] = "note_out"
+	}))
+	id := g.startOK("visual")
+	if run := g.run("visual", id); run["JobRunState"] != "SUCCEEDED" || strings.Contains(string(g.s3.objects["out/fruit/run-"+id+"-part-r-00000"]), "note_out") {
+		t.Fatalf("run %v", run)
+	}
+}
+
+func TestGlueFailedOutputWriteLeavesNoPartialObject(t *testing.T) {
+	g := newGlueRunHarness(t)
+	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+	inject(t, g.db, "CREATE TABLE glue_probe(v INTEGER)")
+	// The hook stores a partial object, as an S3 write that fails halfway would, then reports a denied write.
+	g.engine.cfg.GlueObject = func(ctx context.Context, tx *sql.Tx, r GlueObjectRequest) ([]byte, error) {
+		if r.Write {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO glue_probe VALUES(1)"); err != nil {
+				return nil, err
+			}
+			return nil, &GlueObjectError{"Access denied writing " + r.Bucket + "/" + r.Key}
+		}
+		return g.s3.hook(ctx, tx, r)
+	}
+	g.job(glueVisualJob("glue-role"))
+	run := g.run("visual", g.startOK("visual"))
+	if run["JobRunState"] != "FAILED" || !strings.Contains(str(run["ErrorMessage"]), "Access denied writing") {
+		t.Fatalf("run %v", run)
+	}
+	var partial int
+	if err := g.db.QueryRow("SELECT count(*) FROM glue_probe").Scan(&partial); err != nil || partial != 0 {
+		t.Fatalf("partial output rows %d: %v", partial, err)
+	}
+	if g.runCount() != 1 {
+		t.Fatalf("runs %d", g.runCount())
 	}
 }
