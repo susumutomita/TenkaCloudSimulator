@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1e103865e2e2d109d5e2503bd0d17cc688bce8784c8ed06d6cece3b4fb2b233d",
+      "sha256": "c1c28636c443dc70aea6d4c3d291000df2abe03100e52ab929c12b1b41ecf525",
       "disposition": "documentation",
       "reason": "Documents the CloudSearch workflow, its limits and every difference from AWS, or regenerates a table from the reviewed service specification.",
       "models": []
     },
     {
       "path": "docs/aws-cloudsearch.md",
-      "sha256": "95b770a48622529850ea5c7807d50f1cc696fc92f3fce5d95eee5c5074a80dcd",
+      "sha256": "37a384a097ee7a4cf8b91f181d65e798837ad6d76c4cd818fc9f58be709bea40",
       "disposition": "documentation",
       "reason": "Documents the CloudSearch workflow, its limits and every difference from AWS, or regenerates a table from the reviewed service specification.",
       "models": []
@@ -88,7 +88,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudsearch.go",
-      "sha256": "87b00cb75004dccdf7b2cb34f010bacb389e559c57526e8be3b790f67daff013",
+      "sha256": "8707b37d63e37b0cce8d6a8d60196cd72b133972d24a52952345b95cb5ba2204",
       "disposition": "modeled",
       "reason": "CloudSearch implementation, test, fixture or model artifact bound to every model whose scope contains it: index deployment, atomic upload, deployed-only search, endpoint binding and recreation.",
       "models": [
@@ -130,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudsearch_test.go",
-      "sha256": "81bf12836e45f86058f7060d4ca4c6ceeb3a91c47afa08bceb5af66b3ae9257c",
+      "sha256": "d4e47cc4070694c49a770a610ffc7ea08337d5bcd0ccd68a15ef572040fc9011",
       "disposition": "modeled",
       "reason": "CloudSearch implementation, test, fixture or model artifact bound to every model whose scope contains it: index deployment, atomic upload, deployed-only search, endpoint binding and recreation.",
       "models": [
@@ -1751,7 +1751,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "5a2d10fa45cff614a3cf821b4bd222c36236bcd6371414ebd6868f2e1f6c5160",
+      "sha256": "7dfa45b9ad7e1de2df941fa8b58000af4a3192324f08799a64105182d670b7c6",
       "disposition": "modeled",
       "reason": "CloudSearch implementation, test, fixture or model artifact bound to every model whose scope contains it: index deployment, atomic upload, deployed-only search, endpoint binding and recreation.",
       "models": [
@@ -1812,7 +1812,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/cloudsearch.json",
-      "sha256": "81205c24bc28e1292b7fa1d9e2c776d54eb0be4a833623db0c201a2381c65f18",
+      "sha256": "e32adf8d5f89cf3fd741317ef2f788b35bd146ac6dd3c1b28403e524a2cf30a6",
       "disposition": "presentation",
       "reason": "CloudSearch console panel or helper, its unit test, or regenerated bundle or API reference for the new operations.",
       "models": []
