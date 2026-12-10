@@ -108,6 +108,9 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]string
 	reTypes []reTypeEntry
+	// notifications is set when AWS User Notifications is served, so actual
+	// service events are matched against its event rules.
+	notifications bool
 }
 
 // New validates every reviewed specification against its embedded official
@@ -247,6 +250,12 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if _, err := db.Exec(vpSchemaSQL); err != nil {
 				return nil, err
 			}
+		}
+		if spec.Model == "notifications" {
+			if _, err := db.Exec(notificationsSchema); err != nil {
+				return nil, err
+			}
+			e.notifications = true
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
@@ -669,7 +678,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()
 	if err == nil && q.useErr != nil {
 		err = q.useErr

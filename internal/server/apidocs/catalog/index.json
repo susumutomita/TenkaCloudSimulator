@@ -877,7 +877,7 @@
  {
   "model": "notifications",
   "official": 39,
-  "operations": 8,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS User Notifications"
  },

@@ -1987,13 +1987,23 @@
     "UpdateSite"
   ],
   "notifications": [
+    "AssociateChannel",
+    "CreateEventRule",
     "CreateNotificationConfiguration",
+    "DeleteEventRule",
     "DeleteNotificationConfiguration",
+    "DisassociateChannel",
+    "GetEventRule",
     "GetNotificationConfiguration",
+    "GetNotificationEvent",
+    "ListChannels",
+    "ListEventRules",
     "ListNotificationConfigurations",
+    "ListNotificationEvents",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateEventRule",
     "UpdateNotificationConfiguration"
   ],
   "odb": [

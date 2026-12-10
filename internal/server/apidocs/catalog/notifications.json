@@ -1,6 +1,231 @@
 {
  "components": {
   "schemas": {
+   "AggregationKey": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "AggregationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalSummarizationDimensions": {
+      "items": {
+       "$ref": "#/components/schemas/SummarizationDimensionOverview"
+      },
+      "type": "array"
+     },
+     "aggregatedAccounts": {
+      "$ref": "#/components/schemas/SummarizationDimensionOverview"
+     },
+     "aggregatedBy": {
+      "items": {
+       "$ref": "#/components/schemas/AggregationKey"
+      },
+      "type": "array"
+     },
+     "aggregatedOrganizationalUnits": {
+      "$ref": "#/components/schemas/SummarizationDimensionOverview"
+     },
+     "aggregatedRegions": {
+      "$ref": "#/components/schemas/SummarizationDimensionOverview"
+     },
+     "eventCount": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "eventCount",
+     "aggregatedBy",
+     "aggregatedAccounts",
+     "aggregatedRegions"
+    ],
+    "type": "object"
+   },
+   "Dimension": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "EventRuleStatusSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "CREATING",
+       "UPDATING",
+       "DELETING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "EventRuleStructure": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eventPattern": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventType": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "managedRules": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "notificationConfigurationArn": {
+      "type": "string"
+     },
+     "regions": {
+      "items": {
+       "maxLength": 25,
+       "minLength": 2,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "source": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "statusSummaryByRegion": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/EventRuleStatusSummary"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "arn",
+     "notificationConfigurationArn",
+     "creationTime",
+     "source",
+     "eventType",
+     "eventPattern",
+     "regions",
+     "managedRules",
+     "statusSummaryByRegion"
+    ],
+    "type": "object"
+   },
+   "MediaElement": {
+    "additionalProperties": false,
+    "properties": {
+     "caption": {
+      "type": "string"
+     },
+     "mediaId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "IMAGE"
+      ],
+      "type": "string"
+     },
+     "url": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "mediaId",
+     "type",
+     "url",
+     "caption"
+    ],
+    "type": "object"
+   },
+   "MessageComponents": {
+    "additionalProperties": false,
+    "properties": {
+     "completeDescription": {
+      "type": "string"
+     },
+     "dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/Dimension"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "headline": {
+      "type": "string"
+     },
+     "paragraphSummary": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MessageComponentsSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "headline": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "headline"
+    ],
+    "type": "object"
+   },
    "NotificationConfigurationStructure": {
     "additionalProperties": false,
     "properties": {
@@ -57,16 +282,1013 @@
      "creationTime"
     ],
     "type": "object"
+   },
+   "NotificationEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregateNotificationEventArn": {
+      "type": "string"
+     },
+     "aggregationEventType": {
+      "enum": [
+       "AGGREGATE",
+       "CHILD",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "aggregationSummary": {
+      "$ref": "#/components/schemas/AggregationSummary"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eventStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "media": {
+      "items": {
+       "$ref": "#/components/schemas/MediaElement"
+      },
+      "type": "array"
+     },
+     "messageComponents": {
+      "$ref": "#/components/schemas/MessageComponents"
+     },
+     "notificationType": {
+      "enum": [
+       "ALERT",
+       "WARNING",
+       "ANNOUNCEMENT",
+       "INFORMATIONAL"
+      ],
+      "type": "string"
+     },
+     "organizationalUnitId": {
+      "type": "string"
+     },
+     "schemaVersion": {
+      "enum": [
+       "v1.0"
+      ],
+      "type": "string"
+     },
+     "sourceEventDetailUrl": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "sourceEventDetailUrlDisplayText": {
+      "type": "string"
+     },
+     "sourceEventMetadata": {
+      "$ref": "#/components/schemas/SourceEventMetadata"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "textParts": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/TextPartValue"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "schemaVersion",
+     "id",
+     "sourceEventMetadata",
+     "messageComponents",
+     "notificationType",
+     "textParts",
+     "media"
+    ],
+    "type": "object"
+   },
+   "NotificationEventOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregateNotificationEventArn": {
+      "type": "string"
+     },
+     "aggregationEventType": {
+      "enum": [
+       "AGGREGATE",
+       "CHILD",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "aggregationSummary": {
+      "$ref": "#/components/schemas/AggregationSummary"
+     },
+     "arn": {
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "notificationConfigurationArn": {
+      "type": "string"
+     },
+     "notificationEvent": {
+      "$ref": "#/components/schemas/NotificationEventSummary"
+     },
+     "organizationalUnitId": {
+      "type": "string"
+     },
+     "relatedAccount": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "notificationConfigurationArn",
+     "relatedAccount",
+     "creationTime",
+     "notificationEvent"
+    ],
+    "type": "object"
+   },
+   "NotificationEventSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "eventStatus": {
+      "enum": [
+       "HEALTHY",
+       "UNHEALTHY"
+      ],
+      "type": "string"
+     },
+     "messageComponents": {
+      "$ref": "#/components/schemas/MessageComponentsSummary"
+     },
+     "notificationType": {
+      "enum": [
+       "ALERT",
+       "WARNING",
+       "ANNOUNCEMENT",
+       "INFORMATIONAL"
+      ],
+      "type": "string"
+     },
+     "schemaVersion": {
+      "enum": [
+       "v1.0"
+      ],
+      "type": "string"
+     },
+     "sourceEventMetadata": {
+      "$ref": "#/components/schemas/SourceEventMetadataSummary"
+     }
+    },
+    "required": [
+     "schemaVersion",
+     "sourceEventMetadata",
+     "messageComponents",
+     "eventStatus",
+     "notificationType"
+    ],
+    "type": "object"
+   },
+   "Resource": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "detailUrl": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SourceEventMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "eventOccurrenceTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eventOriginRegion": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "eventTypeVersion": {
+      "maxLength": 3,
+      "minLength": 1,
+      "type": "string"
+     },
+     "relatedAccount": {
+      "type": "string"
+     },
+     "relatedResources": {
+      "items": {
+       "$ref": "#/components/schemas/Resource"
+      },
+      "type": "array"
+     },
+     "source": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "sourceEventId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "eventTypeVersion",
+     "sourceEventId",
+     "relatedAccount",
+     "source",
+     "eventOccurrenceTime",
+     "eventType",
+     "relatedResources"
+    ],
+    "type": "object"
+   },
+   "SourceEventMetadataSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "eventOriginRegion": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "eventType"
+    ],
+    "type": "object"
+   },
+   "SummarizationDimensionOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "sampleValues": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "count"
+    ],
+    "type": "object"
+   },
+   "TextPartValue": {
+    "additionalProperties": false,
+    "properties": {
+     "displayText": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "textByLocale": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "LOCALIZED_TEXT",
+       "PLAIN_TEXT",
+       "URL"
+      ],
+      "type": "string"
+     },
+     "url": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS User Notifications API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Notification configurations are stored metadata that stay INACTIVE: no event is matched, aggregated or delivered and no console, email, chat or mobile channel is contacted. Event rules, channel associations, managed notifications, notification events, notification hubs, organization access and organizational units return UnknownOperationException with HTTP 501; ListNotificationConfigurations filters by status and subtype only.",
+  "description": "Bounded simulator subset of the official AWS User Notifications API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Notification configurations, event rules and channel associations are stored per account; configurations are limited to the documented 50 per account, 10 event rules and 50 channels per configuration, 20 configurations per service and 10 per service and event type (ServiceQuotaExceededException, HTTP 402). Deleting a configuration also deletes its event rules, channel associations and notifications (a simulator choice). The only AWS service event the simulator produces is CodeCommit Repository State Change (source aws.codecommit) for a branch that a CodeCommit operation creates or moves. An event rule Region is ACTIVE only for that source and event type in a served Region of a configuration whose aggregationDuration is NONE; every other Region is INACTIVE with a reason, and the configuration status is ACTIVE, PARTIALLY_ACTIVE or INACTIVE from those Regions (INACTIVE without rules). CREATING, UPDATING and DELETING are never reported because changes apply at once; managedRules is always empty. Creating a configuration requires aggregationDuration NONE and an update may only set NONE (ValidationException): the simulator does not aggregate notifications and AWS documents no default. Configurations stored by earlier releases with SHORT, LONG or no preference keep loading and their rules stay INACTIVE until NONE is set. A matching change stores one notification per configuration in the Region of the change (the source event rule Region; notification hubs are not simulated), with en_US text only, notificationType INFORMATIONAL, eventStatus HEALTHY and aggregationEventType NONE. eventPattern is checked as an Amazon EventBridge pattern and filters the CodeCommit event. GetNotificationEvent and ListNotificationEvents read only the Region the request is sent to, refuse every locale except en_US, hide notifications older than the documented 90 days and keep at most 10,000 notifications per Region (simulator limit, oldest removed first); aggregate, child and organizational-unit filters match nothing because none are produced. Channels must be Amazon Q Developer in chat applications, Console Mobile Application or notifications-contacts ARNs of the simulator account; the association is recorded and listed, but the channel is not checked for existence and nothing is delivered to it. Associating an associated channel again changes nothing. Notification hubs, managed notifications, managed notification events, organization access, organizational units and member accounts return UnknownOperationException with HTTP 501.",
   "title": "AWS User Notifications (simulator catalog)",
   "version": "2018-05-10"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/channels": {
+   "get": {
+    "operationId": "notificationsListChannels",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "notificationConfigurationArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "channels": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListChannels",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
+  "/channels/associate/{arn}": {
+   "post": {
+    "operationId": "notificationsAssociateChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "notificationConfigurationArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "notificationConfigurationArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateChannel",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
+  "/channels/disassociate/{arn}": {
+   "post": {
+    "operationId": "notificationsDisassociateChannel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "notificationConfigurationArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "notificationConfigurationArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateChannel",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
+  "/event-rules": {
+   "get": {
+    "operationId": "notificationsListEventRules",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "notificationConfigurationArn",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "eventRules": {
+           "items": {
+            "$ref": "#/components/schemas/EventRuleStructure"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListEventRules",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   },
+   "post": {
+    "operationId": "notificationsCreateEventRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "eventPattern": {
+          "maxLength": 4096,
+          "minLength": 0,
+          "type": "string"
+         },
+         "eventType": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "notificationConfigurationArn": {
+          "type": "string"
+         },
+         "regions": {
+          "items": {
+           "maxLength": 25,
+           "minLength": 2,
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "source": {
+          "maxLength": 36,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "eventType",
+         "notificationConfigurationArn",
+         "regions",
+         "source"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "notificationConfigurationArn": {
+           "type": "string"
+          },
+          "statusSummaryByRegion": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/EventRuleStatusSummary"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateEventRule",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
+  "/event-rules/{arn}": {
+   "delete": {
+    "operationId": "notificationsDeleteEventRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteEventRule",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   },
+   "get": {
+    "operationId": "notificationsGetEventRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "creationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "eventPattern": {
+           "maxLength": 4096,
+           "minLength": 0,
+           "type": "string"
+          },
+          "eventType": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "managedRules": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "notificationConfigurationArn": {
+           "type": "string"
+          },
+          "regions": {
+           "items": {
+            "maxLength": 25,
+            "minLength": 2,
+            "type": "string"
+           },
+           "minItems": 1,
+           "type": "array"
+          },
+          "source": {
+           "maxLength": 36,
+           "minLength": 1,
+           "type": "string"
+          },
+          "statusSummaryByRegion": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/EventRuleStatusSummary"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEventRule",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   },
+   "put": {
+    "operationId": "notificationsUpdateEventRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "eventPattern": {
+          "maxLength": 4096,
+          "minLength": 0,
+          "type": "string"
+         },
+         "regions": {
+          "items": {
+           "maxLength": 25,
+           "minLength": 2,
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "notificationConfigurationArn": {
+           "type": "string"
+          },
+          "statusSummaryByRegion": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/EventRuleStatusSummary"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateEventRule",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
   "/notification-configurations": {
    "get": {
     "operationId": "notificationsListNotificationConfigurations",
@@ -514,6 +1736,251 @@
     ]
    }
   },
+  "/notification-events": {
+   "get": {
+    "operationId": "notificationsListNotificationEvents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "aggregateNotificationEventArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "endTime",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "includeChildEvents",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "locale",
+      "schema": {
+       "enum": [
+        "de_DE",
+        "en_CA",
+        "en_US",
+        "en_UK",
+        "es_ES",
+        "fr_CA",
+        "fr_FR",
+        "id_ID",
+        "it_IT",
+        "ja_JP",
+        "ko_KR",
+        "pt_BR",
+        "tr_TR",
+        "zh_CN",
+        "zh_TW"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "organizationalUnitId",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "schema": {
+       "maxLength": 36,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "startTime",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 4096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "notificationEvents": {
+           "items": {
+            "$ref": "#/components/schemas/NotificationEventOverview"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListNotificationEvents",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
+  "/notification-events/{arn}": {
+   "get": {
+    "operationId": "notificationsGetNotificationEvent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "notifications"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "arn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "locale",
+      "schema": {
+       "enum": [
+        "de_DE",
+        "en_CA",
+        "en_US",
+        "en_UK",
+        "es_ES",
+        "fr_CA",
+        "fr_FR",
+        "id_ID",
+        "it_IT",
+        "ja_JP",
+        "ko_KR",
+        "pt_BR",
+        "tr_TR",
+        "zh_CN",
+        "zh_TW"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "content": {
+           "$ref": "#/components/schemas/NotificationEvent"
+          },
+          "creationTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "notificationConfigurationArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetNotificationEvent",
+    "tags": [
+     "AWS User Notifications"
+    ]
+   }
+  },
   "/tags/{arn}": {
    "delete": {
     "operationId": "notificationsUntagResource",
@@ -725,7 +2192,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS User Notifications API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Notification configurations are stored metadata that stay INACTIVE: no event is matched, aggregated or delivered and no console, email, chat or mobile channel is contacted. Event rules, channel associations, managed notifications, notification events, notification hubs, organization access and organizational units return UnknownOperationException with HTTP 501; ListNotificationConfigurations filters by status and subtype only.",
+   "description": "Bounded simulator subset of the official AWS User Notifications API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Notification configurations, event rules and channel associations are stored per account; configurations are limited to the documented 50 per account, 10 event rules and 50 channels per configuration, 20 configurations per service and 10 per service and event type (ServiceQuotaExceededException, HTTP 402). Deleting a configuration also deletes its event rules, channel associations and notifications (a simulator choice). The only AWS service event the simulator produces is CodeCommit Repository State Change (source aws.codecommit) for a branch that a CodeCommit operation creates or moves. An event rule Region is ACTIVE only for that source and event type in a served Region of a configuration whose aggregationDuration is NONE; every other Region is INACTIVE with a reason, and the configuration status is ACTIVE, PARTIALLY_ACTIVE or INACTIVE from those Regions (INACTIVE without rules). CREATING, UPDATING and DELETING are never reported because changes apply at once; managedRules is always empty. Creating a configuration requires aggregationDuration NONE and an update may only set NONE (ValidationException): the simulator does not aggregate notifications and AWS documents no default. Configurations stored by earlier releases with SHORT, LONG or no preference keep loading and their rules stay INACTIVE until NONE is set. A matching change stores one notification per configuration in the Region of the change (the source event rule Region; notification hubs are not simulated), with en_US text only, notificationType INFORMATIONAL, eventStatus HEALTHY and aggregationEventType NONE. eventPattern is checked as an Amazon EventBridge pattern and filters the CodeCommit event. GetNotificationEvent and ListNotificationEvents read only the Region the request is sent to, refuse every locale except en_US, hide notifications older than the documented 90 days and keep at most 10,000 notifications per Region (simulator limit, oldest removed first); aggregate, child and organizational-unit filters match nothing because none are produced. Channels must be Amazon Q Developer in chat applications, Console Mobile Application or notifications-contacts ARNs of the simulator account; the association is recorded and listed, but the channel is not checked for existence and nothing is delivered to it. Associating an associated channel again changes nothing. Notification hubs, managed notifications, managed notification events, organization access, organizational units and member accounts return UnknownOperationException with HTTP 501.",
    "name": "AWS User Notifications"
   }
  ],
