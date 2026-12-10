@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertRows, collectPages, decodeDefinition, encodeDefinition, errorText, parseBody, queryPath, queryRows, workspacesPath} from '../src/amp-workspace.mjs';
+import {alertRows, alertsResult, canDelete, canSave, collectPages, decodeDefinition, describeResult, failureAnswer, encodeDefinition, errorText, parseBody, queryPath, queryResult, queryRows, selectWorkspace, workspacesPath} from '../src/amp-workspace.mjs';
 
 test('an empty 202 body is an empty object and a JSON body is parsed', () => {
   assert.deepEqual(parseBody(''), {});
@@ -40,4 +40,68 @@ test('alerts list their name, other labels, state and start', () => {
   assert.equal(errorText(404, {message: 'missing'}), 'missing');
   assert.equal(errorText(400, {error: 'bad'}), 'bad');
   assert.equal(errorText(500, {}), 'HTTP 500');
+});
+
+const described = text => ({alertManagerDefinition: {data: encodeDefinition(text), modifiedAt: 1793966400}});
+
+test('switching to a workspace whose Describe is denied shows nothing of the previous one and cannot save', () => {
+  let state = describeResult(selectWorkspace('ws-a'), 'ws-a', 200, described('alertmanager_config: A\n'));
+  state = queryResult(state, 'ws-a', 200, {data: {resultType: 'scalar', result: [1, '7']}});
+  state = alertsResult(state, 'ws-a', 200, {data: {alerts: [{labels: {alertname: 'A'}, state: 'firing'}]}});
+  assert.equal(state.draft, 'alertmanager_config: A\n');
+  assert.equal(canSave(state), true);
+  assert.equal(canDelete(state), true);
+  state = selectWorkspace('ws-b');
+  // Until B answers, nothing can be saved or deleted.
+  assert.equal(canSave({...state, draft: 'typed'}), false);
+  state = describeResult(state, 'ws-b', 403, {message: 'IAM evaluation: explicit-deny'});
+  assert.equal(state.workspace, 'ws-b');
+  assert.equal(state.draft, '');
+  assert.equal(state.definition, null);
+  assert.deepEqual(state.rows, []);
+  assert.deepEqual(state.alerts, []);
+  assert.equal(state.definitionError, 'IAM evaluation: explicit-deny');
+  assert.equal(canSave({...state, draft: 'typed'}), false);
+  assert.equal(canDelete(state), false);
+  // A late answer for A does not bring A back.
+  assert.equal(describeResult(state, 'ws-a', 200, described('alertmanager_config: A\n')), state);
+});
+
+test('a missing definition can be created, a stored one updated or deleted, and unreadable data is an error', () => {
+  const absent = describeResult(selectWorkspace('ws-b'), 'ws-b', 404, {message: 'none'});
+  assert.equal(absent.definitionStatus, 'absent');
+  assert.equal(canSave(absent), false);
+  assert.equal(canSave({...absent, draft: 'alertmanager_config: x'}), true);
+  assert.equal(canDelete(absent), false);
+  const broken = describeResult(selectWorkspace('ws-b'), 'ws-b', 200, {alertManagerDefinition: {data: '/w=='}});
+  assert.equal(broken.definitionStatus, 'error');
+  assert.equal(canSave({...broken, draft: 'x'}), false);
+  assert.equal(selectWorkspace('').definitionStatus, 'none');
+  assert.equal(canSave({...selectWorkspace(''), draft: 'x'}), false);
+});
+
+test('a failed query or alert read clears that section and keeps the other', () => {
+  let state = selectWorkspace('ws-a');
+  state = queryResult(state, 'ws-a', 200, {data: {resultType: 'scalar', result: [1, '7']}});
+  state = alertsResult(state, 'ws-a', 200, {data: {alerts: [{labels: {alertname: 'A'}, state: 'firing'}]}});
+  const failedQuery = queryResult(state, 'ws-a', 400, {status: 'error', error: 'bad query'});
+  assert.deepEqual(failedQuery.rows, []);
+  assert.equal(failedQuery.queryError, 'bad query');
+  assert.equal(failedQuery.alerts.length, 1);
+  const failedAlerts = alertsResult(state, 'ws-a', 403, {message: 'denied'});
+  assert.deepEqual(failedAlerts.alerts, []);
+  assert.equal(failedAlerts.alertsError, 'denied');
+  assert.equal(failedAlerts.rows.length, 1);
+  assert.equal(queryResult(state, 'ws-b', 200, {}), state);
+  assert.equal(alertsResult(state, 'ws-b', 200, {}), state);
+});
+
+test('a refusal thrown by the shared request function keeps its status, so a missing definition is not an error', () => {
+  const answer = failureAnswer(Error('404: The workspace has no alert manager definition.'));
+  assert.deepEqual(answer, {status: 404, ok: false, body: {message: 'The workspace has no alert manager definition.'}});
+  assert.equal(describeResult(selectWorkspace('ws-a'), 'ws-a', answer.status, answer.body).definitionStatus, 'absent');
+  const denied = failureAnswer(Error('403: IAM evaluation: explicit-deny'));
+  assert.equal(describeResult(selectWorkspace('ws-a'), 'ws-a', denied.status, denied.body).definitionError, 'IAM evaluation: explicit-deny');
+  const aborted = Object.assign(Error('aborted'), {name: 'AbortError'});
+  assert.throws(() => failureAnswer(aborted), /aborted/);
 });

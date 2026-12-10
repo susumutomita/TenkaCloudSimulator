@@ -69,7 +69,14 @@ func (e *Engine) serveManagedPrometheus(w http.ResponseWriter, r *http.Request) 
 	}
 	region, err := e.region(r, b)
 	if err != nil {
-		ampWriteError(w, &ampError{http.StatusForbidden, "AccessDeniedException", "Use unsigned requests or dummy TCSIM credentials in a supported Region."})
+		// The same refusals and statuses as the control plane: foreign
+		// credentials are denied, a session token or Region is invalid.
+		var f *fault
+		if errors.As(err, &f) && f.kind == "denied" {
+			ampWriteError(w, &ampError{http.StatusForbidden, "AccessDeniedException", f.message})
+		} else {
+			ampWriteError(w, &ampError{http.StatusBadRequest, "bad_data", err.Error()})
+		}
 		return true
 	}
 	principal := r.Header.Get("X-Simulator-Principal")

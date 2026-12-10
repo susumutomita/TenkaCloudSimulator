@@ -193,6 +193,10 @@ func TestManagedPrometheusAlertManagerDefinitionValidation(t *testing.T) {
 		"duplicate receivers": strings.Replace(ampAlertManagerFixture, "  receivers:\n", "  receivers:\n    - name: default\n", 1),
 		"unknown config key":  strings.Replace(ampAlertManagerFixture, "  route:\n", "  routes: []\n  route:\n", 1),
 		"two documents":       ampAlertManagerFixture + "---\nalertmanager_config: x\n",
+		"101 templates":       ampAlertManagerFixture + ampTemplates(100),
+		"101 inhibit rules":   strings.Replace(ampAlertManagerFixture, "  route:\n", "  inhibit_rules:\n"+strings.Repeat("    - equal: [job]\n", 101)+"  route:\n", 1),
+		"101 route nodes":     strings.Replace(ampAlertManagerFixture, "    receiver: default\n", "    receiver: default\n    routes:\n"+strings.Repeat("      - receiver: default\n", 100), 1),
+		"nested route nodes":  strings.Replace(ampAlertManagerFixture, "    receiver: default\n", "    receiver: default\n    routes:\n      - receiver: default\n        routes:\n"+strings.Repeat("          - receiver: default\n", 99), 1),
 		"config not yaml":     "alertmanager_config: 'route: ['\n",
 		"not utf-8":           "alertmanager_config: \xff\n",
 	}
@@ -205,6 +209,20 @@ func TestManagedPrometheusAlertManagerDefinitionValidation(t *testing.T) {
 	if n := ampCount(t, h, "aws_amp_alertmanager"); n != 0 {
 		t.Fatal(n)
 	}
+	// Exactly at each documented quota of 100 the definition is accepted.
+	atQuota := strings.Replace(ampAlertManagerFixture, "  route:\n", "  inhibit_rules:\n"+strings.Repeat("    - equal: [job]\n", 100)+"  route:\n", 1)
+	atQuota = strings.Replace(atQuota, "    receiver: default\n", "    receiver: default\n    routes:\n"+strings.Repeat("      - receiver: default\n", 99), 1)
+	expect(t, h.rest("amp", "POST", path, map[string]any{"data": ampB64(atQuota + ampTemplates(99))}), 202, "")
+}
+
+// ampTemplates writes n more entries for the fixture's template_files map,
+// which already holds one.
+func ampTemplates(n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "  t%d: x\n", i)
+	}
+	return b.String()
 }
 
 func TestManagedPrometheusAlertManagerAuthorizationPrecedesDisclosure(t *testing.T) {
@@ -322,11 +340,6 @@ func TestManagedPrometheusIngestQueryAndAlerts(t *testing.T) {
 	h.now = time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 	id := ampWorkspaceID(t, h, "us-east-1")
 	expect(t, h.rest("amp", "POST", "/workspaces/"+id+"/rulegroupsnamespaces", map[string]any{"name": "ops", "data": ampB64(ampRulesFixture)}), 202, "")
-	// Before the first evaluation slot, the rule is listed but not evaluated.
-	early := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/rules", nil, nil)
-	if !strings.Contains(early.raw, `"lastEvaluation":"0001-01-01T00:00:00Z"`) || !strings.Contains(early.raw, `"state":"inactive"`) {
-		t.Fatal(early.raw)
-	}
 	start := h.now.UnixMilli()
 	// Two targets, one of which goes down at 12:01.
 	var points [][2]float64
@@ -433,6 +446,7 @@ func TestManagedPrometheusRemoteWriteRefusalsChangeNothing(t *testing.T) {
 		"too many":       ampWriteRequest(good, ampTestSeries{manyLabels, [][2]float64{{1, now}}}),
 		"label bytes":    ampWriteRequest(good, ampTestSeries{[][2]string{{"__name__", "m"}, {"a", strings.Repeat("x", ampLabelBytes)}}, [][2]float64{{1, now}}}),
 		"too old":        ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "new"}}, [][2]float64{{1, now}, {1, now - 3_600_001}}}),
+		"too far ahead":  ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "new"}}, [][2]float64{{1, now + 600_001}}}),
 		"out of order":   ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "up"}}, [][2]float64{{1, now - 60_001}}}),
 		"duplicate":      ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "up"}}, [][2]float64{{2, now}}}),
 		"metadata":       append(ampWriteRequest(good), pbBytes(3, []byte{})...),
@@ -475,22 +489,59 @@ func TestManagedPrometheusRemoteWriteRefusalsChangeNothing(t *testing.T) {
 	expect(t, h.ampWrite("us-east-1", "ws-missing", ampWriteRequest(good)), 404, "ResourceNotFoundException")
 }
 
-func TestManagedPrometheusSampleStoreBound(t *testing.T) {
+func ampSmallBudgets(t *testing.T, series, samples, labels int) {
+	t.Helper()
+	old := [3]int{ampSeriesLimit, ampSampleLimit, ampLabelBudget}
+	ampSeriesLimit, ampSampleLimit, ampLabelBudget = series, samples, labels
+	t.Cleanup(func() { ampSeriesLimit, ampSampleLimit, ampLabelBudget = old[0], old[1], old[2] })
+}
+
+func TestManagedPrometheusTeamBudgetsSpanWorkspacesAndRegions(t *testing.T) {
 	h := newHarness(t, managedPrometheus)
+	ampSmallBudgets(t, 3, 5, 1<<20)
+	east, tokyo := ampWorkspaceID(t, h, "us-east-1"), ampWorkspaceID(t, h, "ap-northeast-1")
+	now := float64(h.now.UnixMilli())
+	one := func(name string, points ...float64) ampTestSeries {
+		var samples [][2]float64
+		for _, p := range points {
+			samples = append(samples, [2]float64{1, p})
+		}
+		return ampTestSeries{[][2]string{{"__name__", name}}, samples}
+	}
+	expect(t, h.ampWrite("us-east-1", east, ampWriteRequest(one("a", now), one("b", now))), 200, "")
+	// A third series fits, a fourth in another Region does not.
+	expect(t, h.ampWrite("ap-northeast-1", tokyo, ampWriteRequest(one("c", now))), 200, "")
+	expect(t, h.ampWrite("ap-northeast-1", tokyo, ampWriteRequest(one("d", now))), 429, "")
+	// Samples count across workspaces too: 3 stored, 2 more fit, then none.
+	expect(t, h.ampWrite("us-east-1", east, ampWriteRequest(one("a", now-1, now-2))), 200, "")
+	expect(t, h.ampWrite("ap-northeast-1", tokyo, ampWriteRequest(one("c", now-1))), 429, "")
+	if ampCount(t, h, "aws_amp_series") != 3 || ampCount(t, h, "aws_amp_samples") != 5 {
+		t.Fatal("a refused write changed the store")
+	}
+	// Expired samples of any workspace stop counting on the next write.
+	h.now = h.now.Add(ampRetention + 2*time.Minute)
+	later := float64(h.now.UnixMilli())
+	expect(t, h.ampWrite("ap-northeast-1", tokyo, ampWriteRequest(one("c", later))), 200, "")
+	if ampCount(t, h, "aws_amp_samples") != 1 {
+		t.Fatal("expired samples were kept")
+	}
+}
+
+func TestManagedPrometheusLabelBudget(t *testing.T) {
+	h := newHarness(t, managedPrometheus)
+	ampSmallBudgets(t, 100, 100, 200)
 	id := ampWorkspaceID(t, h, "us-east-1")
 	now := float64(h.now.UnixMilli())
-	var series []ampTestSeries
-	for i := 0; i <= ampSeriesLimit; i++ {
-		series = append(series, ampTestSeries{[][2]string{{"__name__", "m"}, {"i", fmt.Sprint(i)}}, [][2]float64{{1, now}}})
+	label := func(value string) ampTestSeries {
+		return ampTestSeries{[][2]string{{"__name__", "m"}, {"v", value}}, [][2]float64{{1, now}}}
 	}
-	r := h.ampWrite("us-east-1", id, ampWriteRequest(series...))
-	if r.status != 429 {
-		t.Fatal(r.status, r.raw)
+	// Each stored label set is {"__name__":"m","v":"<value>"}: 24 bytes plus the value.
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("a", 76)))), 200, "")
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("b", 76)))), 200, "")
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label("c"))), 429, "")
+	if ampCount(t, h, "aws_amp_series") != 2 {
+		t.Fatal("the refused series was stored")
 	}
-	if ampCount(t, h, "aws_amp_series") != 0 {
-		t.Fatal("a refused write stored series")
-	}
-	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(series[:ampSeriesLimit]...)), 200, "")
 }
 
 func TestManagedPrometheusDataPlaneAuthorization(t *testing.T) {
@@ -535,7 +586,19 @@ func TestManagedPrometheusDataPlaneRoutes(t *testing.T) {
 		expect(t, h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/query?query=up&time="+bad, nil, nil), 400, "")
 	}
 	expect(t, h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/query?query=rate(up%5B5m%5D)", nil, nil), 400, "")
-	expect(t, h.ampData("us-west-2", "GET", "/workspaces/"+id+"/api/v1/query?query=up", nil, nil), 403, "AccessDeniedException")
+	// The data plane refuses credentials, session tokens and Regions with
+	// the same statuses as the control plane.
+	expect(t, h.ampData("us-west-2", "GET", "/workspaces/"+id+"/api/v1/query?query=up", nil, nil), 400, "")
+	expect(t, h.in("us-west-2", "amp", "GET", "/workspaces/"+id, nil), 400, "ValidationException")
+	token := map[string]string{"X-Amz-Security-Token": "session"}
+	expect(t, h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/query?query=up", nil, token), 400, "")
+	ctl := httptest.NewRequest("GET", "/workspaces/"+id, nil)
+	sign(ctl, "aps", "us-east-1")
+	ctl.Header.Set("X-Amz-Security-Token", "session")
+	expect(t, h.do(ctl), 400, "ValidationException")
+	foreign := httptest.NewRequest("GET", "/workspaces/"+id+"/api/v1/query?query=up", nil)
+	foreign.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261106/us-east-1/aps/aws4_request, SignedHeaders=host, Signature=0")
+	expect(t, h.do(foreign), 403, "AccessDeniedException")
 	post := h.ampData("us-east-1", "POST", "/workspaces/"+id+"/api/v1/query", []byte("query=1&time=1793966400.5"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
 	if post.status != 200 || !strings.Contains(post.raw, `[1793966400.5,"1"]`) {
 		t.Fatal(post.raw)
@@ -586,6 +649,44 @@ func TestManagedPrometheusDataPlaneNeedsTheService(t *testing.T) {
 	id := ampWorkspaceID(t, h, "us-east-1")
 	r := h.ampData("us-east-1", "POST", "/workspaces/"+id+"/api/v1/query", []byte("query=%zz"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
 	expect(t, r, 400, "")
+}
+
+func TestManagedPrometheusRulesBeforeTheFirstEvaluation(t *testing.T) {
+	h := newHarness(t, managedPrometheus)
+	// Written half a second after 12:00:00, the one-minute group's first
+	// evaluation is at 12:01:00, so at 12:00:30 nothing has been evaluated.
+	h.now = time.Date(2026, 11, 6, 12, 0, 0, 500_000_000, time.UTC)
+	id := ampWorkspaceID(t, h, "us-east-1")
+	expect(t, h.rest("amp", "POST", "/workspaces/"+id+"/rulegroupsnamespaces", map[string]any{"name": "ops", "data": ampB64(ampRulesFixture)}), 202, "")
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "up"}}, [][2]float64{{0, float64(h.now.UnixMilli())}}})), 200, "")
+	h.now = time.Date(2026, 11, 6, 12, 0, 30, 0, time.UTC)
+	r := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/rules", nil, nil)
+	var body struct {
+		Data struct {
+			Groups []struct {
+				LastEvaluation string           `json:"lastEvaluation"`
+				Rules          []map[string]any `json:"rules"`
+			} `json:"groups"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(r.raw), &body); err != nil || len(body.Data.Groups) != 1 {
+		t.Fatal(r.raw)
+	}
+	g := body.Data.Groups[0]
+	alert := g.Rules[0]
+	if g.LastEvaluation != "0001-01-01T00:00:00Z" || alert["type"] != "alerting" || alert["health"] != "unknown" || alert["state"] != "inactive" || alert["lastEvaluation"] != "0001-01-01T00:00:00Z" {
+		t.Fatal(r.raw)
+	}
+	a := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
+	if !strings.Contains(a.raw, `"alerts":[]`) {
+		t.Fatal(a.raw)
+	}
+	// At the first slot the rule is evaluated and the alert is pending.
+	h.now = time.Date(2026, 11, 6, 12, 1, 0, 0, time.UTC)
+	a = h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
+	if !strings.Contains(a.raw, `"state":"pending"`) || !strings.Contains(a.raw, `"activeAt":"2026-11-06T12:01:00Z"`) {
+		t.Fatal(a.raw)
+	}
 }
 
 func TestManagedPrometheusConcurrentRemoteWrites(t *testing.T) {

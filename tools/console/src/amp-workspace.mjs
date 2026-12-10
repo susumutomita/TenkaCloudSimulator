@@ -73,3 +73,55 @@ export function alertRows(body) {
 export function errorText(status, body) {
   return body?.message || body?.error || 'HTTP ' + status;
 }
+
+// Panel state for one selected workspace. Every selection starts from an
+// empty state, so nothing of the previous workspace can be shown or saved.
+export function selectWorkspace(id) {
+  return {workspace: id || '', definitionStatus: id ? 'loading' : 'none', definition: null, draft: '', definitionError: null,
+    rows: [], queryError: null, alerts: [], alertsError: null};
+}
+
+// describeResult applies a DescribeAlertManagerDefinition answer for id. An
+// answer for a workspace that is no longer selected is ignored.
+export function describeResult(state, id, status, body) {
+  if (state.workspace !== id) return state;
+  if (status === 404) return {...state, definitionStatus: 'absent', definition: null, draft: '', definitionError: null};
+  if (status < 200 || status > 299) return {...state, definitionStatus: 'error', definition: null, draft: '', definitionError: errorText(status, body)};
+  try {
+    const text = decodeDefinition(body.alertManagerDefinition.data);
+    return {...state, definitionStatus: 'loaded', definition: {text, modifiedAt: body.alertManagerDefinition.modifiedAt}, draft: text, definitionError: null};
+  } catch {
+    return {...state, definitionStatus: 'error', definition: null, draft: '', definitionError: 'The stored definition is not UTF-8 text.'};
+  }
+}
+
+// A definition is saved (created or updated) only after the selected
+// workspace's own Describe answered, and deleted only when it exists.
+export function canSave(state) {
+  return !!state.workspace && (state.definitionStatus === 'loaded' || state.definitionStatus === 'absent') && state.draft.trim() !== '';
+}
+
+export function canDelete(state) {
+  return !!state.workspace && state.definitionStatus === 'loaded';
+}
+
+export function queryResult(state, id, status, body) {
+  if (state.workspace !== id) return state;
+  if (status < 200 || status > 299) return {...state, rows: [], queryError: errorText(status, body)};
+  return {...state, rows: queryRows(body), queryError: null};
+}
+
+export function alertsResult(state, id, status, body) {
+  if (state.workspace !== id) return state;
+  if (status < 200 || status > 299) return {...state, alerts: [], alertsError: errorText(status, body)};
+  return {...state, alerts: alertRows(body), alertsError: null};
+}
+
+// The console's shared request function throws Error("<status>: <message>")
+// for a refused call. failureAnswer turns that back into a status and body,
+// so a 404 from Describe means "no definition" and not a failure.
+export function failureAnswer(error) {
+  const match = /^(\d{3}): ([\s\S]*)$/.exec(error?.message || '');
+  if (!match) throw error;
+  return {status: Number(match[1]), ok: false, body: {message: match[2]}};
+}

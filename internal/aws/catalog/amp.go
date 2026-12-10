@@ -230,7 +230,34 @@ func ampAlertManagerData(input map[string]any) error {
 	if !names[config.Route.Receiver] {
 		return fail("the root route names the undefined receiver %s.", config.Route.Receiver)
 	}
+	// Documented quotas (AMP_quotas.html): 100 templates, 100 inhibition
+	// rules and 100 nodes in the routing tree.
+	if len(file.Templates) > ampAlertManagerQuota {
+		return fail("template_files holds more than %d templates.", ampAlertManagerQuota)
+	}
+	if rules, _ := config.InhibitRules.([]any); len(rules) > ampAlertManagerQuota {
+		return fail("inhibit_rules holds more than %d rules.", ampAlertManagerQuota)
+	}
+	if ampRouteNodes(config.Route.Rest["routes"], 1) > ampAlertManagerQuota {
+		return fail("the routing tree has more than %d nodes.", ampAlertManagerQuota)
+	}
 	return nil
+}
+
+const ampAlertManagerQuota = 100
+
+// ampRouteNodes counts the root route and every nested route, stopping as
+// soon as the count passes the quota.
+func ampRouteNodes(routes any, count int) int {
+	list, _ := routes.([]any)
+	for _, item := range list {
+		if count > ampAlertManagerQuota {
+			break
+		}
+		child, _ := item.(map[string]any)
+		count = ampRouteNodes(child["routes"], count+1)
+	}
+	return count
 }
 
 // Rules files use the Prometheus rules file format.

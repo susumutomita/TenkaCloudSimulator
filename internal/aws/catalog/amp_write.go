@@ -16,8 +16,10 @@ import (
 
 // Remote write limits. The request size, labels per series, label size,
 // one-hour age and 60-second out-of-order window are documented quotas
-// (AMP_quotas.html); the series, sample and decoded-size bounds are the
-// simulator's own.
+// (AMP_quotas.html). The ten-minute future bound is not documented by AWS;
+// it is the create grace period of the Cortex ingester the service is built
+// on. The decoded size and the team-wide series, sample and label budgets are
+// the simulator's own: together they keep a team's samples near 16 MiB.
 const (
 	ampRequestBytes     = 1 << 20
 	ampDecodedBytes     = 8 << 20
@@ -26,8 +28,15 @@ const (
 	ampMaxAge           = time.Hour
 	ampOutOfOrderWindow = 60 * time.Second
 	ampRetention        = 150 * 24 * time.Hour
-	ampSeriesLimit      = 10_000
-	ampSampleLimit      = 1_000_000
+	ampFutureBound      = 10 * time.Minute
+)
+
+// Team-wide budgets over every workspace and Region of one database. They are
+// variables so tests can exercise them with small values.
+var (
+	ampSeriesLimit = 10_000
+	ampSampleLimit = 250_000
+	ampLabelBudget = 4 << 20
 )
 
 // ampStaleBits is the Prometheus staleness marker, a NaN with this payload.
@@ -292,6 +301,9 @@ func (e *Engine) ampIngest(ctx context.Context, workspace string, series []ampWr
 			if p.ts < oldest {
 				return &ampError{400, "bad_data", "samples older than 1 hour are refused"}
 			}
+			if p.ts > now+ampFutureBound.Milliseconds() {
+				return &ampError{400, "bad_data", "samples more than 10 minutes ahead of the clock are refused"}
+			}
 		}
 		batch = append(batch, prepared{key, s.samples})
 	}
@@ -303,8 +315,9 @@ func (e *Engine) ampIngest(ctx context.Context, workspace string, series []ampWr
 	if _, err := ampWorkspaceRow(tx, workspace); err != nil {
 		return err
 	}
-	// Retention is applied on write; reads also skip older samples.
-	if _, err := tx.ExecContext(ctx, "DELETE FROM aws_amp_samples WHERE ts_ms<? AND series IN (SELECT id FROM aws_amp_series WHERE workspace=?)", now-ampRetention.Milliseconds(), workspace); err != nil {
+	// Retention is applied on write to every workspace of the team, so expired
+	// samples do not count against the budgets; reads also skip them.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM aws_amp_samples WHERE ts_ms<?", now-ampRetention.Milliseconds()); err != nil {
 		return err
 	}
 	for _, item := range batch {
@@ -336,12 +349,12 @@ func (e *Engine) ampIngest(ctx context.Context, workspace string, series []ampWr
 			}
 		}
 	}
-	var seriesCount, sampleCount int64
-	if err := tx.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM aws_amp_series WHERE workspace=?), (SELECT count(*) FROM aws_amp_samples WHERE series IN (SELECT id FROM aws_amp_series WHERE workspace=?))", workspace, workspace).Scan(&seriesCount, &sampleCount); err != nil {
+	var seriesCount, sampleCount, labelBytes int64
+	if err := tx.QueryRowContext(ctx, "SELECT count(*), coalesce(sum(length(labels)),0), (SELECT count(*) FROM aws_amp_samples) FROM aws_amp_series").Scan(&seriesCount, &labelBytes, &sampleCount); err != nil {
 		return err
 	}
-	if seriesCount > ampSeriesLimit || sampleCount > ampSampleLimit {
-		return &ampError{429, "unavailable", fmt.Sprintf("the simulator stores at most %d series and %d samples per workspace", ampSeriesLimit, ampSampleLimit)}
+	if seriesCount > int64(ampSeriesLimit) || sampleCount > int64(ampSampleLimit) || labelBytes > int64(ampLabelBudget) {
+		return &ampError{429, "unavailable", fmt.Sprintf("the simulator stores at most %d series, %d samples and %d bytes of series labels per team", ampSeriesLimit, ampSampleLimit, ampLabelBudget)}
 	}
 	if err := ctx.Err(); err != nil {
 		return err

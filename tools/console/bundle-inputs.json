@@ -37619,12 +37619,12 @@
       "format": "esm"
     },
     "src/amp-workspace.mjs": {
-      "bytes": 2674,
+      "bytes": 5358,
       "imports": [],
       "format": "esm"
     },
     "src/amp-workspace.jsx": {
-      "bytes": 9230,
+      "bytes": 10036,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43167,10 +43167,10 @@
           "bytesInOutput": 51
         },
         "node_modules/react-dom/cjs/react-dom.production.js": {
-          "bytesInOutput": 3673
+          "bytesInOutput": 3680
         },
         "node_modules/react-dom/index.js": {
-          "bytesInOutput": 259
+          "bytesInOutput": 260
         },
         "node_modules/react-is/cjs/react-is.production.min.js": {
           "bytesInOutput": 1974
@@ -43215,7 +43215,7 @@
           "bytesInOutput": 0
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/base-component/component-metrics.js": {
-          "bytesInOutput": 306
+          "bytesInOutput": 308
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/base-component/metrics/log-clients.js": {
           "bytesInOutput": 1687
@@ -46566,10 +46566,10 @@
           "bytesInOutput": 1673
         },
         "src/amp-workspace.jsx": {
-          "bytesInOutput": 6726
+          "bytesInOutput": 7319
         },
         "src/amp-workspace.mjs": {
-          "bytesInOutput": 1355
+          "bytesInOutput": 2668
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -46953,7 +46953,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3665982
+      "bytes": 3667898
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
