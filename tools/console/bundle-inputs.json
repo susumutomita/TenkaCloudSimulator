@@ -37472,12 +37472,12 @@
       "format": "esm"
     },
     "src/resource-explorer-search.mjs": {
-      "bytes": 2347,
+      "bytes": 2906,
       "imports": [],
       "format": "esm"
     },
     "src/resource-explorer-search.jsx": {
-      "bytes": 4558,
+      "bytes": 4547,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -37609,6 +37609,82 @@
           "path": "src/mq-brokers.mjs",
           "kind": "import-statement",
           "original": "./mq-brokers.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/cloudsearch-domain.mjs": {
+      "bytes": 3582,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/cloudsearch-domain.jsx": {
+      "bytes": 7063,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cloudsearch-domain.mjs",
+          "kind": "import-statement",
+          "original": "./cloudsearch-domain.mjs"
         }
       ],
       "format": "esm"
@@ -40489,7 +40565,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 83536,
+      "bytes": 83841,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40540,6 +40616,11 @@
           "path": "src/mq-brokers.jsx",
           "kind": "import-statement",
           "original": "./mq-brokers.jsx"
+        },
+        {
+          "path": "src/cloudsearch-domain.jsx",
+          "kind": "import-statement",
+          "original": "./cloudsearch-domain.jsx"
         },
         {
           "path": "src/arc-routing.jsx",
@@ -42805,13 +42886,13 @@
           "bytesInOutput": 3248
         },
         "node_modules/clsx/dist/clsx.m.js": {
-          "bytesInOutput": 359
+          "bytesInOutput": 362
         },
         "node_modules/@cloudscape-design/components/button/internal.js": {
           "bytesInOutput": 4714
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
-          "bytesInOutput": 399
+          "bytesInOutput": 402
         },
         "node_modules/@cloudscape-design/components/internal/debounce.js": {
           "bytesInOutput": 106
@@ -42823,10 +42904,10 @@
           "bytesInOutput": 801
         },
         "node_modules/tslib/tslib.es6.mjs": {
-          "bytesInOutput": 1866
+          "bytesInOutput": 1867
         },
         "node_modules/@cloudscape-design/components/internal/plugins/helpers/metrics.js": {
-          "bytesInOutput": 269
+          "bytesInOutput": 270
         },
         "node_modules/@cloudscape-design/components/internal/plugins/controllers/alert-flash-content.js": {
           "bytesInOutput": 1516
@@ -42844,7 +42925,7 @@
           "bytesInOutput": 348
         },
         "node_modules/@cloudscape-design/components/internal/plugins/api.js": {
-          "bytesInOutput": 1614
+          "bytesInOutput": 1621
         },
         "node_modules/@cloudscape-design/components/icon/internal.js": {
           "bytesInOutput": 2361
@@ -43006,7 +43087,7 @@
           "bytesInOutput": 2267
         },
         "node_modules/intl-messageformat/lib/src/core.js": {
-          "bytesInOutput": 3320
+          "bytesInOutput": 3321
         },
         "node_modules/intl-messageformat/lib/index.js": {
           "bytesInOutput": 11
@@ -45976,7 +46057,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 56915
+          "bytesInOutput": 57133
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45997,16 +46078,22 @@
           "bytesInOutput": 5436
         },
         "src/resource-explorer-search.jsx": {
-          "bytesInOutput": 3649
+          "bytesInOutput": 3616
         },
         "src/resource-explorer-search.mjs": {
-          "bytesInOutput": 1228
+          "bytesInOutput": 1357
         },
         "src/mq-brokers.jsx": {
           "bytesInOutput": 4533
         },
         "src/mq-brokers.mjs": {
           "bytesInOutput": 998
+        },
+        "src/cloudsearch-domain.jsx": {
+          "bytesInOutput": 5939
+        },
+        "src/cloudsearch-domain.mjs": {
+          "bytesInOutput": 1981
         },
         "src/arc-routing.jsx": {
           "bytesInOutput": 3845
@@ -46354,7 +46441,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3611080
+      "bytes": 3619330
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
