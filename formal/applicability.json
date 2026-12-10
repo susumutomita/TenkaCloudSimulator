@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c75d98c48589c5a64a2f1b39cad84096928dadf6b3d4b0351ae17e6334b8ed64",
+      "sha256": "1c876f9b50fad28dde7f8aee7706e78ee2903fb9a9b68d9f7d05cf6457f53b1c",
       "disposition": "formal-infrastructure",
       "reason": "Registers ShieldProtectionGroups with its mutants.",
       "models": []
@@ -403,7 +403,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5f357225b93295655cd954eb16adbe38c9ebb3c460ad8b3d36bb98f2ffaa8368",
+      "sha256": "763f9d98e25d6eac7134da6527c17383661b40a72727b3fe9604e8cbcc0b0765",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ShieldProtectionGroups invariants, mutants and source scope.",
       "models": []
