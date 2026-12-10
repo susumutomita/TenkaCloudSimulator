@@ -1020,16 +1020,10 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 }
 
 func (b *binding) status(code, kind string) int {
-	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
-	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
 	}
-	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
-	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
-		return http.StatusBadRequest
-	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations" || b.spec.Model == "lightsail") && code == "AccessDeniedException" {
+	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.
@@ -1043,6 +1037,20 @@ func (b *binding) status(code, kind string) int {
 		return 400
 	}
 	return familyDefaults[kind][1].(int)
+}
+
+// accessDeniedIsBadRequest reports the models whose API references document
+// AccessDeniedException as HTTP 400. Their JSON models name the exception
+// without recording its HTTP status. The Recovery Cluster reference documents
+// every modeled client error as HTTP 400. The engine answers a denial of these
+// models with 400 through status, and the served reference (openapi.go) takes
+// its denial status from status too, so the two cannot differ.
+func accessDeniedIsBadRequest(model string) bool {
+	switch model {
+	case "service-quotas", "organizations", "lightsail", arcClusterModel:
+		return true
+	}
+	return false
 }
 
 // bindStorage checks the concurrency token and the members kept beside
