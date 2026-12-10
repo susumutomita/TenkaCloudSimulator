@@ -9718,4 +9718,5 @@ REQUIRED_SOURCE_SCOPES['FirewallManagerShieldPolicy'] = {
     'test/e2e/catalog_fixtures/fms.json',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/fms_shield_policy.py',
+    'internal/aws/catalog/services_security2_test.go',
 }
