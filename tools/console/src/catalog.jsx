@@ -46,6 +46,8 @@ import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
+import CodePipelineExecutions from './codepipeline-executions.jsx';
+import {executionsAvailable as codePipelineExecutionsAvailable} from './codepipeline-executions.mjs';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import BeanstalkEnvironments from './beanstalk-environments.jsx';
@@ -790,6 +792,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      {loading?<StatusIndicator type="loading">{t('Loading','読み込み中')}</StatusIndicator>:detail?<KeyValuePairs columns={3} items={scalars.map(([k,v])=>({label:<span className="catalog-key">{humanize(k)}</span>,value:<SpaceBetween size="xxxs"><span className="catalog-key">{display(v)===''?'-':display(v)}</span><Official name={k}/></SpaceBetween>}))}/>:<Box>{t('No details','詳細はありません')}</Box>}
     </Container>
     {showPipelineStages&&<CodePipelineStages stages={pipelineRead.stages}/>}
+    {!loading&&page==='detail'&&codePipelineExecutionsAvailable(service,resource,detail)&&<CodePipelineExecutions key={region+'|'+detail.name}
+      request={request} region={region} name={codePipelineExecutionsAvailable(service,resource,detail)}/>}
     {ecrRepository&&<ECRTagMutability repository={ecrRepository} region={region} principal={principal}
       capabilities={capabilities} authenticationRequired={authenticationRequired}
       request={ecrNativeRequest} settingsRequest={ecrSettingsRequest} scopeKey={ecrEpoch} writeBlocked={busy}

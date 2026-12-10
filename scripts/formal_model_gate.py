@@ -9674,3 +9674,48 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('CodePipelineExecutions')
+BASE_INVARIANTS['CodePipelineExecutions'] = {
+    'TypeOK',
+    'StageLock',
+    'OneInbound',
+    'QueueOrder',
+    'NoIdleStage',
+    'DeployNeedsApproval',
+    'FullPeriod',
+    'TerminalFrame',
+}
+REQUIRED_MUTANTS['CodePipelineExecutions'] = {
+    'UnknownStatus',
+    'EnterLockedStage',
+    'KeepOlderWaiting',
+    'QueueNewestFirst',
+    'LeaveStageIdleAfterStop',
+    'DeployAfterStop',
+    'DeployAfterUpdate',
+    'DeployRejected',
+    'KeepExpiredApproval',
+    'ReuseFirstDeadline',
+    'CancelFinishedExecution',
+}
+REQUIRED_SOURCE_SCOPES['CodePipelineExecutions'] = {
+    'internal/aws/catalog/codepipeline.go',
+    'internal/aws/catalog/codepipeline_exec.go',
+    'internal/aws/catalog/codepipeline_run.go',
+    'internal/aws/catalog/codepipeline_test.go',
+    'internal/aws/catalog/codepipeline_flow_test.go',
+    'internal/aws/catalog/codepipeline_boundaries_test.go',
+    'internal/aws/codepipeline_objects.go',
+    'internal/aws/codepipeline_objects_test.go',
+    'internal/aws/catalog/models/codepipeline.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/services_compute_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/codepipeline.json',
+    'test/e2e/codepipeline_release.py',
+    'formal/CodePipelineExecutions.tla',
+    'formal/CodePipelineExecutions.cfg',
+}

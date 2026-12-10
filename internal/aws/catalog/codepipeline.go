@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // CodePipelineObject is one S3 object version read for a pipeline action.
@@ -95,7 +96,7 @@ var codePipeline = &Service{
 			Generate: map[string]any{"executionMode": "SUPERSEDED", "created": "$now", "updated": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePipeline", Kind: Create, Resource: "pipeline", From: "pipeline", Set: map[string]any{"version": 1}, Check: codePipelineDeclaration, Handle: cpCreate, Described: true},
+		{Name: "CreatePipeline", Kind: Create, Resource: "pipeline", From: "pipeline", Set: map[string]any{"version": 1}, Check: cpCreateInput, Handle: cpCreate, Described: true},
 		{Name: "UpdatePipeline", Kind: Native, Check: codePipelineDeclaration, Handle: cpUpdate},
 		{Name: "GetPipeline", Kind: Read, Resource: "pipeline", Lookup: "name", Accept: []string{"version"}, Handle: cpGet, Described: true},
 		{Name: "ListPipelines", Kind: List, Resource: "pipeline"},
@@ -107,7 +108,7 @@ var codePipeline = &Service{
 		{Name: "GetPipelineState", Kind: Native, Handle: cpState},
 		{Name: "ListActionExecutions", Kind: Native, Check: cpActionFilter, Handle: cpListActions},
 		{Name: "PutApprovalResult", Kind: Native, Handle: cpApprove},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: cpTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
@@ -117,7 +118,7 @@ var codePipeline = &Service{
 		"An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values.",
 		"Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete.",
 		"GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl, revisionSummary and externalExecutionId are never returned, and the latestInPipelineExecution filter is refused with ValidationException.",
-		"Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
+		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws: and not ending with a space; a violation is InvalidTagsException. Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -172,6 +173,39 @@ func codePipelineDeclaration(input map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// cpTagText applies the tag rules of "Quotas in AWS CodePipeline": Unicode
+// letters, numbers, spaces and + - = . _ : / @, not beginning with "aws:",
+// not only spaces and not ending with a space.
+func cpTagText(text string) bool {
+	if strings.HasPrefix(strings.ToLower(text), "aws:") || strings.HasSuffix(text, " ") {
+		return false
+	}
+	for _, r := range text {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune(" +-=._:/@", r) {
+			return false
+		}
+	}
+	return true
+}
+
+// cpTags checks the tags of CreatePipeline and TagResource.
+func cpTags(input map[string]any) error {
+	for _, item := range cpList(input["tags"]) {
+		tag := cpObject(item)
+		if !cpTagText(cpText(tag["key"])) || !cpTagText(cpText(tag["value"])) {
+			return Failure("InvalidTagsException", "Tag keys and values hold letters, numbers, spaces and + - = . _ : / @, do not begin with aws: and do not end with a space.")
+		}
+	}
+	return nil
+}
+
+func cpCreateInput(input map[string]any) error {
+	if err := codePipelineDeclaration(input); err != nil {
+		return err
+	}
+	return cpTags(input)
 }
 
 func (q *request) cpARN(name string) string {

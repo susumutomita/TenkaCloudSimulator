@@ -878,3 +878,43 @@ func TestCodePipelineParticipantPolicyAllowsDeniesAndExplicitlyDenies(t *testing
 		t.Fatal("a denied participant request changed state")
 	}
 }
+
+func TestCodePipelineRegionHoldsAThousandPipelines(t *testing.T) {
+	e := newCPEnv(t)
+	e.create(cpDirect("first"))
+	var document string
+	if err := e.h.db.QueryRow("SELECT document FROM aws_catalog_resources").Scan(&document); err != nil {
+		t.Fatal(err)
+	}
+	inject(t, e.h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<1000)
+ INSERT INTO aws_catalog_resources(%s) SELECT 'codepipeline','us-east-1','pipeline','','p'||i,'p'||i,'arn:aws:codepipeline:us-east-1:000000000000:p'||i,'%s','{}',i,1 FROM n`, columns, document),
+		"UPDATE aws_catalog_sequence SET next=1001 WHERE id=1")
+	e.refused(e.cp("CreatePipeline", map[string]any{"pipeline": cpDirect("one-too-many")}), 400, "LimitExceededException")
+	// The quota is per Region.
+	e.ok(e.cpIn("ap-northeast-1", "CreatePipeline", map[string]any{"pipeline": cpDirect("one-too-many")}))
+	e.ok(e.cp("DeletePipeline", map[string]any{"name": "p2"}))
+	e.create(cpDirect("fits-again"))
+}
+
+func TestCodePipelineTagsFollowTheDocumentedCharacterRules(t *testing.T) {
+	e := newCPEnv(t)
+	e.create(cpDirect("tagged"))
+	arn := "arn:aws:codepipeline:us-east-1:000000000000:tagged"
+	tag := func(key, value string) reply {
+		return e.cp("TagResource", map[string]any{"resourceArn": arn, "tags": []any{map[string]any{"key": key, "value": value}}})
+	}
+	for _, good := range [][2]string{{"team", "a"}, {"コスト 区分", "開発 1"}, {"a+b-c=d.e_f:g/h@i", "+-=._:/@"}, {"empty", ""}, {"awsome", "not aws"}} {
+		e.ok(tag(good[0], good[1]))
+	}
+	stored := len(e.ok(e.cp("ListTagsForResource", map[string]any{"resourceArn": arn}))["tags"].([]any))
+	for _, bad := range [][2]string{{"aws:reserved", "v"}, {"AWS:reserved", "v"}, {"k", "Aws:v"}, {"trailing ", "v"}, {"k", "trailing "}, {" ", "v"}, {"k", "  "},
+		{"k?", "v"}, {"k", "v^"}, {"k*", "v"}, {"k[", "v"}, {`k\`, "v"}, {"k~", "v"}, {"k!", "v"}, {"k#", "v"}, {"k$", "v"}, {"k%", "v"}, {"k&", "v"},
+		{"k(", "v"}, {"k)", "v"}, {"k>", "v"}, {"k<", "v"}, {"k|", "v"}, {`k"`, "v"}, {"k'", "v"}, {"k", "v\U0001F600"}, {"\U0001F680", "v"}, {"k,", "v"}, {"k\tk", "v"}} {
+		e.refused(tag(bad[0], bad[1]), 400, "InvalidTagsException")
+		e.refused(e.cp("CreatePipeline", map[string]any{"pipeline": cpDirect("never"), "tags": []any{map[string]any{"key": bad[0], "value": bad[1]}}}), 400, "InvalidTagsException")
+	}
+	if got := len(e.ok(e.cp("ListTagsForResource", map[string]any{"resourceArn": arn}))["tags"].([]any)); got != stored || stored != 5 {
+		t.Fatalf("tags %d, before the refusals %d", got, stored)
+	}
+	e.refused(e.cp("GetPipeline", map[string]any{"name": "never"}), 400, "PipelineNotFoundException")
+}

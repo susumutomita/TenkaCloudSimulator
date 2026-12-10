@@ -354,8 +354,11 @@ For **AWS CodePipeline**, choose a pipeline in the selected Region to see
 saved stage and action order, action categories and providers, and any
 explicit `runOrder`. The summary does not insert defaults or include action
 configuration, commands or artifacts. The existing native JSON remains
-available. This is the saved declaration only: it does not read execution
-history, validate targets, invoke actions or show stage transition status.
+available. That summary is the saved declaration only. Below it, **Run this
+pipeline**, **Stage and action state** and **Execution history** call
+StartPipelineExecution, GetPipelineState, PutApprovalResult,
+StopPipelineExecution and ListPipelineExecutions; see
+[AWS CodePipeline](aws-codepipeline.md) for what an execution runs.
 See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
 and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
 
