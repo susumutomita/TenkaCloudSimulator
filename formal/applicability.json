@@ -2810,6 +2810,13 @@
       "models": []
     },
     {
+      "path": "tools/console/test/image-builder-definitions.test.mjs",
+      "sha256": "1746735d265e3c9165770b161bead22695634ccc3076c3861080f68808e08ab6",
+      "disposition": "presentation",
+      "reason": "Console definitions test counts the 38 operations the Image Builder service now binds.",
+      "models": []
+    },
+    {
       "path": "tools/console/test/imagebuilder-builds.test.mjs",
       "sha256": "fe4bdb546966e735b9a1460b6f9fe7f6d8623dd49b0a5919f045de5696794c62",
       "disposition": "presentation",
