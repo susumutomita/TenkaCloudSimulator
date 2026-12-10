@@ -320,16 +320,44 @@
     {
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "55133537d89eb3258c24c553880c917f4490354d4a28075f644d3d623f586dde",
-      "disposition": "presentation",
-      "reason": "Regenerated API reference index.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "internal/server/apidocs/catalog/shield.json",
       "sha256": "60ded16e764d5c11ededaf908230d919edee39951533ec27ab01cb5e6aec00d0",
-      "disposition": "presentation",
-      "reason": "Regenerated API reference for the Shield operations and bounds.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "internal/server/server.go",
@@ -355,9 +383,23 @@
     {
       "path": "internal/server/web/app.js",
       "sha256": "f173e4aa19508580102225d99938726e1de46565b008a4e4b1c15b72d8571c94",
-      "disposition": "presentation",
-      "reason": "Regenerated console bundle.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
@@ -418,44 +460,128 @@
     {
       "path": "tools/console/bundle-digests.json",
       "sha256": "23e69d15b394e82f95c1db5ef5001b892afb91a8b940a23ca18f28ac3ffef00c",
-      "disposition": "presentation",
-      "reason": "Regenerated bundle digests.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
       "sha256": "192ea22d1d984d797e7c1184967cf44b25f1ed328940fef0df5bf271cc26f762",
-      "disposition": "presentation",
-      "reason": "Regenerated bundle inputs.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "aa889f9a8efcb0c70762926d72a3ac4eec05cccefc66ff9d0a01df0c712e1863",
-      "disposition": "presentation",
-      "reason": "Shield console panel and its helpers or unit test, or its registration in the catalog page.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/src/shield-subscription.jsx",
       "sha256": "3a3459ee5c615c6c98d38cb6f0252891f8ce071a64a660cc33f6d566b6d8056d",
-      "disposition": "presentation",
-      "reason": "Shield console panel and its helpers or unit test, or its registration in the catalog page.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/src/shield-subscription.mjs",
       "sha256": "e0a031326bd6e75b3345910b94b74b88ec0f7dd761b2fbd6a3b315ca04b7df62",
-      "disposition": "presentation",
-      "reason": "Shield console panel and its helpers or unit test, or its registration in the catalog page.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "tools/console/test/shield-subscription.test.mjs",
       "sha256": "0071e04a16bb96f857c3e5b13602e70f9b1a815f6df56d0b99c541dbd978d04e",
-      "disposition": "presentation",
-      "reason": "Shield console panel and its helpers or unit test, or its registration in the catalog page.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Generated or composed artifact of the Shield workflow that is in the model source scope (#271).",
+      "models": [
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "ProtectedResourcesExist",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     }
   ]
 }
