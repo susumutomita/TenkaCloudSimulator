@@ -765,7 +765,7 @@
  {
   "model": "managedblockchain",
   "official": 27,
-  "operations": 7,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
  },

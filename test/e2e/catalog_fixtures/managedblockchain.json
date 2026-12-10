@@ -8,16 +8,35 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${arn}", "Tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${arn}", "TagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags": {"team": "a"}}},
-  {"op": "list_networks", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_network", "args": {"Name": "fabric", "Framework": "HYPERLEDGER_FABRIC", "FrameworkVersion": "2.2", "FrameworkConfiguration": {"Fabric": {"Edition": "STARTER"}}, "VotingPolicy": {"ApprovalThresholdPolicy": {"ThresholdPercentage": 50, "ProposalDurationInHours": 24, "ThresholdComparator": "GREATER_THAN"}}, "MemberConfiguration": {"Name": "org1", "FrameworkConfiguration": {"Fabric": {"AdminUsername": "admin", "AdminPassword": "${admin_password}"}}}, "Tags": {"team": "a"}}, "save": {"network": "NetworkId", "member": "MemberId"}},
+  {"op": "get_network", "args": {"NetworkId": "${network}"}, "expect": {"Network.Status": "AVAILABLE", "Network.Framework": "HYPERLEDGER_FABRIC", "Network.FrameworkAttributes.Fabric.Edition": "STARTER", "Network.Tags.team": "a"}},
+  {"op": "list_networks", "args": {"Name": "fabric"}, "expect": {"Networks#count": 1, "Networks[0].Id": "${network}"}},
+  {"op": "get_member", "args": {"NetworkId": "${network}", "MemberId": "${member}"}, "save": {"member_arn": "Member.Arn"}, "expect": {"Member.Name": "org1", "Member.FrameworkAttributes.Fabric.AdminUsername": "admin"}},
+  {"op": "update_member", "args": {"NetworkId": "${network}", "MemberId": "${member}", "LogPublishingConfiguration": {"Fabric": {"CaLogs": {"Cloudwatch": {"Enabled": true}}}}}},
+  {"op": "list_members", "args": {"NetworkId": "${network}"}, "expect": {"Members#count": 1, "Members[0].IsOwned": true}},
+  {"op": "create_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeConfiguration": {"InstanceType": "bc.t3.small"}}, "save": {"node": "NodeId"}},
+  {"op": "get_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}"}, "expect": {"Node.StateDB": "CouchDB", "Node.Status": "AVAILABLE"}},
+  {"op": "update_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}", "LogPublishingConfiguration": {"Fabric": {"PeerLogs": {"Cloudwatch": {"Enabled": true}}}}}},
+  {"op": "list_nodes", "args": {"NetworkId": "${network}", "MemberId": "${member}"}, "expect": {"Nodes#count": 1, "Nodes[0].Id": "${node}"}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${member_arn}", "Tags": {"stage": "dev"}}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${member_arn}"}, "expect": {"Tags": {"stage": "dev"}}},
+  {"op": "list_proposals", "args": {"NetworkId": "n-MISSING"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_network", "args": {"NetworkId": "n-MISSING"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_networks", "args": {"Name": "other"}, "expect": {"Networks#count": 0}},
   {"op": "get_accessor", "args": {"AccessorId": "ac-missing"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
-  {"op": "list_accessors", "args": {}, "expect": {"Accessors#count": 0}}
+  {"op": "list_accessors", "args": {}, "expect": {"Accessors#count": 0}},
+  {"op": "list_networks", "args": {}, "expect": {"Networks#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}"}, "expect": {"Node.LogPublishingConfiguration.Fabric.PeerLogs.Cloudwatch.Enabled": true}},
   {"op": "get_accessor", "args": {"AccessorId": "${accessor}"}, "expect": {"Accessor.BillingToken": "${token}"}}
  ],
  "cleanup": [
+  {"op": "delete_node", "args": {"NetworkId": "${network}", "MemberId": "${member}", "NodeId": "${node}"}},
+  {"op": "delete_member", "args": {"NetworkId": "${network}", "MemberId": "${member}"}},
+  {"op": "get_network", "args": {"NetworkId": "${network}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_accessor", "args": {"AccessorId": "${accessor}"}},
   {"op": "list_accessors", "args": {}, "expect": {"Accessors#count": 0}}
  ]

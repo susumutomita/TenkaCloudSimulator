@@ -109,11 +109,679 @@
      }
     },
     "type": "object"
+   },
+   "ApprovalThresholdPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "ProposalDurationInHours": {
+      "maximum": 168,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ThresholdComparator": {
+      "enum": [
+       "GREATER_THAN",
+       "GREATER_THAN_OR_EQUAL_TO"
+      ],
+      "type": "string"
+     },
+     "ThresholdPercentage": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "LogConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Enabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "LogConfigurations": {
+    "additionalProperties": false,
+    "properties": {
+     "Cloudwatch": {
+      "$ref": "#/components/schemas/LogConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "Member": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "FrameworkAttributes": {
+      "$ref": "#/components/schemas/MemberFrameworkAttributes"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KmsKeyArn": {
+      "type": "string"
+     },
+     "LogPublishingConfiguration": {
+      "$ref": "#/components/schemas/MemberLogPublishingConfiguration"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NetworkId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "CREATE_FAILED",
+       "UPDATING",
+       "DELETING",
+       "DELETED",
+       "INACCESSIBLE_ENCRYPTION_KEY"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "MemberConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "FrameworkConfiguration": {
+      "$ref": "#/components/schemas/MemberFrameworkConfiguration"
+     },
+     "KmsKeyArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LogPublishingConfiguration": {
+      "$ref": "#/components/schemas/MemberLogPublishingConfiguration"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "required": [
+     "Name",
+     "FrameworkConfiguration"
+    ],
+    "type": "object"
+   },
+   "MemberFabricAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "AdminUsername": {
+      "maxLength": 16,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CaEndpoint": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MemberFabricConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AdminPassword": {
+      "maxLength": 32,
+      "minLength": 8,
+      "type": "string"
+     },
+     "AdminUsername": {
+      "maxLength": 16,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AdminUsername",
+     "AdminPassword"
+    ],
+    "type": "object"
+   },
+   "MemberFabricLogPublishingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CaLogs": {
+      "$ref": "#/components/schemas/LogConfigurations"
+     }
+    },
+    "type": "object"
+   },
+   "MemberFrameworkAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "Fabric": {
+      "$ref": "#/components/schemas/MemberFabricAttributes"
+     }
+    },
+    "type": "object"
+   },
+   "MemberFrameworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Fabric": {
+      "$ref": "#/components/schemas/MemberFabricConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "MemberLogPublishingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Fabric": {
+      "$ref": "#/components/schemas/MemberFabricLogPublishingConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "MemberSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IsOwned": {
+      "type": "boolean"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "CREATE_FAILED",
+       "UPDATING",
+       "DELETING",
+       "DELETED",
+       "INACCESSIBLE_ENCRYPTION_KEY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Network": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Framework": {
+      "enum": [
+       "HYPERLEDGER_FABRIC",
+       "ETHEREUM"
+      ],
+      "type": "string"
+     },
+     "FrameworkAttributes": {
+      "$ref": "#/components/schemas/NetworkFrameworkAttributes"
+     },
+     "FrameworkVersion": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "CREATE_FAILED",
+       "DELETING",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "VotingPolicy": {
+      "$ref": "#/components/schemas/VotingPolicy"
+     },
+     "VpcEndpointServiceName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkEthereumAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "ChainId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkFabricAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "Edition": {
+      "enum": [
+       "STARTER",
+       "STANDARD"
+      ],
+      "type": "string"
+     },
+     "OrderingServiceEndpoint": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkFabricConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Edition": {
+      "enum": [
+       "STARTER",
+       "STANDARD"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Edition"
+    ],
+    "type": "object"
+   },
+   "NetworkFrameworkAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "Ethereum": {
+      "$ref": "#/components/schemas/NetworkEthereumAttributes"
+     },
+     "Fabric": {
+      "$ref": "#/components/schemas/NetworkFabricAttributes"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkFrameworkConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Fabric": {
+      "$ref": "#/components/schemas/NetworkFabricConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Framework": {
+      "enum": [
+       "HYPERLEDGER_FABRIC",
+       "ETHEREUM"
+      ],
+      "type": "string"
+     },
+     "FrameworkVersion": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "CREATE_FAILED",
+       "DELETING",
+       "DELETED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Node": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "FrameworkAttributes": {
+      "$ref": "#/components/schemas/NodeFrameworkAttributes"
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceType": {
+      "type": "string"
+     },
+     "KmsKeyArn": {
+      "type": "string"
+     },
+     "LogPublishingConfiguration": {
+      "$ref": "#/components/schemas/NodeLogPublishingConfiguration"
+     },
+     "MemberId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NetworkId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StateDB": {
+      "enum": [
+       "LevelDB",
+       "CouchDB"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "UNHEALTHY",
+       "CREATE_FAILED",
+       "UPDATING",
+       "DELETING",
+       "DELETED",
+       "FAILED",
+       "INACCESSIBLE_ENCRYPTION_KEY"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "NodeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "InstanceType": {
+      "type": "string"
+     },
+     "LogPublishingConfiguration": {
+      "$ref": "#/components/schemas/NodeLogPublishingConfiguration"
+     },
+     "StateDB": {
+      "enum": [
+       "LevelDB",
+       "CouchDB"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "InstanceType"
+    ],
+    "type": "object"
+   },
+   "NodeEthereumAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "HttpEndpoint": {
+      "type": "string"
+     },
+     "WebSocketEndpoint": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NodeFabricAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "PeerEndpoint": {
+      "type": "string"
+     },
+     "PeerEventEndpoint": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NodeFabricLogPublishingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "ChaincodeLogs": {
+      "$ref": "#/components/schemas/LogConfigurations"
+     },
+     "PeerLogs": {
+      "$ref": "#/components/schemas/LogConfigurations"
+     }
+    },
+    "type": "object"
+   },
+   "NodeFrameworkAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "Ethereum": {
+      "$ref": "#/components/schemas/NodeEthereumAttributes"
+     },
+     "Fabric": {
+      "$ref": "#/components/schemas/NodeFabricAttributes"
+     }
+    },
+    "type": "object"
+   },
+   "NodeLogPublishingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Fabric": {
+      "$ref": "#/components/schemas/NodeFabricLogPublishingConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "NodeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "CreationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceType": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "UNHEALTHY",
+       "CREATE_FAILED",
+       "UPDATING",
+       "DELETING",
+       "DELETED",
+       "FAILED",
+       "INACCESSIBLE_ENCRYPTION_KEY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VotingPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "ApprovalThresholdPolicy": {
+      "$ref": "#/components/schemas/ApprovalThresholdPolicy"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Only token-based accessors are stored. Their BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Hyperledger Fabric networks, members, nodes, proposals and invitations are not implemented and return UnknownOperationException with HTTP 501. Deleted accessors are removed immediately instead of passing through PENDING_DELETION.",
+  "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode and DeleteNode. Only the Fabric versions 1.4 and 2.2 are accepted (the official list could not be read offline) and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. A network has only its first member, so DeleteMember deletes the member, its nodes and the network. Members and a network cannot be added or removed otherwise because CreateMember, proposals, votes and invitations (CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations, RejectInvitation) need further AWS accounts and return UnknownOperationException with HTTP 501; the VotingPolicy is stored and returned but never evaluated. Limits: six networks per edition per Region (documented account quota for networks with a member), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the bc.t3, bc.m5 or bc.c5 families (sizes within a family are not enumerated) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. Network ARNs have no account segment, which the official ResourceArn pattern rejects, so tags of a network are set at creation and TagResource, UntagResource and ListTagsForResource work for members, nodes and accessors. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins). Lists return 10 networks or 20 members or nodes by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers and ListNodes return InvalidRequestException because those operations model no ResourceNotFoundException.",
   "title": "Amazon Managed Blockchain (simulator catalog)",
   "version": "2018-09-24"
  },
@@ -428,6 +1096,1049 @@
     ]
    }
   },
+  "/networks": {
+   "get": {
+    "operationId": "managedblockchainListNetworks",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "framework",
+      "schema": {
+       "enum": [
+        "HYPERLEDGER_FABRIC",
+        "ETHEREUM"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 10,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "CREATING",
+        "AVAILABLE",
+        "CREATE_FAILED",
+        "DELETING",
+        "DELETED"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Networks": {
+           "items": {
+            "$ref": "#/components/schemas/NetworkSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListNetworks",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "post": {
+    "operationId": "managedblockchainCreateNetwork",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 128,
+          "type": "string"
+         },
+         "Framework": {
+          "enum": [
+           "HYPERLEDGER_FABRIC",
+           "ETHEREUM"
+          ],
+          "type": "string"
+         },
+         "FrameworkConfiguration": {
+          "$ref": "#/components/schemas/NetworkFrameworkConfiguration"
+         },
+         "FrameworkVersion": {
+          "maxLength": 8,
+          "minLength": 1,
+          "type": "string"
+         },
+         "MemberConfiguration": {
+          "$ref": "#/components/schemas/MemberConfiguration"
+         },
+         "Name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "VotingPolicy": {
+          "$ref": "#/components/schemas/VotingPolicy"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "Framework",
+         "FrameworkVersion",
+         "MemberConfiguration",
+         "Name",
+         "VotingPolicy"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MemberId": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          },
+          "NetworkId": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateNetwork",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}": {
+   "get": {
+    "operationId": "managedblockchainGetNetwork",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Network": {
+           "$ref": "#/components/schemas/Network"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetNetwork",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/members": {
+   "get": {
+    "operationId": "managedblockchainListMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "isOwned",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 20,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "CREATING",
+        "AVAILABLE",
+        "CREATE_FAILED",
+        "UPDATING",
+        "DELETING",
+        "DELETED",
+        "INACCESSIBLE_ENCRYPTION_KEY"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Members": {
+           "items": {
+            "$ref": "#/components/schemas/MemberSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMembers",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/members/{memberId}": {
+   "delete": {
+    "operationId": "managedblockchainDeleteMember",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "memberId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMember",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "get": {
+    "operationId": "managedblockchainGetMember",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "memberId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Member": {
+           "$ref": "#/components/schemas/Member"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMember",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "patch": {
+    "operationId": "managedblockchainUpdateMember",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "memberId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LogPublishingConfiguration": {
+          "$ref": "#/components/schemas/MemberLogPublishingConfiguration"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateMember",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/nodes": {
+   "get": {
+    "operationId": "managedblockchainListNodes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 20,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "memberId",
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "CREATING",
+        "AVAILABLE",
+        "UNHEALTHY",
+        "CREATE_FAILED",
+        "UPDATING",
+        "DELETING",
+        "DELETED",
+        "FAILED",
+        "INACCESSIBLE_ENCRYPTION_KEY"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "Nodes": {
+           "items": {
+            "$ref": "#/components/schemas/NodeSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListNodes",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "post": {
+    "operationId": "managedblockchainCreateNode",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "MemberId": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         },
+         "NodeConfiguration": {
+          "$ref": "#/components/schemas/NodeConfiguration"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "NodeConfiguration"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NodeId": {
+           "maxLength": 32,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateNode",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
+  "/networks/{networkId}/nodes/{nodeId}": {
+   "delete": {
+    "operationId": "managedblockchainDeleteNode",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "memberId",
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nodeId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteNode",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "get": {
+    "operationId": "managedblockchainGetNode",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "memberId",
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nodeId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Node": {
+           "$ref": "#/components/schemas/Node"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetNode",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   },
+   "patch": {
+    "operationId": "managedblockchainUpdateNode",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "managedblockchain"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "networkId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "nodeId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "LogPublishingConfiguration": {
+          "$ref": "#/components/schemas/NodeLogPublishingConfiguration"
+         },
+         "MemberId": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateNode",
+    "tags": [
+     "Amazon Managed Blockchain"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "managedblockchainUntagResource",
@@ -647,7 +2358,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Only token-based accessors are stored. Their BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Hyperledger Fabric networks, members, nodes, proposals and invitations are not implemented and return UnknownOperationException with HTTP 501. Deleted accessors are removed immediately instead of passing through PENDING_DELETION.",
+   "description": "Bounded simulator subset of the official Amazon Managed Blockchain API (2018-09-24). Every other official operation returns HTTP 501 UnknownOperationException. Token-based accessors keep their generic implementation: the BillingToken is a local placeholder derived from the accessor ID that grants no access, and no Ethereum or Polygon node is reachable. Deleted accessors are removed immediately instead of passing through PENDING_DELETION. Hyperledger Fabric control plane only: CreateNetwork (with its first member), GetNetwork, ListNetworks, GetMember, ListMembers, UpdateMember, DeleteMember, CreateNode, GetNode, ListNodes, UpdateNode and DeleteNode. Only the Fabric versions 1.4 and 2.2 are accepted (the official list could not be read offline) and Ethereum networks, including the public ones, are refused or not found. There is no ledger, peer, ordering service or certificate authority: no transaction, block or chaincode exists, and the endpoints, VpcEndpointServiceName and Fabric client credentials the real service returns are omitted rather than invented. Transaction and ledger queries belong to the separate managedblockchain-query service, which is not implemented. Resources are AVAILABLE as soon as they are created and removed as soon as they are deleted: there is no CREATING, UPDATING or DELETING period, no DELETED retention and no UNHEALTHY or FAILED state. A network has only its first member, so DeleteMember deletes the member, its nodes and the network. Members and a network cannot be added or removed otherwise because CreateMember, proposals, votes and invitations (CreateProposal, GetProposal, ListProposals, ListProposalVotes, VoteOnProposal, ListInvitations, RejectInvitation) need further AWS accounts and return UnknownOperationException with HTTP 501; the VotingPolicy is stored and returned but never evaluated. Limits: six networks per edition per Region (documented account quota for networks with a member), Starter nodes bc.t3.small or bc.t3.medium with at most 2 peer nodes per member, Standard nodes of the bc.t3, bc.m5 or bc.c5 families (sizes within a family are not enumerated) with at most 3 per member, as listed on the Managed Blockchain pricing page. Edition has no default in the official model, so FrameworkConfiguration.Fabric.Edition is required. StateDB defaults to CouchDB. The administrator password is validated and never stored, a customer managed KmsKeyArn is refused because nothing is encrypted (KmsKeyArn reads AWS Owned KMS Key), and log publishing settings are stored and returned but nothing is published. Network ARNs have no account segment, which the official ResourceArn pattern rejects, so tags of a network are set at creation and TagResource, UntagResource and ListTagsForResource work for members, nodes and accessors. CreateNode and ListNodes are evaluated on the member and the network ARN (an explicit denial on either wins). Lists return 10 networks or 20 members or nodes by default (a simulator choice) and reject a NextToken from another operation, filter or Region; ClientRequestToken replays are honoured for 24 hours and a reused token with other parameters returns InvalidRequestException (a simulator choice). Missing parents of ListMembers and ListNodes return InvalidRequestException because those operations model no ResourceNotFoundException.",
    "name": "Amazon Managed Blockchain"
   }
  ],

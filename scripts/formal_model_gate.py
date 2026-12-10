@@ -9009,3 +9009,43 @@ REQUIRED_SOURCE_SCOPES['EventBridgeRouting'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('ManagedBlockchainFabric')
+BASE_INVARIANTS['ManagedBlockchainFabric'] = {
+    'TypeOK',
+    'NodeLimit',
+    'NoOrphans',
+    'FailedWriteFrame',
+    'CascadeDelete',
+    'ReplayFrame',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
+    'IgnoreNodeLimit',
+    'CommitDeniedNode',
+    'CommitInvalidNode',
+    'ReplayCreatesSecondNode',
+    'DeleteMemberKeepsNodes',
+    'DeleteMemberKeepsNetwork',
+    'DeleteMemberIgnoresDenial',
+    'DeleteNodeTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
+    'internal/aws/catalog/managedblockchain.go',
+    'internal/aws/catalog/managedblockchain_node.go',
+    'internal/aws/catalog/managedblockchain_test.go',
+    'internal/aws/catalog/models/managedblockchain.json',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/managedblockchain.json',
+    'test/e2e/managedblockchain_fabric.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/managedblockchain-fabric.jsx',
+    'tools/console/src/managedblockchain-fabric.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

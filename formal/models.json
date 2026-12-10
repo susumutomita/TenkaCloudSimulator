@@ -52370,6 +52370,131 @@
           "expect_invariant": "RefusedFrame"
         }
       ]
+    },
+    {
+      "id": "ManagedBlockchainFabric",
+      "model": "formal/ManagedBlockchainFabric.tla",
+      "config": "formal/ManagedBlockchainFabric.cfg",
+      "bounds": "One Region with one Fabric network of either edition and its first member, at most three peer nodes, authorization and validation outcomes for node creation and member deletion, a client request token replay, node deletion, and an isolated peer Region.",
+      "properties": [
+        "TypeOK",
+        "NodeLimit",
+        "NoOrphans",
+        "FailedWriteFrame",
+        "CascadeDelete",
+        "ReplayFrame",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, idempotent token replay and peer isolation. It abstracts identifiers, tags, log settings, pagination, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
+      "source_scope": [
+        "internal/aws/catalog/managedblockchain.go",
+        "internal/aws/catalog/managedblockchain_node.go",
+        "internal/aws/catalog/managedblockchain_test.go",
+        "internal/aws/catalog/models/managedblockchain.json",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/managedblockchain.json",
+        "test/e2e/managedblockchain_fabric.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/managedblockchain-fabric.jsx",
+        "tools/console/src/managedblockchain-fabric.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreNodeLimit",
+          "edits": [
+            {
+              "old": "/\\ valid /\\ nodes < Limit(net)\n  IN",
+              "new": "/\\ valid /\\ TRUE\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodeLimit"
+        },
+        {
+          "id": "CommitDeniedNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid",
+              "new": "LET ok == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid",
+              "new": "LET ok == auth",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplayCreatesSecondNode",
+          "edits": [
+            {
+              "old": "/\\ permit'=TRUE /\\ nodes'=nodes\n",
+              "new": "/\\ permit'=TRUE /\\ nodes'=nodes+1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplayFrame"
+        },
+        {
+          "id": "DeleteMemberKeepsNodes",
+          "edits": [
+            {
+              "old": "/\\ nodes'=IF ok THEN 0 ELSE nodes",
+              "new": "/\\ nodes'=nodes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteMemberKeepsNetwork",
+          "edits": [
+            {
+              "old": "/\\ net'=IF ok THEN \"none\" ELSE net",
+              "new": "/\\ net'=net",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CascadeDelete"
+        },
+        {
+          "id": "DeleteMemberIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == auth\n",
+              "new": "LET ok == TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteNodeTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ permit'=TRUE /\\ nodes'=nodes-1\n              /\\ UNCHANGED <<net,used,peer>>",
+              "new": "/\\ permit'=TRUE /\\ nodes'=nodes-1\n              /\\ peer'=1 /\\ UNCHANGED <<net,used>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

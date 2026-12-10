@@ -1644,12 +1644,24 @@
   ],
   "managedblockchain": [
     "CreateAccessor",
+    "CreateNetwork",
+    "CreateNode",
     "DeleteAccessor",
+    "DeleteMember",
+    "DeleteNode",
     "GetAccessor",
+    "GetMember",
+    "GetNetwork",
+    "GetNode",
     "ListAccessors",
+    "ListMembers",
+    "ListNetworks",
+    "ListNodes",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateMember",
+    "UpdateNode"
   ],
   "mediaconnect": [
     "CreateGateway",
