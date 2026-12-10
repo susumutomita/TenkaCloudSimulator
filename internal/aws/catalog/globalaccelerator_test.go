@@ -690,3 +690,15 @@ func TestGlobalAcceleratorDefaultHealthCheckPortFollowsTheListener(t *testing.T)
 		t.Fatalf("explicit health check port %v", r.body)
 	}
 }
+
+// A database that holds another object under a listener table name is
+// refused at start-up instead of being served or repaired silently.
+func TestGlobalAcceleratorStartupRefusesForeignObjectInPlaceOfTables(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.db.Exec("DROP TABLE aws_ga_endpoint_groups; DROP TABLE aws_ga_listeners; CREATE VIEW aws_ga_listeners AS SELECT 1 AS arn"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(h.db, h.engine.cfg, []*Service{globalAccelerator}); err == nil {
+		t.Fatal("start-up accepted a view in place of the listener table")
+	}
+}
