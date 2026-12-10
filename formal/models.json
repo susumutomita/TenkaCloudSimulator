@@ -52904,6 +52904,128 @@
           "expect_invariant": "PeerFrame"
         }
       ]
+    },
+    {
+      "id": "SageMakerStudio",
+      "model": "formal/SageMakerStudio.tla",
+      "config": "formal/SageMakerStudio.cfg",
+      "bounds": "Two Regions, two project names where one equals the first generated project ID, at most four created projects, an authorization decision, a request with or without provisioning members, create, delete and list.",
+      "properties": [
+        "TypeOK",
+        "UniqueName",
+        "UniqueId",
+        "NothingProvisioned",
+        "FailedWriteFrame",
+        "DeleteIsScoped",
+        "RegionIsolation",
+        "DeniedListDisclosesNothing"
+      ],
+      "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/sagemaker_studio_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/sagemaker.json",
+        "formal/SageMakerStudio.tla",
+        "formal/SageMakerStudio.cfg",
+        "test/e2e/catalog_fixtures/sagemaker.json",
+        "test/e2e/sagemaker_studio.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == TRUE /\\ supported /\\ ~found /\\ nextId<4",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CreateDuplicateName",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == allowed /\\ supported /\\ nextId<4",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueName"
+        },
+        {
+          "id": "AcceptProvisioning",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ supported /\\ ~found /\\ nextId<4",
+              "new": "ok == allowed /\\ TRUE /\\ ~found /\\ nextId<4",
+              "count": 1
+            },
+            {
+              "old": "provisioned|->FALSE",
+              "new": "provisioned|->~supported",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingProvisioned"
+        },
+        {
+          "id": "ReuseProjectId",
+          "edits": [
+            {
+              "old": "nextId'=IF ok THEN nextId+1 ELSE nextId",
+              "new": "nextId'=nextId",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueId"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "gone == {x \\in rows : x.region=r /\\ x.name=n}",
+              "new": "gone == {x \\in rows : x.name=n}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsScoped"
+        },
+        {
+          "id": "ListAcrossRegions",
+          "edits": [
+            {
+              "old": "IF allowed THEN {x \\in rows : x.region=r} ELSE {}",
+              "new": "IF allowed THEN rows ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "ListWhenDenied",
+          "edits": [
+            {
+              "old": "IF allowed THEN {x \\in rows : x.region=r} ELSE {}",
+              "new": "{x \\in rows : x.region=r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedListDisclosesNothing"
+        },
+        {
+          "id": "DeleteByIdOrName",
+          "edits": [
+            {
+              "old": "gone == {x \\in rows : x.region=r /\\ x.name=n}",
+              "new": "gone == {x \\in rows : x.region=r /\\ (x.name=n \\/ x.id=n)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsScoped"
+        }
+      ]
     }
   ]
 }

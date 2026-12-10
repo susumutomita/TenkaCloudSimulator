@@ -9176,3 +9176,35 @@ REQUIRED_SOURCE_SCOPES['AppRunnerServiceLifecycle'] = {
     'formal/AppRunnerServiceLifecycle.tla',
     'formal/AppRunnerServiceLifecycle.cfg',
 }
+
+BASE_MODELS.add('SageMakerStudio')
+BASE_INVARIANTS['SageMakerStudio'] = {
+    'TypeOK',
+    'UniqueName',
+    'UniqueId',
+    'NothingProvisioned',
+    'FailedWriteFrame',
+    'DeleteIsScoped',
+    'RegionIsolation',
+    'DeniedListDisclosesNothing',
+}
+REQUIRED_MUTANTS['SageMakerStudio'] = {
+    'IgnoreExplicitDeny',
+    'CreateDuplicateName',
+    'AcceptProvisioning',
+    'ReuseProjectId',
+    'DeleteAcrossRegions',
+    'ListAcrossRegions',
+    'ListWhenDenied',
+    'DeleteByIdOrName',
+}
+REQUIRED_SOURCE_SCOPES['SageMakerStudio'] = {
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/sagemaker_studio_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/sagemaker.json',
+    'formal/SageMakerStudio.tla',
+    'formal/SageMakerStudio.cfg',
+    'test/e2e/catalog_fixtures/sagemaker.json',
+    'test/e2e/sagemaker_studio.py',
+}

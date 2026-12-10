@@ -556,6 +556,8 @@ func (q *request) lookup() (row, *row, error) {
 		}
 	} else if res.IdentityOnly {
 		found, err = findIdentity(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
+	} else if q.op.By != "" {
+		found, err = findBy(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier, q.op.By)
 	} else {
 		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	}

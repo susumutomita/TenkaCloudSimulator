@@ -1059,7 +1059,7 @@
  {
   "model": "sagemaker",
   "official": 373,
-  "operations": 25,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon SageMaker"
  },
