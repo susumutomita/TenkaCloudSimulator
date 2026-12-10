@@ -1220,7 +1220,7 @@
  {
   "model": "transfer",
   "official": 71,
-  "operations": 22,
+  "operations": 34,
   "protocol": "json",
   "title": "AWS Transfer Family"
  },

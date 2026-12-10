@@ -805,6 +805,11 @@ func (b *binding) usesModeledForbidden(name string) bool {
 	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
+func (b *binding) transferDeniedAsBadRequest(name string) bool {
+	official := b.model.Operations[name]
+	return b.spec.Model == "transfer" && official != nil && slices.Contains(official.Errors, "AccessDeniedException")
+}
+
 // fail maps a typed failure onto the operation's modeled exception. A nil
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
@@ -858,6 +863,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
 			status = shape.Error.HTTPStatus
 		}
+	}
+	// The Transfer Family API reference gives HTTP 400 to AccessDeniedException on
+	// the operations that model it; the others use the common error type, 403.
+	if f.kind == "denied" && b.transferDeniedAsBadRequest(name) {
+		code, status = "AccessDeniedException", http.StatusBadRequest
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
