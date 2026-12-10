@@ -8123,3 +8123,35 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+BASE_MODELS.add('DlmScheduleEvaluation')
+BASE_INVARIANTS['DlmScheduleEvaluation'] = {
+    'TypeOK',
+    'StrictlyFuture',
+    'DisabledListsNothing',
+    'CompleteEvaluation',
+    'RefusedStoresNothing',
+    'DeleteLeavesNothing',
+    'NoSnapshotCreated',
+}
+REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
+    'IncludeOccurrenceAtClock',
+    'EvaluateDisabledPolicy',
+    'DropFutureOccurrence',
+    'StoreRefusedPolicy',
+    'DeleteKeepsRow',
+    'RunSnapshotOnTick',
+}
+REQUIRED_SOURCE_SCOPES['DlmScheduleEvaluation'] = {
+    'internal/aws/catalog/dlm_schedule.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/server/dlm_schedule.go',
+    'internal/server/server.go',
+    'tools/console/src/dlm-schedules.jsx',
+    'tools/console/src/dlm-schedules.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/dlm_schedule.py',
+}

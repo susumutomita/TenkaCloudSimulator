@@ -49110,6 +49110,108 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "DlmScheduleEvaluation",
+      "model": "formal/DlmScheduleEvaluation.tla",
+      "config": "formal/DlmScheduleEvaluation.cfg",
+      "bounds": "One policy that is refused, stored, enabled, disabled and deleted, a clock of four steps with start times at steps 1 and 3, and a schedule read after any step.",
+      "properties": [
+        "TypeOK",
+        "StrictlyFuture",
+        "DisabledListsNothing",
+        "CompleteEvaluation",
+        "RefusedStoresNothing",
+        "DeleteLeavesNothing",
+        "NoSnapshotCreated"
+      ],
+      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that no snapshot is ever created. It abstracts cron and interval expansion, the HTTP wire, authorization, Regions and SQLite, which native tests, the SDK script and the console unit test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/dlm_schedule.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/server/dlm_schedule.go",
+        "internal/server/server.go",
+        "tools/console/src/dlm-schedules.jsx",
+        "tools/console/src/dlm-schedules.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/dlm_schedule.py"
+      ],
+      "mutants": [
+        {
+          "id": "IncludeOccurrenceAtClock",
+          "edits": [
+            {
+              "old": "t \\in Occ : t > now}",
+              "new": "t \\in Occ : t >= now}",
+              "count": 1
+            },
+            {
+              "old": "{t \\in Occ : t > readAt}",
+              "new": "{t \\in Occ : t >= readAt}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StrictlyFuture"
+        },
+        {
+          "id": "EvaluateDisabledPolicy",
+          "edits": [
+            {
+              "old": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now} ELSE {}",
+              "new": "shown'={t \\in Occ : t > now}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisabledListsNothing"
+        },
+        {
+          "id": "DropFutureOccurrence",
+          "edits": [
+            {
+              "old": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now} ELSE {}",
+              "new": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now /\\ t < 3} ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteEvaluation"
+        },
+        {
+          "id": "StoreRefusedPolicy",
+          "edits": [
+            {
+              "old": "rows'=IF valid THEN 1 ELSE rows",
+              "new": "rows'=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStoresNothing"
+        },
+        {
+          "id": "DeleteKeepsRow",
+          "edits": [
+            {
+              "old": "Delete == /\\ state # \"none\" /\\ state'=\"none\" /\\ rows'=0",
+              "new": "Delete == /\\ state # \"none\" /\\ state'=\"none\" /\\ rows'=rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteLeavesNothing"
+        },
+        {
+          "id": "RunSnapshotOnTick",
+          "edits": [
+            {
+              "old": "Tick == /\\ now < 3 /\\ now'=now+1\n        /\\ UNCHANGED <<state,rows,before,last,shown,shownState,readAt,snapshots>>",
+              "new": "Tick == /\\ now < 3 /\\ now'=now+1 /\\ snapshots'=IF state=\"enabled\" /\\ (now+1) \\in Occ THEN 1 ELSE snapshots\n        /\\ UNCHANGED <<state,rows,before,last,shown,shownState,readAt>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSnapshotCreated"
+        }
+      ]
     }
   ]
 }
