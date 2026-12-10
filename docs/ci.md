@@ -17,11 +17,18 @@ The jobs below run in parallel, and the required `ci` job passes only when
    console/release/token script tests, Go format/vet, module and embedded-asset
    integrity, static binary build, five OS/architecture compile checks, locked npm
    dependency audit (high/critical fail) and canonical Go govulncheck.
-2. `go-test`: seven shards run the full-module race tests with `-coverpkg=./...`.
+2. `go-test`: eight shards run the full-module race tests with `-coverpkg=./...`.
    Each shard runs its packages with `-p 1` and records its head and package list.
-   `internal/server` and `internal/aws` are each split into two shards: both list
-   the package's tests with `go test -list`, run alternate names with `-run`, and
-   fail unless the verbose log shows that exactly those top-level tests ran.
+   `internal/server` is split into three shards and `internal/aws` into two: each
+   lists the package's tests with `go test -list`, runs every third (or every
+   second) name with `-run`, and fails unless the verbose log shows that exactly
+   those top-level tests ran. `internal/server` has three shards, and every
+   shard gives a package 15 minutes instead of the 10-minute `go test` default
+   (`GOFLAGS=-timeout=15m`). The tests in the largest share of
+   `internal/server` took about 385 seconds together on an ordinary hosted
+   runner, a slow one has run the same tests up to 1.6 times slower, and the
+   composition sweep in that share grows with every service that adds a table.
+   The job's 20-minute limit still applies.
 3. `platform-audit`: the actual platform hello-world lifecycle, participant browser,
    responsive reflow, the `make start` token check and the existing console
    accessibility audit. `console-acceptance` runs the focused service console checks.
