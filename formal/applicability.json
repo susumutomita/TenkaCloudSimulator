@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "39b9b226ca29eb04b279809ed0b98b8a6505a9eda36a0f005b008a5a0d114ac8",
+      "sha256": "363ba14bef7d35c55b31fda1a25bd0ff540215634b26ee15fa90429404293a19",
       "disposition": "formal-infrastructure",
       "reason": "Registers the LightsailRecords model and its mutants in the gate, or adds the Lightsail console helper test to the existing native catalog panel step; no other step changes.",
       "models": []
@@ -3568,7 +3568,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "be0cd8649b56ecefc11144ce3f776dc3f3560a144be6b41b1c9751d65e6407b7",
+      "sha256": "f180d116e5d854957a9f58dc570c231948a3c32f4f2db72ea62a3c12f4a3e434",
       "disposition": "formal-infrastructure",
       "reason": "Registers the LightsailRecords model and its mutants in the gate, or adds the Lightsail console helper test to the existing native catalog panel step; no other step changes.",
       "models": []
