@@ -755,3 +755,89 @@ func TestAppRunnerReferencesStayInTheirRegionAndTheWindowEndsExactly(t *testing.
 		t.Fatal("at exactly the end of the window the operation has succeeded")
 	}
 }
+
+// The pinned model no longer reserves DefaultConfiguration: a stored
+// configuration of that name is managed like any other, and a name (or name and
+// revision) reference binds the stored configuration, not the built-in default.
+func TestAppRunnerStoredDefaultConfigurationIsNotHiddenByTheBuiltIn(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	stored := h.must(h.call("CreateAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationName": "DefaultConfiguration", "MaxSize": 4}))["AutoScalingConfiguration"].(map[string]any)
+	storedARN := str(stored["AutoScalingConfigurationArn"])
+	byName := strings.Join(strings.Split(storedARN, "/")[:2], "/")
+	for i, ref := range []string{byName, byName + "/1"} {
+		created := h.must(h.create(fmt.Sprint("stored-default-", i), map[string]any{"AutoScalingConfigurationArn": ref}))["Service"].(map[string]any)
+		summary := created["AutoScalingConfigurationSummary"].(map[string]any)
+		if summary["AutoScalingConfigurationArn"] != storedARN || summary["IsDefault"] != false || summary["HasAssociatedService"] != true {
+			t.Fatalf("reference %s bound %v, want the stored configuration %s", ref, summary, storedARN)
+		}
+	}
+	if h.must(h.call("DescribeAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": storedARN}))["AutoScalingConfiguration"].(map[string]any)["HasAssociatedService"] != true {
+		t.Fatal("the stored DefaultConfiguration must report its services")
+	}
+	expect(t, h.call("DeleteAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": storedARN}), 400, "InvalidRequestException")
+	// The full ARN of the built-in default still names the built-in default.
+	builtIn := h.must(h.create("built-in", nil))["Service"].(map[string]any)["AutoScalingConfigurationSummary"].(map[string]any)
+	if builtIn["IsDefault"] != true || builtIn["AutoScalingConfigurationArn"] == storedARN {
+		t.Fatalf("a service without a reference uses the built-in default: %v", builtIn)
+	}
+	full := h.must(h.create("built-in-full", map[string]any{"AutoScalingConfigurationArn": builtIn["AutoScalingConfigurationArn"]}))["Service"].(map[string]any)["AutoScalingConfigurationSummary"].(map[string]any)
+	if full["IsDefault"] != true || full["AutoScalingConfigurationArn"] != builtIn["AutoScalingConfigurationArn"] {
+		t.Fatalf("the built-in full ARN: %v", full)
+	}
+}
+
+// Switching a service from a stored configuration back to the built-in default
+// drops the stored reference, so the configuration is free again.
+func TestAppRunnerUpdateBackToTheBuiltInDefaultReleasesTheConfiguration(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	scalingARN := str(h.must(h.call("CreateAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationName": "scale-a", "MaxSize": 3}))["AutoScalingConfiguration"].(map[string]any)["AutoScalingConfigurationArn"])
+	arn, _ := h.service("switch-back")
+	h.settle()
+	builtIn := str(h.must(h.call("DescribeService", map[string]any{"ServiceArn": arn}))["Service"].(map[string]any)["AutoScalingConfigurationSummary"].(map[string]any)["AutoScalingConfigurationArn"])
+	h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn, "AutoScalingConfigurationArn": scalingARN}))
+	h.settle()
+	h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn, "AutoScalingConfigurationArn": builtIn}))
+	h.settle()
+	summary := h.must(h.call("DescribeService", map[string]any{"ServiceArn": arn}))["Service"].(map[string]any)["AutoScalingConfigurationSummary"].(map[string]any)
+	if summary["IsDefault"] != true || summary["AutoScalingConfigurationArn"] != builtIn {
+		t.Fatalf("after switching back: %v", summary)
+	}
+	if h.must(h.call("DescribeAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": scalingARN}))["AutoScalingConfiguration"].(map[string]any)["HasAssociatedService"] != false {
+		t.Fatal("the released configuration still reports an associated service")
+	}
+	h.must(h.call("DeleteAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": scalingARN}))
+}
+
+// Configuration creates apply the model's tag key rule, as CreateService and
+// TagResource do, instead of storing a missing key as "" or a reserved key.
+func TestAppRunnerConfigurationCreatesRefuseInvalidTagKeys(t *testing.T) {
+	h := newAppRunnerHarness(t)
+	creates := map[string]map[string]any{
+		"CreateAutoScalingConfiguration":   {"AutoScalingConfigurationName": "scale"},
+		"CreateObservabilityConfiguration": {"ObservabilityConfigurationName": "trace"},
+		"CreateVpcConnector":               {"VpcConnectorName": "vpc-a", "Subnets": []any{"subnet-1"}},
+		"CreateConnection":                 {"ConnectionName": "repo", "ProviderType": "GITHUB"},
+	}
+	for op, input := range creates {
+		for _, tags := range [][]any{{map[string]any{"Value": "v"}}, {map[string]any{"Key": "", "Value": "v"}}, {map[string]any{"Key": "aws:x", "Value": "v"}},
+			{map[string]any{"Key": "k", "Value": "1"}, map[string]any{"Key": "k", "Value": "2"}}} {
+			request := map[string]any{"Tags": tags}
+			for k, v := range input {
+				request[k] = v
+			}
+			expect(t, h.call(op, request), 400, "InvalidRequestException")
+		}
+		var stored int
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='apprunner'").Scan(&stored); err != nil || stored != 0 {
+			t.Fatalf("%s: refused creates stored %d rows (%v)", op, stored, err)
+		}
+		request := map[string]any{"Tags": []any{map[string]any{"Key": "team", "Value": "a"}}}
+		for k, v := range input {
+			request[k] = v
+		}
+		h.must(h.call(op, request))
+		if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE service='apprunner'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -36,22 +36,22 @@ var appRunner = &Service{
 			Generate: map[string]any{"VpcConnectorRevision": 1, "Status": "ACTIVE", "CreatedAt": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateAutoScalingConfiguration", Kind: Create, Resource: "autoScalingConfiguration", Check: appRunnerScaling},
+		{Name: "CreateAutoScalingConfiguration", Kind: Create, Resource: "autoScalingConfiguration", Check: appRunnerCheckScaling},
 		{Name: "DescribeAutoScalingConfiguration", Kind: Read, Resource: "autoScalingConfiguration", Lookup: "AutoScalingConfigurationArn"},
 		{Name: "ListAutoScalingConfigurations", Kind: List, Resource: "autoScalingConfiguration",
 			Filters: map[string]string{"AutoScalingConfigurationName": "AutoScalingConfigurationName"}, Accept: []string{"LatestOnly"}},
 		{Name: "DeleteAutoScalingConfiguration", Kind: Delete, Resource: "autoScalingConfiguration", Lookup: "AutoScalingConfigurationArn",
 			Accept: []string{"DeleteAllRevisions"}, Set: map[string]any{"Status": "INACTIVE", "Latest": false, "DeletedAt": "$now"}, CheckInUse: appRunnerInUse},
-		{Name: "CreateObservabilityConfiguration", Kind: Create, Resource: "observabilityConfiguration"},
+		{Name: "CreateObservabilityConfiguration", Kind: Create, Resource: "observabilityConfiguration", Check: appRunnerCheckTags},
 		{Name: "DescribeObservabilityConfiguration", Kind: Read, Resource: "observabilityConfiguration", Lookup: "ObservabilityConfigurationArn"},
 		{Name: "ListObservabilityConfigurations", Kind: List, Resource: "observabilityConfiguration",
 			Filters: map[string]string{"ObservabilityConfigurationName": "ObservabilityConfigurationName"}, Accept: []string{"LatestOnly"}},
 		{Name: "DeleteObservabilityConfiguration", Kind: Delete, Resource: "observabilityConfiguration", Lookup: "ObservabilityConfigurationArn",
 			Set: map[string]any{"Status": "INACTIVE", "Latest": false, "DeletedAt": "$now"}, CheckInUse: appRunnerInUse},
-		{Name: "CreateConnection", Kind: Create, Resource: "connection"},
+		{Name: "CreateConnection", Kind: Create, Resource: "connection", Check: appRunnerCheckTags},
 		{Name: "ListConnections", Kind: List, Resource: "connection", Filters: map[string]string{"ConnectionName": "ConnectionName"}},
 		{Name: "DeleteConnection", Kind: Delete, Resource: "connection", Lookup: "ConnectionArn", Set: map[string]any{"Status": "DELETED"}},
-		{Name: "CreateVpcConnector", Kind: Create, Resource: "vpcConnector"},
+		{Name: "CreateVpcConnector", Kind: Create, Resource: "vpcConnector", Check: appRunnerCheckTags},
 		{Name: "DescribeVpcConnector", Kind: Read, Resource: "vpcConnector", Lookup: "VpcConnectorArn"},
 		{Name: "ListVpcConnectors", Kind: List, Resource: "vpcConnector"},
 		{Name: "DeleteVpcConnector", Kind: Delete, Resource: "vpcConnector", Lookup: "VpcConnectorArn",
@@ -70,13 +70,22 @@ var appRunner = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. The AWS-provided DefaultConfiguration is not listed.",
+		"Auto scaling configurations, observability configurations, connections and VPC connectors are configuration metadata. Each name holds exactly one revision (1); creating another revision of a live name is refused, so LatestOnly and DeleteAllRevisions have no further effect. Tag keys on these creates, on CreateService and on TagResource must be present, unique and not start with aws:. The AWS-provided DefaultConfiguration is not listed.",
 		"Connections stay PENDING_HANDSHAKE: no GitHub or Bitbucket handshake is performed, and no service can use one because code repositories are refused. VPC connectors store subnet and security group identifiers without checking them or creating network interfaces.",
 		"Services are control-plane records only. CreateService, DescribeService, ListServices, UpdateService, PauseService, ResumeService, DeleteService, StartDeployment and ListOperations are native: no source is fetched, no image is pulled, nothing is built or run, and ServiceUrl is a generated name that resolves nowhere. Only ImageRepository sources are accepted; CodeRepository is refused with InvalidRequestException because it would need a Git fetch and a build. Image identifiers are validated by the official pattern and are never resolved, and role, KMS key and secret ARNs are stored without being checked or used.",
 		"Each service operation (CREATE_SERVICE, UPDATE_SERVICE, PAUSE_SERVICE, RESUME_SERVICE, DELETE_SERVICE, START_DEPLOYMENT) is IN_PROGRESS for a fixed 3 seconds of the engine clock (the simulator's choice; the official API documents no duration) and SUCCEEDED afterwards; FAILED and rollback statuses never occur. The service status is derived on read from the newest operation: OPERATION_IN_PROGRESS, then RUNNING, PAUSED or DELETED. CREATE_FAILED and DELETE_FAILED never occur. Pause and delete follow the documented rules (PAUSED refuses UpdateService and StartDeployment but accepts DeleteService and tags); a call from a status that does not allow it answers InvalidStateException (InvalidRequestException for StartDeployment, which models no state exception). Delete from OPERATION_IN_PROGRESS, Update with no member, and wholesale replacement of each supplied configuration member by UpdateService are the simulator's rules, not verified against AWS.",
-		"A Region holds at most 30 services whose deletion has not finished (the documented default quota; ServiceQuotaExceededException) and service names are unique among them. Deleted services stay describable with Status DELETED and their operations, are not listed, and their names can be reused; their rows and operation records are never removed, so repeated create and delete grows the database until the metadata budget refuses new writes. ListServices and ListOperations return everything when MaxResults is absent, as the API documents; ListOperations keeps the newest 100 operations per service (simulator retention), newest first. Auto scaling, observability and VPC connector references must name an active configuration of the same Region and account (by name, name and revision, or full ARN) and cannot be deleted while a live service uses them; HasAssociatedService reports that use. Without AutoScalingConfigurationArn the built-in DefaultConfiguration summary is served from code. Condition keys such as apprunner:VpcConnectorArn are not evaluated; CreateService and UpdateService are authorized on the service and on each configuration ARN the request names.",
+		"A Region holds at most 30 services whose deletion has not finished (the documented default quota; ServiceQuotaExceededException) and service names are unique among them. Deleted services stay describable with Status DELETED and their operations, are not listed, and their names can be reused; their rows and operation records are never removed, so repeated create and delete grows the database until the metadata budget refuses new writes. ListServices and ListOperations return everything when MaxResults is absent, as the API documents; ListOperations keeps the newest 100 operations per service (simulator retention), newest first. Auto scaling, observability and VPC connector references must name an active configuration of the same Region and account (by name, name and revision, or full ARN) and cannot be deleted while a live service uses them; HasAssociatedService reports that use. Without AutoScalingConfigurationArn the built-in DefaultConfiguration summary is served from code. The pinned model no longer reserves that name: a stored configuration named DefaultConfiguration is bound by a name or name-and-revision reference, and only the built-in default's full ARN still names the built-in default. Condition keys such as apprunner:VpcConnectorArn are not evaluated; CreateService and UpdateService are authorized on the service and on each configuration ARN the request names.",
 		"Custom domains, VPC ingress connections, ListServicesForAutoScalingConfiguration and UpdateDefaultAutoScalingConfiguration are not implemented and return UnknownOperationException with HTTP 501.",
 	},
+}
+
+// appRunnerCheckScaling applies the tag key rule of the other App Runner
+// creates and the scaling rule of appRunnerScaling.
+func appRunnerCheckScaling(input map[string]any) error {
+	if err := appRunnerCheckTags(input); err != nil {
+		return err
+	}
+	return appRunnerScaling(input)
 }
 
 // appRunnerScaling applies the documented rule that the minimum instance

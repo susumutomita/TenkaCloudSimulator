@@ -302,22 +302,32 @@ var appRunnerRevision = map[string]string{"autoScalingConfiguration": "AutoScali
 // appRunnerResolve finds the active configuration an ARN names: by name (the
 // latest revision), by name and revision, or by the full ARN.
 func (q *request) appRunnerResolve(db querier, kind, arn string) (row, error) {
+	r, found, err := q.appRunnerStored(db, kind, arn)
+	if err == nil && !found {
+		err = arInvalid("The referenced %s does not exist in this Region.", kind)
+	}
+	return r, err
+}
+
+// appRunnerStored looks up the stored active configuration an ARN names and
+// reports whether one exists.
+func (q *request) appRunnerStored(db querier, kind, arn string) (row, bool, error) {
 	match := appRunnerConfigName.FindStringSubmatch(arn)
 	if match == nil || match[1] != q.region || match[2] != q.e.cfg.Account || match[3] != strings.ToLower(kind) {
-		return row{}, arInvalid("The referenced %s does not exist in this Region.", kind)
+		return row{}, false, nil
 	}
 	rows, err := list(db, "apprunner", q.region, kind, "")
 	if err != nil {
-		return row{}, err
+		return row{}, false, err
 	}
 	for _, r := range rows {
 		revision, _ := r.Document[appRunnerRevision[kind]].(json.Number)
 		if r.Name != match[4] || r.Document["Status"] != "ACTIVE" || match[5] != "" && revision.String() != match[5] || match[6] != "" && r.ID != match[6] {
 			continue
 		}
-		return r, nil
+		return r, true, nil
 	}
-	return row{}, arInvalid("The referenced %s does not exist in this Region.", kind)
+	return row{}, false, nil
 }
 
 // appRunnerReferences lists the configuration ARNs a request names, for authorization.
@@ -430,19 +440,27 @@ func (q *request) appRunnerApply(db querier, document map[string]any, input map[
 		}
 		document["ObservabilityConfiguration"] = observability
 	}
-	if arn, ok := input["AutoScalingConfigurationArn"].(string); ok && q.appRunnerIsDefault(arn) {
-		// The built-in default is served from code and is never stored.
-		delete(document, "AutoScalingConfigurationArn")
-		delete(document, "AutoScalingConfigurationSummary")
-	} else if ok {
-		configuration, err := q.appRunnerResolve(db, "autoScalingConfiguration", arn)
+	if arn, ok := input["AutoScalingConfigurationArn"].(string); ok {
+		// The pinned model no longer reserves the name DefaultConfiguration, so
+		// a stored configuration of that name is looked up first. The built-in
+		// default is served from code, is never stored, and answers only when
+		// no stored configuration matches.
+		configuration, found, err := q.appRunnerStored(db, "autoScalingConfiguration", arn)
 		if err != nil {
 			return err
 		}
-		document["AutoScalingConfigurationArn"] = configuration.ARN
-		document["AutoScalingConfigurationSummary"] = map[string]any{
-			"AutoScalingConfigurationArn": configuration.ARN, "AutoScalingConfigurationName": configuration.Name,
-			"AutoScalingConfigurationRevision": configuration.Document["AutoScalingConfigurationRevision"], "CreatedAt": configuration.Document["CreatedAt"],
+		switch {
+		case !found && q.appRunnerIsDefault(arn):
+			delete(document, "AutoScalingConfigurationArn")
+			delete(document, "AutoScalingConfigurationSummary")
+		case !found:
+			return arInvalid("The referenced %s does not exist in this Region.", "autoScalingConfiguration")
+		default:
+			document["AutoScalingConfigurationArn"] = configuration.ARN
+			document["AutoScalingConfigurationSummary"] = map[string]any{
+				"AutoScalingConfigurationArn": configuration.ARN, "AutoScalingConfigurationName": configuration.Name,
+				"AutoScalingConfigurationRevision": configuration.Document["AutoScalingConfigurationRevision"], "CreatedAt": configuration.Document["CreatedAt"],
+			}
 		}
 	}
 	return nil
@@ -457,7 +475,8 @@ func (q *request) appRunnerDefaultScaling() map[string]any {
 }
 
 // appRunnerIsDefault reports whether an ARN names the built-in DefaultConfiguration,
-// by name, name and revision 1, or full ARN.
+// by name, name and revision 1, or full ARN. A stored configuration of the same
+// name takes precedence for the name and name-and-revision forms (appRunnerApply).
 func (q *request) appRunnerIsDefault(arn string) bool {
 	full := q.appRunnerDefaultScaling()["AutoScalingConfigurationArn"].(string)
 	base := strings.SplitN(full, "/1/", 2)[0]
