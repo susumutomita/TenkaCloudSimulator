@@ -93,6 +93,322 @@
    }
   },
   {
+   "client": "s3",
+   "op": "create_bucket",
+   "args": {
+    "Bucket": "dx-fixture-src"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "create_bucket",
+   "args": {
+    "Bucket": "dx-fixture-dst"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "put_object",
+   "args": {
+    "Bucket": "dx-fixture-src",
+    "Key": "prices.csv",
+    "Body": "a,b\n1,2\n"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "put_object",
+   "args": {
+    "Bucket": "dx-fixture-src",
+    "Key": "notes.txt",
+    "Body": "notes"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "Type": "IMPORT_ASSETS_FROM_S3",
+    "Details": {
+     "ImportAssetsFromS3": {
+      "DataSetId": "${dataset}",
+      "RevisionId": "${revision}",
+      "AssetSources": [
+       {
+        "Bucket": "dx-fixture-src",
+        "Key": "prices.csv"
+       },
+       {
+        "Bucket": "dx-fixture-src",
+        "Key": "notes.txt"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "job": "Id"
+   },
+   "expect": {
+    "State": "WAITING",
+    "Type": "IMPORT_ASSETS_FROM_S3"
+   }
+  },
+  {
+   "op": "list_jobs",
+   "args": {
+    "DataSetId": "${dataset}"
+   },
+   "expect": {
+    "Jobs#count": 1,
+    "Jobs[0].Id": "${job}"
+   }
+  },
+  {
+   "op": "start_job",
+   "args": {
+    "JobId": "${job}"
+   }
+  },
+  {
+   "op": "get_job",
+   "args": {
+    "JobId": "${job}"
+   },
+   "expect": {
+    "State": "COMPLETED"
+   }
+  },
+  {
+   "op": "start_job",
+   "args": {
+    "JobId": "${job}"
+   },
+   "error": "ConflictException"
+  },
+  {
+   "op": "list_revision_assets",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}"
+   },
+   "save": {
+    "asset": "Assets[0].Id"
+   },
+   "expect": {
+    "Assets#count": 2,
+    "Assets[0].Name": "prices.csv",
+    "Assets[0].AssetDetails.S3SnapshotAsset.Size": 8
+   }
+  },
+  {
+   "op": "get_asset",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "AssetId": "${asset}"
+   },
+   "expect": {
+    "Name": "prices.csv",
+    "AssetType": "S3_SNAPSHOT"
+   }
+  },
+  {
+   "op": "update_asset",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "AssetId": "${asset}",
+    "Name": "renamed.csv"
+   },
+   "expect": {
+    "Name": "renamed.csv"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "Type": "EXPORT_ASSETS_TO_S3",
+    "Details": {
+     "ExportAssetsToS3": {
+      "DataSetId": "${dataset}",
+      "RevisionId": "${revision}",
+      "AssetDestinations": [
+       {
+        "AssetId": "${asset}",
+        "Bucket": "dx-fixture-dst"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "export": "Id"
+   }
+  },
+  {
+   "op": "start_job",
+   "args": {
+    "JobId": "${export}"
+   }
+  },
+  {
+   "op": "get_job",
+   "args": {
+    "JobId": "${export}"
+   },
+   "expect": {
+    "State": "COMPLETED"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "head_object",
+   "args": {
+    "Bucket": "dx-fixture-dst",
+    "Key": "renamed.csv"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "Type": "IMPORT_ASSETS_FROM_S3",
+    "Details": {
+     "ImportAssetsFromS3": {
+      "DataSetId": "${dataset}",
+      "RevisionId": "${revision}",
+      "AssetSources": [
+       {
+        "Bucket": "dx-fixture-src",
+        "Key": "absent.csv"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "failed": "Id"
+   }
+  },
+  {
+   "op": "start_job",
+   "args": {
+    "JobId": "${failed}"
+   }
+  },
+  {
+   "op": "get_job",
+   "args": {
+    "JobId": "${failed}"
+   },
+   "expect": {
+    "State": "ERROR",
+    "Errors[0].Code": "RESOURCE_NOT_FOUND_EXCEPTION"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "Type": "IMPORT_ASSETS_FROM_S3",
+    "Details": {
+     "ImportAssetsFromS3": {
+      "DataSetId": "${dataset}",
+      "RevisionId": "${revision}",
+      "AssetSources": [
+       {
+        "Bucket": "dx-fixture-src",
+        "Key": "notes.txt"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "waiting": "Id"
+   }
+  },
+  {
+   "op": "cancel_job",
+   "args": {
+    "JobId": "${waiting}"
+   }
+  },
+  {
+   "op": "get_job",
+   "args": {
+    "JobId": "${waiting}"
+   },
+   "expect": {
+    "State": "CANCELLED"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "Type": "EXPORT_REVISIONS_TO_S3",
+    "Details": {
+     "ExportRevisionsToS3": {
+      "DataSetId": "${dataset}",
+      "RevisionDestinations": [
+       {
+        "RevisionId": "${revision}",
+        "Bucket": "dx-fixture-dst"
+       }
+      ]
+     }
+    }
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "revoke_revision",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "RevocationComment": "not served here"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "delete_asset",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "AssetId": "${asset}"
+   }
+  },
+  {
+   "op": "get_asset",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "AssetId": "${asset}"
+   },
+   "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "update_revision",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "Finalized": true
+   },
+   "expect": {
+    "Finalized": true
+   }
+  },
+  {
+   "op": "update_revision",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "Finalized": false
+   },
+   "expect": {
+    "Finalized": false
+   }
+  },
+  {
    "op": "update_revision",
    "args": {
     "DataSetId": "${dataset}",
@@ -114,26 +430,6 @@
    "op": "list_tags_for_resource",
    "args": {
     "ResourceArn": "${datasetArn}"
-   },
-   "error": "UnknownOperationException",
-   "status": 501
-  },
-  {
-   "op": "create_job",
-   "args": {
-    "Type": "IMPORT_ASSETS_FROM_S3",
-    "Details": {
-     "ImportAssetsFromS3": {
-      "DataSetId": "${dataset}",
-      "RevisionId": "${revision}",
-      "AssetSources": [
-       {
-        "Bucket": "fixture-bucket",
-        "Key": "prices.csv"
-       }
-      ]
-     }
-    }
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -177,9 +473,57 @@
    "expect": {
     "Finalized": true
    }
+  },
+  {
+   "op": "list_revision_assets",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}"
+   },
+   "expect": {
+    "Assets#count": 1
+   }
   }
  ],
  "cleanup": [
+  {
+   "client": "s3",
+   "op": "delete_object",
+   "args": {
+    "Bucket": "dx-fixture-src",
+    "Key": "prices.csv"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "delete_object",
+   "args": {
+    "Bucket": "dx-fixture-src",
+    "Key": "notes.txt"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "delete_object",
+   "args": {
+    "Bucket": "dx-fixture-dst",
+    "Key": "renamed.csv"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "delete_bucket",
+   "args": {
+    "Bucket": "dx-fixture-src"
+   }
+  },
+  {
+   "client": "s3",
+   "op": "delete_bucket",
+   "args": {
+    "Bucket": "dx-fixture-dst"
+   }
+  },
   {
    "op": "delete_revision",
    "args": {

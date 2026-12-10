@@ -30,6 +30,8 @@ type Config struct {
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	FirehoseS3   FirehoseSink
+	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
+	DataExchangeS3 *DataExchangeObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -141,6 +143,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "firehose" {
 			if _, err := db.Exec(firehoseSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "dataexchange" {
+			if _, err := db.Exec(dataExchangeSchema); err != nil {
 				return nil, err
 			}
 		}

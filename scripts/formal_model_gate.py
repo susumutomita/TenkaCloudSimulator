@@ -8125,6 +8125,51 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
 }
 
 
+# Data Exchange S3 asset jobs: atomic transfer, read-only finalized revisions and Region isolation.
+BASE_MODELS.add('DataExchangeAssets')
+BASE_INVARIANTS['DataExchangeAssets'] = {
+    'TypeOK',
+    'FailedJobStoresNothing',
+    'CompletedAddsOne',
+    'SnapshotKeepsBytes',
+    'FinalizedReadOnly',
+    'ExportAtomic',
+    'ExportCopiesAsset',
+    'DeniedExportWritesNothing',
+}
+REQUIRED_MUTANTS['DataExchangeAssets'] = {
+    'ImportDespiteDeny',
+    'CommitAfterStorageFailure',
+    'CompleteWithoutStoring',
+    'AliasLiveSource',
+    'ImportIntoFinalizedRevision',
+    'PartialExport',
+    'ExportLiveSource',
+    'IgnoreDestinationDeny',
+}
+REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
+    'internal/aws/catalog/dataexchange_assets.go',
+    'internal/aws/catalog/dataexchange_assets_test.go',
+    'internal/aws/dataexchange_s3.go',
+    'internal/aws/dataexchange_s3_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/dataexchange.json',
+    'internal/server/server.go',
+    'tools/console/src/dataexchange-assets.jsx',
+    'tools/console/src/dataexchange-assets.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/dataexchange_assets.py',
+    'test/e2e/catalog_fixtures/dataexchange.json',
+}
+
+
 # re:Post Private administrator and role changes: authorization, existence and cascade.
 BASE_MODELS.add('RePostAccessBoundary')
 BASE_INVARIANTS['RePostAccessBoundary'] = {

@@ -53589,6 +53589,139 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "DataExchangeAssets",
+      "model": "formal/DataExchangeAssets.tla",
+      "config": "formal/DataExchangeAssets.cfg",
+      "bounds": "One owned S3_SNAPSHOT revision with room for one asset, one source object that changes once, an import with presence, authorization, size and storage outcomes, two export destinations with independent authorization, finalize and de-finalize.",
+      "properties": [
+        "TypeOK",
+        "FailedJobStoresNothing",
+        "CompletedAddsOne",
+        "SnapshotKeepsBytes",
+        "FinalizedReadOnly",
+        "ExportAtomic",
+        "ExportCopiesAsset",
+        "DeniedExportWritesNothing"
+      ],
+      "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/dataexchange_assets.go",
+        "internal/aws/catalog/dataexchange_assets_test.go",
+        "internal/aws/dataexchange_s3.go",
+        "internal/aws/dataexchange_s3_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/dataexchange.json",
+        "internal/server/server.go",
+        "tools/console/src/dataexchange-assets.jsx",
+        "tools/console/src/dataexchange-assets.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/dataexchange_assets.py",
+        "test/e2e/catalog_fixtures/dataexchange.json"
+      ],
+      "mutants": [
+        {
+          "id": "ImportDespiteDeny",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=IF present /\\ fits /\\ assets < Cap /\\ ~final /\\ durable THEN assets+1 ELSE assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobStoresNothing"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=IF ok THEN assets+1 ELSE assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobStoresNothing"
+        },
+        {
+          "id": "CompleteWithoutStoring",
+          "edits": [
+            {
+              "old": "assets'=IF ok /\\ durable THEN assets+1 ELSE assets",
+              "new": "assets'=assets",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedAddsOne"
+        },
+        {
+          "id": "AliasLiveSource",
+          "edits": [
+            {
+              "old": "SourceChange == /\\ src'=2 /\\ UNCHANGED <<final,frozen,assets,before,job,taken,held,d1,d2,permit,wrote>>",
+              "new": "SourceChange == /\\ src'=2 /\\ held'=(IF assets>0 THEN 2 ELSE held) /\\ UNCHANGED <<final,frozen,assets,before,job,taken,d1,d2,permit,wrote>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotKeepsBytes"
+        },
+        {
+          "id": "ImportIntoFinalizedRevision",
+          "edits": [
+            {
+              "old": "assets < Cap /\\ ~final\n",
+              "new": "assets < Cap\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinalizedReadOnly"
+        },
+        {
+          "id": "PartialExport",
+          "edits": [
+            {
+              "old": "d2'=IF ok THEN held ELSE d2",
+              "new": "d2'=IF assets > 0 /\\ a2 /\\ durable THEN held ELSE d2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportAtomic"
+        },
+        {
+          "id": "ExportLiveSource",
+          "edits": [
+            {
+              "old": "d1'=IF ok THEN held ELSE d1",
+              "new": "d1'=IF ok THEN src ELSE d1",
+              "count": 1
+            },
+            {
+              "old": "d2'=IF ok THEN held ELSE d2",
+              "new": "d2'=IF ok THEN src ELSE d2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportCopiesAsset"
+        },
+        {
+          "id": "IgnoreDestinationDeny",
+          "edits": [
+            {
+              "old": "LET ok == assets > 0 /\\ a1 /\\ a2 /\\ durable",
+              "new": "LET ok == assets > 0 /\\ a2 /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedExportWritesNothing"
+        }
+      ]
     }
   ]
 }
