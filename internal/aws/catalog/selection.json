@@ -2657,13 +2657,20 @@
     "UpdateUserSettings"
   ],
   "xray": [
+    "BatchGetTraces",
     "CreateGroup",
+    "CreateSamplingRule",
     "DeleteGroup",
+    "DeleteSamplingRule",
     "GetGroup",
     "GetGroups",
+    "GetSamplingRules",
+    "GetTraceSummaries",
     "ListTagsForResource",
+    "PutTraceSegments",
     "TagResource",
     "UntagResource",
-    "UpdateGroup"
+    "UpdateGroup",
+    "UpdateSamplingRule"
   ]
 }

@@ -49110,6 +49110,263 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "XRayTraceStore",
+      "model": "formal/XRayTraceStore.tla",
+      "config": "formal/XRayTraceStore.cfg",
+      "bounds": "Two Regions, two trace IDs whose times lie two clock steps apart, two segment IDs, an in-progress and a completed document, a three-step clock with a one-step retention and a one-step allowance for future trace times, a cap of one segment per trace and one trace per Region, three authorization decisions, a validation and a storage outcome on each write, one read per request, and three sampling rule names with a cap of one custom rule.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "FullFrame",
+        "StoredDocument",
+        "RegionFrame",
+        "SegmentCap",
+        "TraceCap",
+        "NoExpiredRead",
+        "PrivateRead",
+        "RegionRead",
+        "DefaultRule",
+        "RuleCap"
+      ],
+      "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled.",
+      "source_scope": [
+        "internal/aws/catalog/xray_traces.go",
+        "internal/aws/catalog/xray_sampling.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/xray.json",
+        "internal/aws/catalog/xray_traces_test.go",
+        "internal/aws/catalog/xray_sampling_test.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "test/e2e/xray_traces.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/xray.json",
+        "internal/server/apidocs/catalog/xray.json",
+        "internal/server/apidocs/catalog/index.json",
+        "tools/console/src/xray-traces.jsx",
+        "tools/console/src/xray-traces.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/xray-traces.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "allowed == decision = \"allow\"",
+              "new": "allowed == decision # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "allowed == decision = \"allow\"",
+              "new": "allowed == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "StoreInvalidDocument",
+          "edits": [
+            {
+              "old": "sound == valid /\\ Acceptable(t, now)",
+              "new": "sound == Acceptable(t, now)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "StoreOutsideWindow",
+          "edits": [
+            {
+              "old": "sound == valid /\\ Acceptable(t, now)",
+              "new": "sound == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "IF allowed /\\ sound /\\ durable THEN",
+              "new": "IF allowed /\\ sound /\\ TRUE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PruneOnRefusedRequest",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [store EXCEPT ![r] = region] ELSE [store EXCEPT ![r] = kept]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ExceedSegmentCap",
+          "edits": [
+            {
+              "old": "Cardinality(Held(region[t])) < SegmentLimit",
+              "new": "Cardinality(Held(region[t])) <= SegmentLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SegmentCap"
+        },
+        {
+          "id": "ExceedTraceCap",
+          "edits": [
+            {
+              "old": "Cardinality(Live(region)) < TraceLimit",
+              "new": "Cardinality(Live(region)) <= TraceLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TraceCap"
+        },
+        {
+          "id": "EvictToMakeRoom",
+          "edits": [
+            {
+              "old": "region == IF Fits(kept, t, i) THEN written ELSE kept",
+              "new": "region == IF Fits(kept, t, i) THEN written ELSE [u \\in Traces |-> IF u = t THEN [Empty EXCEPT ![i] = kind] ELSE Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullFrame"
+        },
+        {
+          "id": "RefuseReplacementAtCap",
+          "edits": [
+            {
+              "old": "THEN region[t][i] # \"none\" \\/ Cardinality(Held(region[t])) < SegmentLimit",
+              "new": "THEN Cardinality(Held(region[t])) < SegmentLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullFrame"
+        },
+        {
+          "id": "KeepOldSegmentOnResend",
+          "edits": [
+            {
+              "old": "written == [kept EXCEPT ![t][i] = kind]",
+              "new": "written == [kept EXCEPT ![t][i] = IF @ = \"none\" THEN kind ELSE @]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoredDocument"
+        },
+        {
+          "id": "WriteOtherRegion",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [q \\in Regions |-> region] ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "PruneOtherRegion",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [Visible(store, now) EXCEPT ![r] = region] ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "ReturnExpiredTrace",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF decision = \"allow\" THEN store[r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoExpiredRead"
+        },
+        {
+          "id": "ReadWithoutPermission",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF Retained(t, now) THEN store[r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateRead"
+        },
+        {
+          "id": "ReadOtherRegion",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[CHOOSE q \\in Regions : q # r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionRead"
+        },
+        {
+          "id": "StartWithoutDefaultRule",
+          "edits": [
+            {
+              "old": "rules = [r \\in Regions |-> {\"Default\"}]",
+              "new": "rules = [r \\in Regions |-> {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultRule"
+        },
+        {
+          "id": "DeleteDefaultRule",
+          "edits": [
+            {
+              "old": "n \\in rules[r] /\\ n # \"Default\"",
+              "new": "n \\in rules[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultRule"
+        },
+        {
+          "id": "ExceedRuleLimit",
+          "edits": [
+            {
+              "old": "Cardinality(rules[r] \\ {\"Default\"}) < RuleLimit",
+              "new": "Cardinality(rules[r] \\ {\"Default\"}) <= RuleLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RuleCap"
+        }
+      ]
     }
   ]
 }
