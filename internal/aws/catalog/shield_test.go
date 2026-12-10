@@ -32,6 +32,19 @@ func shieldHarness(t *testing.T, known ...string) *harness {
 	return h
 }
 
+// shieldVanishing is a harness whose native resource store can lose a
+// resource after it was protected.
+func shieldVanishing(t *testing.T, known ...string) (*harness, func(arn string)) {
+	t.Helper()
+	present := map[string]bool{}
+	for _, k := range known {
+		present[k] = true
+	}
+	h := newHarness(t, shield, globalAccelerator)
+	h.engine.cfg.ShieldResource = func(_ context.Context, _ *sql.Tx, _, arn string) (bool, error) { return present[arn], nil }
+	return h, func(arn string) { delete(present, arn) }
+}
+
 func (h *harness) shield(op string, input map[string]any) reply {
 	h.t.Helper()
 	if input == nil {
@@ -82,7 +95,8 @@ func TestShieldSubscriptionStateFollowsCreateAndDelete(t *testing.T) {
 	limits := sub["SubscriptionLimits"].(map[string]any)
 	types := limits["ProtectionLimits"].(map[string]any)["ProtectedResourceTypeLimits"].([]any)
 	if len(types) != 6 || asText(types[0].(map[string]any)["Max"]) != "1000" || len(sub["Limits"].([]any)) != 6 ||
-		asText(limits["ProtectionGroupLimits"].(map[string]any)["MaxProtectionGroups"]) != "100" {
+		asText(limits["ProtectionGroupLimits"].(map[string]any)["MaxProtectionGroups"]) != "100" ||
+		asText(limits["ProtectionGroupLimits"].(map[string]any)["PatternTypeLimits"].(map[string]any)["ArbitraryPatternLimits"].(map[string]any)["MaxMembers"]) != "1000" {
 		t.Fatalf("limits %v", limits)
 	}
 	expect(t, h.shield("DeleteSubscription", nil), 400, "LockedSubscriptionException")
@@ -263,7 +277,10 @@ func TestShieldListProtectionsFiltersAndPages(t *testing.T) {
 	other := h.shield("ListProtections", map[string]any{"NextToken": token, "InclusionFilters": map[string]any{"ResourceTypes": []any{"ROUTE_53_HOSTED_ZONE"}}})
 	expect(t, other, 400, "InvalidPaginationTokenException")
 	expect(t, h.shield("ListProtections", map[string]any{"NextToken": "garbage"}), 400, "InvalidPaginationTokenException")
-	expect(t, h.shield("ListProtections", map[string]any{"MaxResults": 0}), 400, "ValidationException")
+	// The model allows MaxResults 0 and documents no meaning for it: it is read as not sent.
+	if got := shieldList(h.shield("ListProtections", map[string]any{"MaxResults": 0}), "Protections"); len(got) != 3 {
+		t.Fatalf("MaxResults 0 must give the default page: %v", got)
+	}
 }
 
 func TestShieldProtectionQuotaIsPerResourceType(t *testing.T) {
@@ -728,5 +745,87 @@ func TestShieldOperationsReportStorageFaultsWithoutPartialWrites(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestShieldRenewedSubscriptionEndsAtTheEndOfItsCurrentTermWhenAutoRenewIsDisabled(t *testing.T) {
+	h := shieldHarness(t)
+	h.subscribe()
+	start := h.now.Unix()
+	day := 24 * time.Hour
+	h.now = h.now.Add(705 * day) // 25 days before the end of the second term
+	expect(t, h.shield("UpdateSubscription", map[string]any{"AutoRenew": "DISABLED"}), 200, "")
+	if got := h.shield("GetSubscriptionState", nil); got.body["SubscriptionState"] != "ACTIVE" {
+		t.Fatalf("a renewed subscription lapsed at once: %v", got.body)
+	}
+	sub := h.shield("DescribeSubscription", nil).body["Subscription"].(map[string]any)
+	if asText(sub["StartTime"]) != fmt.Sprint(start+31536000) || asText(sub["EndTime"]) != fmt.Sprint(start+2*31536000) || sub["AutoRenew"] != "DISABLED" {
+		t.Fatalf("term after disabling %v", sub)
+	}
+	expect(t, h.shield("DeleteSubscription", nil), 400, "LockedSubscriptionException")
+	// Enabling again keeps the same term and renews from its end.
+	expect(t, h.shield("UpdateSubscription", map[string]any{"AutoRenew": "ENABLED"}), 200, "")
+	h.now = h.now.Add(30 * day)
+	if got := h.shield("DescribeSubscription", nil).body["Subscription"].(map[string]any); asText(got["StartTime"]) != fmt.Sprint(start+2*31536000) {
+		t.Fatalf("third term %v", got)
+	}
+	expect(t, h.shield("UpdateSubscription", map[string]any{"AutoRenew": "DISABLED"}), 400, "LockedSubscriptionException")
+}
+
+func TestShieldAfterTheSubscriptionLapsesGroupsCannotChangeButProtectionsCanBeRemoved(t *testing.T) {
+	h := shieldHarness(t, shieldCF)
+	h.subscribe()
+	id := h.protect(shieldCF)
+	expect(t, h.shield("CreateProtectionGroup", map[string]any{"ProtectionGroupId": "g", "Aggregation": "SUM", "Pattern": "ALL"}), 200, "")
+	h.now = h.now.Add(336 * 24 * time.Hour)
+	expect(t, h.shield("UpdateSubscription", map[string]any{"AutoRenew": "DISABLED"}), 200, "")
+	h.now = h.now.Add(40 * 24 * time.Hour)
+	expect(t, h.shield("UpdateProtectionGroup", map[string]any{"ProtectionGroupId": "g", "Aggregation": "MAX", "Pattern": "ALL"}), 400, "ResourceNotFoundException")
+	if got := h.shield("DescribeProtectionGroup", map[string]any{"ProtectionGroupId": "g"}).body["ProtectionGroup"].(map[string]any); got["Aggregation"] != "SUM" {
+		t.Fatalf("a refused update changed the group: %v", got)
+	}
+	expect(t, h.shield("DeleteProtection", map[string]any{"ProtectionId": id}), 200, "")
+	expect(t, h.shield("DeleteProtectionGroup", map[string]any{"ProtectionGroupId": "g"}), 200, "")
+}
+
+func TestShieldProtectionOfADeletedResourceStaysListedAndInItsGroups(t *testing.T) {
+	h, vanish := shieldVanishing(t, shieldCF)
+	h.subscribe()
+	id := h.protect(shieldCF)
+	expect(t, h.shield("CreateProtectionGroup", map[string]any{"ProtectionGroupId": "all", "Aggregation": "SUM", "Pattern": "ALL"}), 200, "")
+	vanish(shieldCF)
+	expect(t, h.shield("DescribeProtection", map[string]any{"ProtectionId": id}), 200, "")
+	if got := shieldList(h.shield("ListResourcesInProtectionGroup", map[string]any{"ProtectionGroupId": "all"}), "ResourceArns"); len(got) != 1 {
+		t.Fatalf("members after the resource was deleted: %v", got)
+	}
+	expect(t, h.shield("CreateProtection", map[string]any{"Name": "again", "ResourceArn": shieldCF}), 400, "ResourceAlreadyExistsException")
+	expect(t, h.shield("DeleteProtection", map[string]any{"ProtectionId": id}), 200, "")
+	expect(t, h.shield("CreateProtection", map[string]any{"Name": "again", "ResourceArn": shieldCF}), 400, "InvalidResourceException")
+}
+
+func TestShieldRowsStoredWithoutASubscriptionStayReadableAndAreKeptByCreateSubscription(t *testing.T) {
+	h := shieldHarness(t, shieldCF)
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := nextSeq(tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-0000-0000-000000000001"
+	arn := "arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/net/old/50dc6c495c0c9188"
+	if err := insertRow(tx, row{Service: "shield", Region: "aws-global", Kind: "protection", ID: id, Name: arn, ARN: "arn:aws:shield::000000000000:protection/" + id, Seq: seq,
+		Document: map[string]any{"Id": id, "Name": "old", "ResourceArn": arn, "ProtectionArn": "arn:aws:shield::000000000000:protection/" + id}, Tags: map[string]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.shield("DescribeProtection", map[string]any{"ProtectionId": id}), 200, "")
+	expect(t, h.shield("DescribeSubscription", nil), 400, "ResourceNotFoundException")
+	h.subscribe()
+	if got := shieldList(h.shield("ListProtections", nil), "Protections"); len(got) != 1 {
+		t.Fatalf("CreateSubscription must keep rows stored before it: %v", got)
 	}
 }

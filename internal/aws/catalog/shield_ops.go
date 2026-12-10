@@ -110,6 +110,9 @@ func shieldUpdateSubscription(q *request) (map[string]any, error) {
 		if _, end := s.term(q.now()); q.now().Unix() < end-shieldRenewWindow {
 			return &fault{kind: "conflict", code: "LockedSubscriptionException", message: "AutoRenew can be changed only during the last 30 days of the subscription term."}
 		}
+		// The term that is current stays the term when AutoRenew changes: a
+		// subscription that renewed keeps ending at the end of its current term.
+		s.start, _ = s.term(q.now())
 		s.autoRenew = renew
 		return shieldSave(tx, s)
 	})
@@ -139,7 +142,7 @@ func shieldCreateProtection(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.authorizeTarget(r.ARN, parent); err != nil {
+	if err := q.shieldAuthorize(); err != nil {
 		return nil, err
 	}
 	arn, _ := r.Document["ResourceArn"].(string)
@@ -150,13 +153,6 @@ func shieldCreateProtection(q *request) (map[string]any, error) {
 	err = q.commit(func(tx *sql.Tx) error {
 		if _, err := q.shieldCurrent(tx); err != nil {
 			return err
-		}
-		exists, err := q.shieldResourceExists(tx, kind, arn)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return shieldResourceFault("The %s %s does not exist in the simulator.", kind, arn)
 		}
 		existing, err := shieldProtections(tx, q.region)
 		if err != nil {
@@ -175,6 +171,13 @@ func shieldCreateProtection(q *request) (map[string]any, error) {
 		if used >= shieldResourceQuota {
 			return &fault{kind: "limit", code: "LimitsExceededException", message: "The account already protects the maximum number of resources of this type."}
 		}
+		exists, err := q.shieldResourceExists(tx, kind, arn)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return shieldResourceFault("The %s %s does not exist in the simulator.", kind, arn)
+		}
 		return insertNewResource(tx, q.resource(), &r, parent)
 	})
 	if err != nil {
@@ -185,7 +188,7 @@ func shieldCreateProtection(q *request) (map[string]any, error) {
 
 func (q *request) shieldGroupCheck(tx *sql.Tx, members []any) error {
 	if len(members) > shieldMemberLimit {
-		return &fault{kind: "limit", code: "LimitsExceededException", message: "A protection group holds at most 10000 members."}
+		return &fault{kind: "limit", code: "LimitsExceededException", message: "A protection group holds at most 1000 members."}
 	}
 	seen := map[string]bool{}
 	for _, m := range members {
@@ -206,7 +209,7 @@ func shieldCreateProtectionGroup(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.authorizeTarget(r.ARN, parent); err != nil {
+	if err := q.shieldAuthorize(); err != nil {
 		return nil, err
 	}
 	members, _ := r.Document["Members"].([]any)
@@ -240,6 +243,9 @@ func shieldUpdateProtectionGroup(q *request) (map[string]any, error) {
 	}
 	members, _ := q.input["Members"].([]any)
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
+		if _, err := q.shieldCurrent(tx); err != nil {
+			return err
+		}
 		r, err := findARN(tx, "shield", arn)
 		if err == sql.ErrNoRows {
 			return shieldMissing("The protection group " + id + " does not exist.")
@@ -295,7 +301,7 @@ func shieldDescribeProtection(q *request) (map[string]any, error) {
 }
 
 func shieldListProtections(q *request) (map[string]any, error) {
-	if err := q.authorize(q.shieldARN("protection", "*")); err != nil {
+	if err := q.shieldAuthorize(); err != nil {
 		return nil, err
 	}
 	rows, err := shieldProtections(q.e.store.db, q.region)
@@ -327,7 +333,7 @@ func shieldListProtections(q *request) (map[string]any, error) {
 }
 
 func shieldListProtectionGroups(q *request) (map[string]any, error) {
-	if err := q.authorize(q.shieldARN("protection-group", "*")); err != nil {
+	if err := q.shieldAuthorize(); err != nil {
 		return nil, err
 	}
 	rows, err := list(q.e.store.db, "shield", q.region, "protectionGroup", "")

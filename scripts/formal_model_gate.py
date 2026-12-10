@@ -8423,7 +8423,7 @@ BASE_MODELS.add('ShieldProtectionGroups')
 BASE_INVARIANTS['ShieldProtectionGroups'] = {
     'TypeOK',
     'ProtectionsNeedSubscription',
-    'ProtectedResourcesExist',
+    'CreatedOnlyForExisting',
     'MembersAreProtected',
     'DeletedOnlyAfterTerm',
     'AutoRenewOnlyInWindow',
@@ -8432,6 +8432,7 @@ BASE_INVARIANTS['ShieldProtectionGroups'] = {
 REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
     'ProtectWithoutSubscription',
     'ProtectMissingResource',
+    'CreateGroupWithoutSubscription',
     'DeleteSubscriptionEarly',
     'ArbitraryMembersWithoutProtection',
     'ChangeAutoRenewEarly',

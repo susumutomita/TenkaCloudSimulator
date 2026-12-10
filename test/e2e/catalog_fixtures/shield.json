@@ -1,6 +1,6 @@
 {
  "client": "shield",
- "model": "shield",
+ "not_exercised": {"DescribeAttack": "No attack ever happens, so every attack ID answers AccessDeniedException as documented.", "DeleteSubscription": "The one-year commitment cannot complete in a real-time run; the success path is covered by the Go tests with a settable clock."},
  "steps": [
   {"op": "get_subscription_state", "args": {}, "expect": {"SubscriptionState": "INACTIVE"}},
   {"op": "describe_subscription", "args": {}, "error": "ResourceNotFoundException"},

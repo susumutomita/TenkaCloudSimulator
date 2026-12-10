@@ -33,9 +33,10 @@ const (
 	// shieldResourceQuota is the documented default quota of protected
 	// resources per resource type.
 	shieldResourceQuota = 1000
-	// shieldGroupQuota is a simulator bound: no number is documented.
+	// shieldGroupQuota and shieldMemberLimit are the documented default quotas of
+	// protection groups per account and of Members in an ARBITRARY group.
 	shieldGroupQuota   = 100
-	shieldMemberLimit  = 10000
+	shieldMemberLimit  = 1000
 	shieldBucketLimit  = 10
 	shieldDefaultPage  = 20
 	shieldAttackWindow = 365 * 24 * time.Hour
@@ -112,8 +113,8 @@ func shieldLoad(db querier) (*shieldSub, error) {
 
 // shieldSave rewrites the mutable settings of the subscription.
 func shieldSave(tx *sql.Tx, s *shieldSub) error {
-	return exactlyOne(tx.Exec("UPDATE aws_shield_subscription SET auto_renew=?,proactive=?,contacts=?,drt_role=?,drt_buckets=? WHERE id=1",
-		s.autoRenew, s.proactive, shieldJSON(s.contacts), s.role, shieldJSON(s.buckets)))
+	return exactlyOne(tx.Exec("UPDATE aws_shield_subscription SET start_time=?,auto_renew=?,proactive=?,contacts=?,drt_role=?,drt_buckets=? WHERE id=1",
+		s.start, s.autoRenew, s.proactive, shieldJSON(s.contacts), s.role, shieldJSON(s.buckets)))
 }
 
 // shieldJSON encodes a list of decoded JSON values, which always encodes.
@@ -187,12 +188,9 @@ func shieldResourceFault(format string, args ...any) error {
 // shieldChecked refuses an ARN that is not a protectable resource of this
 // account, or is of a type the simulator holds no native store for.
 func (q *request) shieldChecked(arn string) (string, error) {
-	kind, account := shieldClassify(arn)
+	kind, _ := shieldClassify(arn)
 	if kind == "" {
 		return "", shieldResourceFault("ResourceArn does not name a CloudFront distribution, Route 53 hosted zone, Global Accelerator standard accelerator, Elastic IP allocation, Application Load Balancer or Classic Load Balancer.")
-	}
-	if account != "" && account != q.e.cfg.Account {
-		return "", shieldResourceFault("The resource belongs to another account.")
 	}
 	if kind == "ELASTIC_IP_ALLOCATION" || kind == "CLASSIC_LOAD_BALANCER" {
 		return "", shieldResourceFault("The simulator holds no %s store to check the resource against, so it cannot be protected.", kind)
@@ -242,8 +240,10 @@ func (q *request) shieldPage(rows []row, scope string) ([]row, string, error) {
 	}
 	limit := shieldDefaultPage
 	if size, sent := Number(q.input["MaxResults"]); sent {
+		// The model allows 0 and documents no meaning for it; it is read as
+		// "not sent", which gives the documented default page size.
 		if limit = int(size); limit < 1 {
-			return nil, "", invalid("MaxResults must be at least 1.")
+			limit = shieldDefaultPage
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Seq < rows[j].Seq })

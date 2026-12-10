@@ -1,17 +1,17 @@
 ------------------------ MODULE ShieldProtectionGroups ------------------------
 EXTENDS Naturals, FiniteSets
-VARIABLES sub, auto, prot, gp, pat, rtype, mem, ok, prior, lastDel, autoFrom
-vars == <<sub,auto,prot,gp,pat,rtype,mem,ok,prior,lastDel,autoFrom>>
-Res == {"r1","r2","r3"}
-Native == {"r1","r2"}
-TypeOf(r) == IF r="r3" THEN "zone" ELSE "cloudfront"
+VARIABLES sub, auto, prot, gp, pat, rtype, mem, ok, prior, lastDel, autoFrom, native, bad
+vars == <<sub,auto,prot,gp,pat,rtype,mem,ok,prior,lastDel,autoFrom,native,bad>>
+Res == {"r1","r2"}
+Native0 == Res
+TypeOf(r) == IF r="r2" THEN "zone" ELSE "cloudfront"
 Types == {"cloudfront","zone"}
 Patterns == {"ALL","TYPE","ARB"}
 Active == {"locked","window"}
-Snapshot == [sub |-> sub, auto |-> auto, prot |-> prot, gp |-> gp, pat |-> pat, rtype |-> rtype, mem |-> mem]
+Snapshot == [sub |-> sub, auto |-> auto, prot |-> prot, gp |-> gp, pat |-> pat, rtype |-> rtype, mem |-> mem, native |-> native, bad |-> bad]
 
 Init == /\ sub="none" /\ auto=TRUE /\ prot={} /\ gp=FALSE /\ pat="ALL" /\ rtype="cloudfront" /\ mem={}
-        /\ ok=TRUE /\ lastDel="none" /\ autoFrom="none" /\ prior=Snapshot
+        /\ ok=TRUE /\ lastDel="none" /\ autoFrom="none" /\ native=Native0 /\ bad=FALSE /\ prior=Snapshot
 
 \* A request is applied only when IAM permits it and its own rules hold.
 Apply(permit,valid) == permit /\ valid
@@ -23,6 +23,7 @@ Computed == IF ~gp THEN {}
                    [] OTHER -> mem \cap prot
 
 Request(accepted,nsub,nauto,nprot,ngp,npat,nrtype,nmem,nDel,nAutoFrom) ==
+  /\ native'=native /\ bad'=(bad \/ ((nprot \ prot) \ native # {}))
   /\ prior'=Snapshot /\ ok'=accepted
   /\ sub'=nsub /\ auto'=nauto /\ prot'=nprot /\ gp'=ngp /\ pat'=npat /\ rtype'=nrtype /\ mem'=nmem
   /\ lastDel'=nDel /\ autoFrom'=nAutoFrom
@@ -36,10 +37,10 @@ Subscribe(permit) ==
 
 \* CreateProtection needs an active subscription and a resource in a native store.
 Protect(r,permit) ==
-  LET valid == sub \in Active /\ r \in Native /\ r \notin prot
+  LET valid == sub \in Active /\ r \in native /\ r \notin prot
   IN Request(permit /\ valid, sub, auto, IF Apply(permit,valid) THEN prot \cup {r} ELSE prot, gp, pat, rtype, mem, lastDel, autoFrom)
 Unprotect(r,permit) ==
-  LET valid == sub \in Active /\ r \in prot
+  LET valid == r \in prot
   IN Request(permit /\ valid, sub, auto, IF Apply(permit,valid) THEN prot \ {r} ELSE prot, gp, pat, rtype, mem, lastDel, autoFrom)
 
 \* Members belong to ARBITRARY groups and the type to BY_RESOURCE_TYPE groups only.
@@ -49,7 +50,7 @@ SetGroup(p,t,m,permit,creating) ==
   IN Request(permit /\ valid, sub, auto, prot, IF Apply(permit,valid) THEN TRUE ELSE gp, IF Apply(permit,valid) THEN p ELSE pat,
              IF Apply(permit,valid) THEN t ELSE rtype, IF Apply(permit,valid) THEN m ELSE mem, lastDel, autoFrom)
 DropGroup(permit) ==
-  LET valid == sub \in Active /\ gp
+  LET valid == gp
   IN Request(permit /\ valid, sub, auto, prot, IF Apply(permit,valid) THEN FALSE ELSE gp, pat, rtype, mem, lastDel, autoFrom)
 
 \* UpdateSubscription changes AutoRenew only in the last 30 days of the term.
@@ -68,10 +69,16 @@ DropSubscription(permit) ==
 \* The engine clock moves the term on; an auto-renewing term starts again.
 Tick == /\ sub \in {"locked","window"}
         /\ sub' = CASE sub="locked" -> "window" [] auto -> "locked" [] OTHER -> "over"
-        /\ UNCHANGED <<auto,prot,gp,pat,rtype,mem,lastDel,autoFrom>>
+        /\ UNCHANGED <<auto,prot,gp,pat,rtype,mem,lastDel,autoFrom,native,bad>>
         /\ ok'=TRUE /\ prior'=Snapshot'
 
-Next == \/ \E permit \in BOOLEAN : Subscribe(permit) \/ DropGroup(permit) \/ DropSubscription(permit)
+\* A resource is deleted from its native store; protections of it stay.
+Vanish(r) == /\ native'=native \ {r}
+             /\ UNCHANGED <<sub,auto,prot,gp,pat,rtype,mem,lastDel,autoFrom,bad>>
+             /\ ok'=TRUE /\ prior'=Snapshot'
+
+Next == \/ \E r \in Res : Vanish(r)
+        \/ \E permit \in BOOLEAN : Subscribe(permit) \/ DropGroup(permit) \/ DropSubscription(permit)
         \/ \E r \in Res, permit \in BOOLEAN : Protect(r,permit) \/ Unprotect(r,permit)
         \/ \E p \in Patterns, t \in Types, m \in SUBSET Res, permit,c \in BOOLEAN : SetGroup(p,t,m,permit,c)
         \/ \E a,permit \in BOOLEAN : SetAuto(a,permit)
@@ -79,9 +86,9 @@ Next == \/ \E permit \in BOOLEAN : Subscribe(permit) \/ DropGroup(permit) \/ Dro
 
 TypeOK == /\ sub \in {"none","locked","window","over"} /\ auto \in BOOLEAN /\ prot \subseteq Res /\ gp \in BOOLEAN
           /\ pat \in Patterns /\ rtype \in Types /\ mem \subseteq Res /\ ok \in BOOLEAN
-          /\ lastDel \in {"none","over","locked","window"} /\ autoFrom \in {"none","locked","window","over"}
+          /\ native \subseteq Res /\ bad \in BOOLEAN /\ lastDel \in {"none","over","locked","window"} /\ autoFrom \in {"none","locked","window","over"}
 ProtectionsNeedSubscription == sub \in {"none"} => (prot={} /\ ~gp)
-ProtectedResourcesExist == prot \subseteq Native
+CreatedOnlyForExisting == ~bad
 MembersAreProtected == Computed \subseteq prot /\ (pat="ARB" => Computed \subseteq mem)
 DeletedOnlyAfterTerm == lastDel \in {"none","over"}
 AutoRenewOnlyInWindow == autoFrom \in {"none","window"}

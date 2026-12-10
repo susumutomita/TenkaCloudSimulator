@@ -50435,17 +50435,17 @@
       "id": "ShieldProtectionGroups",
       "model": "formal/ShieldProtectionGroups.tla",
       "config": "formal/ShieldProtectionGroups.cfg",
-      "bounds": "One account with a subscription term that moves from locked to its last 30 days to over (and starts again when AutoRenew is on), three candidate resources of which two exist in a native store, one protection group with three patterns, and one permit decision and one rule decision for every request.",
+      "bounds": "One account with a subscription term that moves from locked to its last 30 days to over (and starts again when AutoRenew is on), two candidate resources of two types that start in a native store and can be deleted from it later, one protection group with three patterns, and one permit decision and one rule decision for every request.",
       "properties": [
         "TypeOK",
         "ProtectionsNeedSubscription",
-        "ProtectedResourcesExist",
+        "CreatedOnlyForExisting",
         "MembersAreProtected",
         "DeletedOnlyAfterTerm",
         "AutoRenewOnlyInWindow",
         "RefusedFrame"
       ],
-      "limits": "The finite model checks that protections and groups need an active subscription, that only resources found in a native store are protected, that computed group members are protected resources (and members of an ARBITRARY group), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
+      "limits": "The finite model checks that protections and groups are created and changed only under an active subscription (removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
       "source_scope": [
         "internal/aws/catalog/shield_state.go",
         "internal/aws/catalog/shield_ops.go",
@@ -50476,8 +50476,8 @@
           "id": "ProtectWithoutSubscription",
           "edits": [
             {
-              "old": "valid == sub \\in Active /\\ r \\in Native /\\ r \\notin prot",
-              "new": "valid == r \\in Native /\\ r \\notin prot",
+              "old": "valid == sub \\in Active /\\ r \\in native /\\ r \\notin prot",
+              "new": "valid == r \\in native /\\ r \\notin prot",
               "count": 1
             }
           ],
@@ -50487,12 +50487,23 @@
           "id": "ProtectMissingResource",
           "edits": [
             {
-              "old": "/\\ r \\in Native /\\ r \\notin prot",
+              "old": "/\\ r \\in native /\\ r \\notin prot",
               "new": "/\\ r \\notin prot",
               "count": 1
             }
           ],
-          "expect_invariant": "ProtectedResourcesExist"
+          "expect_invariant": "CreatedOnlyForExisting"
+        },
+        {
+          "id": "CreateGroupWithoutSubscription",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
         },
         {
           "id": "DeleteSubscriptionEarly",
