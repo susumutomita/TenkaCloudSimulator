@@ -485,7 +485,8 @@ func (q *request) flinkTags() (map[string]any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	if match[3] != "application" || match[1] != q.region || match[2] != q.e.cfg.Account {
+	// An ARN of another Region or account never matches a stored application.
+	if match[3] != "application" {
 		return nil, flinkNotFound("Resource %s was not found.", arn)
 	}
 	if q.op.Name == "ListTagsForResource" {
