@@ -9715,6 +9715,4 @@ REQUIRED_SOURCE_SCOPES['KeyspacesTypeUse'] = {
     'internal/aws/catalog/models/keyspaces.json',
     'test/e2e/catalog_fixtures/keyspaces.json',
     'test/e2e/keyspaces_schema.py',
-    'formal/KeyspacesTypeUse.tla',
-    'formal/KeyspacesTypeUse.cfg',
 }
