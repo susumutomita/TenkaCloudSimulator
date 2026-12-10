@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-arc.md",
-      "sha256": "9f8657d46e39300ae2a6b687a10d24b411af35d03bd9b9411703329fa8e3f967",
+      "sha256": "4e837ee46559e4a3494b0368b1a0f0ef96453aa8e56b606a682d22be4a52d279",
       "disposition": "documentation",
       "reason": "Documents the ARC routing control subset, its decisions and limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a41127fa06442ed323b1e0ff400cfd9311fd733815fc43779894bbff009a026e",
+      "sha256": "6d9756054d3946968b498840a3279874af3af66135bbb56dfa464e4cd64f51c8",
       "disposition": "documentation",
       "reason": "Documents the ARC routing control subset, its decisions and limits.",
       "models": []
@@ -84,7 +84,7 @@
     },
     {
       "path": "internal/aws/catalog/arc.go",
-      "sha256": "a52fcbecba3bc9d2ae2bdfd70edfa11ef48d343c2c608b8a8adb089790d5dc94",
+      "sha256": "095eae1134f17d093a566447d41193f6df1a05f0fe031cc383d7b6ab66cf306f",
       "disposition": "modeled",
       "reason": "Adds the ARC control plane state tables, ARN parsing, quotas, tags and the control panel and routing control operations; the safety rule decision it feeds is modeled by ARCSafetyRules.",
       "models": [
@@ -141,7 +141,7 @@
     },
     {
       "path": "internal/aws/catalog/arc_test.go",
-      "sha256": "6aa48b7b5d5af7af3ea1c50cfcc70423bb6bfb9616b06733e0e979a50f0fc903",
+      "sha256": "e24642ad4c43e782177b0967d28ae709465c065187631fcb980b60725169c412",
       "disposition": "modeled",
       "reason": "Native tests of wire shapes, refusals without side effects, quotas, IAM, pagination, restart, storage faults and legacy rows.",
       "models": [
@@ -1571,7 +1571,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "ad31df9f1b43ed1695c8faf41bc16354d34ff3587d15a2ea4a3bc42eabf47923",
+      "sha256": "30e2649cdd96faceb33e25766bc5d791666b9353473a4f2d795792088ffe1440",
       "disposition": "modeled",
       "reason": "Binds the new control plane operations, lowers the cluster limit to the documented 2, and adds the data plane specification and bounds.",
       "models": [
@@ -1763,21 +1763,21 @@
     },
     {
       "path": "internal/server/apidocs/catalog/route53-recovery-cluster.json",
-      "sha256": "6832738045fe48d509c2bb43d7344a68225ff1580ebc894eda1a2a3c239c11ca",
+      "sha256": "141540289b655405830b42f006ccf1f7f3feb9094f6588c09f4ce1acc8244f49",
       "disposition": "presentation",
       "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
       "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/route53-recovery-control-config.json",
-      "sha256": "f1bedd8f2b52569ca91eaf9763b8fba705349dd51b361cab1c923694e8cb2611",
+      "sha256": "0cc20dd7c7725dcbb5224568b27a9f7270cecba7f789ef990f394e375b0abb3d",
       "disposition": "presentation",
       "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4126ddd6e04a72f64136115c7944af42d3859b9965485ea4b9561d8ec1b3125c",
+      "sha256": "479da73b1e92302135a4843b3c2862dc2fef3fbdb9ab12aaacedc697213d4a8f",
       "disposition": "modeled",
       "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
       "models": [
@@ -2745,7 +2745,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a1153abfeacb88211e5ad30f5506e79c8d0959dd1cf3b0fa909693cff7b46a2d",
+      "sha256": "8987f5e209a6ecd11599df1e3d2c93aa253550826888b45d34410128efcbf5fa",
       "disposition": "modeled",
       "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
       "models": [
@@ -2961,7 +2961,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "8d5a13edd1e306ca9c68cd0a52fd3f589590697378cb83d54922c345bcc4bbe3",
+      "sha256": "54b082b9a6d5289fb48eba3bdcbca55c715ad3d4f7752299e2976f8ad0604908",
       "disposition": "modeled",
       "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
       "models": [
@@ -3177,14 +3177,14 @@
     },
     {
       "path": "tools/console/src/arc-routing.jsx",
-      "sha256": "51019305f1d258845468655988da46593c5bbb5818dbc4ea59fb86141ef18b88",
+      "sha256": "5f5fa858c23cd7c99af0e8709c21e3289a42b087c799ab8be328eae58a7c8d88",
       "disposition": "presentation",
       "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
       "models": []
     },
     {
       "path": "tools/console/src/arc-routing.mjs",
-      "sha256": "3e1245d8029519b78c676e086666dc7a12908d24c59e00cf7229796f7a92a351",
+      "sha256": "4bb59a1ba3b0c622effdbd9a4f0cec374009d6398642740811a7217afd877cfa",
       "disposition": "presentation",
       "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
       "models": []
@@ -3498,7 +3498,7 @@
     },
     {
       "path": "tools/console/test/arc-routing.test.mjs",
-      "sha256": "0ba7bd742e7447bd92c10dbb3b326c2a2e7207404db7dcbd38696ce0d803541d",
+      "sha256": "afef8718fd2378ba72beefda39584805d10e9b16e184b9bbad58fcb2d7923d45",
       "disposition": "presentation",
       "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
       "models": []
