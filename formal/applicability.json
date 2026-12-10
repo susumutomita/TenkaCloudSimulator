@@ -334,16 +334,16 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8b0a0efd5678f6808111f466d3a676bb75d1a8caa82e3532a85b572a59603836",
+      "sha256": "dcbdda35d200f5ea0902216dc5b7a3fbb57cf5bb03a5b3d3f38921fcd8c8607f",
       "disposition": "documentation",
       "reason": "Regenerated service table with the AWS Health row and its Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-health.md",
-      "sha256": "1c55578afe0148dd93036bf7b3920c9ac3351e50871f21b210e81b4a026bac79",
+      "sha256": "cf548ff25db08b183485723153f1ab12902d2ed6a8a99cc27cf4e6896eadd4e8",
       "disposition": "documentation",
-      "reason": "New service page: file format, behaviour, paging, errors, Region, IAM, console and what is not verified.",
+      "reason": "New service page: file format, behaviour, paging, errors, Region, IAM, console and what is not verified. The error note now states that Common Errors lists AccessDeniedException (403), and the Region refusal and millisecond file times are documented.",
       "models": []
     },
     {
@@ -1219,7 +1219,7 @@
     },
     {
       "path": "internal/aws/catalog/health.go",
-      "sha256": "c642c5021ea0cab2d1657f0e5fe8a4bf52c4e4634bd8b3e18738bbd0913792c7",
+      "sha256": "d6d863200d1a0f15cc5c84458722894ddca0e8ef44073d64dff069ddd19fd0c8",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or drives the AWS Health event visibility checked by HealthEventVisibility (account scope, own-account entities, clock-derived status, 90-day retention, nothing disclosed on denial); the file format, filters, sorting, paging tokens, locale, Region and wire shapes are covered by native Go, CLI, fixture, console and SDK tests.",
       "models": [
@@ -1238,7 +1238,7 @@
     },
     {
       "path": "internal/aws/catalog/health_catalog.go",
-      "sha256": "9492d32d88a903e4b7a702d0ea24469c4d6311f685d5c44874879c8ff01cfbbe",
+      "sha256": "d5ad2a08f59068b2c762a7bcdbc49c28249ac4313467c2c7e1039ac80a0431ec",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or drives the AWS Health event visibility checked by HealthEventVisibility (account scope, own-account entities, clock-derived status, 90-day retention, nothing disclosed on denial); the file format, filters, sorting, paging tokens, locale, Region and wire shapes are covered by native Go, CLI, fixture, console and SDK tests.",
       "models": [
@@ -1257,7 +1257,7 @@
     },
     {
       "path": "internal/aws/catalog/health_test.go",
-      "sha256": "2660ac317cf7b2fd00ae824dc605050026c2ad440a6e1d09e0a74921f2a7ca0f",
+      "sha256": "1809947fc62f85dca83581963443789829748b69448587a410ba88148612e5bd",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or drives the AWS Health event visibility checked by HealthEventVisibility (account scope, own-account entities, clock-derived status, 90-day retention, nothing disclosed on denial); the file format, filters, sorting, paging tokens, locale, Region and wire shapes are covered by native Go, CLI, fixture, console and SDK tests.",
       "models": [
@@ -2116,7 +2116,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/health.json",
-      "sha256": "6b9a00e56271243209d9280f8ae2ce13af5ca1e6fadbea0c663355e85b615b43",
+      "sha256": "308c796d2ed5433553a067a340671c759a1ba54872d41950a85d32ea1152b2b0",
       "disposition": "presentation",
       "reason": "Generated local API reference of the six bound AWS Health operations.",
       "models": []
