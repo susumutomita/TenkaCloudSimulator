@@ -51,7 +51,7 @@
  {
   "model": "appfabric",
   "official": 26,
-  "operations": 11,
+  "operations": 21,
   "protocol": "rest-json",
   "title": "AWS AppFabric"
  },

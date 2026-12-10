@@ -43,6 +43,8 @@ type request struct {
 	header http.Header
 	// useErr records a failed read made while projecting an App Runner configuration.
 	useErr error
+	// ancestorRow is the row an operation's Ancestor member resolved to.
+	ancestorRow *row
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -298,7 +300,7 @@ func (q *request) members() map[string]any {
 
 // passive reports input members that carry no state change of their own.
 func (q *request) passive(key string) bool {
-	if key == q.op.Lookup || key == q.op.Parent || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
+	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
 	for _, member := range q.op.LookupAlt {
@@ -459,6 +461,36 @@ func (q *request) authorize(resource string) error {
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
 }
 
+// authorizeChain authorizes the Ancestor row, the parent and then the target,
+// in that order, so a deny on any of them wins.
+func (q *request) authorizeChain(resource string, parent *row) error {
+	seen := map[string]bool{}
+	for _, arn := range []string{q.ancestorARN(), parentARN(parent), resource} {
+		if arn == "" || seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if err := q.authorize(arn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q *request) ancestorARN() string {
+	if q.ancestorRow == nil {
+		return ""
+	}
+	return q.ancestorRow.ARN
+}
+
+func parentARN(parent *row) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.ARN
+}
+
 // authorizeTarget separates an identity policy's resource from the
 // private catalog row key only when the reviewed operation requires it.
 func (q *request) authorizeTarget(resource string, parent *row) error {
@@ -470,6 +502,9 @@ func (q *request) authorizeTarget(resource string, parent *row) error {
 			return fmt.Errorf("catalog %s/%s lacks a resolved authorization parent", q.b.spec.Model, q.op.Name)
 		}
 		resource = parent.ARN
+	}
+	if q.op.AuthorizeChain {
+		return q.authorizeChain(resource, parent)
 	}
 	return q.authorize(resource)
 }
@@ -519,9 +554,13 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 		replacer = append(replacer, match[0], value)
 	}
 	if parent != nil {
-		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name)
+		grandparent := parent.Parent
+		if grandparent == "" {
+			grandparent = "*"
+		}
+		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name, "{grandparent}", grandparent)
 	} else {
-		replacer = append(replacer, "{parent}", "*", "{parentName}", "*")
+		replacer = append(replacer, "{parent}", "*", "{parentName}", "*", "{grandparent}", "*")
 	}
 	return strings.NewReplacer(replacer...).Replace(res.ARN)
 }
@@ -533,9 +572,33 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, "", identifier)
+	ancestorID := ""
+	if q.op.Ancestor != "" {
+		ancestorRes := q.b.spec.resource(parentRes.Parent)
+		ancestorIdentifier, _ := q.input[q.op.Ancestor].(string)
+		ancestor, err := find(q.e.store.db, q.b.spec.Model, q.region, ancestorRes.Kind, "", ancestorIdentifier)
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := q.authorize(q.formatARN(ancestorRes, ancestorIdentifier, ancestorIdentifier, nil)); err != nil {
+				return nil, err
+			}
+			return nil, q.missingResource(ancestorRes.Kind, ancestorIdentifier, fmt.Sprintf("The %s %s does not exist.", ancestorRes.Kind, ancestorIdentifier))
+		}
+		if err != nil {
+			return nil, err
+		}
+		ancestorID = ancestor.ID
+		q.ancestorRow = &ancestor
+	}
+	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
+		if q.op.AuthorizeChain && q.ancestorRow != nil {
+			if err := q.authorize(q.ancestorRow.ARN); err != nil {
+				return nil, err
+			}
+		}
+		// A missing parent under a resolved ancestor is authorized with the real
+		// ancestor in its ARN, never a wildcard that a policy cannot match.
+		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, q.ancestorRow)); err != nil {
 			return nil, err
 		}
 		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
@@ -1356,6 +1419,17 @@ func (q *request) update() (map[string]any, error) {
 			r.Seq = seq
 			return insertRow(tx, r)
 		}
+		if q.op.CheckUpdate != nil {
+			previous, err := findARN(tx, r.Service, r.ARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
+					return err
+				}
+			}
+		}
 		if q.op.CheckReplacement != nil {
 			previous, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1657,6 +1731,9 @@ func (q *request) list() (map[string]any, error) {
 	}
 	inputToken, outputToken, limitKey := q.pagination()
 	consumed := map[string]bool{q.op.Parent: true, inputToken: true, limitKey: true}
+	if q.op.Ancestor != "" {
+		consumed[q.op.Ancestor] = true
+	}
 	mskClusters := q.b.spec.Model == "kafka" && q.op.Name == "ListClusters"
 	if mskClusters {
 		consumed["ClusterNameFilter"] = true
@@ -1692,8 +1769,15 @@ func (q *request) list() (map[string]any, error) {
 	if q.op.ListRequiresWildcard {
 		listResource = "*"
 	}
+	if q.op.AuthorizeParent && parent != nil && parent.ARN != "" {
+		listResource = parent.ARN
+	}
 	if handled, err := q.authorizePCS(listResource, parent); handled {
 		if err != nil {
+			return nil, err
+		}
+	} else if q.op.AuthorizeChain {
+		if err := q.authorizeChain(listResource, parent); err != nil {
 			return nil, err
 		}
 	} else if err := q.authorize(listResource); err != nil {

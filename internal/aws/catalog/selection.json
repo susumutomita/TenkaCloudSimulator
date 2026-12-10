@@ -108,17 +108,27 @@
     "UpdateEnvironment"
   ],
   "appfabric": [
+    "CreateAppAuthorization",
     "CreateAppBundle",
     "CreateIngestion",
+    "CreateIngestionDestination",
+    "DeleteAppAuthorization",
     "DeleteAppBundle",
     "DeleteIngestion",
+    "DeleteIngestionDestination",
+    "GetAppAuthorization",
     "GetAppBundle",
     "GetIngestion",
+    "GetIngestionDestination",
+    "ListAppAuthorizations",
     "ListAppBundles",
+    "ListIngestionDestinations",
     "ListIngestions",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateAppAuthorization",
+    "UpdateIngestionDestination"
   ],
   "appflow": [
     "CreateFlow",

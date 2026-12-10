@@ -53450,6 +53450,145 @@
           "expect_invariant": "GroupIsEarliest"
         }
       ]
+    },
+    {
+      "id": "AppFabricResources",
+      "model": "formal/AppFabricResources.tla",
+      "config": "formal/AppFabricResources.cfg",
+      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, and update of an authorization's tenant.",
+      "properties": [
+        "TypeOK",
+        "ParentsExist",
+        "DestinationsHaveIngestion",
+        "NoDanglingAuthorizationDelete",
+        "AuthorizationNeverConnected",
+        "IngestionStaysDisabled",
+        "DestinationQuota",
+        "CredentialsNotStored"
+      ],
+      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/appfabric.go",
+        "internal/aws/catalog/appfabric_test.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/appfabric.json",
+        "internal/server/apidocs/catalog/appfabric.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/appfabric.json",
+        "test/e2e/appfabric_destinations.py",
+        "tools/console/src/appfabric-destinations.jsx",
+        "tools/console/src/appfabric-destinations.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/appfabric-destinations.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteBundleWithChildren",
+          "edits": [
+            {
+              "old": "/\\ \\A a \\in Ids : auth[a]=\"none\"\n                /\\ bundle'=FALSE",
+              "new": "/\\ bundle'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ParentsExist"
+        },
+        {
+          "id": "DeleteIngestionWithDestinations",
+          "edits": [
+            {
+              "old": "ing[t]#\"none\" /\\ dest[t]=0 /\\ ing'=",
+              "new": "ing[t]#\"none\" /\\ ing'=",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DestinationsHaveIngestion"
+        },
+        {
+          "id": "DeleteAuthorizationWithIngestion",
+          "edits": [
+            {
+              "old": "DeleteAuth(a) == /\\ auth[a]#\"none\" /\\ ing[auth[a]]=\"none\"",
+              "new": "DeleteAuth(a) == /\\ auth[a]#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAuthorizationDelete"
+        },
+        {
+          "id": "MoveTenantAwayFromIngestion",
+          "edits": [
+            {
+              "old": "/\\ auth[a]#\"none\" /\\ (t=auth[a] \\/ ing[auth[a]]=\"none\")",
+              "new": "/\\ auth[a]#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAuthorizationDelete"
+        },
+        {
+          "id": "ConnectWithoutApplication",
+          "edits": [
+            {
+              "old": "status'=[status EXCEPT ![a]=\"PendingConnect\"]",
+              "new": "status'=[status EXCEPT ![a]=\"Connected\"]",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "AuthorizationNeverConnected"
+        },
+        {
+          "id": "EnableOnCreate",
+          "edits": [
+            {
+              "old": "ing'=[ing EXCEPT ![t]=\"disabled\"]",
+              "new": "ing'=[ing EXCEPT ![t]=\"enabled\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IngestionStaysDisabled"
+        },
+        {
+          "id": "ExceedDestinationQuota",
+          "edits": [
+            {
+              "old": "dest[t]<Cap",
+              "new": "dest[t]<Cap+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DestinationQuota"
+        },
+        {
+          "id": "StoreCredential",
+          "edits": [
+            {
+              "old": "Persist == FALSE",
+              "new": "Persist == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialsNotStored"
+        },
+        {
+          "id": "UnderflowDestinationCount",
+          "edits": [
+            {
+              "old": "/\\ dest[t]>0 /\\ dest'=",
+              "new": "/\\ dest'=",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

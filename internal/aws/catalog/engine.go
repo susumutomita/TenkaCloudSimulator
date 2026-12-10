@@ -424,7 +424,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s has an unknown kind", spec.Model, op.Name)
 		}
 		input := model.Shapes[official.Input]
-		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent}, op.LookupAlt...) {
+		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
 			if member != "" && (input == nil || input.Members[member].Shape == "") {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
@@ -462,11 +462,17 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" {
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member", spec.Model, op.Name)
 		}
+		if op.Ancestor != "" {
+			res := spec.resource(op.Resource)
+			if res == nil || res.Parent == "" || spec.resource(res.Parent) == nil || spec.resource(res.Parent).Parent == "" {
+				return nil, fmt.Errorf("catalog %s operation %s names an ancestor member without a grandparent resource", spec.Model, op.Name)
+			}
+		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
-			if (op.Kind != Read && op.Kind != Put) || res == nil || op.Parent == "" ||
+			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != List) || res == nil || op.Parent == "" ||
 				res.Parent == "" || spec.resource(res.Parent) == nil {
-				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for Read or Put authorization", spec.Model, op.Name)
+				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for parent-ARN authorization", spec.Model, op.Name)
 			}
 		}
 		b.ops[op.Name] = op

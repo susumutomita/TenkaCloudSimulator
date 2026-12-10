@@ -9327,3 +9327,46 @@ REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'tools/console/bundle-inputs.json',
     'test/e2e/catalog_fixtures/entityresolution.json',
 }
+BASE_MODELS.add('AppFabricResources')
+BASE_INVARIANTS['AppFabricResources'] = {
+    'TypeOK',
+    'ParentsExist',
+    'DestinationsHaveIngestion',
+    'NoDanglingAuthorizationDelete',
+    'AuthorizationNeverConnected',
+    'IngestionStaysDisabled',
+    'DestinationQuota',
+    'CredentialsNotStored',
+}
+REQUIRED_MUTANTS['AppFabricResources'] = {
+    'DeleteBundleWithChildren',
+    'DeleteIngestionWithDestinations',
+    'DeleteAuthorizationWithIngestion',
+    'MoveTenantAwayFromIngestion',
+    'ConnectWithoutApplication',
+    'EnableOnCreate',
+    'ExceedDestinationQuota',
+    'StoreCredential',
+    'UnderflowDestinationCount',
+}
+REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
+    'internal/aws/catalog/appfabric.go',
+    'internal/aws/catalog/appfabric_test.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/appfabric.json',
+    'internal/server/apidocs/catalog/appfabric.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/appfabric.json',
+    'test/e2e/appfabric_destinations.py',
+    'tools/console/src/appfabric-destinations.jsx',
+    'tools/console/src/appfabric-destinations.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/appfabric-destinations.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
