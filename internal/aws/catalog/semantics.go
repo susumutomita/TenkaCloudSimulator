@@ -34,10 +34,13 @@ type request struct {
 	op               *Op
 	official         *Operation
 	region           string
-	principal        string
-	input            map[string]any
-	ctx              context.Context
-	w                http.ResponseWriter
+	// callerRegion is the Region the request was sent to, kept for a global
+	// service whose region is the partition scope.
+	callerRegion string
+	principal    string
+	input        map[string]any
+	ctx          context.Context
+	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
 	header http.Header

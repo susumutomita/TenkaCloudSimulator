@@ -55866,6 +55866,167 @@
           "expect_invariant": "TypeOK"
         }
       ]
+    },
+    {
+      "id": "UserNotificationsDelivery",
+      "model": "formal/UserNotificationsDelivery.tla",
+      "config": "formal/UserNotificationsDelivery.cfg",
+      "bounds": "One notification configuration that may start live with a stored aggregation preference from an earlier release, two sources (the emitted CodeCommit one and another), two Regions, at most one event rule, a clock of three ticks with a one-tick retention, authorized or refused writes, CodeCommit changes and Regional reads.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "MatchOnly",
+        "RegionalRead",
+        "RetainedRead",
+        "CompleteRead",
+        "Cascade",
+        "RuleQuota"
+      ],
+      "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/notifications.go",
+        "internal/aws/catalog/notifications_events.go",
+        "internal/aws/catalog/notifications_test.go",
+        "internal/aws/catalog/codecommit_content.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/notifications.json",
+        "test/e2e/catalog_fixtures/notifications.json",
+        "test/e2e/notifications_codecommit.py",
+        "tools/console/src/user-notifications.jsx",
+        "tools/console/src/user-notifications.mjs",
+        "tools/console/test/user-notifications.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CommitRefusedWrite",
+          "edits": [
+            {
+              "old": "IF permitted THEN change",
+              "new": "IF TRUE THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "NotifyAggregatingConfiguration",
+          "edits": [
+            {
+              "old": "agg[c] = \"NONE\" /\\ \\E x \\in rules",
+              "new": "TRUE /\\ \\E x \\in rules",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MatchOnly"
+        },
+        {
+          "id": "MatchAnySource",
+          "edits": [
+            {
+              "old": "x = <<c,\"code\",r>>}",
+              "new": "x[1] = c /\\ x[3] = r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MatchOnly"
+        },
+        {
+          "id": "StoreInEveryRegion",
+          "edits": [
+            {
+              "old": "{<<c, r, now>> : c \\in Matching(r)}",
+              "new": "{<<c, q, now>> : c \\in Matching(r), q \\in Regions}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MatchOnly"
+        },
+        {
+          "id": "ReadEveryRegion",
+          "edits": [
+            {
+              "old": "shown' = {e \\in events : e[2] = r /\\ now - e[3] < Retention}",
+              "new": "shown' = {e \\in events : now - e[3] < Retention}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionalRead"
+        },
+        {
+          "id": "ReadExpiredNotifications",
+          "edits": [
+            {
+              "old": "shown' = {e \\in events : e[2] = r /\\ now - e[3] < Retention}",
+              "new": "shown' = {e \\in events : e[2] = r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetainedRead"
+        },
+        {
+          "id": "HideRetainedNotifications",
+          "edits": [
+            {
+              "old": "shown' = {e \\in events : e[2] = r /\\ now - e[3] < Retention}",
+              "new": "shown' = {e \\in events : e[2] = r /\\ now - e[3] < Retention - 1}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteRead"
+        },
+        {
+          "id": "KeepRulesOfDeletedConfiguration",
+          "edits": [
+            {
+              "old": "rules' = {x \\in rules : x[1] # c}",
+              "new": "rules' = rules",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cascade"
+        },
+        {
+          "id": "KeepNotificationsOfDeletedConfiguration",
+          "edits": [
+            {
+              "old": "events' = {e \\in events : e[1] # c}",
+              "new": "events' = events",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Cascade"
+        },
+        {
+          "id": "SkipRuleQuota",
+          "edits": [
+            {
+              "old": "p /\\ Cardinality(RulesOf(c)) < MaxRules",
+              "new": "p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RuleQuota"
+        },
+        {
+          "id": "AdvancePastHorizon",
+          "edits": [
+            {
+              "old": "Tick == now < Horizon",
+              "new": "Tick == now <= Horizon",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }
