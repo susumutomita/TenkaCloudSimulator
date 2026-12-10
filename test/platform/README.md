@@ -58,11 +58,12 @@ real Cloudscape login, Services/region navigation, SSM Overview value read and
 practice portal submission, checks 100/95, no external requests, mobile width and
 stack cleanup. Flags/tokens are never printed.
 
-## CloudFormation and SDK coverage in pull requests
+## CloudFormation and SDK coverage
 
 After `make build`, run `python test/platform/sdk-lifecycle.py -v` with
 `scripts/requirements-test.txt` installed. Each case uses a fresh authenticated
-local simulator.
+local simulator. Hosted CI runs it in the `platform-audit` job of a full run
+(a release tag or a manual run), not on pull requests.
 
 - Descriptions of 1,025 and 1,105 UTF-8 bytes must fail with a validation error
   and leave no stack, parameter, REST API or Lambda function.

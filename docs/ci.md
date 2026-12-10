@@ -1,8 +1,11 @@
 # CI for the standalone Go simulator
 
-The required `ci` job verifies the actual Go module, embedded console/API reference,
-and SQLite runtime. Node/npm, Python/Chromium/SDK and Java are development tools;
-the resulting statically linked executable does not require them at runtime.
+The required `ci` job of a full run verifies the actual Go module, embedded
+console/API reference, and SQLite runtime. The quick run of a pull request or a
+main push checks only the embedded console/API reference, the script gates and
+the Go format, vet and module integrity; both runs are described below.
+Node/npm, Python/Chromium/SDK and Java are development tools; the resulting
+statically linked executable does not require them at runtime.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
@@ -26,7 +29,9 @@ A quick run runs no Go test, no browser, no SDK script and no coverage check.
 Those belong to the change: run `make before-commit` on the exact head, as
 AGENTS.md requires, and record the result in the pull request. It runs the race
 tests and checks the 90% statement floor. The source-line floor, the browser jobs
-and the foreign-target compile checks run only in a full run.
+and the foreign-target compile checks run only in a full run. Where another
+document says that CI or main CI runs a Go test, a catalog fixture, a browser
+check or an SDK script, it means a full run.
 
 A full run is a release tag or a manual run (`workflow_dispatch`). The release
 workflow calls this workflow, so a release still requires one. In `checks`, a

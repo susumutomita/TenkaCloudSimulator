@@ -201,18 +201,43 @@ class WorkflowTests(unittest.TestCase):
                 continue
             lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
             for command in ('go test', 'go build', 'go run', 'make test', 'make build', 'make before-commit',
-                            'factory_acceptance', 'govulncheck', 'cross-check'):
+                            'make e2e', 'factory_acceptance', 'govulncheck', 'cross-check'):
                 self.assertNotIn(command, '\n'.join(lines), command)
         # The quick step lists the commands of make test-scripts itself, so that it
         # can leave the Go acceptance run out; it must not drift from the Makefile.
         makefile = (ROOT / 'Makefile').read_text()
-        recipe = [line[1:].replace('$(PYTHON)', 'python3')
-                  for line in makefile.split('\ntest-scripts:\n', 1)[1].split('\n\n', 1)[0].splitlines()]
+        recipe = []
+        for line in makefile.split('\ntest-scripts:\n', 1)[1].splitlines():
+            if line.startswith('\t'):
+                recipe.append(line[1:].replace('$(PYTHON)', 'python3'))
+            elif line.strip():  # A blank line does not end a recipe; the next rule does.
+                break
         self.assertEqual(recipe.count(acceptance), 1)
         quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
         quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
         self.assertEqual([line[10:] for line in quick.splitlines()],
                          ['make verify-assets'] + [line for line in recipe if line != acceptance])
+
+    def test_quick_jobs_and_the_gate_cannot_pass_by_being_switched_off(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertNotIn('continue-on-error', workflow)
+        static = workflow.split('\n  go-static:\n', 1)[1].split('\n  go-test:\n', 1)[0]
+        self.assertTrue(static.endswith('      - name: Check Go format, vet and module integrity\n'
+                                        '        run: |\n'
+                                        '          make format-check vet\n'
+                                        '          go mod verify'), static)
+        self.assertNotIn('if:', static)
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            self.assertIn('          %s: ${{ needs.%s.result }}\n' % (job.upper().replace('-', '_'), job), final)
+        # The gate step always runs; every later step of the job belongs to a full run.
+        full = "        if: env.FULL_RUN == 'true'"
+        self.assertEqual([line for line in final.splitlines() if 'if:' in line],
+                         ['    if: always()'] + [full] * 5 + ["        if: always() && env.FULL_RUN == 'true'"])
+        gate = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertNotIn('if:', gate)
+        self.assertEqual(final.split('\n    steps:\n', 1)[1].split('\n', 1)[0],
+                         '      - name: Require every gate job of this run to succeed')
 
     def test_gate_requires_the_quick_jobs_and_skipped_heavy_jobs_outside_full_runs(self):
         skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
