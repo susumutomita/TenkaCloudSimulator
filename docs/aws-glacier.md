@@ -11,7 +11,7 @@ The local account `000000000000` stores vault archives and retrieval jobs in the
 
 ## Upload and delete an archive
 
-`UploadArchive` requires `x-amz-sha256-tree-hash` and compares it with the SHA-256 tree hash of the body: the digests of 1 MiB chunks are hashed in adjacent pairs up to one root. `x-amz-content-sha256` is compared with the body when the request carries it. A request without it is accepted, because the simulator does not verify request signatures. `x-amz-archive-description` holds at most 1,024 printable ASCII characters (0x20 to 0x7E). A successful upload returns 201 with `x-amz-archive-id`, `x-amz-sha256-tree-hash` and `Location: /000000000000/vaults/<vault>/archives/<archive ID>`. Two uploads of the same bytes are two archives. [Computing checksums](https://docs.aws.amazon.com/amazonglacier/latest/dev/checksum-calculations.html)
+`UploadArchive` requires `x-amz-sha256-tree-hash` and compares it with the SHA-256 tree hash of the body: the digests of 1 MiB chunks are hashed in adjacent pairs up to one root. `x-amz-content-sha256` is compared with the body when the request carries it. A request without it is accepted, because the simulator does not verify request signatures. A literal `UNSIGNED-PAYLOAD` value is refused with `InvalidParameterValueException`, because it is not the hash of the body. `x-amz-archive-description` holds at most 1,024 printable ASCII characters (0x20 to 0x7E). A successful upload returns 201 with `x-amz-archive-id`, `x-amz-sha256-tree-hash` and `Location: /000000000000/vaults/<vault>/archives/<archive ID>`. Two uploads of the same bytes are two archives. [Computing checksums](https://docs.aws.amazon.com/amazonglacier/latest/dev/checksum-calculations.html)
 
 A wrong or missing tree hash, a wrong content hash, an empty body, a body over the archive limit, an invalid description and a missing vault each store nothing.
 
@@ -23,6 +23,8 @@ These are simulator limits, not AWS quotas. A request beyond one of them is refu
 | Archives per vault | 100 |
 | Jobs per vault, counting jobs whose output is still held | 50 |
 | Archives plus held job output per Region | 32 MiB |
+
+An `UploadArchive` body of up to 4 MiB is read into memory before the request is authorized, and concurrent uploads are not capped, so memory use grows with the number of in-flight uploads.
 
 `DeleteArchive` removes the bytes at once. The vault keeps reporting the archive in `NumberOfArchives` until the next inventory, as described below.
 

@@ -540,6 +540,7 @@ func TestGlacierInitiateJobRefusesParametersItWouldNotActOn(t *testing.T) {
 	c := glacierEast(t)
 	c.vault("v")
 	archive := c.archive("v", []byte("archive"))
+	large := c.archive("v", glacierData(2*glacierMiB-1))
 	retrieve := func(extra map[string]any) map[string]any {
 		out := map[string]any{"Type": "archive-retrieval", "ArchiveId": archive}
 		for k, v := range extra {
@@ -573,6 +574,7 @@ func TestGlacierInitiateJobRefusesParametersItWouldNotActOn(t *testing.T) {
 		{"retrieval with OutputLocation", retrieve(map[string]any{"OutputLocation": map[string]any{"S3": map[string]any{"BucketName": "b"}}}), 400, "InvalidParameterValueException"},
 		{"retrieval with SelectParameters", retrieve(map[string]any{"SelectParameters": map[string]any{"Expression": "select 1"}}), 400, "InvalidParameterValueException"},
 		{"retrieval with InventoryRetrievalParameters", retrieve(map[string]any{"InventoryRetrievalParameters": map[string]any{"Limit": "1"}}), 400, "InvalidParameterValueException"},
+		{"retrieval range one byte past an unaligned archive end", map[string]any{"Type": "archive-retrieval", "ArchiveId": large, "RetrievalByteRange": fmt.Sprintf("0-%d", 2*glacierMiB-1)}, 400, "InvalidParameterValueException"},
 		{"retrieval with a description of 1025 characters", retrieve(map[string]any{"Description": strings.Repeat("d", 1025)}), 400, "InvalidParameterValueException"},
 		{"retrieval with a control character in the description", retrieve(map[string]any{"Description": "a\nb"}), 400, "InvalidParameterValueException"},
 		{"inventory with ArchiveId", inventory(map[string]any{"ArchiveId": archive}), 400, "InvalidParameterValueException"},
@@ -1084,4 +1086,16 @@ func TestGlacierOperationsOutsideTheWorkflowStayUnimplemented(t *testing.T) {
 	if len(c.binding("glacier").model.Routes) != 33 || len(c.binding("glacier").ops) != 12 {
 		t.Fatalf("glacier binds %d of %d official operations", len(c.binding("glacier").ops), len(c.binding("glacier").model.Routes))
 	}
+}
+
+func TestGlacierDeleteArchiveOfAnArchiveThatWasNeverStoredLeavesTheInventoryCurrent(t *testing.T) {
+	c := glacierEast(t)
+	c.vault("v")
+	c.job("v", map[string]any{"Type": "inventory-retrieval"})
+	c.pass(time.Minute)
+	expect(t, c.send("DELETE", "/-/vaults/v/archives/"+strings.Repeat("a", 138), nil), 204, "")
+	if c.count("SELECT count(*) FROM aws_glacier_vault_writes") != 0 {
+		t.Fatal("deleting an archive that was never stored marked the vault as written")
+	}
+	expect(t, c.send("DELETE", "/-/vaults/v", nil), 204, "")
 }
