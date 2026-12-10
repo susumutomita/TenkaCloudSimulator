@@ -51673,7 +51673,7 @@
       "id": "EntityResolutionMatching",
       "model": "formal/EntityResolutionMatching.tla",
       "config": "formal/EntityResolutionMatching.cfg",
-      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, four record identifiers, two matching keys with two values or none, a three-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, three email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
       "properties": [
         "TypeOK",
         "SameKeySameGroup",
@@ -51686,7 +51686,7 @@
         "DeleteClears",
         "PeerFrame"
       ],
-      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow and Region isolation. It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
+      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
         "internal/aws/catalog/entityresolution_test.go",
@@ -51814,6 +51814,17 @@
             }
           ],
           "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "EarliestMatchedWins",
+          "edits": [
+            {
+              "old": "newg == IF M = {} THEN i ELSE Earliest(G)",
+              "new": "newg == IF M = {} THEN i ELSE grp[CHOOSE s \\in M : \\A t \\in M : born[s] <= born[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupIsEarliest"
         }
       ]
     }

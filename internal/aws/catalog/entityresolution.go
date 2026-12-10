@@ -43,11 +43,18 @@ CREATE INDEX IF NOT EXISTS aws_er_by_match ON aws_er_records(workflow, match_id)
 const erMaxRecords = 1000
 
 var (
-	erRoleARN  = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/?[a-zA-Z_0-9+=,.@\-_/]+$`)
 	erGlueARN  = regexp.MustCompile(`^arn:(aws|aws-us-gov|aws-cn):glue:[a-z]{2}-[a-z]{1,10}-[0-9]:[0-9]{12}:table/[a-zA-Z_0-9-]{1,255}/[a-zA-Z_0-9-]{1,255}$`)
 	erSpaces   = regexp.MustCompile(`\s+`)
 	erNotDigit = regexp.MustCompile(`[^0-9]`)
 )
+
+// erQuotaName is the quota name of the endpoints and quotas page.
+func erQuotaName(kind string) string {
+	if kind == "schemaMapping" {
+		return "Schema mappings"
+	}
+	return "Matching workflows"
+}
 
 func erRefuse(format string, args ...any) error {
 	return Failure("ValidationException", fmt.Sprintf(format, args...))
@@ -131,10 +138,6 @@ func erWorkflowCheck(input map[string]any) error {
 			return erRefuse("The input source %q appears more than once.", arn)
 		}
 		seen[arn] = true
-	}
-	role := erText(input["roleArn"])
-	if len(role) < 32 || len(role) > 512 || !erRoleARN.MatchString(role) {
-		return erRefuse("roleArn must be an IAM role ARN.")
 	}
 	return nil
 }
@@ -338,6 +341,10 @@ func erWorkflowProjection(document map[string]any) {
 // derived from the live workflow rows, so it cannot drift from them.
 func (q *request) erHasWorkflows(r row) bool {
 	n, err := erWorkflowsUsing(mskReader{q.ctx, q.e.store.db}, r.Region, r.Name)
+	if err != nil && q.erFailure == nil {
+		// The projection cannot return an error; execute reports it as the answer.
+		q.erFailure = err
+	}
 	return err == nil && n > 0
 }
 
@@ -475,18 +482,19 @@ func erGenerateMatchID(q *request) (map[string]any, error) {
 		if len(matched) == 0 {
 			fresh.matchID = erMatchID(arn, sourceARN, uniqueID)
 		} else {
-			// The group whose founder was submitted first survives a merge.
-			first := -1
-			for i := range matched {
-				if first < 0 || stored[i].seq < stored[first].seq {
-					first = i
-				}
-			}
-			fresh.matchID = stored[first].matchID
+			// The group holding the earliest submitted record of all merged groups
+			// survives; that record is the founder of its group.
 			merged := map[string]bool{}
 			for i := range matched {
 				merged[stored[i].matchID] = true
 			}
+			first := -1
+			for i := range stored {
+				if merged[stored[i].matchID] && (first < 0 || stored[i].seq < stored[first].seq) {
+					first = i
+				}
+			}
+			fresh.matchID = stored[first].matchID
 			for id := range merged {
 				if id == fresh.matchID {
 					continue

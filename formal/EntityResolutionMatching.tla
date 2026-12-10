@@ -2,9 +2,9 @@
 EXTENDS Naturals, FiniteSets
 VARIABLES schema, wf, stored, attr, grp, born, clock, peer, op, ok, prior
 vars == <<schema,wf,stored,attr,grp,born,clock,peer,op,ok,prior>>
-Ids == 1..4
-Cap == 3
-Vals == 0..2
+Ids == 1..5
+Cap == 4
+Vals == 0..3
 Blank == [e |-> 0, p |-> 0]
 Zero == [i \in Ids |-> 0]
 Snap == [stored |-> stored, attr |-> attr, grp |-> grp]
@@ -42,7 +42,7 @@ Submit(i,e,p,allowed) ==
              ELSE /\ op'="refused" /\ ok'=FALSE /\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>
 
 Next == CreateSchema \/ CreateWorkflow \/ DeleteWorkflow \/ DeleteSchema
-        \/ (\E i \in Ids, e,p \in Vals, a \in BOOLEAN : Submit(i,e,p,a)) \/ UNCHANGED vars
+        \/ (\E i \in Ids, e \in Vals, p \in 0..2, a \in BOOLEAN : (i \in stored \/ i = clock + 1) /\ Submit(i,e,p,a)) \/ UNCHANGED vars
 
 TypeOK == /\ schema \in BOOLEAN /\ wf \in BOOLEAN /\ stored \subseteq Ids /\ clock \in 0..Cardinality(Ids)
           /\ op \in {"none","createSchema","createWorkflow","deleteWorkflow","deleteSchema","submit","resubmit","refused"}

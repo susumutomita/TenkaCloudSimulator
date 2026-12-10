@@ -8787,6 +8787,7 @@ BASE_INVARIANTS['EntityResolutionMatching'] = {
     'PeerFrame',
 }
 REQUIRED_MUTANTS['EntityResolutionMatching'] = {
+    'EarliestMatchedWins',
     'IgnoreSharedPhone',
     'LeaveGroupsUnmerged',
     'JoinWithoutSharedKey',

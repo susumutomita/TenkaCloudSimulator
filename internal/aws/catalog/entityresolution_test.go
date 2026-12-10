@@ -248,7 +248,6 @@ func TestEntityResolutionRefusesWhatItCannotRunWithoutChangingState(t *testing.T
 		"duplicatesrc": mutate(func(in map[string]any) {
 			in["inputSourceConfig"] = append(in["inputSourceConfig"].([]any), in["inputSourceConfig"].([]any)[0])
 		}),
-		"badrole":       mutate(func(in map[string]any) { in["roleArn"] = "not-a-role-arn-but-long-enough-to-pass-length" }),
 		"noschema":      mutate(func(in map[string]any) { in["inputSourceConfig"].([]any)[0].(map[string]any)["schemaName"] = "absent" }),
 		"unknownmember": mutate(func(in map[string]any) { in["clientToken"] = "x" }),
 		"grouped": mutate(func(in map[string]any) {
@@ -506,7 +505,7 @@ func TestEntityResolutionLimitsAndPagination(t *testing.T) {
 	}
 	over := h.rest("POST", "/matchingworkflows", erWorkflowInput("w10", erTableA))
 	expect(t, over, 402, "ExceedsLimitException")
-	if over.body["quotaName"] != "matchingWorkflow" || over.body["quotaValue"] == nil {
+	if over.body["quotaName"] != "Matching workflows" || over.body["quotaValue"] == nil {
 		t.Fatalf("quota members: %v", over.body)
 	}
 	// Another Region has its own quota.
@@ -728,5 +727,55 @@ func TestEntityResolutionHelpersHandleEdgeValues(t *testing.T) {
 	}
 	if _, ok := erKeyValue(erSource{fields: map[string]erField{"a": {name: "a", matchKey: "k"}}}, map[string]string{"a": ""}, "k"); ok {
 		t.Fatal("an empty value never matches")
+	}
+}
+
+// A record that bridges two groups gives the merged group the match ID of the
+// group holding the earliest submitted record of all of them, not of the group
+// whose matched record came first.
+func TestEntityResolutionBridgeKeepsTheEarliestFounder(t *testing.T) {
+	h := newER(t)
+	expect(t, h.workflow("people"), 200, "")
+	first, _, _ := erMatched(t, h.match("people", erTableA, "r1", map[string]any{"email": "a@example.com", "phone": "1"}))
+	second, _, _ := erMatched(t, h.match("people", erTableA, "r2", map[string]any{"email": "b@example.com", "phone": "2"}))
+	joined, _, _ := erMatched(t, h.match("people", erTableA, "r3", map[string]any{"email": "c@example.com", "phone": "1"}))
+	if joined != first || second == first {
+		t.Fatalf("setup: %s %s %s", first, second, joined)
+	}
+	// The latest record of the second group must not decide the merge either.
+	if again, _, _ := erMatched(t, h.match("people", erTableA, "r4", map[string]any{"email": "d@example.com", "phone": "2"})); again != second {
+		t.Fatalf("second group: %s", again)
+	}
+	bridged, rule, ids := erMatched(t, h.match("people", erTableA, "r5", map[string]any{"email": "c@example.com", "phone": "2"}))
+	if bridged != first || rule != "by-email" || !reflect.DeepEqual(ids, []string{"r1", "r2", "r3", "r4", "r5"}) {
+		t.Fatalf("bridge: %s (first founder %s, second %s) %q %v", bridged, first, second, rule, ids)
+	}
+	if n := h.count("aws_er_records"); n != 5 {
+		t.Fatalf("records: %d", n)
+	}
+}
+
+func TestEntityResolutionRoleArnIsNotRestrictedBeyondTheModel(t *testing.T) {
+	h := newER(t)
+	expect(t, h.schema("customers"), 200, "")
+	in := erWorkflowInput("china", erTableA)
+	in["roleArn"] = "arn:aws-cn:iam::123456789012:role/er"
+	expect(t, h.rest("POST", "/matchingworkflows", in), 200, "")
+	if got := h.rest("GET", "/matchingworkflows/china", nil); got.body["roleArn"] != in["roleArn"] {
+		t.Fatalf("role: %v", got.body)
+	}
+}
+
+func TestEntityResolutionReportsDamagedWorkflowRowsInsteadOfHidingThem(t *testing.T) {
+	h := newER(t)
+	expect(t, h.workflow("people"), 200, "")
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document='not json' WHERE kind='matchingWorkflow'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.rest("GET", "/schemas/customers", nil), 500, "")
+	expect(t, h.rest("GET", "/schemas", nil), 500, "")
+	var doc string
+	if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE kind='matchingWorkflow'").Scan(&doc); err != nil || doc != "not json" {
+		t.Fatalf("damaged row changed: %q %v", doc, err)
 	}
 }

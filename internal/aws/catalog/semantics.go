@@ -19,6 +19,9 @@ import (
 )
 
 type request struct {
+	// erFailure is a storage error met while deriving an Entity Resolution member.
+	erFailure        error
+	erGuarded        bool
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
@@ -40,6 +43,14 @@ type request struct {
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == erModel && !q.erGuarded {
+		q.erGuarded = true
+		out, err := q.execute()
+		if err == nil && q.erFailure != nil {
+			return nil, q.erFailure
+		}
+		return out, err
+	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
 			if dry {
@@ -1173,7 +1184,7 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		}
 		if r.Service == erModel {
 			f.code = "ExceedsLimitException"
-			f.fields = map[string]any{"quotaName": res.Kind, "quotaValue": int64(limit)}
+			f.fields = map[string]any{"quotaName": erQuotaName(res.Kind), "quotaValue": int64(limit)}
 		}
 		return f
 	}
