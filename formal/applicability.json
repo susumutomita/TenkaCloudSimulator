@@ -682,27 +682,6 @@
       ]
     },
     {
-      "path": "test/e2e/pcs_queue_associations.py",
-      "sha256": null,
-      "disposition": "modeled",
-      "reason": "PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle.",
-      "models": [
-        {
-          "id": "PCSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "OneCreating",
-            "ChildNeedsCluster",
-            "CapRespected",
-            "AdmittedIntoActive",
-            "UpdatedSettled",
-            "RefusedFrame"
-          ],
-          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
-        }
-      ]
-    },
-    {
       "path": "tools/console/bundle-digests.json",
       "sha256": "37a6cc468a6f980b6981f905f8d2a89d1de942ac591c61fef7c6538c6021b4df",
       "disposition": "modeled",
