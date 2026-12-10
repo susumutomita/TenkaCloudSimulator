@@ -4492,6 +4492,13 @@
       ]
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "575ae271ff0054d4fcc106945564735e5748c59d66f88b24c1f5b351a21e3cb0",
+      "disposition": "presentation",
+      "reason": "Adds the reviewed Amazon Lightsail product mapping (Compute, catalog panel) to the console navigation ledger.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "525bde2aac17bef692a563e1c119c5159807bbb8af3f0fc0406002a347b89a9a",
       "disposition": "modeled",
