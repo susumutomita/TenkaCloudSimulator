@@ -435,8 +435,8 @@ func (q *request) authorize(resource string) error {
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
 }
 
-// authorizeTarget separates an identity policy's resource from the
-// private catalog row key only when the reviewed operation requires it.
+// authorizeChain authorizes the Ancestor row, the parent and then the target,
+// in that order, so a deny on any of them wins.
 func (q *request) authorizeChain(resource string, parent *row) error {
 	seen := map[string]bool{}
 	for _, arn := range []string{q.ancestorARN(), parentARN(parent), resource} {
@@ -465,6 +465,8 @@ func parentARN(parent *row) string {
 	return parent.ARN
 }
 
+// authorizeTarget separates an identity policy's resource from the
+// private catalog row key only when the reviewed operation requires it.
 func (q *request) authorizeTarget(resource string, parent *row) error {
 	if handled, err := q.authorizePCS(resource, parent); handled {
 		return err
@@ -568,7 +570,9 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 				return nil, err
 			}
 		}
-		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
+		// A missing parent under a resolved ancestor is authorized with the real
+		// ancestor in its ARN, never a wildcard that a policy cannot match.
+		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, q.ancestorRow)); err != nil {
 			return nil, err
 		}
 		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))

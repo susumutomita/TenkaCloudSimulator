@@ -50898,7 +50898,7 @@
       "id": "AppFabricResources",
       "model": "formal/AppFabricResources.tla",
       "config": "formal/AppFabricResources.cfg",
-      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, and create, update and delete of each resource.",
+      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, and update of an authorization's tenant.",
       "properties": [
         "TypeOK",
         "ParentsExist",

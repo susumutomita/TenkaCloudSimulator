@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -591,6 +592,20 @@ func TestAppFabricDamagedRowsAreReported(t *testing.T) {
 	}
 }
 
+// afRestart serves the same database with another authorizer, so a test can
+// state an allow list or a prefix deny the way an IAM policy would.
+func afRestart(h *harness, decide func(action, resource string) string) *harness {
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		return decide(action, resource), nil
+	}
+	engine, err := New(h.db, cfg, []*Service{appFabric})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return &harness{t: h.t, engine: engine, db: h.db, policy: h.policy, now: h.now}
+}
+
 func TestAppFabricDenyOnAnAncestorStopsItsChildren(t *testing.T) {
 	h := newHarness(t, appFabric)
 	bundle := afBundle(h)
@@ -603,75 +618,139 @@ func TestAppFabricDenyOnAnAncestorStopsItsChildren(t *testing.T) {
 	created := afRest(h, "POST", destPath, afDestinationInput("bucket"))
 	expect(t, created, 201, "")
 	destID := afID(str(afMap(created.body["ingestionDestination"])["arn"]))
-	calls := func() map[string]func() reply {
-		return map[string]func() reply{
-			"GetAppAuthorization":       func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/appauthorizations/"+authID, nil) },
-			"GetIngestion":              func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+ingestionID, nil) },
-			"ListIngestions":            func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions", nil) },
-			"GetIngestionDestination":   func() reply { return afRest(h, "GET", destPath+"/"+destID, nil) },
-			"ListIngestionDestinations": func() reply { return afRest(h, "GET", destPath, nil) },
-			"CreateIngestionDestination": func() reply {
-				return afRest(h, "POST", destPath, afDestinationInput("other-bucket"))
-			},
-			"DeleteIngestionDestination": func() reply { return afRest(h, "DELETE", destPath+"/"+destID, nil) },
-		}
+	destConfig := map[string]any{"destinationConfiguration": afDestinationInput("bucket")["destinationConfiguration"]}
+	type operation struct {
+		action string
+		call   func() reply
+	}
+	operations := []operation{
+		{"GetAppAuthorization", func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/appauthorizations/"+authID, nil) }},
+		{"UpdateAppAuthorization", func() reply {
+			return afRest(h, "PATCH", "/appbundles/"+bundleID+"/appauthorizations/"+authID, map[string]any{"credential": afAPIKey})
+		}},
+		{"DeleteAppAuthorization", func() reply { return afRest(h, "DELETE", "/appbundles/"+bundleID+"/appauthorizations/"+authID, nil) }},
+		{"GetIngestion", func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+ingestionID, nil) }},
+		{"ListIngestions", func() reply { return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions", nil) }},
+		{"DeleteIngestion", func() reply { return afRest(h, "DELETE", "/appbundles/"+bundleID+"/ingestions/"+ingestionID, nil) }},
+		{"GetIngestionDestination", func() reply { return afRest(h, "GET", destPath+"/"+destID, nil) }},
+		{"ListIngestionDestinations", func() reply { return afRest(h, "GET", destPath, nil) }},
+		{"CreateIngestionDestination", func() reply { return afRest(h, "POST", destPath, afDestinationInput("other-bucket")) }},
+		{"UpdateIngestionDestination", func() reply { return afRest(h, "PATCH", destPath+"/"+destID, destConfig) }},
+		{"DeleteIngestionDestination", func() reply { return afRest(h, "DELETE", destPath+"/"+destID, nil) }},
 	}
 	before := afRows(t, h)
-	// A deny on the bundle reaches every child operation; a deny on the
-	// ingestion reaches the operations on its destinations only.
-	for resource, stopped := range map[string][]string{
-		bundle:       {"GetAppAuthorization", "GetIngestion", "ListIngestions", "GetIngestionDestination", "ListIngestionDestinations", "CreateIngestionDestination", "DeleteIngestionDestination"},
-		ingestionARN: {"GetIngestion", "GetIngestionDestination", "ListIngestionDestinations", "CreateIngestionDestination", "DeleteIngestionDestination"},
+	// A deny scoped to the bundle ARN reaches every operation below it; a deny
+	// scoped to the ingestion ARN reaches the operations that name the ingestion.
+	for _, scope := range []struct {
+		resource string
+		stopped  map[string]bool
+	}{
+		{bundle, map[string]bool{"GetAppAuthorization": true, "UpdateAppAuthorization": true, "DeleteAppAuthorization": true, "GetIngestion": true,
+			"ListIngestions": true, "DeleteIngestion": true, "GetIngestionDestination": true, "ListIngestionDestinations": true,
+			"CreateIngestionDestination": true, "UpdateIngestionDestination": true, "DeleteIngestionDestination": true}},
+		{ingestionARN, map[string]bool{"GetIngestion": true, "DeleteIngestion": true, "GetIngestionDestination": true, "ListIngestionDestinations": true,
+			"CreateIngestionDestination": true, "UpdateIngestionDestination": true, "DeleteIngestionDestination": true}},
 	} {
-		h.policy.deny = map[string]bool{}
-		for action := range calls() {
-			h.policy.deny["appfabric:"+action+" "+resource] = true
-		}
-		for _, name := range stopped {
-			if r := calls()[name](); r.status != 403 {
-				t.Fatalf("%s with a deny on %s: %d %s", name, resource, r.status, r.raw)
+		for _, op := range operations {
+			writes := !strings.HasPrefix(op.action, "Get") && !strings.HasPrefix(op.action, "List")
+			if writes && !scope.stopped[op.action] {
+				continue // a permitted write would change the fixture
+			}
+			h.policy.deny = map[string]bool{"appfabric:" + op.action + " " + scope.resource: true}
+			r := op.call()
+			if scope.stopped[op.action] && (r.status != 403 || r.code() != "AccessDeniedException") {
+				t.Fatalf("%s with a deny on %s: %d %s", op.action, scope.resource, r.status, r.raw)
+			}
+			if !scope.stopped[op.action] && r.status == 403 {
+				t.Fatalf("%s must not name %s: %d %s", op.action, scope.resource, r.status, r.raw)
+			}
+			if afRows(t, h) != before {
+				t.Fatalf("%s changed state", op.action)
 			}
 		}
 	}
-	if afRows(t, h) != before {
-		t.Fatal("a denied call changed state")
-	}
-	// The ingestion deny leaves the operations that never name it.
-	if r := calls()["GetAppAuthorization"](); r.status != 200 {
-		t.Fatalf("authorization read: %d %s", r.status, r.raw)
-	}
 	h.policy.deny = map[string]bool{}
 
-	// A missing parent answers 403 to a caller who may not perform the
-	// operation, and 404 otherwise, so absence is not disclosed.
+	// A missing parent is authorized before it is reported, with the real ancestor
+	// in its ARN: a deny scoped to the bundle or to the missing ARN answers 403.
 	missing := "33333333-3333-4333-8333-333333333333"
+	missingBundle := "arn:aws:appfabric:us-east-1:" + afAccount + ":appbundle/" + missing
+	missingIngestion := bundle + "/ingestion/" + missing
+	for _, op := range []struct {
+		action, path string
+		body         any
+	}{
+		{"GetIngestionDestination", "/appbundles/" + missing + "/ingestions/" + ingestionID + "/ingestiondestinations/" + destID, nil},
+		{"ListIngestionDestinations", "/appbundles/" + missing + "/ingestions/" + ingestionID + "/ingestiondestinations", nil},
+	} {
+		h.policy.deny = map[string]bool{"appfabric:" + op.action + " " + missingBundle: true}
+		if r := afRest(h, "GET", op.path, nil); r.status != 403 {
+			t.Fatalf("%s on a missing bundle with a scoped deny: %d %s", op.action, r.status, r.raw)
+		}
+		h.policy.deny = map[string]bool{}
+		if r := afRest(h, "GET", op.path, nil); r.status != 404 {
+			t.Fatalf("%s on a missing bundle: %d %s", op.action, r.status, r.raw)
+		}
+	}
+	for _, scoped := range []string{bundle, missingIngestion} {
+		h.policy.deny = map[string]bool{"appfabric:ListIngestionDestinations " + scoped: true}
+		if r := afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+missing+"/ingestiondestinations", nil); r.status != 403 {
+			t.Fatalf("a missing ingestion with a deny on %s: %d %s", scoped, r.status, r.raw)
+		}
+	}
+	h.policy.deny = map[string]bool{}
+	expect(t, afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+missing+"/ingestiondestinations", nil), 404, "ResourceNotFoundException")
+
+	// An action-wide deny reaches a missing parent as well.
 	for action, call := range map[string]func() reply{
 		"GetIngestionDestination": func() reply {
 			return afRest(h, "GET", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations/"+destID, nil)
-		},
-		"ListIngestionDestinations": func() reply {
-			return afRest(h, "GET", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations", nil)
 		},
 		"CreateIngestionDestination": func() reply {
 			return afRest(h, "POST", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations", afDestinationInput("bucket"))
 		},
 		"UpdateIngestionDestination": func() reply {
-			return afRest(h, "PATCH", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations/"+destID,
-				map[string]any{"destinationConfiguration": afDestinationInput("bucket")["destinationConfiguration"]})
+			return afRest(h, "PATCH", "/appbundles/"+missing+"/ingestions/"+ingestionID+"/ingestiondestinations/"+destID, destConfig)
 		},
 	} {
-		h.policy.deny["appfabric:"+action] = true
+		h.policy.deny = map[string]bool{"appfabric:" + action: true}
 		if r := call(); r.status != 403 {
 			t.Fatalf("%s on a missing bundle by a denied caller: %d %s", action, r.status, r.raw)
 		}
-		delete(h.policy.deny, "appfabric:"+action)
-		if r := call(); r.status != 404 && r.status != 400 {
-			t.Fatalf("%s on a missing bundle: %d %s", action, r.status, r.raw)
-		}
 	}
-	// A missing ingestion in an existing bundle is checked the same way.
-	h.policy.deny["appfabric:ListIngestionDestinations"] = true
-	expect(t, afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+missing+"/ingestiondestinations", nil), 403, "AccessDeniedException")
+	h.policy.deny = map[string]bool{}
+}
+
+// A policy states ARN patterns. A missing ingestion must be matched by the same
+// patterns as an existing one, so a policy cannot tell them apart.
+func TestAppFabricMissingIngestionIsAuthorizedLikeAnExistingOne(t *testing.T) {
+	h := newHarness(t, appFabric)
+	bundle := afBundle(h)
+	bundleID := afID(bundle)
+	ingestion := afIngestion(h, bundleID, "SLACK", "T1")
+	ingestionID := afID(str(ingestion["arn"]))
+	missing := "33333333-3333-4333-8333-333333333333"
+	list := func(h *harness, ingestion string) reply {
+		return afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+ingestion+"/ingestiondestinations", nil)
+	}
+	// Allowed by exactly the bundle and what is below it: not found, not denied.
+	allowed := afRestart(h, func(_, resource string) string {
+		if resource == bundle || strings.HasPrefix(resource, bundle+"/") {
+			return "allowed"
+		}
+		return "implicitDeny"
+	})
+	expect(t, list(allowed, ingestionID), 200, "")
+	expect(t, list(allowed, missing), 404, "ResourceNotFoundException")
+	// Denied for everything below the bundle's ingestions: both answer 403.
+	denied := afRestart(h, func(_, resource string) string {
+		if strings.HasPrefix(resource, bundle+"/ingestion/") {
+			return "explicitDeny"
+		}
+		return "allowed"
+	})
+	expect(t, list(denied, ingestionID), 403, "AccessDeniedException")
+	expect(t, list(denied, missing), 403, "AccessDeniedException")
 }
 
 func TestAppFabricTenantCannotMoveAwayFromAnIngestion(t *testing.T) {
