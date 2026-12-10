@@ -40,20 +40,56 @@
     {
       "path": "formal/ResourceExplorerSearch.cfg",
       "sha256": "0e7325df70f689b515d4538825d1d8e86ba90fd9cd3f20e42e99d84e7bae6a7f",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Finite-model configuration for Resource Explorer search.",
+      "models": [
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        }
+      ]
     },
     {
       "path": "formal/ResourceExplorerSearch.tla",
       "sha256": "4051335280adf07ad5362bd51c96cd69a18726fe0180f1d122b1338210c87b97",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "TLA+ model of request-time search scope, filter, authorization and refusal rules.",
+      "models": [
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        }
+      ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "7a37101c47a8f00bab313f402f43fb0f31d9a40b16ec641be8ad15b545238fea",
+      "sha256": "ed7dede281c3e7fde92faea6661e00071ace4d8976205d51d6f6489b9f111d7b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ResourceExplorerSearch model with its properties, mutants, source scope and limits.",
       "models": []
@@ -691,9 +727,27 @@
     {
       "path": "internal/aws/catalog/resource_explorer_test.go",
       "sha256": "17292ddff3cbc427bdb4915ac600a25247f901cb6cffe9271baf20d8bca8316f",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Behaviour tests for search scope, filters, authorization, refusals, pagination, restart and storage faults.",
+      "models": [
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        }
+      ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
@@ -1665,7 +1719,7 @@
       "path": "internal/aws/catalog/services_ops_test.go",
       "sha256": "786fe63f6fee5c2d5333977e06617f030e8dff505e88deb4fc9a2951ddd39069",
       "disposition": "modeled",
-      "reason": "Shared file in the declared model scope.",
+      "reason": "Search now refuses an unsupported query instead of answering 501.",
       "models": [
         {
           "id": "WellArchitectedMilestones",
@@ -2822,7 +2876,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "00d23d1ebfb7b3c4aee455bf9eb72784336b29ce2b40243ecd27fcf77781d898",
+      "sha256": "02aaab8358e1e6e45baf64820d1db7dac5bba81c3a2cf558d155ed61c0a3d11f",
       "disposition": "formal-infrastructure",
       "reason": "Requires the ResourceExplorerSearch model, its invariants, mutants and source scope in the gate.",
       "models": []
@@ -2837,16 +2891,52 @@
     {
       "path": "test/e2e/catalog_fixtures/resource-explorer-2.json",
       "sha256": "c9332ec46d95751334a6cd6192aee33c73f521a9b27c2a2d5276e4b4f4824fdf",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Catalog fixture lifecycle for the newly served operations.",
+      "models": [
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        }
+      ]
     },
     {
       "path": "test/e2e/resource_explorer_search.py",
       "sha256": "aa0651ba7bd93210ed6d72e87ac4a27fb2aec08e5c29b6e7db04e8ef0e5ee07b",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "SDK search across two Regions, aggregator scope, default view and restart.",
+      "models": [
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        }
+      ]
     },
     {
       "path": "tools/console/bundle-digests.json",
