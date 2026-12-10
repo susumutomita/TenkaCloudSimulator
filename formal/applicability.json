@@ -544,16 +544,44 @@
     {
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "753d04fc04094856a3fda586830da49d7a3a86587e3ab1ef738a41f6b9af6be4",
-      "disposition": "presentation",
-      "reason": "Regenerated API reference for the bound PCS operations including UpdateCluster.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: Regenerated API reference for the bound PCS operations including UpdateCluster.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "internal/server/apidocs/catalog/pcs.json",
       "sha256": "96a1a0ab33b6c59fed3c8c292d68417b2007c82420e1f07f7becbdbaf0819fa4",
-      "disposition": "presentation",
-      "reason": "Regenerated API reference for the bound PCS operations including UpdateCluster.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: Regenerated API reference for the bound PCS operations including UpdateCluster.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "internal/server/server.go",
@@ -579,9 +607,23 @@
     {
       "path": "internal/server/web/app.js",
       "sha256": "2e4936e5dda78f79db3adc610a5b0a0442368fa6551e336e6886ae5c0f015fe6",
-      "disposition": "presentation",
-      "reason": "Regenerated console bundle including the PCS cluster panel.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: Regenerated console bundle including the PCS cluster panel.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
@@ -663,44 +705,128 @@
     {
       "path": "tools/console/bundle-digests.json",
       "sha256": "37a6cc468a6f980b6981f905f8d2a89d1de942ac591c61fef7c6538c6021b4df",
-      "disposition": "presentation",
-      "reason": "Regenerated console bundle including the PCS cluster panel.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: Regenerated console bundle including the PCS cluster panel.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
       "sha256": "0c97129a67735b3d6581e9e45a8896529733c0a8dc568e7c45f1042eba97d538",
-      "disposition": "presentation",
-      "reason": "Regenerated console bundle including the PCS cluster panel.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: Regenerated console bundle including the PCS cluster panel.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "2d51bc106fc62d7027286d9705f5eccc34a955d85655a5ac6e6558aec43ade71",
-      "disposition": "presentation",
-      "reason": "PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "tools/console/src/pcs-cluster.jsx",
       "sha256": "30baff4f7197153e90dca1841f2d61b0e8ba73eb7cf17c52e12d062c4d0030ed",
-      "disposition": "presentation",
-      "reason": "PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "tools/console/src/pcs-cluster.mjs",
       "sha256": "f45c978b1f28781477db1a3f4fd204d42c519f137fd1062363f9430b53086150",
-      "disposition": "presentation",
-      "reason": "PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     },
     {
       "path": "tools/console/test/pcs-cluster.test.mjs",
       "sha256": "deef01d1468c361f627e1c6d3eaf83517deabeb8e82326f7f22df8cea31fb312",
-      "disposition": "presentation",
-      "reason": "PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Presentation or generated artifact of the PCS lifecycle, listed in the PCSClusterLifecycle source scope: PCS cluster console panel with its unit test, registration, regenerated bundle and regenerated API reference.",
+      "models": [
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted, and that a refused request changes nothing. It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        }
+      ]
     }
   ]
 }
