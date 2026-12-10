@@ -24,9 +24,9 @@ Computed == IF ~gp THEN {}
                    [] OTHER -> mem \cap prot
 
 \* changedUnder records the subscription state under which the last accepted
-\* creation or change of a protection or a group was applied. Only a refused
-\* request keeps the state before it, which RefusedFrame compares; an accepted
-\* one records the state after it, as Tick and Vanish do.
+\* creation or change of a protection or a group was applied. prior keeps the
+\* snapshot before a refused request, which RefusedFrame compares; after an
+\* accepted request prior holds the snapshot after it, as Tick and Vanish do.
 Request(accepted,nsub,nauto,nprot,ngp,npat,nrtype,nmem,nDel,nAutoFrom,nChangedUnder) ==
   /\ native'=native /\ bad'=(bad \/ ((nprot \ prot) \ native # {}))
   /\ ok'=accepted
