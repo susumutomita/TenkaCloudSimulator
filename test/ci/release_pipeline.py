@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -196,22 +197,27 @@ class WorkflowTests(unittest.TestCase):
         acceptance = 'python3 scripts/factory_acceptance.py'
         for run in (acceptance, 'make build cross-check'):
             self.assertIn(full + '        run: ' + run + '\n', checks, run)
+        # A step of the job is either unconditional or a full-run step; none is switched off.
+        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 3)
+        self.assertNotIn('shell:', checks)
         for step in checks.split('\n      - ')[1:]:
             if full in step + '\n':
                 continue
             lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
             for command in ('go test', 'go build', 'go run', 'make test', 'make build', 'make before-commit',
-                            'make e2e', 'factory_acceptance', 'govulncheck', 'cross-check'):
-                self.assertNotIn(command, '\n'.join(lines), command)
+                            'make e2e', 'factory_acceptance', 'govulncheck', 'cross-check',
+                            'playwright', 'test/e2e/check.py'):
+                self.assertNotIn(command, '\n'.join(lines).lower(), command)
         # The quick step lists the commands of make test-scripts itself, so that it
         # can leave the Go acceptance run out; it must not drift from the Makefile.
         makefile = (ROOT / 'Makefile').read_text()
+        self.assertEqual(re.findall(r'^test-scripts[ \t]*:.*$', makefile, re.M), ['test-scripts:'])
         recipe = []
         for line in makefile.split('\ntest-scripts:\n', 1)[1].splitlines():
             if line.startswith('\t'):
                 recipe.append(line[1:].replace('$(PYTHON)', 'python3'))
-            elif line.strip():  # A blank line does not end a recipe; the next rule does.
-                break
+            elif line.strip() and not line.startswith('#'):
+                break  # Neither a blank line nor a comment ends a recipe; the next rule does.
         self.assertEqual(recipe.count(acceptance), 1)
         quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
         quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
@@ -221,12 +227,15 @@ class WorkflowTests(unittest.TestCase):
     def test_quick_jobs_and_the_gate_cannot_pass_by_being_switched_off(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         self.assertNotIn('continue-on-error', workflow)
+        self.assertNotIn('defaults:', workflow)
         static = workflow.split('\n  go-static:\n', 1)[1].split('\n  go-test:\n', 1)[0]
         self.assertTrue(static.endswith('      - name: Check Go format, vet and module integrity\n'
                                         '        run: |\n'
                                         '          make format-check vet\n'
                                         '          go mod verify'), static)
         self.assertNotIn('if:', static)
+        self.assertNotIn('shell:', static)
+        self.assertEqual(static.count('run:'), 1)
         final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
         for job in self.HEAVY_JOBS + self.QUICK_JOBS:
             self.assertIn('          %s: ${{ needs.%s.result }}\n' % (job.upper().replace('-', '_'), job), final)

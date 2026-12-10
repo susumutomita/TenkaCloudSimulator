@@ -74,4 +74,4 @@ local simulator. Hosted CI runs it in the `platform-audit` job of a full run
   and deleting the stack removes the application's resources.
 
 These cases exercise an ordinary application. Replaying and grading external
-security challenges are outside this pull-request check.
+security challenges are outside this check.

@@ -112,8 +112,9 @@ Refresh rejects active, ready, closed or blocked entries and stale fingerprints.
 It cannot clear a denial or reset a fixer's attempt budget. Close and refresh
 store before/after snapshots, actor, reason and timestamp in the local audit table.
 This is a cooperative local record, not tamper-resistant authorization.
-`make test` (and therefore `make before-commit`/CI) runs the lightweight controller
-tests before the existing Go gates.
+`make test` (and therefore `make before-commit`) runs the lightweight controller
+tests before the existing Go gates. Hosted CI runs them in the `checks` job of
+every run.
 
 No automatic expiry, reopening, publication, schedule or merge is installed.
 Only the integration owner reconciles terminal entries and remote status. Before
