@@ -685,7 +685,7 @@ func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 	expect(t, c.call("ListBuilds", map[string]any{"sortOrder": "DESCENDING", "nextToken": defaultTokens[0]}), 200, "")
 	expect(t, c.send("ap-northeast-1", "ListBuilds", map[string]any{"sortOrder": "ASCENDING", "nextToken": tokens[0]}), 400, "InvalidInputException")
 	expect(t, c.call("ListBuildsForProject", map[string]any{"projectName": "many", "nextToken": tokens[0]}), 400, "InvalidInputException")
-	for _, token := range []string{"x", tokens[0][:16], tokens[0] + "0", tokens[0][:16] + "zz", strings.ToUpper(tokens[0])} {
+	for _, token := range []string{"x", tokens[0][:16], tokens[0] + "0", tokens[0][:16] + "zz", strings.ToUpper(tokens[0]), tokens[0][:16] + strings.ToUpper(tokens[0][16:])} {
 		expect(t, c.call("ListBuilds", map[string]any{"sortOrder": "ASCENDING", "nextToken": token}), 400, "InvalidInputException")
 	}
 	// A page continues after a deleted cursor row.
@@ -732,7 +732,10 @@ func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 		drop = append(drop, id)
 	}
 	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": drop[:100]}), 200, "")
-	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": drop[100:]}), 200, "")
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": drop[100:103]}), 200, "")
+	// 101 builds are still more than 100.
+	expect(t, c.call("ListBuildsForProject", map[string]any{"projectName": "many", "sortOrder": "ASCENDING"}), 400, "InvalidInputException")
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": drop[103:]}), 200, "")
 	hundred, hundredTokens := collect("ListBuildsForProject", map[string]any{"projectName": "many", "sortOrder": "ASCENDING"})
 	if len(hundred) != 100 || len(hundredTokens) != 0 || fmt.Sprint(numbers(hundred[:2])) != "[1 2]" {
 		t.Fatalf("hundred builds %d %v", len(hundred), hundredTokens)
