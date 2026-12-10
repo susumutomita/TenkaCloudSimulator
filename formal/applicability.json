@@ -249,7 +249,7 @@
     },
     {
       "path": "internal/aws/catalog/pcs_lifecycle.go",
-      "sha256": "75e7626f870deb87e58c8eff0edebf48b8c0f772274002994b65e5f3abe47579",
+      "sha256": "ee6bedb547eb5b96384ec72c73c610031af00aaa6941e816efb80442812b2fae",
       "disposition": "modeled",
       "reason": "PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle.",
       "models": [

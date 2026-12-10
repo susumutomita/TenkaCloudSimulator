@@ -274,8 +274,8 @@ func (q *request) pcsNodeCapacity(db querier, cluster row, document map[string]a
 			total += n
 		}
 	}
-	if int(total) > limit.Nodes {
-		return &fault{kind: "limit", message: fmt.Sprintf("The compute node groups of a %s cluster can scale to at most %d instances in total; this request makes it %d.", cluster.Document["size"], limit.Nodes, int(total))}
+	if total > float64(limit.Nodes) {
+		return &fault{kind: "limit", message: fmt.Sprintf("The compute node groups of a %s cluster can scale to at most %d instances in total; this request makes it %.0f.", cluster.Document["size"], limit.Nodes, total)}
 	}
 	return nil
 }
