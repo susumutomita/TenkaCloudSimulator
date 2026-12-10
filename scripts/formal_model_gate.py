@@ -9674,3 +9674,35 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+BASE_MODELS.add('ComprehendMedicalJobs')
+BASE_INVARIANTS['ComprehendMedicalJobs'] = {
+    'TypeOK',
+    'OnlyFailedJobs',
+    'RefusedStartFrame',
+    'AuthorizedStart',
+    'OfferedRegionsOnly',
+    'TokenUnique',
+    'JobLimit',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
+    'StoreUnknownStatus',
+    'ReportCompletedJob',
+    'ReplaceJobOnTokenConflict',
+    'SkipPassRole',
+    'SkipStartAuthorization',
+    'IgnoreUnofferedRegion',
+    'IgnoreTokenReplay',
+    'SkipJobLimit',
+    'DescribeAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
+    'internal/aws/catalog/comprehendmedical.go',
+    'internal/aws/catalog/comprehendmedical_test.go',
+    'internal/aws/catalog/models/comprehendmedical.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/comprehendmedical.json',
+    'test/e2e/comprehendmedical_jobs.py',
+}

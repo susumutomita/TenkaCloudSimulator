@@ -329,6 +329,13 @@
   "title": "Amazon Comprehend"
  },
  {
+  "model": "comprehendmedical",
+  "official": 26,
+  "operations": 20,
+  "protocol": "json",
+  "title": "Amazon Comprehend Medical"
+ },
+ {
   "model": "config",
   "official": 97,
   "operations": 10,

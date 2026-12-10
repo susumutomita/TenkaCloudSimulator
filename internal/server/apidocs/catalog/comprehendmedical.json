@@ -1,0 +1,1028 @@
+{
+ "components": {
+  "schemas": {
+   "ComprehendMedicalAsyncJobFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "JobStatus": {
+      "enum": [
+       "SUBMITTED",
+       "IN_PROGRESS",
+       "COMPLETED",
+       "PARTIAL_SUCCESS",
+       "FAILED",
+       "STOP_REQUESTED",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "SubmitTimeAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SubmitTimeBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ComprehendMedicalAsyncJobProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ExpirationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "JobStatus": {
+      "enum": [
+       "SUBMITTED",
+       "IN_PROGRESS",
+       "COMPLETED",
+       "PARTIAL_SUCCESS",
+       "FAILED",
+       "STOP_REQUESTED",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "ManifestFilePath": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     },
+     "ModelVersion": {
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     },
+     "SubmitTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DescribeEntitiesDetectionV2JobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "DescribeEntitiesDetectionV2JobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobProperties": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeICD10CMInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "DescribeICD10CMInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobProperties": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+     }
+    },
+    "type": "object"
+   },
+   "DescribePHIDetectionJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "DescribePHIDetectionJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobProperties": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeRxNormInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "DescribeRxNormInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobProperties": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSNOMEDCTInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "DescribeSNOMEDCTInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobProperties": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+     }
+    },
+    "type": "object"
+   },
+   "InputDataConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "S3Bucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "S3Key": {
+      "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "required": [
+     "S3Bucket"
+    ],
+    "type": "object"
+   },
+   "ListEntitiesDetectionV2JobsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobFilter"
+     },
+     "MaxResults": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListEntitiesDetectionV2JobsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobPropertiesList": {
+      "items": {
+       "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListICD10CMInferenceJobsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobFilter"
+     },
+     "MaxResults": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListICD10CMInferenceJobsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobPropertiesList": {
+      "items": {
+       "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListPHIDetectionJobsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobFilter"
+     },
+     "MaxResults": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListPHIDetectionJobsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobPropertiesList": {
+      "items": {
+       "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRxNormInferenceJobsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobFilter"
+     },
+     "MaxResults": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRxNormInferenceJobsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobPropertiesList": {
+      "items": {
+       "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListSNOMEDCTInferenceJobsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filter": {
+      "$ref": "#/components/schemas/ComprehendMedicalAsyncJobFilter"
+     },
+     "MaxResults": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListSNOMEDCTInferenceJobsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ComprehendMedicalAsyncJobPropertiesList": {
+      "items": {
+       "$ref": "#/components/schemas/ComprehendMedicalAsyncJobProperties"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OutputDataConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "S3Bucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "S3Key": {
+      "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "required": [
+     "S3Bucket"
+    ],
+    "type": "object"
+   },
+   "StartEntitiesDetectionV2JobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     }
+    },
+    "required": [
+     "InputDataConfig",
+     "OutputDataConfig",
+     "DataAccessRoleArn",
+     "LanguageCode"
+    ],
+    "type": "object"
+   },
+   "StartEntitiesDetectionV2JobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartICD10CMInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     }
+    },
+    "required": [
+     "InputDataConfig",
+     "OutputDataConfig",
+     "DataAccessRoleArn",
+     "LanguageCode"
+    ],
+    "type": "object"
+   },
+   "StartICD10CMInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartPHIDetectionJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     }
+    },
+    "required": [
+     "InputDataConfig",
+     "OutputDataConfig",
+     "DataAccessRoleArn",
+     "LanguageCode"
+    ],
+    "type": "object"
+   },
+   "StartPHIDetectionJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartRxNormInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     }
+    },
+    "required": [
+     "InputDataConfig",
+     "OutputDataConfig",
+     "DataAccessRoleArn",
+     "LanguageCode"
+    ],
+    "type": "object"
+   },
+   "StartRxNormInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartSNOMEDCTInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataAccessRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "InputDataConfig": {
+      "$ref": "#/components/schemas/InputDataConfig"
+     },
+     "JobName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LanguageCode": {
+      "enum": [
+       "en"
+      ],
+      "type": "string"
+     },
+     "OutputDataConfig": {
+      "$ref": "#/components/schemas/OutputDataConfig"
+     }
+    },
+    "required": [
+     "InputDataConfig",
+     "OutputDataConfig",
+     "DataAccessRoleArn",
+     "LanguageCode"
+    ],
+    "type": "object"
+   },
+   "StartSNOMEDCTInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopEntitiesDetectionV2JobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "StopEntitiesDetectionV2JobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopICD10CMInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "StopICD10CMInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopPHIDetectionJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "StopPHIDetectionJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopRxNormInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "StopRxNormInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopSNOMEDCTInferenceJobRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "JobId"
+    ],
+    "type": "object"
+   },
+   "StopSNOMEDCTInferenceJobResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "JobId": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Comprehend Medical API (2018-10-30). Every other official operation returns HTTP 501 UnknownOperationException. The simulator has no clinical language model and fakes no extraction: DetectEntities, DetectEntitiesV2, DetectPHI, InferICD10CM, InferRxNorm and InferSNOMEDCT return UnknownOperationException with HTTP 501. No entity, PHI, ICD-10-CM, RxNorm or SNOMED CT concept is ever returned. The Start, Describe, List and Stop operations of the five asynchronous job types (EntitiesDetectionV2, PHIDetection, ICD10CMInference, RxNormInference and SNOMEDCTInference) are served. A started job is recorded in the request Region as FAILED, with EndTime equal to SubmitTime and a Message saying that no analysis engine exists: nothing is read from the input bucket, no role is assumed, nothing is written to the output bucket, and ManifestFilePath, ModelVersion and ExpirationTime are never reported. Whether the buckets exist, are in the Region or are reachable by DataAccessRoleArn is not checked, and KMSKey is stored and returned but never used. Stop operations answer InvalidRequestException for an existing job because no job is ever in progress (the Comprehend Medical API reference does not state the error for a job that is not in progress), and ResourceNotFoundException (HTTP 400, as the API reference lists) for an unknown JobId. A JobId is found only under its own job type and Region. Start operations are authorized as comprehendmedical:\u003cOperation\u003e on \"*\" and then iam:PassRole on DataAccessRoleArn, as the service authorization reference lists; the iam:PassedToService condition key is not evaluated. Describe, List and Stop are authorized on \"*\". AccessDeniedException is HTTP 403 as the Common Errors page lists. LanguageCode must be en. S3Bucket must match the model's character class (lowercase letters, digits, periods, hyphens and underscores, 3 to 63 characters) and an S3Key containing // is refused with InvalidRequestException, as the guidelines page forbids sequential slashes in asynchronous job paths (the error code AWS returns is unverified). A ClientRequestToken reused with the same parameters returns the first JobId for as long as that job is stored; with other parameters it returns InvalidRequestException (a simulator choice). List operations return at most MaxResults jobs, 100 by default as documented, in submission order, oldest first, or newest first under SubmitTimeAfter as documented. A Filter with more than one member is refused with ValidationException (\"You can only set one filter at a time\"); JobName matches exactly. The NextToken is bound to the operation, Region and filter, and a foreign token is refused with InvalidRequestException (a simulator choice). Each Region keeps at most 1000 jobs per job type (a simulator limit, refused with TooManyRequestsException) and jobs are never deleted, because the official retention behind ExpirationTime is not documented. The documented limit of 10 active jobs per operation cannot be reached because no job is active. Requests signed for a Region without an Amazon Comprehend Medical endpoint (the endpoints page lists us-east-1, us-east-2, us-west-2, ap-southeast-2, ca-central-1, eu-west-1, eu-west-2 and AWS GovCloud (US-West)) are refused with HTTP 400.",
+  "title": "Amazon Comprehend Medical (simulator catalog)",
+  "version": "2018-10-30"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "comprehendmedicalJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "ComprehendMedical_20181030.DescribeEntitiesDetectionV2Job",
+        "ComprehendMedical_20181030.DescribeICD10CMInferenceJob",
+        "ComprehendMedical_20181030.DescribePHIDetectionJob",
+        "ComprehendMedical_20181030.DescribeRxNormInferenceJob",
+        "ComprehendMedical_20181030.DescribeSNOMEDCTInferenceJob",
+        "ComprehendMedical_20181030.ListEntitiesDetectionV2Jobs",
+        "ComprehendMedical_20181030.ListICD10CMInferenceJobs",
+        "ComprehendMedical_20181030.ListPHIDetectionJobs",
+        "ComprehendMedical_20181030.ListRxNormInferenceJobs",
+        "ComprehendMedical_20181030.ListSNOMEDCTInferenceJobs",
+        "ComprehendMedical_20181030.StartEntitiesDetectionV2Job",
+        "ComprehendMedical_20181030.StartICD10CMInferenceJob",
+        "ComprehendMedical_20181030.StartPHIDetectionJob",
+        "ComprehendMedical_20181030.StartRxNormInferenceJob",
+        "ComprehendMedical_20181030.StartSNOMEDCTInferenceJob",
+        "ComprehendMedical_20181030.StopEntitiesDetectionV2Job",
+        "ComprehendMedical_20181030.StopICD10CMInferenceJob",
+        "ComprehendMedical_20181030.StopPHIDetectionJob",
+        "ComprehendMedical_20181030.StopRxNormInferenceJob",
+        "ComprehendMedical_20181030.StopSNOMEDCTInferenceJob"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "DescribeEntitiesDetectionV2Job": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.DescribeEntitiesDetectionV2Job",
+         "value": {}
+        },
+        "DescribeICD10CMInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.DescribeICD10CMInferenceJob",
+         "value": {}
+        },
+        "DescribePHIDetectionJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.DescribePHIDetectionJob",
+         "value": {}
+        },
+        "DescribeRxNormInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.DescribeRxNormInferenceJob",
+         "value": {}
+        },
+        "DescribeSNOMEDCTInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.DescribeSNOMEDCTInferenceJob",
+         "value": {}
+        },
+        "ListEntitiesDetectionV2Jobs": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.ListEntitiesDetectionV2Jobs",
+         "value": {}
+        },
+        "ListICD10CMInferenceJobs": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.ListICD10CMInferenceJobs",
+         "value": {}
+        },
+        "ListPHIDetectionJobs": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.ListPHIDetectionJobs",
+         "value": {}
+        },
+        "ListRxNormInferenceJobs": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.ListRxNormInferenceJobs",
+         "value": {}
+        },
+        "ListSNOMEDCTInferenceJobs": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.ListSNOMEDCTInferenceJobs",
+         "value": {}
+        },
+        "StartEntitiesDetectionV2Job": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StartEntitiesDetectionV2Job",
+         "value": {}
+        },
+        "StartICD10CMInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StartICD10CMInferenceJob",
+         "value": {}
+        },
+        "StartPHIDetectionJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StartPHIDetectionJob",
+         "value": {}
+        },
+        "StartRxNormInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StartRxNormInferenceJob",
+         "value": {}
+        },
+        "StartSNOMEDCTInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StartSNOMEDCTInferenceJob",
+         "value": {}
+        },
+        "StopEntitiesDetectionV2Job": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StopEntitiesDetectionV2Job",
+         "value": {}
+        },
+        "StopICD10CMInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StopICD10CMInferenceJob",
+         "value": {}
+        },
+        "StopPHIDetectionJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StopPHIDetectionJob",
+         "value": {}
+        },
+        "StopRxNormInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StopRxNormInferenceJob",
+         "value": {}
+        },
+        "StopSNOMEDCTInferenceJob": {
+         "summary": "X-Amz-Target: ComprehendMedical_20181030.StopSNOMEDCTInferenceJob",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon Comprehend Medical JSON 1.1 operations",
+    "tags": [
+     "Amazon Comprehend Medical"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Comprehend Medical API (2018-10-30). Every other official operation returns HTTP 501 UnknownOperationException. The simulator has no clinical language model and fakes no extraction: DetectEntities, DetectEntitiesV2, DetectPHI, InferICD10CM, InferRxNorm and InferSNOMEDCT return UnknownOperationException with HTTP 501. No entity, PHI, ICD-10-CM, RxNorm or SNOMED CT concept is ever returned. The Start, Describe, List and Stop operations of the five asynchronous job types (EntitiesDetectionV2, PHIDetection, ICD10CMInference, RxNormInference and SNOMEDCTInference) are served. A started job is recorded in the request Region as FAILED, with EndTime equal to SubmitTime and a Message saying that no analysis engine exists: nothing is read from the input bucket, no role is assumed, nothing is written to the output bucket, and ManifestFilePath, ModelVersion and ExpirationTime are never reported. Whether the buckets exist, are in the Region or are reachable by DataAccessRoleArn is not checked, and KMSKey is stored and returned but never used. Stop operations answer InvalidRequestException for an existing job because no job is ever in progress (the Comprehend Medical API reference does not state the error for a job that is not in progress), and ResourceNotFoundException (HTTP 400, as the API reference lists) for an unknown JobId. A JobId is found only under its own job type and Region. Start operations are authorized as comprehendmedical:\u003cOperation\u003e on \"*\" and then iam:PassRole on DataAccessRoleArn, as the service authorization reference lists; the iam:PassedToService condition key is not evaluated. Describe, List and Stop are authorized on \"*\". AccessDeniedException is HTTP 403 as the Common Errors page lists. LanguageCode must be en. S3Bucket must match the model's character class (lowercase letters, digits, periods, hyphens and underscores, 3 to 63 characters) and an S3Key containing // is refused with InvalidRequestException, as the guidelines page forbids sequential slashes in asynchronous job paths (the error code AWS returns is unverified). A ClientRequestToken reused with the same parameters returns the first JobId for as long as that job is stored; with other parameters it returns InvalidRequestException (a simulator choice). List operations return at most MaxResults jobs, 100 by default as documented, in submission order, oldest first, or newest first under SubmitTimeAfter as documented. A Filter with more than one member is refused with ValidationException (\"You can only set one filter at a time\"); JobName matches exactly. The NextToken is bound to the operation, Region and filter, and a foreign token is refused with InvalidRequestException (a simulator choice). Each Region keeps at most 1000 jobs per job type (a simulator limit, refused with TooManyRequestsException) and jobs are never deleted, because the official retention behind ExpirationTime is not documented. The documented limit of 10 active jobs per operation cannot be reached because no job is active. Requests signed for a Region without an Amazon Comprehend Medical endpoint (the endpoints page lists us-east-1, us-east-2, us-west-2, ap-southeast-2, ca-central-1, eu-west-1, eu-west-2 and AWS GovCloud (US-West)) are refused with HTTP 400.",
+   "name": "Amazon Comprehend Medical"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/comprehendmedical/2018-10-30/service-2.json",
+  "sha256": "5fd8bccad678e2770ded3a3905b973af934bfa5c079a1f5c7fbea37c44817623",
+  "license": "Apache-2.0"
+ }
+}
