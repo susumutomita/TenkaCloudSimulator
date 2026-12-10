@@ -434,6 +434,9 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
 		resource = "*"
 	}
+	if q.op.AuthorizeResource != nil {
+		resource = q.op.AuthorizeResource(q, resource)
+	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
 }
 
@@ -549,6 +552,8 @@ func (q *request) lookup() (row, *row, error) {
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
 		}
+	} else if res.IdentityOnly {
+		found, err = findIdentity(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	} else {
 		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	}

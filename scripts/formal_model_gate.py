@@ -9009,3 +9009,53 @@ REQUIRED_SOURCE_SCOPES['EventBridgeRouting'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# AWS Outposts sites, addresses and Outposts.
+BASE_MODELS.add('OutpostsSiteInventory')
+BASE_INVARIANTS['OutpostsSiteInventory'] = {
+    'TypeOK',
+    'OutpostNeedsSite',
+    'FailedWriteFrame',
+    'ReadMatchesStored',
+    'PagesCoverOnce',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
+    'DeleteSiteWithOutpost',
+    'CreateOutpostWithoutSite',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'ReportStaleCity',
+    'SkipOnNextPage',
+    'RepeatPage',
+    'WriteBothRegions',
+}
+REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
+    'internal/aws/catalog/outposts_sites.go',
+    'internal/aws/catalog/outposts_sites_test.go',
+    'internal/aws/catalog/services_compute3.go',
+    'internal/aws/catalog/services_compute3_test.go',
+    'internal/aws/catalog/review_test.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/store.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/outposts.json',
+    'test/e2e/catalog_fixtures/outposts.json',
+    'test/e2e/outposts_inventory.py',
+    'tools/console/src/outposts-sites.jsx',
+    'tools/console/src/outposts-sites.mjs',
+    'tools/console/test/outposts-sites.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/describe.go',
+    'internal/aws/catalog/query_test.go',
+    'internal/aws/catalog/securityir.go',
+    'tools/console/tests/outposts-list.test.mjs',
+    'tools/console/tests/fixtures/catalog-descriptors.json',
+}

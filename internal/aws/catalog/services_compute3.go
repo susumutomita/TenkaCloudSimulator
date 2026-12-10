@@ -300,51 +300,41 @@ var outposts = &Service{
 	Resources: []*Resource{
 		{Kind: "site", Shape: "Site", ID: "hex:17:os-",
 			ARN:       "arn:{partition}:outposts:{region}:{account}:site/{id}",
-			ARNMember: "SiteArn", NameMember: "Name", IDMember: "SiteId", Limit: 50,
-			Generate: map[string]any{"AccountId": "$account"}},
+			ARNMember: "SiteArn", NameMember: "Name", IDMember: "SiteId", Limit: 50, IdentityOnly: true,
+			TagOnCreate: "TagResource", Beside: []string{"OperatingAddress", "ShippingAddress"},
+			InitDocument: outpostsDeriveAddress,
+			Generate:     map[string]any{"AccountId": "$account"}},
 		{Kind: "outpost", Shape: "Outpost", ID: "hex:17:op-",
 			ARN:       "arn:{partition}:outposts:{region}:{account}:outpost/{id}",
-			ARNMember: "OutpostArn", NameMember: "Name", IDMember: "OutpostId", Limit: 50,
-			Generate: map[string]any{"OwnerId": "$account", "LifeCycleStatus": "REQUESTED"}},
+			ARNMember: "OutpostArn", NameMember: "Name", IDMember: "OutpostId", Limit: 50, IdentityOnly: true,
+			TagOnCreate: "TagResource", CheckCreate: outpostsResolveSite,
+			Generate: map[string]any{"OwnerId": "$account"}},
 	},
 	Ops: []Op{
-		{Name: "CreateSite", Kind: Create, Resource: "site", Check: outpostsSite},
+		{Name: "CreateSite", Kind: Create, Resource: "site", AuthorizeResource: outpostsAnySite},
 		{Name: "GetSite", Kind: Read, Resource: "site", Lookup: "SiteId"},
 		{Name: "UpdateSite", Kind: Update, Resource: "site", Lookup: "SiteId", Fields: []string{"Name", "Description", "Notes"}},
-		{Name: "DeleteSite", Kind: Delete, Resource: "site", Lookup: "SiteId"},
-		{Name: "CreateOutpost", Kind: Create, Resource: "outpost", Check: outpostsOutpost},
+		{Name: "DeleteSite", Kind: Delete, Resource: "site", Lookup: "SiteId", CheckDelete: outpostsCheckDeleteSite},
+		{Name: "ListSites", Kind: List, Resource: "site", Handle: outpostsList, Described: true},
+		{Name: "GetSiteAddress", Kind: Read, Resource: "site", Lookup: "SiteId", Handle: outpostsSiteAddress},
+		{Name: "UpdateSiteAddress", Kind: Update, Resource: "site", Lookup: "SiteId", Handle: outpostsSiteAddress},
+		{Name: "UpdateSiteRackPhysicalProperties", Kind: Update, Resource: "site", Lookup: "SiteId", Handle: outpostsRackProperties},
+		{Name: "CreateOutpost", Kind: Create, Resource: "outpost", AuthorizeResource: outpostsSiteARN},
 		{Name: "GetOutpost", Kind: Read, Resource: "outpost", Lookup: "OutpostId"},
 		{Name: "UpdateOutpost", Kind: Update, Resource: "outpost", Lookup: "OutpostId", Fields: []string{"Name", "Description", "SupportedHardwareType"}},
 		{Name: "DeleteOutpost", Kind: Delete, Resource: "outpost", Lookup: "OutpostId"},
+		{Name: "ListOutposts", Kind: List, Resource: "outpost", Handle: outpostsList, Described: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Sites and Outposts are stored records: no Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists, nothing is ordered or shipped, and an Outpost stays at LifeCycleStatus REQUESTED because no hardware is ever installed. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, capacity task, connection, billing information, instance type and decommission operations, UpdateSiteRackPhysicalProperties, GetSiteAddress and UpdateSiteAddress return UnknownOperationException with HTTP 501.",
-		"Site addresses are not stored: OperatingAddress and ShippingAddress are refused at creation (and so no OperatingAddress country, state or city is reported) because the site address operations are not implemented. RackPhysicalProperties are stored as given without checking that the combination is orderable.",
-		"An Outpost's SiteId is stored without being resolved: the site need not exist, an ARN is reduced to its site ID, SiteArn is not reported, and deleting a site does not check the Outposts that name it. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. LifeCycleStatus REQUESTED is inferred, not documented by the pinned model.",
-		"ListSites and ListOutposts are not implemented: their NextToken must match ^(\\d+)##(\\S+)$, which the catalog's page tokens do not, so sites and Outposts can be read only by identifier, and both operations return UnknownOperationException with HTTP 501. Site and Outpost names need not be unique, and each Region holds at most 50 sites and 50 Outposts (local limits). Tags apply to both kinds by ARN.",
+		"Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented.",
+		"A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded.",
+		"RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable.",
+		"CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name.",
+		"ListSites and ListOutposts return resources in creation order with NextToken in the official form (digits, then ##, then a digest bound to the operation, Region and filters). Each filter keeps the resources that equal any of its values and the filters combine with AND; matching is exact and case-sensitive. A page holds at most MaxResults and, without it, 100 resources (the simulator's choice; each Region holds at most 50 sites and 50 Outposts, local limits). Names need not be unique. Tags apply to both kinds by ARN. Authorization follows the service authorization reference: CreateSite and the list operations on \"*\", CreateOutpost on the site, the others on the resource.",
 	},
-}
-
-// outpostsSite refuses the address members whose operations are not bound.
-func outpostsSite(input map[string]any) error {
-	for _, member := range []string{"OperatingAddress", "ShippingAddress"} {
-		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not stored by the simulator, which does not implement the site address operations.")
-		}
-	}
-	return nil
-}
-
-// outpostsOutpost stores the site by its identifier whether the request named
-// it by identifier or by ARN.
-func outpostsOutpost(input map[string]any) error {
-	if site, ok := input["SiteId"].(string); ok {
-		input["SiteId"] = site[strings.LastIndex(site, "/")+1:]
-	}
-	return nil
 }
 
 // pcsNamePattern is the documented name rule of PCS resources. The official
