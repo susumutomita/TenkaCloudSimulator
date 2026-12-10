@@ -39156,7 +39156,7 @@
       "format": "esm"
     },
     "src/evs-environments.mjs": {
-      "bytes": 5379,
+      "bytes": 5758,
       "imports": [],
       "format": "esm"
     },
@@ -47012,7 +47012,7 @@
           "bytesInOutput": 344
         },
         "src/evs-environments.mjs": {
-          "bytesInOutput": 2508
+          "bytesInOutput": 2593
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -47291,7 +47291,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3703951
+      "bytes": 3704036
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

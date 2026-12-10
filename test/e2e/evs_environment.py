@@ -69,6 +69,12 @@ def main():
             refused(lambda: evs.list_environment_vlans(environmentId=env_id), 'ValidationException')
             refused(lambda: evs.create_environment_host(environmentId=env_id, host={'hostName': 'lab-esx5', 'keyName': 'ops-key', 'instanceType': 'i4i.metal'}), 'ValidationException')
             refused(lambda: evs.delete_environment_host(environmentId=env_id, hostName='lab-esx1'), 'UnknownOperationException', 501)
+            # An ARN of another Region does not reach this Region's environment,
+            # even with the same environment ID.
+            foreign = arn.replace(':us-east-1:', ':us-west-2:')
+            message = refused(lambda: evs.tag_resource(resourceArn=foreign, tags={'stolen': 'yes'}), 'ResourceNotFoundException')
+            assert foreign in message, message
+            assert evs.list_tags_for_resource(resourceArn=arn)['tags'] == {'team': 'vmware'}
 
             # A participant without evs actions learns nothing and changes nothing.
             team.control('PUT', '/_simulator/v1/iam/principals/evs-nobody/policy',

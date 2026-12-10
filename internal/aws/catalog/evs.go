@@ -55,7 +55,10 @@ const (
 )
 
 var (
-	evsEnvironmentID  = regexp.MustCompile(`^env-[a-zA-Z0-9]{10}$`)
+	evsEnvironmentID = regexp.MustCompile(`^env-[a-zA-Z0-9]{10}$`)
+	evsNameStart     = regexp.MustCompile(`^[a-zA-Z0-9]`)
+	// The nine required members of VcfHostnames, in model order.
+	evsAppliances     = []string{"vCenter", "nsx", "nsxManager1", "nsxManager2", "nsxManager3", "nsxEdge1", "nsxEdge2", "sddcManager", "cloudBuilder"}
 	evsEnvironmentARN = regexp.MustCompile(`^arn:aws:evs:([a-z]{2}-[a-z]+-[0-9]):([0-9]{12}):environment/([a-zA-Z0-9_-]+)$`)
 	// The ten initial VLAN members of InitialVlans, in model order.
 	evsVlanMembers = []string{"vmkManagement", "vmManagement", "vMotion", "vSan", "vTep", "edgeVTep", "nsxUplink", "hcx", "expansionVlan1", "expansionVlan2"}
@@ -74,12 +77,35 @@ type evsEnvironment struct {
 	CreatedMS, Modified int64
 }
 
+// evsValidation refuses input that breaks a documented rule; the model
+// requires a reason on ValidationException.
 func evsValidation(format string, args ...any) error {
-	return &fault{kind: "validation", code: "ValidationException", message: fmt.Sprintf(format, args...)}
+	return &fault{kind: "validation", code: "ValidationException", message: fmt.Sprintf(format, args...), fields: map[string]any{"reason": "fieldValidationFailed"}}
 }
 
-func evsNotFound(id string) error {
-	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: "Environment " + id + " was not found."}
+// evsStateRefusal refuses a well-formed request that the environment's state
+// or a quota does not allow.
+func evsStateRefusal(kind, format string, args ...any) error {
+	return &fault{kind: kind, code: "ValidationException", message: fmt.Sprintf(format, args...), fields: map[string]any{"reason": "other"}}
+}
+
+// evsNotFound carries the members the model requires on
+// ResourceNotFoundException. The resourceType value is the simulator's
+// choice; AWS does not document its values.
+func evsNotFound(resourceID, message string) error {
+	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: message, fields: map[string]any{"resourceId": resourceID, "resourceType": "environment"}}
+}
+
+// evsCheckTags refuses tag keys that begin with aws:, which AWS reserves for
+// its own use; the model's TagKey pattern does not exclude them.
+func evsCheckTags(input map[string]any) error {
+	tags, _ := input["tags"].(map[string]any)
+	for key := range tags {
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return evsValidation("Tag key %s uses the reserved aws: prefix.", key)
+		}
+	}
+	return nil
 }
 
 // evsCheckHost holds the documented rule of HostInfoForCreate that the shape
@@ -96,6 +122,25 @@ func evsCheckHost(host map[string]any) error {
 // evsCheckCreate validates the documented CreateEnvironment rules that the
 // official shapes cannot express. It reads no state.
 func evsCheckCreate(input map[string]any) error {
+	if err := evsCheckTags(input); err != nil {
+		return err
+	}
+	// The name must start with an alphanumeric character; the model pattern
+	// alone admits a leading hyphen or underscore.
+	if name, ok := input["environmentName"].(string); ok && !evsNameStart.MatchString(name) {
+		return evsValidation("environmentName %s must start with an alphanumeric character.", name)
+	}
+	// VcfHostnames: "Each hostname must be unique" (compared without case,
+	// as DNS names are).
+	appliances, _ := input["vcfHostnames"].(map[string]any)
+	used := map[string]string{}
+	for _, member := range evsAppliances {
+		name, _ := appliances[member].(string)
+		if other, ok := used[strings.ToLower(name)]; ok {
+			return evsValidation("vcfHostnames.%s %s repeats vcfHostnames.%s; each VCF hostname must be unique.", member, name, other)
+		}
+		used[strings.ToLower(name)] = member
+	}
 	hosts, _ := input["hosts"].([]any)
 	seen := map[string]bool{}
 	for _, item := range hosts {
@@ -171,7 +216,7 @@ func (q *request) evsLoad(db evsQuerier, id string) (evsEnvironment, error) {
 	err := db.QueryRowContext(q.ctx, "SELECT document,tags,created_ms,modified_ms FROM aws_evs_environments WHERE id=? AND region=?", id, q.region).
 		Scan(&document, &tags, &env.CreatedMS, &env.Modified)
 	if errors.Is(err, sql.ErrNoRows) {
-		return env, evsNotFound(id)
+		return env, evsNotFound(id, "Environment "+id+" was not found.")
 	}
 	if err != nil {
 		return env, err
@@ -250,12 +295,12 @@ func (q *request) evs() (map[string]any, error) {
 		if _, err := q.evsLoad(q.e.store.db, id); err != nil {
 			return nil, err
 		}
-		return nil, evsValidation("Environment %s is not deployed: CreateEnvironmentHost can only be used after the environment is deployed, and the simulator never deploys VMware Cloud Foundation.", id)
+		return nil, evsStateRefusal("validation", "Environment %s is not deployed: CreateEnvironmentHost can only be used after the environment is deployed, and the simulator never deploys VMware Cloud Foundation.", id)
 	default: // ListEnvironmentHosts, ListEnvironmentVlans
 		if _, err := q.evsLoad(q.e.store.db, id); err != nil {
 			return nil, err
 		}
-		return nil, evsValidation("Environment %s is still initializing (CREATING); its hosts and VLANs cannot be listed until it is deployed, which the simulator never does.", id)
+		return nil, evsStateRefusal("validation", "Environment %s is still initializing (CREATING); its hosts and VLANs cannot be listed until it is deployed, which the simulator never does.", id)
 	}
 }
 
@@ -301,7 +346,7 @@ func (q *request) evsCreate() (map[string]any, error) {
 			return err
 		}
 		if count >= evsMaxEnvironments {
-			return &fault{kind: "limit", code: "ValidationException", message: fmt.Sprintf("This account already has %d Amazon EVS environments in %s, the default quota (Environment count per AWS account).", evsMaxEnvironments, q.region)}
+			return evsStateRefusal("limit", "This account already has %d Amazon EVS environments in %s, the default quota (Environment count per AWS account).", evsMaxEnvironments, q.region)
 		}
 		if hasName {
 			var taken int
@@ -479,10 +524,11 @@ func (q *request) evsTags() (map[string]any, error) {
 		return nil, err
 	}
 	match := evsEnvironmentARN.FindStringSubmatch(arn)
-	// evsLoad reads only the request's Region, so an ARN of another Region
-	// is not found there.
-	if match == nil || match[2] != q.e.cfg.Account || !evsEnvironmentID.MatchString(match[3]) {
-		return nil, &fault{kind: "notfound", code: "ResourceNotFoundException", message: "Resource " + arn + " was not found."}
+	// An ARN of another Region or account never names an environment of
+	// this request, even when its ID matches one: the environment ID alone
+	// would otherwise reach this Region's row under another Region's ARN.
+	if match == nil || match[1] != q.region || match[2] != q.e.cfg.Account || !evsEnvironmentID.MatchString(match[3]) {
+		return nil, evsNotFound(arn, "Resource "+arn+" was not found.")
 	}
 	id := match[3]
 	if q.op.Name == "ListTagsForResource" {
@@ -533,15 +579,15 @@ var elasticVMware = &Service{
 		{Name: "CreateEnvironmentHost", Kind: Native, Handle: (*request).evs, Check: evsCheckCreateHost},
 		{Name: "ListEnvironmentHosts", Kind: Native, Handle: (*request).evs},
 		{Name: "ListEnvironmentVlans", Kind: Native, Handle: (*request).evs},
-		{Name: "TagResource", Kind: Native, Handle: (*request).evs},
+		{Name: "TagResource", Kind: Native, Handle: (*request).evs, Check: evsCheckTags},
 		{Name: "UntagResource", Kind: Native, Handle: (*request).evs},
 		{Name: "ListTagsForResource", Kind: Native, Handle: (*request).evs},
 	},
 	Bounds: []string{
 		"Environments are stored requests, not deployments: no DNS record is validated, no VLAN subnet, ESX host, Elastic IP association or Secrets Manager secret is created, and VMware Cloud Foundation is never deployed. Every environment therefore stays CREATING with a stateDetails that says so; environmentStatus, checks and credentials are never reported, because no check runs and no secret exists. The VPC, subnet, security groups, KMS key, key pairs, placement groups, Dedicated Hosts, route server peers and network ACL are checked for shape only, not against native EC2, KMS or VPC state, and the licence keys and Broadcom site ID are stored as given.",
-		"ListEnvironmentHosts and ListEnvironmentVlans answer ValidationException for an existing environment, the documented answer for a list operation on an environment that is still initializing, and CreateEnvironmentHost answers ValidationException because a host can only be added after the environment is deployed; a missing environment is ResourceNotFoundException for the two lists and ValidationException for CreateEnvironmentHost, which models no other error. DeleteEnvironmentHost, AssociateEipToVlan and DisassociateEipFromVlan return UnknownOperationException with HTTP 501: they act on hosts and VLANs that the simulator never provisions.",
-		"CreateEnvironment follows the pinned model (botocore 1.41.6): every member it marks required, vcfVersion VCF-5.2.1 only and instanceType i4i.metal only, exactly 4 hosts, 1 licence and 2 route server peers. The current API reference also lists VCF-5.2.2, SELF_DEPLOYED and further instance types and makes most members optional; the pinned model refuses them. Documented rules enforced: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; dedicatedHostId and placementGroupId are not used together (also on CreateEnvironmentHost); environmentName is unique in the Region; host names are unique within the request and across the Region's environments (compared without case, as DNS names); at most 3 environments per Region (the documented default quota, which the simulator does not raise), refused with ValidationException, the only error CreateEnvironment models. termsAccepted false is stored as sent and licence key reuse is not refused (AWS reports reuse through the KEY_REUSE check, which does not run here). Whether the VCF appliance hostnames must differ from each other is not documented and not checked.",
-		"DeleteEnvironment removes the environment at once and answers it with environmentState DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment (TooManyTagsException documents more than 200 as the limit), refused with ServiceQuotaExceededException, which the reference names instead of the deprecated TooManyTagsException; tag keys follow the model pattern. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN.",
+		"ListEnvironmentHosts and ListEnvironmentVlans answer ValidationException for an existing environment, the documented answer for a list operation on an environment that is still initializing, and CreateEnvironmentHost answers ValidationException because a host can only be added after the environment is deployed; a missing environment is ResourceNotFoundException for the two lists and ValidationException for CreateEnvironmentHost, which models no other error. DeleteEnvironmentHost, AssociateEipToVlan and DisassociateEipFromVlan return UnknownOperationException with HTTP 501: they act on hosts and VLANs that the simulator never provisions. The Common Errors page gives UnknownOperationException HTTP 404; the simulator answers 501 for these bound-but-unserved operations and 400 for operation names the pinned model lacks. ValidationException carries reason (fieldValidationFailed for input, other for state and quota refusals) and no fieldList; ResourceNotFoundException carries resourceId (the environment ID, or the ARN for tag operations) and resourceType environment, a value the simulator chose because AWS does not document it.",
+		"CreateEnvironment follows the pinned model (botocore 1.41.6): every member it marks required, vcfVersion VCF-5.2.1 only and instanceType i4i.metal only, exactly 4 hosts, 1 licence and 2 route server peers. The current API reference also lists VCF-5.2.2, SELF_DEPLOYED and further instance types and makes most members optional; the pinned model refuses them. Documented rules enforced: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; dedicatedHostId and placementGroupId are not used together (also on CreateEnvironmentHost); environmentName starts with an alphanumeric character and is unique in the Region; the nine VCF appliance hostnames are unique (compared without case, as DNS names); host names are unique within the request and across the Region's environments (compared without case, as DNS names); at most 3 environments per Region (the documented default quota, which the simulator does not raise), refused with ValidationException, the only error CreateEnvironment models. termsAccepted false is stored as sent and licence key reuse is not refused (AWS reports reuse through the KEY_REUSE check, which does not run here). Not verified and accepted: a host name equal to a VCF appliance hostname, an empty host name (the model pattern admits it), and a VLAN CIDR with host bits set (overlap is computed on the masked network).",
+		"DeleteEnvironment removes the environment at once and answers it with environmentState DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment (TooManyTagsException documents more than 200 as the limit), refused with ServiceQuotaExceededException, which the reference names instead of the deprecated TooManyTagsException; tag keys follow the model pattern, and keys beginning with aws:, which the AWS tagging guide reserves for AWS use, are refused with ValidationException (in any letter case, a simulator choice). Tag operations refuse an ARN of another Region or account with ResourceNotFoundException after authorizing it as given. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN.",
 		"ListEnvironments returns environments in creation order (the order is not documented), 100 per page when maxResults is omitted (a simulator choice), and filters by state; an empty state list filters nothing. A nextToken is bound to the operation, Region, caller and state filter and expires after 24 hours of the engine clock, as the model documents; an altered or expired token answers the documented HTTP 400 InvalidToken error, which the model defines no shape for.",
 	},
 }

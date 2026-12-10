@@ -129,6 +129,22 @@ test('the host list shows the documented refusal for an environment that is stil
   await assert.rejects(hostsAnswer(aborted.request, 'us-east-1', 'env-a', controller.signal), {name: 'AbortError'});
 });
 
+test('only the documented ValidationException is a notice; every other host-list failure is an error', async () => {
+  const denied = fake({ListEnvironmentHosts: () => ({status: 403, body: {__type: 'AccessDeniedException', message: 'IAM evaluation: explicit-deny'}})});
+  await assert.rejects(hostsAnswer(denied.request, 'us-east-1', 'env-a'), /AccessDeniedException: IAM evaluation/);
+  const missing = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ResourceNotFoundException', message: 'Environment env-a was not found.'}})});
+  await assert.rejects(hostsAnswer(missing.request, 'us-east-1', 'env-a'), /ResourceNotFoundException/);
+  const broken = fake({ListEnvironmentHosts: () => ({status: 500, text: '<html>'})});
+  await assert.rejects(hostsAnswer(broken.request, 'us-east-1', 'env-a'), /HTTP 500/);
+  const offline = async () => {throw new TypeError('Failed to fetch');};
+  await assert.rejects(hostsAnswer(offline, 'us-east-1', 'env-a'), /Failed to fetch/);
+  // The shared console request throws with code taken from X-Amzn-ErrorType.
+  const shared = async () => {throw Object.assign(new Error('400: Environment env-a is still initializing.'), {code: 'ValidationException'});};
+  assert.deepEqual(await hostsAnswer(shared, 'us-east-1', 'env-a'), {refused: '400: Environment env-a is still initializing.'});
+  const sharedDenied = async () => {throw Object.assign(new Error('403: denied'), {code: 'AccessDeniedException'});};
+  await assert.rejects(hostsAnswer(sharedDenied, 'us-east-1', 'env-a'), /403: denied/);
+});
+
 test('detail rows keep a fixed order, leave out absent members and render epoch seconds', () => {
   assert.equal(formatTime(1793966400.123), '2026-11-06T12:00:00.123Z');
   assert.equal(formatTime(undefined), '');

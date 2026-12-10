@@ -54622,7 +54622,7 @@
         "RegionIsolation",
         "NeverDeployed"
       ],
-      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. It abstracts the HTTP wire, the official shapes, pagination tokens, tags beyond the create decision, SQLite and the console, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
+      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/evs.go",
         "internal/aws/catalog/evs_test.go",

@@ -35,7 +35,11 @@ export async function evsCall(request, region, operation, input, signal) {
   const response = await request('/', {method: 'POST', signal, redirect: 'error', body: JSON.stringify(input ?? {}),
     headers: {'Content-Type': 'application/x-amz-json-1.0', 'X-Amz-Target': evsTarget + '.' + operation, 'X-Simulator-Service': 'evs', 'X-Simulator-Region': region}});
   const body = readBody(await response.text());
-  if (!response.ok || body.unreadable) throw Error(errorMessage(response.status, body));
+  if (!response.ok || body.unreadable) {
+    const failure = Error(errorMessage(response.status, body));
+    if (!body.unreadable && body.__type) failure.code = String(body.__type).split('#').pop();
+    throw failure;
+  }
   return body;
 }
 
@@ -95,13 +99,16 @@ export function detailLoader(request) {
 }
 
 // The documented ValidationException for a list on an environment that is
-// still initializing; the panel shows it instead of an empty host list.
+// still initializing; the panel shows it as a notice instead of an empty host
+// list. Any other failure (access denied, a missing environment, a server or
+// transport error) is thrown so the panel reports it as an error. The shared
+// console request sets code from X-Amzn-ErrorType; evsCall from the body.
 export async function hostsAnswer(request, region, id, signal) {
   try {
     const output = await evsCall(request, region, 'ListEnvironmentHosts', {environmentId: id}, signal);
     return {hosts: output.environmentHosts || []};
   } catch (error) {
-    if (error.name === 'AbortError') throw error;
-    return {refused: error.message};
+    if (error.code === 'ValidationException') return {refused: error.message};
+    throw error;
   }
 }

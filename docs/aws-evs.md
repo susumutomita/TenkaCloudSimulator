@@ -18,7 +18,7 @@ The JSON 1.0 service signs as `evs` with target prefix `AmazonElasticVMwareServi
 | CreateEnvironmentHost | Bound | `ValidationException`: a host can only be added after the environment is deployed. The model declares no `ResourceNotFoundException` for this operation, so a missing environment is also `ValidationException`. |
 | DeleteEnvironmentHost, AssociateEipToVlan, DisassociateEipFromVlan | HTTP 501 `UnknownOperationException` | They act on hosts and VLANs that are never provisioned. |
 
-Operations listed in the current service authorization reference but absent from the pinned model (for example GetVersions and the connector and entitlement operations) answer HTTP 400 `UnknownOperationException`, like every operation the model does not have.
+Operations listed in the current service authorization reference but absent from the pinned model (for example GetVersions and the connector and entitlement operations) answer HTTP 400 `UnknownOperationException`, like every operation the model does not have. The [Common Errors](https://docs.aws.amazon.com/evs/latest/APIReference/CommonErrors.html) page gives `UnknownOperationException` HTTP 404; the simulator keeps its catalog-wide 501 for bound-but-unserved operations and 400 for unknown names.
 
 ## IAM
 
@@ -33,7 +33,8 @@ IAM actions follow the [service authorization reference](https://servicereferenc
 | Each initial VLAN CIDR is an IPv4 block from /24 to /28, and the ten blocks do not overlap (compared as masked networks). | model documentation of `initialVlans` and `Cidr` |
 | `isHcxPublic` true requires `hcxNetworkAclId` and a /28 `hcx` block. `hcxNetworkAclId` without `isHcxPublic` is accepted. | [InitialVlans](https://docs.aws.amazon.com/evs/latest/APIReference/API_InitialVlans.html) |
 | `dedicatedHostId` and `placementGroupId` are not used together, on CreateEnvironment and CreateEnvironmentHost. | CreateEnvironment and CreateEnvironmentHost documentation |
-| environmentName is unique in the Region and account. | model documentation |
+| environmentName starts with an alphanumeric character and is unique in the Region and account. | model documentation of `environmentName` |
+| The nine VCF appliance hostnames are unique ("Each hostname must be unique"); the simulator compares them without case, as DNS names. | model documentation of `VcfHostnames`, [VcfHostnames](https://docs.aws.amazon.com/evs/latest/APIReference/API_VcfHostnames.html) |
 | Host DNS hostnames are unique across environments and within VCF: the simulator refuses a name repeated in one request or used by another environment of the Region, compared without case as DNS names are. | [HostInfoForCreate](https://docs.aws.amazon.com/evs/latest/APIReference/API_HostInfoForCreate.html) |
 | At most 3 environments per account and Region, the default "Environment count per AWS account" quota. The quota is adjustable in AWS; the simulator keeps the default. CreateEnvironment models only `ValidationException`, so that is the refusal. | [Amazon EVS endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/evs.html) |
 | At most 200 tags per environment, refused with `ServiceQuotaExceededException`: the TagResource reference marks `TooManyTagsException` ("more than 200 tags") deprecated in favour of `ServiceQuotaExceededException`. | [TagResource](https://docs.aws.amazon.com/evs/latest/APIReference/API_TagResource.html) |
@@ -41,18 +42,22 @@ IAM actions follow the [service authorization reference](https://servicereferenc
 | `maxResults` 1 to 100. A pagination token expires after 24 hours; an expired token is the HTTP 400 `InvalidToken` error. | model documentation of `nextToken` |
 | `clientToken` "is not used in Amazon EVS currently" and has no effect. | model documentation |
 | `ResourceNotFoundException`, `ValidationException` and `ServiceQuotaExceededException` are HTTP 400. | API reference "Errors" sections |
+| `ValidationException` requires `message` and `reason`; `ResourceNotFoundException` requires `message`, `resourceId` and `resourceType`. | pinned model |
+| Tag keys beginning with `aws:` are refused with `ValidationException`. The model pattern does not exclude them; the AWS tagging guide says tags that begin with `aws:` are reserved for AWS use and cannot be edited or deleted. The simulator also refuses other letter cases (`AWS:`), its own choice. | ["Best practices and strategies"](https://docs.aws.amazon.com/tag-editor/latest/userguide/best-practices-and-strats.html), section "Tag naming limits and requirements"; the EVS pages read here do not state it |
 
 ## What the simulator decides for itself
 
 - Environments stay `CREATING` whatever time passes and across restarts. `stateDetails` says that nothing is deployed. `environmentStatus`, `checks` and `credentials` are never reported: no check runs and no Secrets Manager secret is created.
 - DeleteEnvironment removes the row in the same request instead of passing through `DELETING`, and keeps nothing, so a later GetEnvironment is `ResourceNotFoundException` and a `DELETED` state filter matches nothing. Deletion frees the name and host names.
 - ListEnvironments returns environments in creation order, 100 per page when `maxResults` is omitted. An empty `state` list filters nothing. A token is bound to the operation, Region, caller and `state` filter; a token that is altered, belongs to another request or is older than 24 hours on the engine clock answers `InvalidToken`, which the model defines no shape for, so it carries only a message.
+- Error members: `reason` is `fieldValidationFailed` for refused input (including refusals of the shared input decoder) and `other` for state and quota refusals; `fieldList` is never sent. `resourceId` is the environment ID, or the ARN as given for the tag operations, and `resourceType` is `environment`; AWS does not document the values of `resourceType`.
+- Tag operations compare the Region and account of the ARN with the request. An ARN of another Region or account is authorized as given and then answers `ResourceNotFoundException`, even when its environment ID matches an environment of the request's Region.
 - Hosts and VLANs from the request are stored with the environment, but no operation returns them: AWS returns them only through the host and VLAN lists, which are refused while the environment initializes.
 
 ## Not verified or not checked
 
 - The current API reference has moved on from the pinned model: it lists `VCF-5.2.2` and `SELF_DEPLOYED`, the instance types `i7i.metal-24xl`, `i7i.metal-48xl`, `r7i.metal-24xl` and `r7i.metal-48xl`, and makes licenceInfo, hosts, vcfHostnames, siteId and connectivityInfo optional. The simulator follows the pinned model and refuses these.
-- termsAccepted `false` is stored as sent; whether AWS refuses it is not documented. Licence key reuse is not refused: AWS reports it through the `KEY_REUSE` check of a deployed environment. Whether the nine VCF appliance hostnames must differ from each other and from the host names is not documented and not checked.
+- termsAccepted `false` is stored as sent; whether AWS refuses it is not documented. Licence key reuse is not refused: AWS reports it through the `KEY_REUSE` check of a deployed environment. Whether a host name may equal a VCF appliance hostname is not documented and not checked. An empty host name (the model pattern `([a-zA-Z0-9\-]*)` admits it) and a VLAN CIDR with host bits set (for example `10.6.7.5/24`; overlap is computed on the masked network) are accepted; what AWS answers for them is unverified.
 - The VPC, subnet, security groups, KMS key, key pairs, placement groups, Dedicated Hosts, route server peers and network ACL are checked for shape only, not against the native EC2, KMS or VPC state. The rules that a VPC serves one deployed environment, that VLAN blocks must not overlap other subnets of the VPC, and that a public HCX block comes from an IPAM pool are therefore not checked.
 - The host quota (5 per environment, documented) is never reached, because no host can be added.
 - The AWS error messages are not documented; the simulator's messages are its own.

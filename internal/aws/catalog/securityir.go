@@ -158,7 +158,7 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 // fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != evsModel || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -166,6 +166,17 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 		if _, ok := shape.Members[name]; ok {
 			out[name] = value
 		}
+	}
+	if b.spec.Model == evsModel {
+		// The model requires reason on ValidationException. A refusal from the
+		// shared input decoder carries none and is a field validation failure.
+		if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
+			out["reason"] = "other"
+			if f.kind == "validation" && f.code == "" {
+				out["reason"] = "fieldValidationFailed"
+			}
+		}
+		return out
 	}
 	if b.spec.Model != "security-ir" {
 		return out

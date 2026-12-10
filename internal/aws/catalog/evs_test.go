@@ -665,3 +665,141 @@ func TestEVSACanceledRequestChangesNothing(t *testing.T) {
 		t.Fatalf("a canceled delete answered %d or changed state", w.Code)
 	}
 }
+
+// An ARN naming another Region is not this Region's environment, even with
+// the same environment ID, and IAM is evaluated on the ARN as given.
+func TestEVSTagOperationsRefuseAnARNOfAnotherRegion(t *testing.T) {
+	e := newEVSTest(t)
+	env := e.create(evsInput("lab", 1))
+	own := str(env["environmentArn"])
+	foreign := strings.Replace(own, ":us-east-1:", ":ap-northeast-1:", 1)
+	if foreign == own {
+		t.Fatal("test ARN did not change Region")
+	}
+	// The caller is denied on this Region's ARN and allowed on the other one.
+	for _, op := range []string{"TagResource", "UntagResource", "ListTagsForResource"} {
+		e.policy.deny["evs:"+op+" "+own] = true
+	}
+	before := e.dump()
+	cases := []struct {
+		op    string
+		input map[string]any
+	}{
+		{"TagResource", map[string]any{"resourceArn": foreign, "tags": map[string]any{"stolen": "yes"}}},
+		{"UntagResource", map[string]any{"resourceArn": foreign, "tagKeys": []any{"team"}}},
+		{"ListTagsForResource", map[string]any{"resourceArn": foreign}},
+	}
+	for _, c := range cases {
+		e.policy.calls = nil
+		r := e.call(c.op, c.input)
+		expect(t, r, 400, "ResourceNotFoundException")
+		if r.body["resourceId"] != foreign || r.body["resourceType"] != "environment" {
+			t.Fatalf("%s error members %s", c.op, r.raw)
+		}
+		if fmt.Sprint(e.policy.calls) != fmt.Sprint([]string{"simulator-admin evs:" + c.op + " " + foreign}) {
+			t.Fatalf("%s authorized %v", c.op, e.policy.calls)
+		}
+	}
+	if e.dump() != before {
+		t.Fatal("an ARN of another Region changed this Region's environment")
+	}
+	// The same ARN reaches the environment from its own Region's request only.
+	for _, op := range []string{"TagResource", "UntagResource", "ListTagsForResource"} {
+		delete(e.policy.deny, "evs:"+op+" "+own)
+	}
+	expect(t, e.call("TagResource", map[string]any{"resourceArn": own, "tags": map[string]any{"a": "b"}}), 200, "")
+}
+
+func TestEVSErrorsCarryTheMembersTheModelRequires(t *testing.T) {
+	e := newEVSTest(t)
+	id := str(e.create(evsInput("lab", 1))["environmentId"])
+	missing := "env-ZZZZZZZZZZ"
+	cases := []struct {
+		name, op string
+		input    map[string]any
+		code     string
+		members  map[string]any
+	}{
+		{"decoder refusal", "ListEnvironments", map[string]any{"maxResults": 0}, "ValidationException", map[string]any{"reason": "fieldValidationFailed"}},
+		{"documented rule", "CreateEnvironment", func() map[string]any {
+			in := evsInput("dup", 2)
+			in["vcfHostnames"].(map[string]any)["nsx"] = "DUP-vcenter"
+			return in
+		}(), "ValidationException", map[string]any{"reason": "fieldValidationFailed"}},
+		{"initializing", "ListEnvironmentHosts", map[string]any{"environmentId": id}, "ValidationException", map[string]any{"reason": "other"}},
+		{"not deployed", "CreateEnvironmentHost", map[string]any{"environmentId": id, "host": map[string]any{"hostName": "h", "keyName": "k", "instanceType": "i4i.metal"}}, "ValidationException", map[string]any{"reason": "other"}},
+		{"missing without ResourceNotFoundException", "CreateEnvironmentHost", map[string]any{"environmentId": missing, "host": map[string]any{"hostName": "h", "keyName": "k", "instanceType": "i4i.metal"}}, "ValidationException", map[string]any{"reason": "other"}},
+		{"missing", "GetEnvironment", map[string]any{"environmentId": missing}, "ResourceNotFoundException", map[string]any{"resourceId": missing, "resourceType": "environment"}},
+		{"missing on delete", "DeleteEnvironment", map[string]any{"environmentId": missing}, "ResourceNotFoundException", map[string]any{"resourceId": missing, "resourceType": "environment"}},
+	}
+	for _, c := range cases {
+		r := e.call(c.op, c.input)
+		expect(t, r, 400, c.code)
+		if _, ok := r.body["message"].(string); !ok {
+			t.Fatalf("%s: no message in %s", c.name, r.raw)
+		}
+		for member, want := range c.members {
+			if r.body[member] != want {
+				t.Fatalf("%s: %s = %v, want %v in %s", c.name, member, r.body[member], want, r.raw)
+			}
+		}
+		if c.code == "ValidationException" {
+			if _, leaked := r.body["resourceId"]; leaked {
+				t.Fatalf("%s: ValidationException carries no resourceId: %s", c.name, r.raw)
+			}
+		}
+	}
+	// The quota refusal is a state refusal.
+	for i := 2; i <= 3; i++ {
+		e.create(evsInput(fmt.Sprintf("env%d", i), i))
+	}
+	r := e.call("CreateEnvironment", evsInput("env4", 4))
+	expect(t, r, 400, "ValidationException")
+	if r.body["reason"] != "other" {
+		t.Fatalf("quota reason %s", r.raw)
+	}
+}
+
+func TestEVSCreateRefusesRepeatedApplianceHostnamesBadNamesAndReservedTags(t *testing.T) {
+	e := newEVSTest(t)
+	before := e.dump()
+	mutate := func(change func(map[string]any)) map[string]any {
+		input := evsInput("lab", 1)
+		change(input)
+		return input
+	}
+	cases := map[string]map[string]any{
+		"all appliance hostnames equal": mutate(func(in map[string]any) {
+			for _, member := range evsAppliances {
+				in["vcfHostnames"].(map[string]any)[member] = "same"
+			}
+		}),
+		"two appliance hostnames equal without case": mutate(func(in map[string]any) {
+			names := in["vcfHostnames"].(map[string]any)
+			names["vCenter"], names["cloudBuilder"] = "Lab-VCenter", "LAB-VCENTER"
+		}),
+		"leading hyphen":     mutate(func(in map[string]any) { in["environmentName"] = "-bad" }),
+		"leading underscore": mutate(func(in map[string]any) { in["environmentName"] = "_bad" }),
+		"reserved tag":       mutate(func(in map[string]any) { in["tags"] = map[string]any{"aws:team": "x"} }),
+		"reserved tag upper": mutate(func(in map[string]any) { in["tags"] = map[string]any{"AWS:team": "x"} }),
+	}
+	for name, input := range cases {
+		e.policy.calls = nil
+		r := e.call("CreateEnvironment", input)
+		if r.status != 400 || r.code() != "ValidationException" || r.body["reason"] != "fieldValidationFailed" {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+		if len(e.policy.calls) != 0 || e.dump() != before {
+			t.Fatalf("%s: refused input was authorized or stored", name)
+		}
+	}
+	// A key that only contains aws: later, and a name starting with a digit, are accepted.
+	ok := evsInput("9lab", 2)
+	ok["tags"] = map[string]any{"team-aws:x": "v"}
+	arn := e.create(ok)["environmentArn"]
+	expect(t, e.call("TagResource", map[string]any{"resourceArn": arn, "tags": map[string]any{"aws:cloudformation:stack": "x"}}), 400, "ValidationException")
+	expect(t, e.call("TagResource", map[string]any{"resourceArn": arn, "tags": map[string]any{"Aws:x": "x"}}), 400, "ValidationException")
+	if tags := e.call("ListTagsForResource", map[string]any{"resourceArn": arn}).body["tags"].(map[string]any); len(tags) != 1 {
+		t.Fatalf("tags %v", tags)
+	}
+}
