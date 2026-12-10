@@ -778,6 +778,75 @@ func TestCreateReplicationSetAuthorizesTagResourceOnTheNewSet(t *testing.T) {
 	}
 }
 
+// A client-token replay returns the existing set, so its tags are authorized
+// on that set's ARN: an Allow on that ARN alone is enough, and no ARN of a set
+// that is never created is evaluated.
+func TestCreateReplicationSetReplayAuthorizesTagResourceOnTheExistingSet(t *testing.T) {
+	tagged := map[string]any{"regions": map[string]any{"us-east-1": map[string]any{}}, "tags": map[string]any{"a": "b"}, "clientToken": "c1"}
+	h := incHarness(t)
+	created := incPost(h, "createReplicationSet", tagged)
+	expect(t, created, 201, "")
+	arn := str(created.body["arn"])
+	// Allow CreateReplicationSet on * and ssm-incidents:TagResource on the existing set only.
+	var taggedOn []string
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		switch {
+		case action == "ssm-incidents:CreateReplicationSet" && resource == "*":
+			return "allowed", nil
+		case action == "ssm-incidents:TagResource":
+			taggedOn = append(taggedOn, resource)
+			if resource == arn {
+				return "allowed", nil
+			}
+		}
+		return "implicitDeny", nil
+	}
+	rows, next := incRows(t, h)
+	again := incPost(h, "createReplicationSet", tagged)
+	expect(t, again, 201, "")
+	if again.body["arn"] != arn || len(taggedOn) != 1 || taggedOn[0] != arn {
+		t.Fatalf("replay returned %v with TagResource evaluated on %v", again.body["arn"], taggedOn)
+	}
+	if r, n := incRows(t, h); r != rows || n != next {
+		t.Fatal("a replay must store nothing")
+	}
+}
+
+// A set deleted after TagResource was evaluated on it must not let the same
+// request create, and tag, a new set that was never evaluated.
+func TestCreateReplicationSetReplayRefusesASetChangedAfterAuthorization(t *testing.T) {
+	tagged := map[string]any{"regions": map[string]any{"us-east-1": map[string]any{}}, "tags": map[string]any{"a": "b"}, "clientToken": "c1"}
+	h := incHarness(t)
+	created := incPost(h, "createReplicationSet", tagged)
+	expect(t, created, 201, "")
+	arn := str(created.body["arn"])
+	var taggedOn []string
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "ssm-incidents:TagResource" {
+			taggedOn = append(taggedOn, resource)
+			if resource == arn {
+				// A DeleteReplicationSet commits after the replay was found.
+				if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE arn=?", arn); err != nil {
+					return "", err
+				}
+			}
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	rows, next := incRows(t, h)
+	expect(t, incPost(h, "createReplicationSet", tagged), 409, "ConflictException")
+	// Only the deleted set is gone.
+	if r, n := incRows(t, h); r != rows-1 || n != next {
+		t.Fatal("a refused create must store nothing")
+	}
+	// The retry evaluates TagResource on the set it creates.
+	retried := incPost(h, "createReplicationSet", tagged)
+	expect(t, retried, 201, "")
+	if len(taggedOn) != 2 || taggedOn[0] != arn || taggedOn[1] != retried.body["arn"] || retried.body["arn"] == arn {
+		t.Fatalf("TagResource evaluated on %v, retry created %v", taggedOn, retried.body["arn"])
+	}
+}
+
 // A Region whose stored addition time is missing or unreadable cannot be held
 // to the 24-hour rule, so deleting it is refused and nothing changes.
 func TestReplicationSetRegionDeletionRefusesAnUnreadableAddedTime(t *testing.T) {
