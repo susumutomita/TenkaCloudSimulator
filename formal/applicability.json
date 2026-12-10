@@ -328,9 +328,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -350,22 +351,23 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "11fb38a23bef0d9fa0a5321aaab4781d35f591ba1926207b7405b927a7b005cd",
+      "sha256": "e4412c2da0509de0970c7637cc4776bb78ff4831d395287d1badb64434dbe1fb",
       "disposition": "documentation",
       "reason": "Generated catalog service table with the Trusted Advisor row (#213).",
       "models": []
     },
     {
       "path": "docs/aws-trusted-advisor.md",
-      "sha256": "0ea1dd24b39033e5598437552b0d0d8b591f9e5dbd293a1ad43fafd51033a67f",
+      "sha256": "b200484568c5e8fd9ae496405689c892652f426c9b65df14218e29e5d6c0167f",
       "disposition": "documentation",
       "reason": "Trusted Advisor service page (#213).",
       "models": []
@@ -386,7 +388,7 @@
     },
     {
       "path": "formal/TrustedAdvisorAuthoredState.cfg",
-      "sha256": "11eaf54a65833d5aa77958404023495ba4925c94e9c90df4efd585080ca63d80",
+      "sha256": "bbdcbe5a64120ada5a1a3c987fa7a00843765c658b79fd1882576fbaf9473e36",
       "disposition": "modeled",
       "reason": "TLC configuration of TrustedAdvisorAuthoredState (#213).",
       "models": [
@@ -400,15 +402,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/TrustedAdvisorAuthoredState.tla",
-      "sha256": "ea3e2e388e8a6763a7ab123beba2f4509a75808b92345dfa4bd1f88e717b210c",
+      "sha256": "bda2bd28d9290134b6f0c64ede4ee2650b719361baa0a967e624def08c74450a",
       "disposition": "modeled",
       "reason": "Finite model of the Trusted Advisor caller-authored state (#213).",
       "models": [
@@ -422,15 +425,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e27d547412ae5e79e148937274272eed2265585890b3ec4cf00dd593dcaca437",
+      "sha256": "f425fc5844ae79c82187ade2eabb1006e8c4a465eb1fd62af752e0890879f53b",
       "disposition": "formal-infrastructure",
       "reason": "Registers TrustedAdvisorAuthoredState with its properties, limits, source scope and mutants (#213).",
       "models": []
@@ -1300,9 +1304,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1322,9 +1327,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1420,9 +1426,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2115,9 +2122,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2303,15 +2311,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/trustedadvisor.go",
-      "sha256": "6db157d1f0fc19fcc25d33ac0689f726773815df74f1dfab4c3996f9e5d2e649",
+      "sha256": "3e87dd4eff26e043975ec89f67663e5971539d1ef746024600f4f0c799555bf7",
       "disposition": "modeled",
       "reason": "Native Trusted Advisor handlers (#213): reads over operator-supplied synthetic data and the stored lifecycle and exclusion state checked by TrustedAdvisorAuthoredState.",
       "models": [
@@ -2325,15 +2334,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/trustedadvisor_data.go",
-      "sha256": "65f9152b4a8ebe09483f1efefe47f4fea2f893d0fe85f8c500a755e97fd5f248",
+      "sha256": "57d3931d4b14b5851a969237382f911906b3141926fa25fbab09fc8be00ad316",
       "disposition": "modeled",
       "reason": "Validates the operator-supplied synthetic Trusted Advisor file (#213) whose fixed checks and recommendations TrustedAdvisorAuthoredState abstracts.",
       "models": [
@@ -2347,15 +2357,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/trustedadvisor_test.go",
-      "sha256": "f94ec4ad35fe619b53bd23498609c7aa5773cfa174393463f5fa79a179b1625d",
+      "sha256": "59061182e9647924b4afec920a5e808a0f4f83a40312108720e470c9cc83b804",
       "disposition": "modeled",
       "reason": "Native tests of the Trusted Advisor workflow (#213): wire shapes, transitions, exclusions, refusals without side effects, IAM, Regions, restart, pruning, faults and concurrency.",
       "models": [
@@ -2369,9 +2380,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2638,7 +2650,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/trustedadvisor.json",
-      "sha256": "4ad2d9c3e147fb80e76a288cccee1d917f51c7396c8582b205dbb625e85ab899",
+      "sha256": "76eebdee149cd158fe3e52ccec8c6633f097019162e33d899c76acec56fda290",
       "disposition": "presentation",
       "reason": "Generated local API reference of Trusted Advisor (#213).",
       "models": []
@@ -2859,9 +2871,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -4232,9 +4245,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5515,15 +5529,16 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5a947a6dde476f7f290b4dd3c0860fbd906303ee295dba292e6892b92f7c0447",
+      "sha256": "ce13dd864c968fc27aebe9d2ad131976971a8a0e192a60e8493a88a920605c89",
       "disposition": "formal-infrastructure",
       "reason": "Registers the TrustedAdvisorAuthoredState invariants, mutants and source scope (#213).",
       "models": []
@@ -5699,9 +5714,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5721,9 +5737,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5743,9 +5760,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5765,9 +5783,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6319,9 +6338,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6873,9 +6893,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6895,9 +6916,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7535,9 +7557,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7557,9 +7580,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7579,9 +7603,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7601,9 +7626,10 @@
             "BatchLimit",
             "RefusalFrame",
             "StatusFromIncluded",
-            "StaleStageHidden"
+            "StaleStageHidden",
+            "NoPruneWithoutFile"
           ],
-          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     }
