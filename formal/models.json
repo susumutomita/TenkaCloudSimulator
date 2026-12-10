@@ -56192,6 +56192,127 @@
           "expect_invariant": "RefusedFrame"
         }
       ]
+    },
+    {
+      "id": "LaunchWizardDeployments",
+      "model": "formal/LaunchWizardDeployments.tla",
+      "config": "formal/LaunchWizardDeployments.cfg",
+      "bounds": "Two Regions, three deployment identifiers that are never reused, an active-deployment quota of one per Region, create requests that are valid or invalid, allowed or denied, and dry runs or not, and deletes signed for either Region.",
+      "properties": [
+        "TypeOK",
+        "ActiveQuotaPerRegion",
+        "OnlyValidSpecifications",
+        "OnlyAuthorizedWrites",
+        "DryRunStoresNothing",
+        "NeverProvisioned",
+        "CleanupRemovesEvents",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/launchwizard.go",
+        "internal/aws/catalog/launchwizard_catalog.go",
+        "internal/aws/catalog/launchwizard_test.go",
+        "internal/aws/catalog/models/launch-wizard.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/launchwizard_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/launch-wizard.json",
+        "test/e2e/launch_wizard.py",
+        "test/e2e/launch_wizard_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/launch-wizard.jsx",
+        "tools/console/src/launch-wizard.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/launch-wizard.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "ExceedActiveQuota",
+          "edits": [
+            {
+              "old": " /\\ Active(r) < Limit\n",
+              "new": "\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveQuotaPerRegion"
+        },
+        {
+          "id": "StoreInvalidSpecifications",
+          "edits": [
+            {
+              "old": "IF auth /\\ valid /\\ ~dry",
+              "new": "IF auth /\\ ~dry",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyValidSpecifications"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "IF auth /\\ valid /\\ ~dry",
+              "new": "IF valid /\\ ~dry",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedWrites"
+        },
+        {
+          "id": "DryRunWrites",
+          "edits": [
+            {
+              "old": "IF auth /\\ valid /\\ ~dry",
+              "new": "IF auth /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DryRunStoresNothing"
+        },
+        {
+          "id": "ClaimProvisioned",
+          "edits": [
+            {
+              "old": "dry |-> dry, evt |-> \"failed\"]]",
+              "new": "dry |-> dry, evt |-> \"completed\"]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverProvisioned"
+        },
+        {
+          "id": "KeepEventsOnDelete",
+          "edits": [
+            {
+              "old": "!.st = \"gone\", !.evt = \"none\"",
+              "new": "!.st = \"gone\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CleanupRemovesEvents"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "  /\\ deps[i].reg = r\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

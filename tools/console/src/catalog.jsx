@@ -15,6 +15,8 @@ import BackupRecovery from './backup-recovery.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import {fabricOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
+import LaunchWizard from './launch-wizard.jsx';
+import {lwPanel} from './launch-wizard.mjs';
 const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
 import LightsailRecords from './lightsail-records.jsx';
 import EmrClusters from './emr-clusters.jsx';
@@ -967,6 +969,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <SavingsPlans key="savingsplans" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    lwPanel(service) ?
+    <LaunchWizard key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
     <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?

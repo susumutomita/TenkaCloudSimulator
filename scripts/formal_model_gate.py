@@ -10151,3 +10151,49 @@ REQUIRED_SOURCE_SCOPES['BackupRecoveryPoints'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('LaunchWizardDeployments')
+BASE_INVARIANTS['LaunchWizardDeployments'] = {
+    'TypeOK',
+    'ActiveQuotaPerRegion',
+    'OnlyValidSpecifications',
+    'OnlyAuthorizedWrites',
+    'DryRunStoresNothing',
+    'NeverProvisioned',
+    'CleanupRemovesEvents',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['LaunchWizardDeployments'] = {
+    'ExceedActiveQuota',
+    'StoreInvalidSpecifications',
+    'IgnoreDenial',
+    'DryRunWrites',
+    'ClaimProvisioned',
+    'KeepEventsOnDelete',
+    'DeleteAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['LaunchWizardDeployments'] = {
+    'internal/aws/catalog/launchwizard.go',
+    'internal/aws/catalog/launchwizard_catalog.go',
+    'internal/aws/catalog/launchwizard_test.go',
+    'internal/aws/catalog/models/launch-wizard.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/launchwizard_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/launch-wizard.json',
+    'test/e2e/launch_wizard.py',
+    'test/e2e/launch_wizard_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/launch-wizard.jsx',
+    'tools/console/src/launch-wizard.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/launch-wizard.test.mjs',
+}

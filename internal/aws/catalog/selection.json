@@ -1712,6 +1712,20 @@
     "UpdateLFTagExpression",
     "UpdateResource"
   ],
+  "launch-wizard": [
+    "CreateDeployment",
+    "DeleteDeployment",
+    "GetDeployment",
+    "GetWorkload",
+    "GetWorkloadDeploymentPattern",
+    "ListDeploymentEvents",
+    "ListDeployments",
+    "ListTagsForResource",
+    "ListWorkloadDeploymentPatterns",
+    "ListWorkloads",
+    "TagResource",
+    "UntagResource"
+  ],
   "lexv2-models": [
     "CreateBot",
     "CreateBotLocale",
