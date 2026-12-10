@@ -56,3 +56,42 @@ func TestB2BIObjectsWriteThroughNativeS3(t *testing.T) {
 		t.Fatalf("%q %v", data, err)
 	}
 }
+
+// StartTransformerJob calls the Bucket hook before it parses the input: it
+// accepts an output bucket in the job's Region and refuses one that is
+// missing or lives in another Region.
+func TestB2BIObjectsBucketHookRefusesAMissingOrOtherRegionBucket(t *testing.T) {
+	db, store := s3TestState(t)
+	if err := store.Create("b2bi-out", "us-east-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create("b2bi-west", "us-west-2"); err != nil {
+		t.Fatal(err)
+	}
+	hooks := LocalB2BIObjects()
+	ctx := context.Background()
+	check := func(region, bucket string) error {
+		tx, err := db.Database().BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		return hooks.Bucket(ctx, tx, region, bucket)
+	}
+	for _, home := range [][2]string{{"us-east-1", "b2bi-out"}, {"us-west-2", "b2bi-west"}} {
+		if err := check(home[0], home[1]); err != nil {
+			t.Fatalf("%s in %s: %v", home[1], home[0], err)
+		}
+	}
+	for name, err := range map[string]error{
+		"missing bucket":         check("us-east-1", "nope-bucket"),
+		"bucket in us-west-2":    check("us-east-1", "b2bi-west"),
+		"bucket in us-east-1":    check("us-west-2", "b2bi-out"),
+		"missing in this Region": check("us-west-2", "nope-bucket"),
+	} {
+		var refused *catalog.ObjectRefusal
+		if !errors.As(err, &refused) || refused.Message != "The output bucket must exist in this Region." {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
