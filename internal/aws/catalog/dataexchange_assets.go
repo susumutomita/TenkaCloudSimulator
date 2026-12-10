@@ -18,7 +18,9 @@ import (
 //
 // Simulator limits (the AWS quotas are 100 assets per job, 10,000 per revision
 // and 100 GB per asset): 1-4 assets per job, 1 MiB per asset, 32 assets and 64
-// live jobs per revision.
+// live jobs per revision, and 32 MiB of asset bytes plus job records per Region.
+// A job is charged the bytes of its details, plus a reserve while it can still
+// record errors and the bytes of its errors afterwards.
 const (
 	dxMaxJobAssets      = 4
 	dxMaxAssetBytes     = 1 << 20
@@ -28,7 +30,7 @@ const (
 	// One Region holds at most this many bytes of assets plus job rows; every
 	// job is charged its details and a fixed reserve for its recorded errors.
 	dxRegionBytes     = 32 << 20
-	dxJobErrorReserve = 4096
+	dxJobErrorReserve = 16 << 10
 	dxDefaultPage     = 100
 	// JobEntry documents that jobs are deleted 90 days after they are created.
 	dxJobRetention = 90 * 24 * time.Hour
@@ -78,7 +80,7 @@ func (q *request) dxRoom(tx *sql.Tx, more int) error {
 	var used int64
 	err := tx.QueryRowContext(q.ctx, `SELECT
  coalesce((SELECT sum(a.size) FROM aws_dx_assets a JOIN aws_catalog_resources r ON r.arn=a.revision WHERE r.region=?),0)
- +coalesce((SELECT sum(length(details)+?) FROM aws_dx_jobs WHERE region=?),0)`, q.region, dxJobErrorReserve, q.region).Scan(&used)
+ +coalesce((SELECT sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END) FROM aws_dx_jobs WHERE region=?),0)`, q.region, dxJobErrorReserve, q.region).Scan(&used)
 	if err != nil {
 		return err
 	}
@@ -630,6 +632,16 @@ func dxStartJob(q *request) (map[string]any, error) {
 			state = "ERROR"
 			if encoded, err = json.Marshal(failures); err != nil {
 				return err
+			}
+			if len(encoded) > dxJobErrorReserve {
+				// The optional Details echo of an oversize source is dropped so
+				// every stored error fits the reserve that was charged.
+				for _, f := range failures {
+					delete(f.(map[string]any), "Details")
+				}
+				if encoded, err = json.Marshal(failures); err != nil || len(encoded) > dxJobErrorReserve {
+					return errors.New("a Data Exchange job error exceeds its reserve")
+				}
 			}
 		}
 		return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_dx_jobs SET state=?,errors=?,updated_ms=? WHERE id=? AND state='WAITING'", state, string(encoded), q.now().UnixMilli(), id))

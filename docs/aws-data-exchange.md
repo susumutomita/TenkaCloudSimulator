@@ -31,7 +31,7 @@ These are local limits, not AWS quotas. AWS allows 100 assets per import or expo
 | Assets per revision | 32 | `SERVICE_QUOTA_EXCEEDED_EXCEPTION` job error (`LimitName` "Assets per revision", `LimitValue` 32, the simulator's value) |
 | Unexpired jobs per revision | 64 | ConflictException at CreateJob |
 | Asset name or S3 key | 1-1024 bytes of printable UTF-8 | ValidationException |
-| Asset bytes plus job records per Region | 32 MiB; every job is charged its details and a 4 KiB reserve for its errors | An import ends in `SERVICE_QUOTA_EXCEEDED_EXCEPTION` and stores nothing; CreateJob is refused (ValidationException) |
+| Asset bytes plus job records per Region | 32 MiB; every job is charged its details and a 16 KiB reserve for its errors (afterwards the bytes of its stored errors) | An import ends in `SERVICE_QUOTA_EXCEEDED_EXCEPTION` and stores nothing; CreateJob is refused (ValidationException) |
 
 The local S3 store's own limits (8 MiB object, 64 MiB total) also apply to exports.
 

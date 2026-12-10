@@ -445,7 +445,7 @@ func TestDataExchangeFailedTransfersStoreNoBytes(t *testing.T) {
 	e.object("us-east-1", "src", "limit", make([]byte, dxMaxAssetBytes))
 	e.object("ap-northeast-1", "src", "elsewhere", []byte("other region"))
 	e.bucket("ap-northeast-1", "src")
-	failing := func(name, wantCode string, keys ...string) {
+	failing := func(name, wantCode string, keys ...string) map[string]any {
 		t.Helper()
 		id := e.job(f.importDetails(keys...))
 		before := e.dump()
@@ -462,10 +462,14 @@ func TestDataExchangeFailedTransfersStoreNoBytes(t *testing.T) {
 		if strings.Count(after, "aws_dx_assets") != 0 && before == after {
 			t.Fatalf("%s did not record the error", name)
 		}
+		return errs[0].(map[string]any)
 	}
 	failing("missing object", "RESOURCE_NOT_FOUND_EXCEPTION", "ok", "absent")
 	failing("other region object", "RESOURCE_NOT_FOUND_EXCEPTION", "ok", "elsewhere")
-	failing("oversize", "SERVICE_QUOTA_EXCEEDED_EXCEPTION", "ok", "huge")
+	over := failing("oversize", "SERVICE_QUOTA_EXCEEDED_EXCEPTION", "ok", "huge")
+	if over["LimitName"] != "Asset size in GB" || fmt.Sprint(over["LimitValue"]) != "0.0009765625" {
+		t.Fatalf("oversize limit members %v", over)
+	}
 	e.h.policy.deny["s3:GetObject arn:aws:s3:::src/ok"] = true
 	failing("explicit s3 deny", "ACCESS_DENIED_EXCEPTION", "ok")
 	delete(e.h.policy.deny, "s3:GetObject arn:aws:s3:::src/ok")
@@ -485,12 +489,14 @@ func TestDataExchangeFailedTransfersStoreNoBytes(t *testing.T) {
 	if n := len(e.assets(f)); n != 29 {
 		t.Fatalf("assets %d", n)
 	}
-	failing = func(name, wantCode string, keys ...string) {}
 	id := e.job(f.importDetails("ok", "ok", "ok", "ok"))
 	e.ok("PATCH", "/v1/jobs/"+id, nil, 202)
 	job := e.ok("GET", "/v1/jobs/"+id, nil, 200).body
 	if job["State"] != "ERROR" || job["Errors"].([]any)[0].(map[string]any)["Code"] != "SERVICE_QUOTA_EXCEEDED_EXCEPTION" || len(e.assets(f)) != 29 {
 		t.Fatalf("revision capacity %v", job)
+	}
+	if limit := job["Errors"].([]any)[0].(map[string]any); limit["LimitName"] != "Assets per revision" || fmt.Sprint(limit["LimitValue"]) != "32" {
+		t.Fatalf("capacity limit members %v", limit)
 	}
 	// Finalizing between creation and start fails the job and keeps the revision unchanged.
 	small := e.fixture()
@@ -1116,7 +1122,6 @@ func TestDataExchangeRegionBudgetBoundsAssetsAndJobs(t *testing.T) {
 	filled := stored()
 	second := e.fixture()
 	id := e.job(second.importDetails(keys...))
-	before := e.dump()
 	e.ok("PATCH", "/v1/jobs/"+id, nil, 202)
 	job := e.ok("GET", "/v1/jobs/"+id, nil, 200).body
 	errs, _ := job["Errors"].([]any)
@@ -1126,25 +1131,24 @@ func TestDataExchangeRegionBudgetBoundsAssetsAndJobs(t *testing.T) {
 	if stored() != filled || len(e.assets(second)) != 0 {
 		t.Fatal("a refused import stored bytes")
 	}
-	_ = before
 	// A small asset still fits in the remaining room, up to but never beyond the budget.
 	e.run(second, "tiny")
 	var used int64
-	if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(details)+?),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&used); err != nil || used > dxRegionBytes {
+	if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&used); err != nil || used > dxRegionBytes {
 		t.Fatalf("budget exceeded: %d %v", used, err)
 	}
 	// Job records are charged too, to the byte: one byte over is refused and changes nothing.
 	third := e.fixture()
 	probe := e.job(third.importDetails("tiny"))
 	var size, arn string
-	if err := e.h.db.QueryRow("SELECT length(details),revision FROM aws_dx_jobs WHERE id=?", probe).Scan(&size, &arn); err != nil {
+	if err := e.h.db.QueryRow("SELECT length(CAST(details AS BLOB)),revision FROM aws_dx_jobs WHERE id=?", probe).Scan(&size, &arn); err != nil {
 		t.Fatal(err)
 	}
 	var detail int64
 	fmt.Sscan(size, &detail)
 	spent := func() int64 {
 		var n int64
-		if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(details)+?),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&n); err != nil {
+		if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -1153,12 +1157,77 @@ func TestDataExchangeRegionBudgetBoundsAssetsAndJobs(t *testing.T) {
 	filler := int64(dxRegionBytes) - spent() - (detail + dxJobErrorReserve) + 1 - dxJobErrorReserve
 	inject(t, e.h.db, fmt.Sprintf("INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES('%s','us-east-1','%s','d','r','IMPORT_ASSETS_FROM_S3','WAITING',printf('%%.*c',%d,'x'),'[]',%d,%d)",
 		strings.Repeat("f", 32), arn, filler, e.h.now.UnixMilli(), e.h.now.UnixMilli()))
-	over := e.dump()
 	e.unchanged("job one byte over the budget", func() reply { return e.api("POST", "/v1/jobs", third.importDetails("tiny")) }, 400, "ValidationException")
-	_ = over
 	inject(t, e.h.db, "UPDATE aws_dx_jobs SET details=substr(details,2) WHERE id='"+strings.Repeat("f", 32)+"'")
 	e.ok("POST", "/v1/jobs", third.importDetails("tiny"), 201)
 	if spent() != dxRegionBytes {
 		t.Fatalf("the budget is not used to the byte: %d", spent())
+	}
+}
+
+// A job error is stored within its reserve and charged to the budget, even when
+// the source names are as long as allowed and every byte escapes to six.
+func TestDataExchangeOversizeErrorsStayInsideTheBudget(t *testing.T) {
+	e := newDX(t)
+	f := e.fixture()
+	long := map[string]any{"Type": "IMPORT_ASSETS_FROM_S3", "Details": map[string]any{"ImportAssetsFromS3": map[string]any{
+		"DataSetId": f.dataSet, "RevisionId": f.revision, "AssetSources": slices.Repeat([]any{map[string]any{"Bucket": strings.Repeat("<", 255), "Key": strings.Repeat("<", 1024)}}, 4)}}}
+	id := e.job(long)
+	e.ok("PATCH", "/v1/jobs/"+id, nil, 202)
+	job := e.ok("GET", "/v1/jobs/"+id, nil, 200).body
+	if job["State"] != "ERROR" {
+		t.Fatalf("job %v", job)
+	}
+	var errBytes, charged int64
+	if err := e.h.db.QueryRow("SELECT length(CAST(errors AS BLOB)) FROM aws_dx_jobs WHERE id=?", id).Scan(&errBytes); err != nil || errBytes > dxJobErrorReserve {
+		t.Fatalf("stored error %d bytes (reserve %d) %v", errBytes, dxJobErrorReserve, err)
+	}
+	if err := e.h.db.QueryRow("SELECT sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END) FROM aws_dx_jobs", dxJobErrorReserve).Scan(&charged); err != nil {
+		t.Fatal(err)
+	}
+	var waiting int64
+	if err := e.h.db.QueryRow("SELECT sum(length(CAST(details AS BLOB))+?) FROM aws_dx_jobs", dxJobErrorReserve).Scan(&waiting); err != nil || charged > waiting {
+		t.Fatalf("an error is charged more than its reserve: %d > %d %v", charged, waiting, err)
+	}
+	// Multi-byte text is charged by bytes, not characters.
+	multi := map[string]any{"Type": "IMPORT_ASSETS_FROM_S3", "Details": map[string]any{"ImportAssetsFromS3": map[string]any{
+		"DataSetId": f.dataSet, "RevisionId": f.revision, "AssetSources": []any{map[string]any{"Bucket": "src", "Key": strings.Repeat("\u00e9", 500)}}}}}
+	mid := e.job(multi)
+	var chars, bytesN int64
+	if err := e.h.db.QueryRow("SELECT length(details),length(CAST(details AS BLOB)) FROM aws_dx_jobs WHERE id=?", mid).Scan(&chars, &bytesN); err != nil || bytesN <= chars {
+		t.Fatalf("multi-byte details %d %d %v", chars, bytesN, err)
+	}
+	var used int64
+	if err := e.h.db.QueryRow("SELECT sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END) FROM aws_dx_jobs", dxJobErrorReserve).Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.h.db.QueryRow("SELECT ?-?", int64(dxRegionBytes), used).Scan(&chars); err != nil || chars < 0 {
+		t.Fatal("budget exceeded")
+	}
+}
+
+// The budget is per Region: a full Region does not refuse another Region.
+func TestDataExchangeBudgetIsPerRegion(t *testing.T) {
+	e := newDX(t)
+	f := e.fixture()
+	var arn string
+	if err := e.h.db.QueryRow("SELECT arn FROM aws_catalog_resources WHERE kind='revision'").Scan(&arn); err != nil {
+		t.Fatal(err)
+	}
+	inject(t, e.h.db, fmt.Sprintf("INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES('%s','us-east-1','%s','d','r','IMPORT_ASSETS_FROM_S3','CANCELLED',printf('%%.*c',%d,'x'),'[]',%d,%d)",
+		strings.Repeat("e", 32), arn, dxRegionBytes-100, e.h.now.UnixMilli(), e.h.now.UnixMilli()))
+	e.object("us-east-1", "src", "k", []byte("x"))
+	e.unchanged("full Region", func() reply { return e.api("POST", "/v1/jobs", f.importDetails("k")) }, 400, "ValidationException")
+	tokyo := "ap-northeast-1"
+	e.bucket(tokyo, "src")
+	e.object(tokyo, "src", "k", []byte("tokyo"))
+	ds := str(e.call("POST", "/v1/data-sets", map[string]any{"AssetType": "S3_SNAPSHOT", "Description": "d", "Name": "t"}, tokyo).body["Id"])
+	rev := str(e.call("POST", "/v1/data-sets/"+ds+"/revisions", map[string]any{}, tokyo).body["Id"])
+	g := dxFixture{ds, rev}
+	r := e.call("POST", "/v1/jobs", g.importDetails("k"), tokyo)
+	expect(t, r, 201, "")
+	expect(t, e.call("PATCH", "/v1/jobs/"+str(r.body["Id"]), nil, tokyo), 202, "")
+	if len(e.call("GET", g.assetsPath(), nil, tokyo).body["Assets"].([]any)) != 1 {
+		t.Fatal("a full Region blocked another Region's import")
 	}
 }
