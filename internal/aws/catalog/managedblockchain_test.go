@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // mbHarness drives the Managed Blockchain wire protocol in a chosen Region.
@@ -622,5 +624,128 @@ func TestManagedBlockchainStaysConsistentUnderStorageFaults(t *testing.T) {
 		}
 		t.Run(name+" is atomic", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
 		t.Run(name+" can be retried", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
+	}
+}
+
+// mbPolicy replaces the harness authorizer with a real IAM policy that allows
+// every managedblockchain action and denies the given action on every resource.
+func (h mbHarness) mbPolicy(deny string) {
+	h.t.Helper()
+	statements := []any{map[string]any{"Effect": "Allow", "Action": "managedblockchain:*", "Resource": "*"}}
+	if deny != "" {
+		statements = append(statements, map[string]any{"Effect": "Deny", "Action": deny, "Resource": "*"})
+	}
+	document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+	policy, err := core.ParsePolicy(document)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, target string) (string, error) {
+		return core.Evaluate(policy, action, target), nil
+	}
+}
+
+// Every create that carries tags also needs managedblockchain:TagResource on
+// the new resource (the service authorization reference lists it for
+// CreateAccessor, CreateNetwork and CreateNode); an untagged create does not.
+func TestManagedBlockchainTaggedCreatesNeedTagResourceUnderARealPolicy(t *testing.T) {
+	h := newMB(t)
+	n, m := h.network("net", "STARTER")
+	h.mbPolicy("managedblockchain:TagResource")
+	rows := func() int {
+		return h.count("aws_mb_networks") + h.count("aws_mb_members") + h.count("aws_mb_nodes") + h.count("aws_catalog_resources") + h.count("aws_catalog_idempotency")
+	}
+	before := rows()
+	tagged := map[string]any{"k": "v"}
+	expect(t, h.call("POST", "/accessors", map[string]any{"ClientRequestToken": "acc-tagged", "AccessorType": "BILLING_TOKEN", "Tags": tagged}), 403, "AccessDeniedException")
+	network := mbNetworkInput("tagged", "STARTER")
+	network["Tags"] = tagged
+	expect(t, h.call("POST", "/networks", network), 403, "AccessDeniedException")
+	node := map[string]any{"ClientRequestToken": "node-tagged", "MemberId": m, "Tags": tagged, "NodeConfiguration": map[string]any{"InstanceType": "bc.t3.small"}}
+	expect(t, h.call("POST", "/networks/"+n+"/nodes", node), 403, "AccessDeniedException")
+	if after := rows(); after != before {
+		t.Fatalf("a refused tagged create stored state: %d rows became %d", before, after)
+	}
+	// Untagged creates need no tag permission.
+	expect(t, h.call("POST", "/accessors", map[string]any{"ClientRequestToken": "acc-plain", "AccessorType": "BILLING_TOKEN"}), 200, "")
+	expect(t, h.node(n, m, "bc.t3.small"), 200, "")
+	expect(t, h.call("POST", "/networks", mbNetworkInput("plain", "STARTER")), 200, "")
+	// With TagResource allowed the tagged creates succeed.
+	h.mbPolicy("")
+	expect(t, h.call("POST", "/accessors", map[string]any{"ClientRequestToken": "acc-tagged", "AccessorType": "BILLING_TOKEN", "Tags": tagged}), 200, "")
+	expect(t, h.call("POST", "/networks/"+n+"/nodes", node), 200, "")
+}
+
+// The relaxed ArnString pattern only lets an empty account segment through:
+// anything that is not an ARN with six segments is still refused.
+func TestManagedBlockchainTagOperationsRefuseMalformedARNs(t *testing.T) {
+	h := newMB(t)
+	for _, bad := range []string{"not-an-arn", "arn:aws:managedblockchain:us-east-1"} {
+		expect(t, h.call("POST", mbTagPath(bad), map[string]any{"Tags": map[string]any{"a": "b"}}), 400, "InvalidRequestException")
+		expect(t, h.call("GET", mbTagPath(bad), nil), 400, "InvalidRequestException")
+	}
+}
+
+// The twelve Standard Edition instance types are each accepted; a Starter
+// network takes only bc.t3.small and bc.t3.medium.
+func TestManagedBlockchainAcceptsEachDocumentedInstanceType(t *testing.T) {
+	h := newMB(t)
+	n, m := h.network("standard", "STANDARD")
+	s, sm := h.network("starter", "STARTER")
+	starter := map[string]bool{"bc.t3.small": true, "bc.t3.medium": true}
+	for _, instance := range []string{
+		"bc.t3.small", "bc.t3.medium", "bc.t3.large", "bc.t3.xlarge",
+		"bc.m5.large", "bc.m5.xlarge", "bc.m5.2xlarge", "bc.m5.4xlarge",
+		"bc.c5.large", "bc.c5.xlarge", "bc.c5.2xlarge", "bc.c5.4xlarge",
+	} {
+		created := h.node(n, m, instance)
+		expect(t, created, 200, "")
+		expect(t, h.call("DELETE", "/networks/"+n+"/nodes/"+str(created.body["NodeId"])+"?memberId="+m, nil), 200, "")
+		if starter[instance] {
+			created := h.node(s, sm, instance)
+			expect(t, created, 200, "")
+			expect(t, h.call("DELETE", "/networks/"+s+"/nodes/"+str(created.body["NodeId"])+"?memberId="+sm, nil), 200, "")
+		} else {
+			expect(t, h.node(s, sm, instance), 400, "InvalidRequestException")
+		}
+	}
+	if h.count("aws_mb_nodes") != 0 {
+		t.Fatal("a node survived its deletion or a refused type stored one")
+	}
+}
+
+// The administrator password is not part of the replay fingerprint: a replay
+// with another password returns the first network, and the stored
+// fingerprint is the one of the request without the password.
+func TestManagedBlockchainReplayFingerprintLeavesThePasswordOut(t *testing.T) {
+	h := newMB(t)
+	in := mbNetworkInput("net", "STARTER")
+	first := h.call("POST", "/networks", in)
+	expect(t, first, 200, "")
+	other := mbNetworkInput("net", "STARTER")
+	other["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Bb2" + strings.Repeat("y", 7)
+	replay := h.call("POST", "/networks", other)
+	if replay.status != 200 || replay.raw != first.raw || h.count("aws_mb_networks") != 1 {
+		t.Fatalf("a replay with another password must return the first network: %d %s", replay.status, replay.raw)
+	}
+	var stored string
+	if err := h.db.QueryRow("SELECT fingerprint FROM aws_catalog_idempotency WHERE service='managedblockchain' AND operation='CreateNetwork' AND token=?", in["ClientRequestToken"]).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	// Decode the request as the server does, then fingerprint it with and
+	// without the password.
+	decode := func() map[string]any {
+		raw, _ := json.Marshal(in)
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		return out
+	}
+	with, without := decode(), decode()
+	delete(without["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any), "AdminPassword")
+	if want := fingerprint(without, "ClientRequestToken"); stored != want {
+		t.Fatalf("stored fingerprint %s is not the password-free fingerprint %s", stored, want)
+	}
+	if stored == fingerprint(with, "ClientRequestToken") {
+		t.Fatal("the stored fingerprint covers the administrator password")
 	}
 }

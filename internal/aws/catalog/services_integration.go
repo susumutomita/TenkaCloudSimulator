@@ -266,7 +266,7 @@ var managedBlockchain = &Service{
 	Resources: []*Resource{
 		{Kind: "accessor", Shape: "Accessor", Summary: "AccessorSummary", ID: "alnum:26:ac-",
 			ARN:       "arn:{partition}:managedblockchain:{region}:{account}:accessors/{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 50, Aliases: map[string]string{"AccessorType": "Type"},
+			ARNMember: "Arn", IDMember: "Id", Limit: 50, Aliases: map[string]string{"AccessorType": "Type"}, TagOnCreate: "TagResource",
 			Generate: map[string]any{"AccessorId": "$id", "Status": "AVAILABLE", "CreationDate": "$now", "BillingToken": "$fmt:tcsim-billing{id}"}},
 	},
 	Ops: []Op{
