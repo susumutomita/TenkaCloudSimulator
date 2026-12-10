@@ -599,8 +599,13 @@ func dsTags(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	case "ListTagsForResource":
-		if _, _, err := q.dsPage(arn); err != nil {
+		_, after, err := q.dsPage(arn)
+		if err != nil {
 			return nil, err
+		}
+		// A resource holds at most 50 tags, so no issued token points further.
+		if after > maxTagsPerResource {
+			return nil, &fault{kind: "token", message: "The NextToken is not valid for this request."}
 		}
 	}
 	if err := q.authorize(arn); err != nil {
@@ -633,7 +638,10 @@ func dsTags(q *request) (map[string]any, error) {
 			return nil, err
 		}
 		limit, after, _ := q.dsPage(arn)
-		start := int(min(after, int64(len(tags))))
+		start := len(tags)
+		if after < int64(len(tags)) {
+			start = int(after)
+		}
 		end := min(start+limit, len(tags))
 		out := map[string]any{"Tags": dsTagOutput(tags[start:end])}
 		if end < len(tags) {

@@ -929,6 +929,11 @@ func TestDataSyncTagsOnLocationsTasksAndExecutions(t *testing.T) {
 		t.Fatalf("tag pages %v %v", first, second)
 	}
 	e.refused(e.call("ListTagsForResource", map[string]any{"ResourceArn": task, "NextToken": first["NextToken"]}), 400, "InvalidRequestException")
+	// A token bound to this resource but positioned past the 50-tag maximum is refused, not read.
+	e.refused(e.call("ListTagsForResource", map[string]any{"ResourceArn": loc, "NextToken": pageToken("ListTagsForResource", "us-east-1", loc, 51)}), 400, "InvalidRequestException")
+	if r := e.call("ListTagsForResource", map[string]any{"ResourceArn": loc, "NextToken": pageToken("ListTagsForResource", "us-east-1", loc, 50)}); r.status != 200 || len(r.body["Tags"].([]any)) != 0 || r.body["NextToken"] != nil {
+		t.Fatalf("a token at the tag maximum reads an empty last page: %d %s", r.status, r.raw)
+	}
 	many := []any{}
 	for i := 0; i < 50; i++ {
 		many = append(many, map[string]any{"Key": fmt.Sprintf("k%d", i), "Value": "v"})
