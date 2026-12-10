@@ -56436,6 +56436,114 @@
           "expect_invariant": "OperationRetention"
         }
       ]
+    },
+    {
+      "id": "HealthEventVisibility",
+      "model": "formal/HealthEventVisibility.tla",
+      "config": "formal/HealthEventVisibility.cfg",
+      "bounds": "One simulator account and one other account, two operator-supplied events whose scope, affected accounts, start (0 or 1), end (none or 2) and entity owners range over every valid combination, a retention of two ticks, a clock of at most four ticks, and allowed or denied reads.",
+      "properties": [
+        "TypeOK",
+        "VisibleOnlyToAffected",
+        "EntitiesOfOwnAccount",
+        "StatusFollowsClock",
+        "RetentionBound",
+        "DeniedDisclosesNothing"
+      ],
+      "limits": "The finite model checks that a read discloses an ACCOUNT_SPECIFIC event only to an affected account, an entity only to its own account and only under a disclosed event, a status derived from the clock at the time of the read, no closed event after its retention period, and nothing at all when the read is denied. It abstracts the HTTP wire, the file format and its validation, filters, sorting, pagination tokens, IAM resource names, locales and Regions, which native Go tests and the SDK fixture exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/health.go",
+        "internal/aws/catalog/health_catalog.go",
+        "internal/aws/catalog/health_test.go",
+        "internal/aws/catalog/models/health.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/health_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/health.json",
+        "test/e2e/health_events.py",
+        "test/e2e/health_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/health-events.jsx",
+        "tools/console/src/health-events.mjs",
+        "tools/console/test/health-events.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "ShowEveryAccountsEvents",
+          "edits": [
+            {
+              "old": "Visible(e, t) == /\\ (cfg[e].scope = \"PUBLIC\" \\/ Me \\in cfg[e].accts)",
+              "new": "Visible(e, t) == /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VisibleOnlyToAffected"
+        },
+        {
+          "id": "ShowOtherAccountsEntities",
+          "edits": [
+            {
+              "old": "a \\in cfg[e].ents /\\ a = Me}",
+              "new": "a \\in cfg[e].ents}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntitiesOfOwnAccount"
+        },
+        {
+          "id": "StatusFromFirstRead",
+          "edits": [
+            {
+              "old": "THEN Status(e, clock) ELSE",
+              "new": "THEN Status(e, 0) ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusFollowsClock"
+        },
+        {
+          "id": "NeverCloseEvents",
+          "edits": [
+            {
+              "old": "ELSE IF cfg[e].end # None /\\ t >= cfg[e].end THEN \"closed\" ELSE \"open\"",
+              "new": "ELSE \"open\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusFollowsClock"
+        },
+        {
+          "id": "KeepClosedEventsForever",
+          "edits": [
+            {
+              "old": "                 /\\ (cfg[e].end = None \\/ t < cfg[e].end + Retention)\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetentionBound"
+        },
+        {
+          "id": "DenialKeepsDisclosure",
+          "edits": [
+            {
+              "old": "THEN [Empty EXCEPT !.at = clock, !.denied = TRUE]",
+              "new": "THEN [resp EXCEPT !.at = clock, !.denied = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedDisclosesNothing"
+        }
+      ]
     }
   ]
 }

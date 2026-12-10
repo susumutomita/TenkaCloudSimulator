@@ -156,7 +156,8 @@ def main(selected=None):
     savings = [f for f in fixtures if f.stem == 'savingsplans']
     wizard = [f for f in fixtures if f.stem == 'launch-wizard']
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls]
+    health = [f for f in fixtures if f.stem == 'health']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -175,6 +176,10 @@ def main(selected=None):
         from control_tower import controls_flags
         with controls_flags() as flags:
             run_group(controls, flags)
+    if health:
+        from health_events import events_flags
+        with events_flags() as flags:
+            run_group(health, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:

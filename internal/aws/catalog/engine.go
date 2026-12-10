@@ -55,6 +55,8 @@ type Config struct {
 	LaunchWizard *LaunchWizardCatalog
 	// ControlCatalog holds the operator-supplied synthetic Control Catalog controls. nil means none.
 	ControlCatalog *ControlCatalog
+	// HealthEvents holds the operator-supplied synthetic AWS Health events. nil means none.
+	HealthEvents *HealthEventsCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -121,6 +123,7 @@ type Engine struct {
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
 	lwDigest         string
+	health           *healthState
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -317,6 +320,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "controltower" {
 			if _, err := db.Exec(ctSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "health" {
+			if err := e.initHealth(); err != nil {
 				return nil, err
 			}
 		}
@@ -879,6 +887,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				// AWS runs every Global Accelerator API operation in US West (Oregon) only.
 				if b.spec.Model == gaModel && region != gaRegion {
 					return "", invalid("All Global Accelerator API operations run in US West (Oregon) us-west-2.")
+				}
+				if b.spec.Model == "health" && region != "us-east-1" && region != "us-east-2" {
+					return "", invalid("The AWS Health endpoints sign for us-east-1 (active) and us-east-2 (passive).")
 				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {

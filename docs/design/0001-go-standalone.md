@@ -40,6 +40,8 @@ AWS Launch Wizard は、デプロイとそのイベント・タグをリージ�
 
 AWS Control Tower は、有効化したコントロール（enabled control）・タグ・操作履歴を、チームごとの SQLite にリージョン別のガバナンス記録として保存する。対象はネイティブ AWS Organizations ストアに実在する OU だけで、コントロールは AWS 所有の Control Catalog の代わりにオペレーターが `--controlcatalog-controls-file` で渡す合成データの JSON（公式 GetControl 出力形で起動時に厳密検証）から読み込み、AWS Control Catalog の ListControls と GetControl もこのファイルを返す。有効化は記録のみで SCP・Config ルール・フックのデプロイや強制、ドリフト検査は行わず、操作はその場で SUCCEEDED となり、操作履歴は 90 日間をエンジンの時計で読み取り時に評価する。ランディングゾーンとベースラインは組織全体へのデプロイを伴うため 501 のままとし、Issue #195 は一部対応とする。[仕様](../aws-control-tower.md)
 
+AWS Health は、イベント・イベントタイプ・影響を受けるエンティティが AWS の所有するデータで、公式 API に作成操作がないため、本体は何も持たない。オペレーターが `--health-events-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込み（不正なファイルやシミュレーターが提供しないリージョンのイベントは状態を開く前に起動を止める）、チームの SQLite には何も書かない。PUBLIC イベントはアカウントに見え、ACCOUNT_SPECIFIC イベントは affectedAccounts にシミュレーターのアカウントがあるときだけ、エンティティは自アカウントのものだけを返す。状態（upcoming/open/closed）と lastUpdatedTime は読み取りごとにエンジンの時計で評価し、終了から 90 日を過ぎた closed イベントは返さない。DescribeEvents など 6 操作を提供し、組織ビュー（ForOrganization 系と Enable/Disable/DescribeHealthServiceStatusForOrganization）は 501 を返す。グローバルサービスとして us-east-1 の署名を受け付ける。[仕様](../aws-health.md)
+
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)

@@ -10233,3 +10233,46 @@ REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('HealthEventVisibility')
+BASE_INVARIANTS['HealthEventVisibility'] = {
+    'TypeOK',
+    'VisibleOnlyToAffected',
+    'EntitiesOfOwnAccount',
+    'StatusFollowsClock',
+    'RetentionBound',
+    'DeniedDisclosesNothing',
+}
+REQUIRED_MUTANTS['HealthEventVisibility'] = {
+    'ShowEveryAccountsEvents',
+    'ShowOtherAccountsEntities',
+    'StatusFromFirstRead',
+    'NeverCloseEvents',
+    'KeepClosedEventsForever',
+    'DenialKeepsDisclosure',
+}
+REQUIRED_SOURCE_SCOPES['HealthEventVisibility'] = {
+    'internal/aws/catalog/health.go',
+    'internal/aws/catalog/health_catalog.go',
+    'internal/aws/catalog/health_test.go',
+    'internal/aws/catalog/models/health.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/health_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/health.json',
+    'test/e2e/health_events.py',
+    'test/e2e/health_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/health-events.jsx',
+    'tools/console/src/health-events.mjs',
+    'tools/console/test/health-events.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

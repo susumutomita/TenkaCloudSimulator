@@ -127,7 +127,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
 | #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. |
-| #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. |
+| #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
 | #217 | AWS Marketplace | Catalog change sets are listing requests reviewed by AWS; agreements and entitlements are purchases. |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. |

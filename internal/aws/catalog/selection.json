@@ -1430,6 +1430,14 @@
     "UpdateFilter",
     "UpdateFindingsFeedback"
   ],
+  "health": [
+    "DescribeAffectedEntities",
+    "DescribeEntityAggregates",
+    "DescribeEventAggregates",
+    "DescribeEventDetails",
+    "DescribeEventTypes",
+    "DescribeEvents"
+  ],
   "healthlake": [
     "CreateFHIRDatastore",
     "DeleteFHIRDatastore",
