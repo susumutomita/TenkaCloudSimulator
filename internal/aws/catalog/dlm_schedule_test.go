@@ -82,6 +82,9 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 			s["RetainRule"] = map[string]any{"Count": 3, "Interval": 1, "IntervalUnit": "DAYS"}
 		}),
 		"retain without unit": mutate(func(_, s, _ map[string]any) { s["RetainRule"] = map[string]any{"Interval": 3} }),
+		"zero retain interval": mutate(func(_, s, _ map[string]any) {
+			s["RetainRule"] = map[string]any{"Interval": 0, "IntervalUnit": "DAYS"}
+		}),
 	}
 	for _, expression := range []string{"cron(0/1 12 * * ? *)", "cron(+0 12 * * ? *)", "cron(*/60 12 * * ? *)", "cron(0/30 * * * ? *)", "cron(0 18 * * * *)", "cron(0 18 ? * MON-FRI#2 *)", "cron(0 18 L * ? *)", "cron(0 18 ? * FRI-MON *)", "cron(0 25 * * ? *)", "cron(0 18 ? * * *"} {
 		cases[expression] = mutate(func(_, _, c map[string]any) {
@@ -95,7 +98,8 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 	// member, and not from the generic shape decoder.
 	named := map[string]string{"parameters": "Parameters", "tags to add": "TagsToAdd", "copy tags": "CopyTags",
 		"cross region copy": "CrossRegionCopyRules", "fast restore": "FastRestoreRule", "share rules": "ShareRules", "scripts": "Scripts",
-		"local zone": "Location", "simplified language": "SIMPLIFIED", "zero retain count": "Count must be at least 1", "event policy": "EVENT_BASED_POLICY"}
+		"local zone": "Location", "simplified language": "SIMPLIFIED", "zero retain count": "Count must be at least 1", "event policy": "EVENT_BASED_POLICY",
+		"zero retain interval": "Interval must be at least 1"}
 	for name, details := range cases {
 		r := dlmCreate(h, details, "ENABLED")
 		if r.status != 400 || r.code() != "InvalidRequestException" {
@@ -180,13 +184,34 @@ func TestDLMCronStepsAndHorizon(t *testing.T) {
 	}
 	leapID := str(dlmCreate(h, dlmDetails(map[string]any{"CronExpression": "cron(0 0 29 FEB ? *)"}), "ENABLED").body["PolicyId"])
 	view, _ = dlmEvaluate(h, "us-east-1", leapID, 3)
-	if got := view.Schedules[0]; len(got.Occurrences) != 1 || !got.HorizonReached || view.SearchedUntil != "2031-11-10T12:00:00Z" {
+	if got := view.Schedules[0]; len(got.Occurrences) != 1 || !got.HorizonReached || view.SearchedUntil != "2031-11-10T00:00:00Z" {
 		t.Fatalf("a short list must say the horizon was reached: %+v until %s", got, view.SearchedUntil)
 	}
 	intervalID := str(dlmCreate(h, dlmDetails(dlmInterval6()), "ENABLED").body["PolicyId"])
 	view, _ = dlmEvaluate(h, "us-east-1", intervalID, 2)
 	if got := view.Schedules[0]; got.WindowMinutes != 60 || got.HorizonReached {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestDLMSearchedUntilIsTheEndOfTheSearchedDays(t *testing.T) {
+	h := newHarness(t, dataLifecycleManager) // 2026-11-06 12:00 UTC
+	// The search covers 1830 whole UTC days from 2026-11-06T00:00Z, so its
+	// last searched day is 2031-11-09 and it ends at 2031-11-10T00:00Z.
+	lastDay := str(dlmCreate(h, dlmDetails(map[string]any{"CronExpression": "cron(0 23 9 NOV ? 2031)"}), "ENABLED").body["PolicyId"])
+	view, err := dlmEvaluate(h, "us-east-1", lastDay, 2)
+	if err != nil || times(view.Schedules[0]) != "2031-11-09T23:00:00Z" || !view.Schedules[0].HorizonReached {
+		t.Fatalf("the last searched day must be listed: %+v %v", view, err)
+	}
+	beyond := str(dlmCreate(h, dlmDetails(map[string]any{"CronExpression": "cron(0 6 10 NOV ? 2031)"}), "ENABLED").body["PolicyId"])
+	view, err = dlmEvaluate(h, "us-east-1", beyond, 2)
+	if err != nil || len(view.Schedules[0].Occurrences) != 0 || !view.Schedules[0].HorizonReached {
+		t.Fatalf("a slot after the searched days must not be listed: %+v %v", view, err)
+	}
+	// horizonReached claims no slot lies before searchedUntil, so the bound
+	// must not pass the unsearched 2031-11-10T06:00Z slot.
+	if view.SearchedUntil != "2031-11-10T00:00:00Z" {
+		t.Fatalf("searchedUntil %s is not the end of the searched days", view.SearchedUntil)
 	}
 }
 

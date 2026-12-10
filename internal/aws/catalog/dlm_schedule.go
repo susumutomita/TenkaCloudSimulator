@@ -163,6 +163,9 @@ func dlmValidateSchedule(index int, schedule map[string]any) error {
 		if n, _ := dlmInt(rule["Count"]); count && n < 1 {
 			return dlmRefuse("%s.RetainRule.Count must be at least 1: a count of 0 needs an ArchiveRule, which the simulator refuses.", where)
 		}
+		if n, _ := dlmInt(rule["Interval"]); interval && n < 1 {
+			return dlmRefuse("%s.RetainRule.Interval must be at least 1: an interval of 0 needs an ArchiveRule, which the simulator refuses.", where)
+		}
 	}
 	create, ok := schedule["CreateRule"].(map[string]any)
 	if !ok {
@@ -398,10 +401,18 @@ func dlmParseSchedule(schedule map[string]any) (dlmSchedule, error) {
 	return dlmSchedule{kind: "interval", daily: times}, err
 }
 
+// dlmSearchStart is the UTC midnight that starts the calendar search for now.
+// The search covers dlmSearchDays whole days from it, so it ends at
+// dlmSearchStart(now).AddDate(0, 0, dlmSearchDays).
+func dlmSearchStart(now time.Time) time.Time {
+	now = now.UTC()
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 // after lists up to count start times strictly after now, in UTC.
 func (s dlmSchedule) after(now time.Time, count int) []time.Time {
 	now = now.UTC()
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	day := dlmSearchStart(now)
 	out := []time.Time{}
 	for i := 0; i < dlmSearchDays && len(out) < count; i, day = i+1, day.AddDate(0, 0, 1) {
 		var minutes []int
@@ -437,9 +448,11 @@ type DLMScheduleEvaluation struct {
 	EvaluatedAt string `json:"evaluatedAt"`
 	Executes    bool   `json:"executes"`
 	Unsupported string `json:"unsupported,omitempty"`
-	// SearchedUntil is the end of the bounded calendar search. A schedule with
-	// HorizonReached set has fewer start times than requested because none
-	// lies between the last one listed and this time.
+	// SearchedUntil is the end of the bounded calendar search: the UTC
+	// midnight dlmSearchDays whole days after the midnight that starts the
+	// engine clock's day. A schedule with HorizonReached set has fewer start
+	// times than requested because none lies between the last one listed and
+	// this time.
 	SearchedUntil string            `json:"searchedUntil"`
 	Schedules     []DLMScheduleView `json:"schedules"`
 }
@@ -486,7 +499,7 @@ func (e *Engine) DLMScheduleEvaluation(ctx context.Context, principal, region, p
 		return DLMScheduleEvaluation{}, err
 	}
 	out := DLMScheduleEvaluation{PolicyID: policyID, PolicyArn: arn, Region: region, State: dlmText(r.Document["State"]),
-		EvaluatedAt: now.Format(time.RFC3339), SearchedUntil: now.AddDate(0, 0, dlmSearchDays).Format(time.RFC3339), Schedules: []DLMScheduleView{}}
+		EvaluatedAt: now.Format(time.RFC3339), SearchedUntil: dlmSearchStart(now).AddDate(0, 0, dlmSearchDays).Format(time.RFC3339), Schedules: []DLMScheduleView{}}
 	if err := dlmValidateDetails(r.Document["PolicyDetails"]); err != nil {
 		// A row stored before schedules were validated is reported, not guessed.
 		out.Unsupported = err.Error()
