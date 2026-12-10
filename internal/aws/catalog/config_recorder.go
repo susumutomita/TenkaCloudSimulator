@@ -29,6 +29,19 @@ const (
 	configReservedPrefix       = "AWSConfigurationRecorderFor"
 )
 
+// The recorder and the rule are stored as catalog rows of these two kinds,
+// written only by the native handlers. They are not generic resources of the
+// specification, so the generic operations and the console descriptors do
+// not offer them; the tag operations reach them by ARN. The recorder ID is
+// 16 lowercase alphanumerics and the rule ID "config-rule-" with six of them;
+// both formats are the simulator's choice.
+var (
+	configRecorderResource = &Resource{Kind: configRecorderKind, ID: "alnum:16",
+		ARN: "arn:{partition}:config:{region}:{account}:configuration-recorder/{name}/{id}"}
+	configRuleResource = &Resource{Kind: configRuleKind, ID: "alnum:6:config-rule-",
+		ARN: "arn:{partition}:config:{region}:{account}:config-rule/{id}"}
+)
+
 // configHistoryLimit is the simulator's bound on configuration items per
 // Region that are not the current item of a live resource. It is not an AWS
 // quota. Tests lower it.
@@ -87,9 +100,9 @@ func (q *request) configRecorderARN(recorder row, found bool, name string) strin
 		return recorder.ARN
 	}
 	if name == "" {
-		return q.formatARN(q.b.spec.resource(configRecorderKind), "*", "*", nil)
+		return q.formatARN(configRecorderResource, "*", "*", nil)
 	}
-	return q.formatARN(q.b.spec.resource(configRecorderKind), "*", name, nil)
+	return q.formatARN(configRecorderResource, "*", name, nil)
 }
 
 func configNoRecorder(name string) error {
@@ -283,12 +296,12 @@ func (q *request) configPutRecorder() (map[string]any, error) {
 	update := found && existing.Name == name
 	target := existing
 	if !update {
-		id, err := newID(q.b.spec.resource(configRecorderKind).ID, name)
+		id, err := newID(configRecorderResource.ID, name)
 		if err != nil {
 			return nil, err
 		}
 		target = row{Service: configModel, Region: q.region, Kind: configRecorderKind, ID: id, Name: name, Tags: map[string]string{},
-			ARN: q.formatARN(q.b.spec.resource(configRecorderKind), id, name, nil)}
+			ARN: q.formatARN(configRecorderResource, id, name, nil)}
 		if tags, ok := q.input["Tags"]; ok {
 			target.Tags = q.tagsFrom("TagsList", tags)
 		}

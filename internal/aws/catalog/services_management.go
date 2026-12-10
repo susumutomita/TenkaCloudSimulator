@@ -158,12 +158,6 @@ var awsConfig = &Service{
 		{Kind: "retentionConfiguration", Shape: "RetentionConfiguration", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:config:{region}:{account}:retention-configuration/default", NameMember: "Name",
 			Generate: map[string]any{"Name": "default"}},
-		{Kind: configRecorderKind, Shape: "ConfigurationRecorder", ID: "alnum:16",
-			ARN:       "arn:{partition}:config:{region}:{account}:configuration-recorder/{name}/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 1},
-		{Kind: configRuleKind, Shape: "ConfigRule", ID: "alnum:6:config-rule-",
-			ARN:       "arn:{partition}:config:{region}:{account}:config-rule/{id}",
-			ARNMember: "ConfigRuleArn", NameMember: "ConfigRuleName", IDMember: "ConfigRuleId", Unique: true, Limit: configRuleQuota},
 	},
 	Ops: []Op{
 		{Name: "PutStoredQuery", Kind: Create, Resource: "storedQuery", From: "StoredQuery", Check: storedQueryExpression},

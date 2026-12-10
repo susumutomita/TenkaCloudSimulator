@@ -251,14 +251,12 @@ func configNoRule(name string) error {
 	return &fault{kind: "notfound", code: "NoSuchConfigRuleException", message: "The ConfigRule '" + name + "' provided in the request is invalid. Please check the configRule name."}
 }
 
-func (q *request) configRuleResource() *Resource { return q.b.spec.resource(configRuleKind) }
-
 // configRuleByName authorizes the rule ARN (or the rule ARN pattern when the
 // name is unknown) before reporting whether the rule exists.
 func (q *request) configRuleByName(name string) (row, error) {
 	rule, err := findBy(q.e.store.db, configModel, q.region, configRuleKind, "", name, "name")
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.formatARN(q.configRuleResource(), "*", "*", nil)); err != nil {
+		if err := q.authorize(q.formatARN(configRuleResource, "*", "*", nil)); err != nil {
 			return row{}, err
 		}
 		return row{}, configNoRule(name)
@@ -398,7 +396,7 @@ func (q *request) configPutRule() (map[string]any, error) {
 		}
 		missing := err != nil
 		if identified && (missing != (existing == nil) || !missing && found.ARN != existing.ARN) || missing && lookup.member != "ConfigRuleName" {
-			if err := q.authorize(q.formatARN(q.configRuleResource(), "*", "*", nil)); err != nil {
+			if err := q.authorize(q.formatARN(configRuleResource, "*", "*", nil)); err != nil {
 				return nil, err
 			}
 			return nil, Failure("InvalidParameterValueException", "ConfigRuleName, ConfigRuleArn and ConfigRuleId must name the same existing rule; a new rule is named by ConfigRuleName only.")
@@ -410,7 +408,7 @@ func (q *request) configPutRule() (map[string]any, error) {
 	}
 	name, named := input["ConfigRuleName"].(string)
 	if existing == nil && !named {
-		if err := q.authorize(q.formatARN(q.configRuleResource(), "*", "*", nil)); err != nil {
+		if err := q.authorize(q.formatARN(configRuleResource, "*", "*", nil)); err != nil {
 			return nil, err
 		}
 		return nil, Failure("InvalidParameterValueException", "ConfigRuleName is required for a new rule.")
@@ -419,12 +417,12 @@ func (q *request) configPutRule() (map[string]any, error) {
 	if existing != nil {
 		target = *existing
 	} else {
-		id, err := newID(q.configRuleResource().ID, name)
+		id, err := newID(configRuleResource.ID, name)
 		if err != nil {
 			return nil, err
 		}
 		target = row{Service: configModel, Region: q.region, Kind: configRuleKind, ID: id, Name: name, Tags: map[string]string{},
-			ARN: q.formatARN(q.configRuleResource(), id, name, nil)}
+			ARN: q.formatARN(configRuleResource, id, name, nil)}
 		if tags, ok := q.input["Tags"]; ok {
 			target.Tags = q.tagsFrom("TagsList", tags)
 		}

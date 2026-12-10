@@ -54606,6 +54606,179 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ConfigRecording",
+      "model": "formal/ConfigRecording.tla",
+      "config": "formal/ConfigRecording.cfg",
+      "bounds": "One Region, one recorded resource that its owning service creates up to two times, retags and deletes, one recorder that starts and stops, one REQUIRED_TAGS rule with one required tag, six AWS Config request kinds each with an authorization and a storage outcome, and a history bound of two items beside the current one.",
+      "properties": [
+        "TypeOK",
+        "StoppedRecorderWritesNothing",
+        "RefusedRequestChangesNothing",
+        "PassRecordsCurrentState",
+        "EvaluationFollowsRecordedState",
+        "HistoryIsOrdered",
+        "HistoryIsBounded"
+      ],
+      "limits": "The finite model checks that only a running recorder writes items, that a denied or failed request changes nothing, that a pass records the current tag state and a replaced resource as a deletion followed by a discovery, that the stored evaluation always equals the verdict on the last recorded state, the order of item statuses and the history bound. It has one resource and one rule and does not model Regions, the recording group, scopes, parameters beyond one required tag, pagination, the once-per-minute limit, the HTTP wire, SQLite or the console; those are exercised by the Go tests and the SDK scripts. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/config_recorder.go",
+        "internal/aws/catalog/config_recording.go",
+        "internal/aws/catalog/config_rules.go",
+        "internal/aws/catalog/config_recorder_test.go",
+        "internal/aws/catalog/config_rules_test.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/aws/catalog/services_management_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/config.json",
+        "test/e2e/catalog_fixtures/config.json",
+        "test/e2e/config_recording.py",
+        "tools/console/src/config-recording.jsx",
+        "tools/console/src/config-recording.mjs",
+        "tools/console/test/config-recording.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/ConfigRecording.tla",
+        "formal/ConfigRecording.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "RecordWhileStopped",
+          "edits": [
+            {
+              "old": "doPass == k \\in PassKinds /\\ running",
+              "new": "doPass == k \\in PassKinds /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoppedRecorderWritesNothing"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ durable",
+              "new": "ok == TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestChangesNothing"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ durable",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestChangesNothing"
+        },
+        {
+          "id": "IgnoreTagChange",
+          "edits": [
+            {
+              "old": "[] tracked.tag # res.tag -> <<Seen, <<\"OK\">> >>",
+              "new": "[] FALSE -> <<Seen, <<\"OK\">> >>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PassRecordsCurrentState"
+        },
+        {
+          "id": "TreatReplacementAsSameResource",
+          "edits": [
+            {
+              "old": "[] tracked.gen # res.gen -> <<Seen, <<\"ResourceDeleted\",\"ResourceDiscovered\">> >>",
+              "new": "[] FALSE -> <<Seen, <<\"ResourceDeleted\",\"ResourceDiscovered\">> >>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PassRecordsCurrentState"
+        },
+        {
+          "id": "MissDeletion",
+          "edits": [
+            {
+              "old": "IF Live(tracked) THEN <<[tracked EXCEPT !.tag=\"deleted\"], <<\"ResourceDeleted\">> >>",
+              "new": "IF FALSE THEN <<[tracked EXCEPT !.tag=\"deleted\"], <<\"ResourceDeleted\">> >>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PassRecordsCurrentState"
+        },
+        {
+          "id": "EvaluateUnrecordedState",
+          "edits": [
+            {
+              "old": "ELSE Verdict(pass[1], nextRule)",
+              "new": "ELSE Verdict(Seen, nextRule)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EvaluationFollowsRecordedState"
+        },
+        {
+          "id": "KeepResultOfDeletedRule",
+          "edits": [
+            {
+              "old": "eval'=IF k=\"deleteRule\" THEN \"none\"",
+              "new": "eval'=IF k=\"deleteRule\" THEN eval",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EvaluationFollowsRecordedState"
+        },
+        {
+          "id": "KeepResultOfDeletedResource",
+          "edits": [
+            {
+              "old": "Verdict(t,r) == IF r /\\ Live(t) THEN",
+              "new": "Verdict(t,r) == IF r /\\ t.tag # \"none\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EvaluationFollowsRecordedState"
+        },
+        {
+          "id": "RecordUpdateAfterDeletion",
+          "edits": [
+            {
+              "old": "[] ~Live(tracked) -> <<Seen, <<\"ResourceDiscovered\">> >>",
+              "new": "[] ~Live(tracked) -> <<Seen, <<\"OK\">> >>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryIsOrdered"
+        },
+        {
+          "id": "NoHistoryBound",
+          "edits": [
+            {
+              "old": "IN IF Len(s) > cap THEN",
+              "new": "IN IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryIsBounded"
+        },
+        {
+          "id": "EvictCurrentItem",
+          "edits": [
+            {
+              "old": "cap == IF live THEN Limit+1 ELSE Limit",
+              "new": "cap == IF live THEN 0 ELSE Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryIsBounded"
+        }
+      ]
     }
   ]
 }
