@@ -8123,3 +8123,35 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+BASE_MODELS.add('PollyLexicons')
+BASE_INVARIANTS['PollyLexicons'] = {
+    'TypeOK',
+    'DerivedAttributes',
+    'LexiconCap',
+    'RefusedFrame',
+    'RegionIsolation',
+    'NoSynthesis',
+}
+REQUIRED_MUTANTS['PollyLexicons'] = {
+    'PutIgnoringDeny',
+    'PutInvalidLexicon',
+    'PutAfterStorageFailure',
+    'PutBeyondLexiconCap',
+    'StaleAttributesOnReplace',
+    'DeleteKeepsAttributes',
+    'DeleteIgnoringDeny',
+    'SynthesizeProducesAudio',
+    'LeakIntoPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
+    'internal/aws/catalog/polly_lexicons.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'tools/console/src/polly-lexicons.jsx',
+    'tools/console/src/polly-lexicons.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

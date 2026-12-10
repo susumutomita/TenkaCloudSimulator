@@ -103,6 +103,8 @@ jobs:
           tools/console/test/appconfig-applications-render.test.mjs
       - name: Check saved Image Builder distribution and lifecycle definitions
         run: node --test tools/console/test/image-builder-definitions.test.mjs
+      - name: Check Amazon Polly lexicon console helpers
+        run: node --test tools/console/test/polly-lexicons.test.mjs
       - name: Check saved CodePipeline stage and action declarations
         run: node --test tools/console/test/codepipeline-stages.test.mjs
       - name: Check conditional ECR console settings

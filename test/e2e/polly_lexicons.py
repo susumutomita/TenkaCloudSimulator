@@ -1,0 +1,66 @@
+"""Drive Amazon Polly lexicons through boto3 against the built binary, with a restart.
+
+Speech synthesis, voices and synthesis tasks are refused with HTTP 501; this
+script proves they stay refused and that nothing reaches S3.
+"""
+import tempfile
+
+from aws_catalog import Team, call, refused
+
+ENTRY = '<lexeme><grapheme>W3C</grapheme><alias>World Wide Web Consortium</alias></lexeme>'
+
+
+def lexicon(alphabet, language, body):
+    return ('<?xml version="1.0" encoding="UTF-8"?><lexicon version="1.0" '
+            'xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="%s" xml:lang="%s">%s</lexicon>' % (alphabet, language, body))
+
+
+def main():
+    with tempfile.TemporaryDirectory() as directory:
+        team = Team(directory)
+        team.start()
+        try:
+            polly = team.client('polly')
+            content = lexicon('ipa', 'en-US', ENTRY)
+            call(polly, 'put_lexicon', Name='W3C', Content=content)
+            got = call(polly, 'get_lexicon', Name='W3C')
+            attributes = got['LexiconAttributes']
+            assert got['Lexicon']['Content'] == content
+            assert (attributes['Alphabet'], attributes['LanguageCode'], attributes['LexemesCount'], attributes['Size']) == ('ipa', 'en-US', 1, len(content)), attributes
+            assert attributes['LexiconArn'] == 'arn:aws:polly:us-east-1:000000000000:lexicon/W3C'
+
+            refused('UnsupportedPlsAlphabetException', lambda: call(polly, 'put_lexicon', Name='W3C', Content=lexicon('arpabet', 'en-US', ENTRY)), 400)
+            refused('InvalidLexiconException', lambda: call(polly, 'put_lexicon', Name='bad', Content='not xml'), 400)
+            assert call(polly, 'get_lexicon', Name='W3C')['Lexicon']['Content'] == content, 'a refused PutLexicon changed the lexicon'
+            assert [x['Name'] for x in call(polly, 'list_lexicons')['Lexicons']] == ['W3C']
+
+            for name, run in {
+                'SynthesizeSpeech': lambda: call(polly, 'synthesize_speech', OutputFormat='mp3', Text='hi', VoiceId='Joanna'),
+                'DescribeVoices': lambda: call(polly, 'describe_voices'),
+                'StartSpeechSynthesisTask': lambda: call(polly, 'start_speech_synthesis_task', OutputFormat='mp3', OutputS3BucketName='bucket', Text='hi', VoiceId='Joanna'),
+                'GetSpeechSynthesisTask': lambda: call(polly, 'get_speech_synthesis_task', TaskId='task'),
+                'ListSpeechSynthesisTasks': lambda: call(polly, 'list_speech_synthesis_tasks'),
+            }.items():
+                refused('UnknownOperationException', run, 501)
+
+            other = team.client('polly', region='ap-northeast-1')
+            assert call(other, 'list_lexicons')['Lexicons'] == []
+            refused('LexiconNotFoundException', lambda: call(other, 'get_lexicon', Name='W3C'), 404)
+
+            team.stop()
+            team.start()
+            polly = team.client('polly')
+            again = call(polly, 'get_lexicon', Name='W3C')
+            assert again['Lexicon']['Content'] == content and again['LexiconAttributes']['LastModified'] == attributes['LastModified']
+
+            call(polly, 'delete_lexicon', Name='W3C')
+            refused('LexiconNotFoundException', lambda: call(polly, 'get_lexicon', Name='W3C'), 404)
+            assert call(polly, 'list_lexicons')['Lexicons'] == []
+        finally:
+            if team.process:
+                team.stop()
+    print('polly lexicons: ok')
+
+
+if __name__ == '__main__':
+    main()

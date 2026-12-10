@@ -49110,6 +49110,133 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "PollyLexicons",
+      "model": "formal/PollyLexicons.tla",
+      "config": "formal/PollyLexicons.cfg",
+      "bounds": "Two lexicon names, two alphabets, a lexicon cap of one per Region, an allowed or denied caller, a valid or invalid document, a storage success or failure, delete, a refused synthesis request and an isolated second Region.",
+      "properties": [
+        "TypeOK",
+        "DerivedAttributes",
+        "LexiconCap",
+        "RefusedFrame",
+        "RegionIsolation",
+        "NoSynthesis"
+      ],
+      "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, the per-Region cap holds, a second Region is untouched and synthesis never yields audio. It abstracts PLS parsing, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/polly_lexicons.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/polly-lexicons.jsx",
+        "tools/console/src/polly-lexicons.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PutIgnoringDeny",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(n)",
+              "new": "okPut == valid /\\ durable /\\ Room(n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutInvalidLexicon",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(n)",
+              "new": "okPut == auth=\"allow\" /\\ durable /\\ Room(n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ Room(n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutBeyondLexiconCap",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LexiconCap"
+        },
+        {
+          "id": "StaleAttributesOnReplace",
+          "edits": [
+            {
+              "old": "[attrs EXCEPT ![n]=Alphabet(d)]",
+              "new": "[attrs EXCEPT ![n]=IF store[n]=\"none\" THEN Alphabet(d) ELSE attrs[n]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteKeepsAttributes",
+          "edits": [
+            {
+              "old": "attrs'=IF okDelete THEN [attrs EXCEPT ![n]=\"none\"] ELSE attrs",
+              "new": "attrs'=attrs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteIgnoringDeny",
+          "edits": [
+            {
+              "old": "okDelete == auth=\"allow\" /\\ durable",
+              "new": "okDelete == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SynthesizeProducesAudio",
+          "edits": [
+            {
+              "old": "audio'=\"none\" /\\ UNCHANGED",
+              "new": "audio'=\"mp3\" /\\ UNCHANGED",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSynthesis"
+        },
+        {
+          "id": "LeakIntoPeerRegion",
+          "edits": [
+            {
+              "old": "UNCHANGED <<store,attrs,prior,priorAttrs,permit,peer,audio>>",
+              "new": "/\\ peer'=store /\\ UNCHANGED <<store,attrs,prior,priorAttrs,permit,audio>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }
