@@ -8148,6 +8148,9 @@ REQUIRED_SOURCE_SCOPES['RePostAccessBoundary'] = {
     'test/e2e/catalog_fixtures/repostspace.json',
     'internal/server/apidocs/catalog/repostspace.json',
     'test/e2e/repostspace_access.py',
+}
+
+
 BASE_MODELS.add('XRayTraceStore')
 BASE_INVARIANTS['XRayTraceStore'] = {
     'TypeOK',
