@@ -89,6 +89,10 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
+		if b.spec.Model == gaModel {
+			// The API reference documents every Global Accelerator error, AccessDeniedException included, as HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled Global Accelerator exception in __type, including AccessDeniedException; requests outside us-west-2 are refused."}
+		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}

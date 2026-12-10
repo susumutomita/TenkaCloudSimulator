@@ -29,6 +29,8 @@ import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
+import GlobalAcceleratorListeners from './global-accelerator.jsx';
+import {gaOperations, gaRegion} from './global-accelerator.mjs';
 import EventDeliveries from './event-deliveries.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
@@ -129,6 +131,8 @@ import Toggle from '@cloudscape-design/components/toggle';
 // Inputs are keyed by official member names; the wire uses each member's
 // serialized locationName, exactly as SDKs send it.
 export function buildCatalogRequest(service,op,input,region){
+ // Global Accelerator serves its whole API from us-west-2 only.
+ if(service.model==='globalaccelerator')region=gaRegion;
  // Query: a form POST to / named by the signing scope, as botocore sends it.
  if(service.protocol==='query')return {path:'/',options:{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=utf-8','X-Simulator-Service':service.signingName,'X-Simulator-Region':region},body:queryBody(service,op,input)}};
  if(service.protocol==='json'){const body={};for(const member of op.members)if(member.name in input)body[member.locationName||member.name]=member.shape?toWire(service.inputShapes,member.shape,input[member.name]):input[member.name];
@@ -937,6 +941,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
+   {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>

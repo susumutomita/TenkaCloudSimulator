@@ -225,6 +225,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == gaModel {
+			if _, err := db.Exec(gaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == flinkModel {
 			if _, err := db.Exec(flinkSchema); err != nil {
 				return nil, err
@@ -825,6 +830,10 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				if b.spec.Model == "savingsplans" && region != "us-east-1" {
 					return "", invalid("The Savings Plans endpoint is in us-east-1.")
 				}
+				// AWS runs every Global Accelerator API operation in US West (Oregon) only.
+				if b.spec.Model == gaModel && region != gaRegion {
+					return "", invalid("All Global Accelerator API operations run in US West (Oregon) us-west-2.")
+				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
@@ -1063,7 +1072,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", arcClusterModel:
+	case "service-quotas", "organizations", "lightsail", arcClusterModel, gaModel:
 		return true
 	}
 	return false
