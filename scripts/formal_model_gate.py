@@ -9674,3 +9674,50 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('TrustedAdvisorAuthoredState')
+BASE_INVARIANTS['TrustedAdvisorAuthoredState'] = {
+    'TypeOK',
+    'DocumentedTransitions',
+    'PriorityOnlyLifecycle',
+    'StandardOnlyExclusion',
+    'BatchLimit',
+    'RefusalFrame',
+    'StatusFromIncluded',
+    'StaleStageHidden',
+}
+REQUIRED_MUTANTS['TrustedAdvisorAuthoredState'] = {
+    'WidenTransitions',
+    'StandardTakesStage',
+    'ExcludePriorityResource',
+    'IgnoreBatchLimit',
+    'PartialWriteOnRefusal',
+    'StatusOverAllResources',
+    'ShowStaleStage',
+}
+REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
+    'internal/aws/catalog/trustedadvisor.go',
+    'internal/aws/catalog/trustedadvisor_data.go',
+    'internal/aws/catalog/trustedadvisor_test.go',
+    'internal/aws/catalog/models/trustedadvisor.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/protocol.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/trustedadvisor_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/trustedadvisor.json',
+    'test/e2e/trusted_advisor.py',
+    'test/e2e/trusted_advisor_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/trusted-advisor.jsx',
+    'tools/console/src/trusted-advisor.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/trusted-advisor.test.mjs',
+}

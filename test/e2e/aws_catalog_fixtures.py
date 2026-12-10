@@ -154,7 +154,8 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings]
+    advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in advisor]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -163,6 +164,11 @@ def main(selected=None):
         from savings_plans import offerings_flags
         with offerings_flags() as flags:
             run_group(savings, flags)
+    if advisor:
+        # The operator-supplied synthetic data file; team B starts without it.
+        from trusted_advisor import data_flags
+        with data_flags() as flags:
+            run_group(advisor, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:

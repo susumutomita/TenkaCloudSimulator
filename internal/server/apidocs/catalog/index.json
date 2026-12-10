@@ -1232,6 +1232,13 @@
   "title": "Amazon Translate"
  },
  {
+  "model": "trustedadvisor",
+  "official": 11,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Trusted Advisor"
+ },
+ {
   "model": "verifiedpermissions",
   "official": 30,
   "operations": 18,

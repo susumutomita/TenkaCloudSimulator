@@ -54606,6 +54606,133 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "TrustedAdvisorAuthoredState",
+      "model": "formal/TrustedAdvisorAuthoredState.tla",
+      "config": "formal/TrustedAdvisorAuthoredState.cfg",
+      "bounds": "One priority recommendation with four lifecycle stages, one standard recommendation with three resources (error, warning, ok) and one priority resource, a unique-ARN batch limit of one, allowed or denied and valid or invalid requests, a restart that may drop the priority recommendation from the operator file, and lifecycle, exclusion, read and restart steps.",
+      "properties": [
+        "TypeOK",
+        "DocumentedTransitions",
+        "PriorityOnlyLifecycle",
+        "StandardOnlyExclusion",
+        "BatchLimit",
+        "RefusalFrame",
+        "StatusFromIncluded",
+        "StaleStageHidden"
+      ],
+      "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/trustedadvisor.go",
+        "internal/aws/catalog/trustedadvisor_data.go",
+        "internal/aws/catalog/trustedadvisor_test.go",
+        "internal/aws/catalog/models/trustedadvisor.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/protocol.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/trustedadvisor_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/trustedadvisor.json",
+        "test/e2e/trusted_advisor.py",
+        "test/e2e/trusted_advisor_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/trusted-advisor.jsx",
+        "tools/console/src/trusted-advisor.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/trusted-advisor.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "WidenTransitions",
+          "edits": [
+            {
+              "old": "/\\ <<Stage, to>> \\in Trans",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocumentedTransitions"
+        },
+        {
+          "id": "StandardTakesStage",
+          "edits": [
+            {
+              "old": "/\\ kind = \"priority\" ",
+              "new": "",
+              "count": 1
+            },
+            {
+              "old": "/\\ last' = \"ok\" /\\ UNCHANGED stdStored",
+              "new": "/\\ last' = \"ok\" /\\ stdStored' = IF kind = \"standard\" THEN to ELSE stdStored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PriorityOnlyLifecycle"
+        },
+        {
+          "id": "ExcludePriorityResource",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED exclPri\n",
+              "new": "/\\ exclPri' = (pri \\/ exclPri)\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StandardOnlyExclusion"
+        },
+        {
+          "id": "IgnoreBatchLimit",
+          "edits": [
+            {
+              "old": "IF allowed /\\ Cardinality(batch) + (IF pri THEN 1 ELSE 0) <= Max",
+              "new": "IF allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BatchLimit"
+        },
+        {
+          "id": "PartialWriteOnRefusal",
+          "edits": [
+            {
+              "old": "ELSE /\\ last' = \"refused\" /\\ UNCHANGED <<excl, exclPri, stored>>",
+              "new": "ELSE /\\ last' = \"refused\" /\\ excl' = [r \\in Res |-> IF r \\in batch THEN flag ELSE excl[r]] /\\ UNCHANGED <<exclPri, stored>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StatusOverAllResources",
+          "edits": [
+            {
+              "old": "shown' = Worst(Included)",
+              "new": "shown' = Worst(Res)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusFromIncluded"
+        },
+        {
+          "id": "ShowStaleStage",
+          "edits": [
+            {
+              "old": "IF stored = \"none\" \\/ ~listed THEN",
+              "new": "IF stored = \"none\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleStageHidden"
+        }
+      ]
     }
   ]
 }
