@@ -208,6 +208,10 @@ func TestImageBuilderLifecycleIsEvaluatedOnRead(t *testing.T) {
 	if st := g.body["image"].(map[string]any)["state"].(map[string]any); st["status"] != "AVAILABLE" || !strings.Contains(str(st["reason"]), "no image was built") {
 		t.Fatal(g.raw)
 	}
+	// An AVAILABLE image still reports no AMI or container: nothing was built.
+	if _, built := g.body["image"].(map[string]any)["outputResources"]; built {
+		t.Fatalf("an AVAILABLE image must report no output resources: %s", g.raw)
+	}
 	lv := h.ib("ListImages", map[string]any{})
 	expect(t, lv, 200, "")
 	if v := lv.body["imageVersionList"].([]any); len(v) != 1 || v[0].(map[string]any)["arn"] != strings.TrimSuffix(second, "/2") {
@@ -368,6 +372,15 @@ func TestImageBuilderRecipeComponentsAreUniqueOfOnePlatform(t *testing.T) {
 		"components": []any{map[string]any{"componentArn": strings.TrimSuffix(str(win.body["componentBuildVersionArn"]), "/1")}}})
 	expect(t, byVersion, 200, "")
 	expect(t, h.ib("DeleteComponent", map[string]any{"componentBuildVersionArn": str(win.body["componentBuildVersionArn"])}), 400, "ResourceDependencyException")
+	// The API reference makes components optional: a recipe without any is
+	// accepted and, having no component, has no platform.
+	none := h.ib("CreateImageRecipe", map[string]any{"name": "none", "semanticVersion": "1.0.0", "parentImage": "p", "clientToken": "none"})
+	expect(t, none, 200, "")
+	got := h.ib("GetImageRecipe", map[string]any{"imageRecipeArn": str(none.body["imageRecipeArn"])})
+	expect(t, got, 200, "")
+	if r := got.body["imageRecipe"].(map[string]any); r["platform"] != nil || r["components"] != nil || r["name"] != "none" {
+		t.Fatalf("recipe without components: %s", got.raw)
+	}
 	var many []any
 	for i := 0; i < ibMaxComponents+1; i++ {
 		many = append(many, lin.body["componentBuildVersionArn"])
@@ -738,7 +751,20 @@ func TestImageBuilderListsWithoutAnArnCoverTheAccount(t *testing.T) {
 	if l := h.ibIn("ap-northeast-1", "ListImageBuildVersions", map[string]any{}); len(l.body["imageSummaryList"].([]any)) != 0 {
 		t.Fatal(l.raw)
 	}
-	// The omitted ARN is authorized on every build of the account, and a token from the scoped list does not continue it.
+	// A token from the scoped list does not continue the list without an ARN, nor the reverse.
+	expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "j"}), 200, "")
+	version := strings.Replace(recipe, ":image-recipe/", ":image/", 1)
+	scoped := h.ib("ListImageBuildVersions", map[string]any{"imageVersionArn": version, "maxResults": 1})
+	expect(t, scoped, 200, "")
+	unscoped := h.ib("ListImageBuildVersions", map[string]any{"maxResults": 1})
+	expect(t, unscoped, 200, "")
+	if str(scoped.body["nextToken"]) == "" || str(unscoped.body["nextToken"]) == "" {
+		t.Fatalf("two builds on pages of one: %s %s", scoped.raw, unscoped.raw)
+	}
+	expect(t, h.ib("ListImageBuildVersions", map[string]any{"nextToken": scoped.body["nextToken"]}), 400, "InvalidPaginationTokenException")
+	expect(t, h.ib("ListImageBuildVersions", map[string]any{"imageVersionArn": version, "nextToken": unscoped.body["nextToken"]}), 400, "InvalidPaginationTokenException")
+	expect(t, h.ib("ListImageBuildVersions", map[string]any{"imageVersionArn": version, "nextToken": scoped.body["nextToken"]}), 200, "")
+	// The omitted ARN is authorized on every build of the account.
 	base := "arn:aws:imagebuilder:us-east-1:000000000000:"
 	h.policy.deny["imagebuilder:ListComponentBuildVersions "+base+"component/*/*/*"] = true
 	expect(t, h.ib("ListComponentBuildVersions", map[string]any{}), 403, "")
@@ -805,5 +831,43 @@ func TestImageBuilderStartRefusesAPipelineReplacedDuringTheRequest(t *testing.T)
 	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 400, "ResourceInUseException")
 	if l := h.ib("ListImages", map[string]any{}); len(l.body["imageVersionList"].([]any)) != 0 {
 		t.Fatal("the stale start created an image:", l.raw)
+	}
+}
+
+// A pipeline deleted and re-created under the same name between the read and
+// the build transaction is a new row (new Seq, generation 1 again): the start
+// is refused instead of building the old recipe under the new pipeline.
+func TestImageBuilderStartRefusesAPipelineDeletedAndRecreatedDuringTheRequest(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	other := h.ib("CreateImageRecipe", map[string]any{"name": "other", "semanticVersion": "1.0.0", "parentImage": "p",
+		"components": []any{map[string]any{"componentArn": component}}, "clientToken": "o"})
+	expect(t, other, 200, "")
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "again", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p"})
+	expect(t, pl, 200, "")
+	var generation int64
+	if err := h.db.QueryRow("SELECT generation FROM aws_catalog_resources WHERE kind='imagePipeline'").Scan(&generation); err != nil || generation != 1 {
+		t.Fatalf("a new pipeline has generation 1: %d %v", generation, err)
+	}
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "imagebuilder:StartImagePipelineExecution" {
+			// Another request deletes the pipeline and creates one of the same
+			// name for another recipe after this one was read and authorized.
+			if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET seq=(SELECT MAX(seq)+1 FROM aws_catalog_resources),
+ document=json_set(document,'$.imageRecipeArn',?) WHERE kind='imagePipeline'`, str(other.body["imageRecipeArn"])); err != nil {
+				return "", err
+			}
+		}
+		return "allowed", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 400, "ResourceInUseException")
+	if l := h.ib("ListImages", map[string]any{}); len(l.body["imageVersionList"].([]any)) != 0 {
+		t.Fatal("the start built from the replaced pipeline:", l.raw)
 	}
 }
