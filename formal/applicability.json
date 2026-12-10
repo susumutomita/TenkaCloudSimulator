@@ -3574,7 +3574,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/transfer.json",
-      "sha256": "adb04396005c484baa4b2000cd6588cb6910fb485a4dd82ad565f5824b40659f",
+      "sha256": "b62dc8a428951d4056aee5832efa567b706e629a51b93da37b66d5a6350aced8",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion).",
       "models": [

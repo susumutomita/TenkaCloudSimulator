@@ -1,5 +1,6 @@
 {
  "client": "transfer",
+ "denied_status": 400,
  "steps": [
   {"op": "create_workflow", "args": {"Description": "archive uploads", "Steps": [{"Type": "COPY", "CopyStepDetails": {"Name": "archive", "DestinationFileLocation": {"S3FileLocation": {"Bucket": "fixture-archive", "Key": "in/"}}}}], "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"workflow": "WorkflowId"}},
   {"op": "describe_workflow", "args": {"WorkflowId": "${workflow}"}, "expect": {"Workflow.Description": "archive uploads", "Workflow.Steps#count": 1}},
