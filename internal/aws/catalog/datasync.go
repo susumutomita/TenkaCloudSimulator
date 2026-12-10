@@ -637,15 +637,21 @@ func dsTags(q *request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// Positions stay int64 as the token carries them; no conversion is needed.
 		limit, after, _ := q.dsPage(arn)
-		start := len(tags)
-		if after < int64(len(tags)) {
-			start = int(after)
+		page, next := []dsTag{}, int64(-1)
+		for i, tag := range tags {
+			if position := int64(i); position < after {
+				continue
+			} else if len(page) == limit {
+				next = position
+				break
+			}
+			page = append(page, tag)
 		}
-		end := min(start+limit, len(tags))
-		out := map[string]any{"Tags": dsTagOutput(tags[start:end])}
-		if end < len(tags) {
-			out["NextToken"] = pageToken(q.op.Name, q.region, arn, int64(end))
+		out := map[string]any{"Tags": dsTagOutput(page)}
+		if next >= 0 {
+			out["NextToken"] = pageToken(q.op.Name, q.region, arn, next)
 		}
 		return q.dsOutput(out)
 	}

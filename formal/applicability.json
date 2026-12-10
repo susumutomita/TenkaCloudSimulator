@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/datasync.go",
-      "sha256": "504e08c205a2d9f9d88966a39d0d9f66e72b0e8dad8031fd00051e6b4e63758d",
+      "sha256": "93a587746e7cb22edd9be5b66c8bfbe39ac6b8948fc0c314615786c878f835d6",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or presents the DataSync execution rules checked by DataSyncExecutions (one launching execution per task, writes only from successful runs, the launch delay, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal).",
       "models": [
