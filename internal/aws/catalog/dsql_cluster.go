@@ -200,44 +200,52 @@ func (q *request) dsqlSettleDue() error {
 // the stored result of the same request and conflicts with a different one.
 func (q *request) dsqlChange(change func(*sql.Tx) (map[string]any, error)) (map[string]any, error) {
 	var out map[string]any
-	err := q.commit(func(tx *sql.Tx) error {
-		token, _ := q.input["clientToken"].(string)
-		digest := fingerprint(q.input, "clientToken")
-		created := q.now().Unix()
-		if token != "" {
-			var saved, raw string
-			err := tx.QueryRowContext(q.ctx, "SELECT fingerprint,result FROM aws_dsql_receipts WHERE region=? AND operation=? AND token=? AND created>?", q.region, q.op.Name, token, created-idempotencyLifetime).Scan(&saved, &raw)
-			if err == nil && saved != digest {
-				return dsqlConflict("", "The client token was already used with different parameters.")
-			}
-			if err == nil {
-				return json.Unmarshal([]byte(raw), &out)
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-		}
-		var err error
-		if out, err = change(tx); err != nil || token == "" {
-			return err
-		}
-		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_dsql_receipts WHERE created<=?", created-idempotencyLifetime); err != nil {
-			return err
-		}
-		var n int
-		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_dsql_receipts").Scan(&n); err != nil {
-			return err
-		}
-		if n >= maxIdempotencyRows {
-			return &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
-		}
-		raw, err := json.Marshal(out)
-		if err != nil {
-			return err
-		}
-		return exactlyOne(tx.ExecContext(q.ctx, "INSERT OR REPLACE INTO aws_dsql_receipts VALUES(?,?,?,?,?,?)", q.region, q.op.Name, token, digest, string(raw), created))
+	err := q.commit(func(tx *sql.Tx) (err error) {
+		out, err = q.dsqlOnce(tx, change)
+		return err
 	})
 	return out, err
+}
+
+// dsqlOnce applies the client token of the request inside its transaction.
+func (q *request) dsqlOnce(tx *sql.Tx, change func(*sql.Tx) (map[string]any, error)) (map[string]any, error) {
+	token, _ := q.input["clientToken"].(string)
+	digest := fingerprint(q.input, "clientToken")
+	created := q.now().Unix()
+	if token != "" {
+		var saved, raw string
+		err := tx.QueryRowContext(q.ctx, "SELECT fingerprint,result FROM aws_dsql_receipts WHERE region=? AND operation=? AND token=? AND created>?", q.region, q.op.Name, token, created-idempotencyLifetime).Scan(&saved, &raw)
+		if err == nil && saved != digest {
+			return nil, dsqlConflict("", "The client token was already used with different parameters.")
+		}
+		if err == nil {
+			var replayed map[string]any
+			err = json.Unmarshal([]byte(raw), &replayed)
+			return replayed, err
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	out, err := change(tx)
+	if err != nil || token == "" {
+		return out, err
+	}
+	if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_dsql_receipts WHERE created<=?", created-idempotencyLifetime); err != nil {
+		return nil, err
+	}
+	var n int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_dsql_receipts").Scan(&n); err != nil {
+		return nil, err
+	}
+	if n >= maxIdempotencyRows {
+		return nil, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return out, exactlyOne(tx.ExecContext(q.ctx, "INSERT OR REPLACE INTO aws_dsql_receipts VALUES(?,?,?,?,?,?)", q.region, q.op.Name, token, digest, string(raw), created))
 }
 
 func (q *request) dsqlARN(id string) string { return q.formatARN(q.resource(), id, id, nil) }
@@ -260,11 +268,37 @@ func (q *request) dsqlTarget() (row, error) {
 	if err := q.dsqlPermit(q.op.Name, q.dsqlARN(id)); err != nil {
 		return row{}, err
 	}
-	r, err := find(q.e.store.db, "dsql", q.region, "cluster", "", id)
+	return q.dsqlFind(q.e.store.db, id)
+}
+
+func (q *request) dsqlFind(db querier, id string) (row, error) {
+	r, err := find(db, "dsql", q.region, "cluster", "", id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}, dsqlMissing(id, "cluster", "The cluster "+id+" does not exist.")
 	}
 	return r, err
+}
+
+// dsqlInCluster authorizes the operation and then reads the cluster inside the
+// transaction of the change. The resource policy lies outside the cluster
+// record, so the record's generation does not guard it: read before the
+// transaction, the cluster could be removed by the lifecycle step of a
+// concurrent request, and a policy would be stored for a cluster that is gone.
+func (q *request) dsqlInCluster(change func(*sql.Tx, row) (map[string]any, error)) (map[string]any, error) {
+	id, _ := q.input["identifier"].(string)
+	if err := q.dsqlPermit(q.op.Name, q.dsqlARN(id)); err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	err := q.commit(func(tx *sql.Tx) error {
+		r, err := q.dsqlFind(tx, id)
+		if err != nil {
+			return err
+		}
+		out, err = change(tx, r)
+		return err
+	})
+	return out, err
 }
 
 func (q *request) dsqlOutput(r row) map[string]any {
