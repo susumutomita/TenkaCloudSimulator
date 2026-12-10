@@ -58,6 +58,10 @@ type Op struct {
 	AuthorizeParent bool
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
+	// AuthorizeResource names the IAM resource a create is authorized against
+	// when the service authorization reference gives it a resource other than
+	// the new resource's own ARN. It receives that ARN and returns the target.
+	AuthorizeResource func(q *request, own string) string
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
@@ -197,6 +201,9 @@ type Resource struct {
 	// transaction that inserts it. It runs after authorization and after a
 	// replayed client token has been answered, so a replay never re-checks.
 	CheckCreate func(tx querier, r row) error
+	// IdentityOnly resolves a lookup identifier by ARN or ID only, so a
+	// resource name that looks like another resource's ID cannot capture it.
+	IdentityOnly bool
 	// TagOnCreate names the IAM action (without the service prefix) that a
 	// create request carrying tags must also be allowed to perform on the
 	// new resource, for example TagResource.

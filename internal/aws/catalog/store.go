@@ -145,6 +145,12 @@ func find(q querier, service, region, kind, parent, identifier string) (row, err
 	return found[0], nil
 }
 
+// findIdentity resolves an identifier that is the ARN or the ID of a resource,
+// never its name. Names are not unique, and a name can look like an ID.
+func findIdentity(q querier, service, region, kind, parent, identifier string) (row, error) {
+	return scanRow(q.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? AND (arn=? OR id=?) ORDER BY seq LIMIT 1", service, region, kind, parent, identifier, identifier))
+}
+
 func findARN(q querier, service, arn string) (row, error) {
 	return scanRow(q.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND arn=?", service, arn))
 }

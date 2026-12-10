@@ -370,7 +370,8 @@ func TestPageTokensFitEveryOfficialTokenMember(t *testing.T) {
 	checked := 0
 	for _, b := range h.engine.bindings {
 		for name, op := range b.ops {
-			if op.Kind != List {
+			// A native handler issues its own tokens; its test checks their form.
+			if op.Kind != List || op.Handle != nil {
 				continue
 			}
 			q := &request{b: b, op: op, official: b.model.Operations[name]}

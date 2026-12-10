@@ -50893,6 +50893,166 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "OutpostsSiteInventory",
+      "model": "formal/OutpostsSiteInventory.tla",
+      "config": "formal/OutpostsSiteInventory.cfg",
+      "bounds": "One site with at most one Outpost, an isolated peer Region, three operations (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
+      "properties": [
+        "TypeOK",
+        "OutpostNeedsSite",
+        "FailedWriteFrame",
+        "ReadMatchesStored",
+        "NoInventedLifecycle",
+        "PagesCoverOnce",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions.",
+      "source_scope": [
+        "internal/aws/catalog/outposts_sites.go",
+        "internal/aws/catalog/outposts_sites_test.go",
+        "internal/aws/catalog/services_compute3.go",
+        "internal/aws/catalog/services_compute3_test.go",
+        "internal/aws/catalog/review_test.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/outposts.json",
+        "test/e2e/catalog_fixtures/outposts.json",
+        "test/e2e/outposts_inventory.py",
+        "tools/console/src/outposts-sites.jsx",
+        "tools/console/src/outposts-sites.mjs",
+        "tools/console/test/outposts-sites.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteSiteWithOutpost",
+          "edits": [
+            {
+              "old": "k=\"deleteSite\" -> st.site=\"present\" /\\ st.outpost=\"none\"",
+              "new": "k=\"deleteSite\" -> st.site=\"present\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutpostNeedsSite"
+        },
+        {
+          "id": "CreateOutpostWithoutSite",
+          "edits": [
+            {
+              "old": "k=\"createOutpost\" -> st.site=\"present\" /\\ st.outpost=\"none\"",
+              "new": "k=\"createOutpost\" -> st.outpost=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutpostNeedsSite"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\",
+              "new": "ok == auth # \"none\" /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\",
+              "new": "ok == auth # \"deny\" /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "/\\ valid /\\ durable /\\ guard",
+              "new": "/\\ TRUE /\\ durable /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "/\\ valid /\\ durable /\\ guard",
+              "new": "/\\ valid /\\ TRUE /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportStaleCity",
+          "edits": [
+            {
+              "old": "shown'=st.city",
+              "new": "shown'=prior.city",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadMatchesStored"
+        },
+        {
+          "id": "InventLifecycle",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.outpost=\"bound\"]",
+              "new": "[st EXCEPT !.outpost=\"bound\", !.lifecycle=\"REQUESTED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoInventedLifecycle"
+        },
+        {
+          "id": "SkipOnNextPage",
+          "edits": [
+            {
+              "old": "after'=after + limit",
+              "new": "after'=after + limit + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PagesCoverOnce"
+        },
+        {
+          "id": "RepeatPage",
+          "edits": [
+            {
+              "old": "after'=after + limit",
+              "new": "after'=after",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PagesCoverOnce"
+        },
+        {
+          "id": "AlterPeerOnReopen",
+          "edits": [
+            {
+              "old": "UNCHANGED <<st,op,permit,shown,peer,after,seen>>",
+              "new": "UNCHANGED <<st,op,permit,shown,after,seen>> /\\ peer'=[peer EXCEPT !.site=\"absent\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
     }
   ]
 }

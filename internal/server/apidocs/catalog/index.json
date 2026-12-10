@@ -912,7 +912,7 @@
  {
   "model": "outposts",
   "official": 35,
-  "operations": 11,
+  "operations": 16,
   "protocol": "rest-json",
   "title": "AWS Outposts"
  },

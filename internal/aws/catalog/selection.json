@@ -1986,11 +1986,16 @@
     "DeleteSite",
     "GetOutpost",
     "GetSite",
+    "GetSiteAddress",
+    "ListOutposts",
+    "ListSites",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
     "UpdateOutpost",
-    "UpdateSite"
+    "UpdateSite",
+    "UpdateSiteAddress",
+    "UpdateSiteRackPhysicalProperties"
   ],
   "payment-cryptography": [
     "CreateAlias",
