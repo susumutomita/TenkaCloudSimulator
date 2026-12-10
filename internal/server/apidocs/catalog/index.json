@@ -261,7 +261,7 @@
  {
   "model": "cloudsearch",
   "official": 26,
-  "operations": 3,
+  "operations": 7,
   "protocol": "query",
   "title": "Amazon CloudSearch"
  },
