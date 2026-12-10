@@ -65,7 +65,7 @@ func TestAppFlowTriggerConfigurationLifecycle(t *testing.T) {
 		}
 	}
 
-	expect(t, call("/start-flow", identity), 501, "UnknownOperationException")
+	expect(t, call("/stop-flow", identity), 501, "UnknownOperationException")
 	expect(t, call("/delete-flow", identity), 200, "")
 	expect(t, call("/describe-flow", identity), 404, "ResourceNotFoundException")
 }

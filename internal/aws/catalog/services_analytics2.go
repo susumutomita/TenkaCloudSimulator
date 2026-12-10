@@ -8,7 +8,8 @@ import (
 )
 
 // Reviewed bounded specifications for analytics services whose bound
-// resources are stored configuration only: Amazon AppFlow, AWS Clean Rooms,
+// resources are stored configuration only (Amazon AppFlow also runs a bounded
+// S3-to-S3 transfer on StartFlow): Amazon AppFlow, AWS Clean Rooms,
 // Amazon CloudSearch, Amazon DataZone, Amazon EMR, AWS Lake Formation and
 // Amazon Quick. Nothing that runs a flow, a query, a job or a cluster, and
 // nothing that holds a third-party credential, is bound.
@@ -26,6 +27,8 @@ var appFlow = &Service{
 		{Name: "CreateFlow", Kind: Create, Resource: "flow", Check: appFlowDefinition},
 		{Name: "DescribeFlow", Kind: Read, Resource: "flow", Lookup: "flowName"},
 		{Name: "ListFlows", Kind: List, Resource: "flow"},
+		{Name: "StartFlow", Kind: Native, Handle: appFlowStart},
+		{Name: "DescribeFlowExecutionRecords", Kind: Native, Handle: appFlowRecords},
 		{Name: "UpdateFlow", Kind: Update, Resource: "flow", Lookup: "flowName", Touch: []string{"lastUpdatedAt"}, Accept: []string{"clientToken"}, Check: appFlowDefinition,
 			Fields: []string{"description", "triggerConfig", "sourceFlowConfig", "destinationFlowConfigList", "tasks", "metadataCatalogConfig"}},
 		{Name: "DeleteFlow", Kind: Delete, Resource: "flow", Lookup: "flowName", Accept: []string{"forceDelete"}},
@@ -34,9 +37,10 @@ var appFlow = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Flows are stored definitions: nothing is ever transferred, so no flow runs, no execution or run history exists, lastRunExecutionDetails is never reported and a flow is Active at once. StartFlow, StopFlow, CancelFlowExecutions, DescribeFlowExecutionRecords, RegisterConnector and every other official operation return UnknownOperationException with HTTP 501.",
-		"Connector profiles hold third-party credentials and are not implemented, so no connector profile name is accepted: the source and every destination must be an Amazon S3 location (connectorType S3) without connectorProfileName, exactly one destination is allowed, and an Event trigger is refused because no event source exists. Tasks, bucket names, schedules and the KMS key are stored without being resolved or checked against Amazon S3.",
-		"UpdateFlow replaces the supplied members and keeps those it omits, including description and metadataCatalogConfig, and a flow is deleted whether or not forceDelete is sent. ListFlows summaries carry no sourceConnectorType, destinationConnectorType or triggerType, because the stored model has no member to hold them. Tags are stored from CreateFlow and by TagResource on the flow ARN. The limit of 100 flows per Region is local.",
+		"StartFlow runs an OnDemand flow once, synchronously, as one transaction, and never in the background. A flow runs only when it moves objects between two Amazon S3 buckets of this simulator in the flow's Region with one Map_all task, a stated and equal CSV or JSON s3InputFileType and fileType, and none of kmsArn, metadataCatalogConfig, incrementalPullConfig, prefixConfig, aggregationConfig or preserveSourceDataTyping. Any other stored definition, a Scheduled flow included, is refused with ConflictException and nothing changes. The run copies every current object under the source bucketPrefix byte for byte, keeps content types and writes through the native S3 versioning and quota rules. The destination key is the destination bucketPrefix followed by the rest of the source key, with no separator added; a same-bucket flow whose prefixes overlap is refused. A run admits at most 100 objects and 16 MiB (a simulator limit; ServiceQuotaExceededException with nothing copied), and a missing bucket or a bucket of another Region answers ResourceNotFoundException. Real AppFlow parses records and names output files differently; neither is reproduced, so recordsProcessed and numParallelProcesses are never reported and bytesProcessed equals bytesWritten.",
+		"The caller needs appflow:StartFlow on the flow and, as a simulator rule that AppFlow itself does not apply, its own s3:ListBucket on the source bucket, s3:GetObject on every source object and s3:PutObject on every destination key: a run cannot move data the caller could not move. A clientToken replays the stored run of that flow for as long as the run is kept. DescribeFlowExecutionRecords lists the runs of one flow newest first (the order is a simulator choice), 20 per page by default and at most 100, with a nextToken bound to the Region and flow; only Successful runs exist, because a run finishes inside StartFlow. The 100 newest runs of a flow are kept and older ones are dropped; deleting a flow deletes its runs. DescribeFlow reports lastRunExecutionDetails of the latest run.",
+		"StopFlow, CancelFlowExecutions, RegisterConnector, UnregisterConnector, UpdateConnectorRegistration, ResetConnectorMetadataCache, DescribeConnector, DescribeConnectors, DescribeConnectorEntity, ListConnectors, ListConnectorEntities, CreateConnectorProfile, UpdateConnectorProfile, DeleteConnectorProfile and DescribeConnectorProfiles return UnknownOperationException with HTTP 501: connector profiles hold third-party credentials and no scheduler or event source exists, so Scheduled flows are stored and never activated, and an Event trigger is refused.",
+		"Flow definitions: the source and every destination must be an Amazon S3 location (connectorType S3) without connectorProfileName, exactly one destination is allowed, and tasks, bucket names, schedules and the KMS key are stored without being resolved or checked against Amazon S3 until a run needs them. UpdateFlow replaces the supplied members and keeps those it omits, including description, metadataCatalogConfig and lastRunExecutionDetails, and a clientToken applies the update once: a retry of the same request for 24 hours returns the stored flow without writing or touching lastUpdatedAt, and a different request under a used token is refused with ConflictException. A flow is deleted whether or not forceDelete is sent. ListFlows summaries carry no sourceConnectorType, destinationConnectorType or triggerType, because the stored model has no member to hold them. Tags are stored from CreateFlow and by TagResource on the flow ARN. The limit of 100 flows per Region is local.",
 	},
 }
 

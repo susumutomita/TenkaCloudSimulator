@@ -64,7 +64,7 @@ func TestAppFlowStoresFlowsWithoutRunningThem(t *testing.T) {
 	delete(missing, "tags")
 	expect(t, h.rest("appflow", "POST", "/update-flow", missing), 404, "ResourceNotFoundException")
 	// Operations that would run or stop a flow are not implemented.
-	expect(t, h.rest("appflow", "POST", "/start-flow", map[string]any{"flowName": "copy-reports"}), 501, "UnknownOperationException")
+	expect(t, h.rest("appflow", "POST", "/stop-flow", map[string]any{"flowName": "copy-reports"}), 501, "UnknownOperationException")
 	expect(t, h.rest("appflow", "POST", "/create-connector-profile", map[string]any{}), 501, "UnknownOperationException")
 }
 
