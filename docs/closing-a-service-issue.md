@@ -32,7 +32,7 @@ PY=<virtualenv>/bin/python                                                      
 
 - The service list is the slice in `internal/aws/catalog/services.go`. An existing service needs no change there.
 - A native operation is one `Ops` entry: `{Name: "<Operation>", Kind: Native, Handle: fn}` with `fn func(q *request) (map[string]any, error)`.
-- Generic kinds (`Create`, `Read`, `List`, `Update`, `Delete`, `Put`, `Tag`, `Untag`, `ListTags`) take `Resource`, `Lookup`, `LookupAlt`, `Fields`. `Check func(input map[string]any) error` runs for generic kinds only (a `Handle` returns before it), before authorization, and sees only the input.
+- Generic kinds (`Create`, `Read`, `List`, `Update`, `Delete`, `Put`, `Tag`, `Untag`, `ListTags`) take `Resource`, `Lookup`, `LookupAlt`, `Fields`. `Check func(input map[string]any) error` runs for every operation kind, `Native` included, before `Handle` and before authorization, and sees only the input.
 - Every official operation that has no `Ops` entry answers HTTP 501 `UnknownOperationException` without further code.
 - Handler order: validate input, `q.authorize(arn or "*")`, read, then `q.commit(func(tx *sql.Tx) error {...})` for writes.
 - Faults: `invalid(format, args...)` for the service's validation error; `&fault{kind: "notfound"|"conflict"|"limit"|..., code: "<ModeledException>", message: "..."}` for the rest. A plain `error` becomes HTTP 500.

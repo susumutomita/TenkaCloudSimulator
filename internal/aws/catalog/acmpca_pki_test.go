@@ -1500,6 +1500,11 @@ func TestPrivateCASubordinateAcceptsAnExternalChainOnlyWhenItVerifies(t *testing
 			input["CertificateChain"] = []byte(c.chain)
 		}
 		l.refused(c.name, "ImportCertificateAuthorityCertificate", input, 400, c.code)
+		if strings.Contains(c.name, "path length") || strings.Contains(c.name, "allows only one CA below") {
+			if message := str(l.call("ImportCertificateAuthorityCertificate", input).body["message"]); !strings.Contains(message, "path length constraint") {
+				t.Fatalf("%s: the refusal must name the path length, got %q", c.name, message)
+			}
+		}
 	}
 
 	if state := l.describe(arn); state["Status"] != "PENDING_CERTIFICATE" || state["Serial"] != nil {
@@ -1532,6 +1537,38 @@ func TestPrivateCASubordinateAcceptsAnExternalChainOnlyWhenItVerifies(t *testing
 	}
 	if !bytes.Equal(leaf.AuthorityKeyId, sub.SubjectKeyId) {
 		t.Fatal("the authority key identifier is the subject key identifier of the CA certificate")
+	}
+}
+
+func TestPrivateCASubordinateTemplateHonoursThePathLengthOfTheImportedChain(t *testing.T) {
+	for _, limit := range []int{1, 2} {
+		l := newPCALab(t)
+		arn := l.create("SUBORDINATE", "EC_prime256v1", pcaEC, "Imported CA")
+		block, _ := pem.Decode([]byte(l.csr(arn)))
+		csr, _ := x509.ParseCertificateRequest(block.Bytes)
+		rootKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		rootTemplate := l.authorityTemplate(1, nil)
+		rootTemplate.Subject = pkix.Name{CommonName: "Chain Root"}
+		root, rootText := pcaCraft(t, rootTemplate, rootTemplate, rootKey.Public(), rootKey)
+		issuerKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		issuerTemplate := l.authorityTemplate(2, nil)
+		issuerTemplate.Subject = pkix.Name{CommonName: "Chain Issuer"}
+		issuerTemplate.MaxPathLen, issuerTemplate.MaxPathLenZero = limit, false
+		issuer, issuerText := pcaCraft(t, issuerTemplate, root, issuerKey.Public(), rootKey)
+		_, subText := pcaCraft(t, l.authorityTemplate(3, csr.RawSubject), issuer, csr.PublicKey, issuerKey)
+		l.ok("ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": arn, "Certificate": []byte(subText), "CertificateChain": []byte(issuerText + "\n" + rootText)})
+		child := l.create("SUBORDINATE", "EC_prime256v1", pcaEC, "Issued CA")
+		input := pcaIssueInput(arn, l.csr(child), pcaEC, pcaSubordinateTemplate, pcaDays(30))
+		if limit == 1 {
+			l.refused("CA certificate below a chain certificate with path length 1", "IssueCertificate", input, 400, "InvalidArgsException")
+			if message := str(l.call("IssueCertificate", input).body["message"]); !strings.Contains(message, "path length constraint of 1") {
+				t.Fatalf("the refusal must name the path length, got %q", message)
+			}
+			request, _ := pcaRequest(t, "leaf.lab.example", "leaf.lab.example")
+			l.issue(arn, request, pcaEC, "", 30)
+			continue
+		}
+		l.issue(arn, l.csr(child), pcaEC, pcaSubordinateTemplate, 30)
 	}
 }
 
