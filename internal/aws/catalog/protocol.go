@@ -355,6 +355,11 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 
 // writeError serializes a typed error with its documented status.
 func writeError(w http.ResponseWriter, model *Model, code string, status int, message string) {
+	writeErrorFields(w, model, code, status, message, nil)
+}
+
+// writeErrorFields also writes modeled exception members of a JSON body.
+func writeErrorFields(w http.ResponseWriter, model *Model, code string, status int, message string, fields map[string]any) {
 	if model != nil && model.Metadata.Protocol == "query" {
 		writeQueryError(w, model, code, status, message)
 		return
@@ -370,6 +375,9 @@ func writeError(w http.ResponseWriter, model *Model, code string, status int, me
 				body = map[string]any{key: message}
 			}
 		}
+	}
+	for name, value := range fields {
+		body[name] = value
 	}
 	w.Header().Set("X-Amzn-ErrorType", code)
 	if model != nil && model.Metadata.Protocol == "json" {

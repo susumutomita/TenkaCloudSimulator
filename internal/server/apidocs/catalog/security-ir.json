@@ -1,6 +1,115 @@
 {
  "components": {
   "schemas": {
+   "CaseAttachmentAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "attachmentId": {
+      "type": "string"
+     },
+     "attachmentStatus": {
+      "enum": [
+       "Verified",
+       "Failed",
+       "Pending"
+      ],
+      "type": "string"
+     },
+     "createdDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "creator": {
+      "type": "string"
+     },
+     "fileName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "attachmentId",
+     "fileName",
+     "attachmentStatus",
+     "creator",
+     "createdDate"
+    ],
+    "type": "object"
+   },
+   "CaseMetadataEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "ImpactedAwsRegion": {
+    "additionalProperties": false,
+    "properties": {
+     "region": {
+      "enum": [
+       "af-south-1",
+       "ap-east-1",
+       "ap-east-2",
+       "ap-northeast-1",
+       "ap-northeast-2",
+       "ap-northeast-3",
+       "ap-south-1",
+       "ap-south-2",
+       "ap-southeast-1",
+       "ap-southeast-2",
+       "ap-southeast-3",
+       "ap-southeast-4",
+       "ap-southeast-5",
+       "ap-southeast-6",
+       "ap-southeast-7",
+       "ca-central-1",
+       "ca-west-1",
+       "cn-north-1",
+       "cn-northwest-1",
+       "eu-central-1",
+       "eu-central-2",
+       "eu-north-1",
+       "eu-south-1",
+       "eu-south-2",
+       "eu-west-1",
+       "eu-west-2",
+       "eu-west-3",
+       "il-central-1",
+       "me-central-1",
+       "me-south-1",
+       "mx-central-1",
+       "sa-east-1",
+       "us-east-1",
+       "us-east-2",
+       "us-west-1",
+       "us-west-2"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "region"
+    ],
+    "type": "object"
+   },
    "IncidentResponder": {
     "additionalProperties": false,
     "properties": {
@@ -48,6 +157,84 @@
      "name",
      "jobTitle",
      "email"
+    ],
+    "type": "object"
+   },
+   "ListCasesItem": {
+    "additionalProperties": false,
+    "properties": {
+     "caseArn": {
+      "maxLength": 80,
+      "minLength": 12,
+      "type": "string"
+     },
+     "caseId": {
+      "maxLength": 32,
+      "minLength": 10,
+      "type": "string"
+     },
+     "caseStatus": {
+      "enum": [
+       "Submitted",
+       "Acknowledged",
+       "Detection and Analysis",
+       "Containment, Eradication and Recovery",
+       "Post-incident Activities",
+       "Ready to Close",
+       "Closed"
+      ],
+      "type": "string"
+     },
+     "closedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "engagementType": {
+      "enum": [
+       "Security Incident",
+       "Investigation"
+      ],
+      "type": "string"
+     },
+     "lastUpdatedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "pendingAction": {
+      "enum": [
+       "Customer",
+       "None"
+      ],
+      "type": "string"
+     },
+     "resolverType": {
+      "enum": [
+       "AWS",
+       "Self"
+      ],
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "caseId"
     ],
     "type": "object"
    },
@@ -182,16 +369,861 @@
      "isEnabled"
     ],
     "type": "object"
+   },
+   "ThreatActorIp": {
+    "additionalProperties": false,
+    "properties": {
+     "ipAddress": {
+      "type": "string"
+     },
+     "userAgent": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ipAddress"
+    ],
+    "type": "object"
+   },
+   "Watcher": {
+    "additionalProperties": false,
+    "properties": {
+     "email": {
+      "maxLength": 254,
+      "minLength": 6,
+      "type": "string"
+     },
+     "jobTitle": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "email"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Security Incident Response API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Memberships are configuration metadata: no subscription or billing starts, no AWS Customer Incident Response Team or responder is engaged, and no email or other notification is sent to the incident response team. Each Region holds one standalone membership that covers the simulator account only; coverEntireOrganization true, organizational units and enabling the Triage opt-in feature (which monitors findings) are refused. CancelMembership keeps the membership readable with status Cancelled and it cannot be undone; memberships are never deleted, so a cancelled membership still counts toward the one-membership limit. Cases, case comments, attachments, edits, investigations, feedback and BatchGetMemberAccountDetails return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Security Incident Response API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Memberships are configuration metadata: no subscription or billing starts, no AWS Customer Incident Response Team or responder is engaged, and no email or other notification is sent to the incident response team. Each Region holds one standalone membership that covers the simulator account only; coverEntireOrganization true, organizational units and enabling the Triage opt-in feature (which monitors findings) are refused. CancelMembership keeps the membership readable with status Cancelled and it cannot be undone; memberships are never deleted, so a cancelled membership still counts toward the one-membership limit. Only self-managed cases (resolverType Self) can be created, read, updated, moved between statuses and closed. No AWS incident responder exists locally, so resolverType AWS is refused with ValidationException and no responder, acknowledgement, pending action, closure code, comment or finding is ever produced. CreateCase needs an Active membership in the Region (SecurityIncidentResponseNotActiveException otherwise) and fewer than 100 active self-managed cases per Region (ServiceQuotaExceededException with HTTP 402, serviceCode security-ir; quotaCode is not reported). A Region keeps at most 1000 cases, closed ones included, because closed cases stay readable and are never deleted. UpdateCaseStatus follows the documented self-managed transitions among Detection and Analysis, Containment, Eradication and Recovery, and Post-incident Activities (from Submitted onward; never back to Submitted or to the same status); CloseCase is final and a closed case is read-only (ConflictException). The case ID is a random 10-digit number. Watchers, threat actor addresses, impacted accounts, services and Regions are recorded as stated and returned by GetCase; no email or other notification is sent and no account or service is verified. UpdateCase adds and deletes list elements by identity (watcher email, address with user agent) and refuses duplicates, unknown deletions, and caseMetadata, whose merge rule the reference does not state. Comments, attachments (presigned URLs), case edit history, investigations, feedback, UpdateResolverType and BatchGetMemberAccountDetails return UnknownOperationException with HTTP 501. Cases have no tags member in GetCase; their tags are served by TagResource, UntagResource and ListTagsForResource, and creating a tagged case or membership also needs security-ir:TagResource.",
   "title": "AWS Security Incident Response (simulator catalog)",
   "version": "2018-05-10"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/v1/cases/{caseId}/close-case": {
+   "post": {
+    "operationId": "security-irCloseCase",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "caseId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "caseStatus": {
+           "enum": [
+            "Submitted",
+            "Acknowledged",
+            "Detection and Analysis",
+            "Containment, Eradication and Recovery",
+            "Post-incident Activities",
+            "Ready to Close",
+            "Closed"
+           ],
+           "type": "string"
+          },
+          "closedDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CloseCase",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
+  "/v1/cases/{caseId}/get-case": {
+   "get": {
+    "operationId": "security-irGetCase",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "caseId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "actualIncidentStartDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "caseArn": {
+           "maxLength": 80,
+           "minLength": 12,
+           "type": "string"
+          },
+          "caseAttachments": {
+           "items": {
+            "$ref": "#/components/schemas/CaseAttachmentAttributes"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          },
+          "caseMetadata": {
+           "items": {
+            "$ref": "#/components/schemas/CaseMetadataEntry"
+           },
+           "maxItems": 30,
+           "minItems": 1,
+           "type": "array"
+          },
+          "caseStatus": {
+           "enum": [
+            "Submitted",
+            "Acknowledged",
+            "Detection and Analysis",
+            "Containment, Eradication and Recovery",
+            "Post-incident Activities",
+            "Ready to Close",
+            "Closed"
+           ],
+           "type": "string"
+          },
+          "closedDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "closureCode": {
+           "enum": [
+            "Investigation Completed",
+            "Not Resolved",
+            "False Positive",
+            "Duplicate"
+           ],
+           "type": "string"
+          },
+          "createdDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 8000,
+           "minLength": 1,
+           "type": "string"
+          },
+          "engagementType": {
+           "enum": [
+            "Security Incident",
+            "Investigation"
+           ],
+           "type": "string"
+          },
+          "impactedAccounts": {
+           "items": {
+            "maxLength": 12,
+            "minLength": 12,
+            "type": "string"
+           },
+           "maxItems": 200,
+           "minItems": 0,
+           "type": "array"
+          },
+          "impactedAwsRegions": {
+           "items": {
+            "$ref": "#/components/schemas/ImpactedAwsRegion"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          },
+          "impactedServices": {
+           "items": {
+            "maxLength": 50,
+            "minLength": 2,
+            "type": "string"
+           },
+           "maxItems": 600,
+           "minItems": 0,
+           "type": "array"
+          },
+          "lastUpdatedDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "pendingAction": {
+           "enum": [
+            "Customer",
+            "None"
+           ],
+           "type": "string"
+          },
+          "reportedIncidentStartDate": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "resolverType": {
+           "enum": [
+            "AWS",
+            "Self"
+           ],
+           "type": "string"
+          },
+          "threatActorIpAddresses": {
+           "items": {
+            "$ref": "#/components/schemas/ThreatActorIp"
+           },
+           "maxItems": 200,
+           "minItems": 0,
+           "type": "array"
+          },
+          "title": {
+           "maxLength": 300,
+           "minLength": 1,
+           "type": "string"
+          },
+          "watchers": {
+           "items": {
+            "$ref": "#/components/schemas/Watcher"
+           },
+           "maxItems": 30,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetCase",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
+  "/v1/cases/{caseId}/update-case": {
+   "post": {
+    "operationId": "security-irUpdateCase",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "caseId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "actualIncidentStartDate": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "caseMetadata": {
+          "items": {
+           "$ref": "#/components/schemas/CaseMetadataEntry"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "type": "array"
+         },
+         "description": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "engagementType": {
+          "enum": [
+           "Security Incident",
+           "Investigation"
+          ],
+          "type": "string"
+         },
+         "impactedAccountsToAdd": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedAccountsToDelete": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedAwsRegionsToAdd": {
+          "items": {
+           "$ref": "#/components/schemas/ImpactedAwsRegion"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedAwsRegionsToDelete": {
+          "items": {
+           "$ref": "#/components/schemas/ImpactedAwsRegion"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedServicesToAdd": {
+          "items": {
+           "maxLength": 50,
+           "minLength": 2,
+           "type": "string"
+          },
+          "maxItems": 600,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedServicesToDelete": {
+          "items": {
+           "maxLength": 50,
+           "minLength": 2,
+           "type": "string"
+          },
+          "maxItems": 600,
+          "minItems": 0,
+          "type": "array"
+         },
+         "reportedIncidentStartDate": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "threatActorIpAddressesToAdd": {
+          "items": {
+           "$ref": "#/components/schemas/ThreatActorIp"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "threatActorIpAddressesToDelete": {
+          "items": {
+           "$ref": "#/components/schemas/ThreatActorIp"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "title": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "watchersToAdd": {
+          "items": {
+           "$ref": "#/components/schemas/Watcher"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "type": "array"
+         },
+         "watchersToDelete": {
+          "items": {
+           "$ref": "#/components/schemas/Watcher"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateCase",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
+  "/v1/cases/{caseId}/update-case-status": {
+   "post": {
+    "operationId": "security-irUpdateCaseStatus",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "caseId",
+      "required": true,
+      "schema": {
+       "maxLength": 32,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "caseStatus": {
+          "enum": [
+           "Submitted",
+           "Detection and Analysis",
+           "Containment, Eradication and Recovery",
+           "Post-incident Activities"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "caseStatus"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "caseStatus": {
+           "enum": [
+            "Submitted",
+            "Detection and Analysis",
+            "Containment, Eradication and Recovery",
+            "Post-incident Activities"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateCaseStatus",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
+  "/v1/create-case": {
+   "post": {
+    "operationId": "security-irCreateCase",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+         },
+         "description": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "engagementType": {
+          "enum": [
+           "Security Incident",
+           "Investigation"
+          ],
+          "type": "string"
+         },
+         "impactedAccounts": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedAwsRegions": {
+          "items": {
+           "$ref": "#/components/schemas/ImpactedAwsRegion"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "impactedServices": {
+          "items": {
+           "maxLength": 50,
+           "minLength": 2,
+           "type": "string"
+          },
+          "maxItems": 600,
+          "minItems": 0,
+          "type": "array"
+         },
+         "reportedIncidentStartDate": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "resolverType": {
+          "enum": [
+           "AWS",
+           "Self"
+          ],
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "threatActorIpAddresses": {
+          "items": {
+           "$ref": "#/components/schemas/ThreatActorIp"
+          },
+          "maxItems": 200,
+          "minItems": 0,
+          "type": "array"
+         },
+         "title": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "watchers": {
+          "items": {
+           "$ref": "#/components/schemas/Watcher"
+          },
+          "maxItems": 30,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "description",
+         "engagementType",
+         "impactedAccounts",
+         "reportedIncidentStartDate",
+         "resolverType",
+         "title",
+         "watchers"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "caseId": {
+           "maxLength": 32,
+           "minLength": 10,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateCase",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
+  "/v1/list-cases": {
+   "post": {
+    "operationId": "security-irListCases",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "security-ir"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/ListCasesItem"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "total": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListCases",
+    "tags": [
+     "AWS Security Incident Response"
+    ]
+   }
+  },
   "/v1/membership": {
    "post": {
     "operationId": "security-irCreateMembership",
@@ -910,7 +1942,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Security Incident Response API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Memberships are configuration metadata: no subscription or billing starts, no AWS Customer Incident Response Team or responder is engaged, and no email or other notification is sent to the incident response team. Each Region holds one standalone membership that covers the simulator account only; coverEntireOrganization true, organizational units and enabling the Triage opt-in feature (which monitors findings) are refused. CancelMembership keeps the membership readable with status Cancelled and it cannot be undone; memberships are never deleted, so a cancelled membership still counts toward the one-membership limit. Cases, case comments, attachments, edits, investigations, feedback and BatchGetMemberAccountDetails return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Security Incident Response API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Memberships are configuration metadata: no subscription or billing starts, no AWS Customer Incident Response Team or responder is engaged, and no email or other notification is sent to the incident response team. Each Region holds one standalone membership that covers the simulator account only; coverEntireOrganization true, organizational units and enabling the Triage opt-in feature (which monitors findings) are refused. CancelMembership keeps the membership readable with status Cancelled and it cannot be undone; memberships are never deleted, so a cancelled membership still counts toward the one-membership limit. Only self-managed cases (resolverType Self) can be created, read, updated, moved between statuses and closed. No AWS incident responder exists locally, so resolverType AWS is refused with ValidationException and no responder, acknowledgement, pending action, closure code, comment or finding is ever produced. CreateCase needs an Active membership in the Region (SecurityIncidentResponseNotActiveException otherwise) and fewer than 100 active self-managed cases per Region (ServiceQuotaExceededException with HTTP 402, serviceCode security-ir; quotaCode is not reported). A Region keeps at most 1000 cases, closed ones included, because closed cases stay readable and are never deleted. UpdateCaseStatus follows the documented self-managed transitions among Detection and Analysis, Containment, Eradication and Recovery, and Post-incident Activities (from Submitted onward; never back to Submitted or to the same status); CloseCase is final and a closed case is read-only (ConflictException). The case ID is a random 10-digit number. Watchers, threat actor addresses, impacted accounts, services and Regions are recorded as stated and returned by GetCase; no email or other notification is sent and no account or service is verified. UpdateCase adds and deletes list elements by identity (watcher email, address with user agent) and refuses duplicates, unknown deletions, and caseMetadata, whose merge rule the reference does not state. Comments, attachments (presigned URLs), case edit history, investigations, feedback, UpdateResolverType and BatchGetMemberAccountDetails return UnknownOperationException with HTTP 501. Cases have no tags member in GetCase; their tags are served by TagResource, UntagResource and ListTagsForResource, and creating a tagged case or membership also needs security-ir:TagResource.",
    "name": "AWS Security Incident Response"
   }
  ],

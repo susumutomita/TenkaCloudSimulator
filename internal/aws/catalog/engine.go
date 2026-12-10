@@ -682,7 +682,7 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
 		return
 	}
-	writeError(w, b.model, code, status, f.message)
+	writeErrorFields(w, b.model, code, status, f.message, b.errorMembers(code, f))
 }
 
 // errorFamilies lists, in priority order, exact names or documented name

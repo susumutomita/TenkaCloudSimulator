@@ -8123,3 +8123,50 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+BASE_MODELS.add('SecurityIRCases')
+BASE_INVARIANTS['SecurityIRCases'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'QuotaBound',
+    'CreateNeedsActiveMembership',
+    'ClosedIsFinal',
+    'DocumentedTransitions',
+    'CloseIsClosed',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['SecurityIRCases'] = {
+    'AcceptAwsResolver',
+    'IgnoreExplicitDenyOnCreate',
+    'CreateWithoutMembershipCheck',
+    'ExceedActiveQuota',
+    'ReuseClosedIdentifier',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'AcceptUndocumentedTransition',
+    'ReopenClosedCase',
+    'CloseWithoutClosing',
+    'AlterPeerOnClose',
+    'AcceptUndocumentedTransitionEverywhere',
+}
+REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/security-ir.json',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/securityir_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/spec.go',
+    'internal/aws/catalog/value.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/security-ir.json',
+    'test/e2e/securityir_cases.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/security-ir-cases.jsx',
+    'tools/console/src/security-ir-cases.mjs',
+    'tools/console/test/security-ir-cases.test.mjs',
+}

@@ -186,6 +186,14 @@ type Resource struct {
 	// counter, an integer that starts at 1 and grows by one per change.
 	Token   string
 	TokenID string
+	// CheckCreate validates a new resource against related rows in the
+	// transaction that inserts it. It runs after authorization and after a
+	// replayed client token has been answered, so a replay never re-checks.
+	CheckCreate func(tx querier, r row) error
+	// TagOnCreate names the IAM action (without the service prefix) that a
+	// create request carrying tags must also be allowed to perform on the
+	// new resource, for example TagResource.
+	TagOnCreate string
 	// Beside lists input members stored with the resource outside its
 	// official shape (for example a FirewallPolicy body beside the
 	// FirewallPolicyResponse metadata); an output returns one in its
