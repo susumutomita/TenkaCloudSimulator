@@ -2756,6 +2756,13 @@
       "models": []
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "5c5bbe6f3b9bea2cc7380d8d907caed042ad96a57de68694a3672b6d5a1a5f89",
+      "disposition": "presentation",
+      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "4e67000d7ecd625c425eed3198247c80cf65c78b2bc83a689a89f8794e47353c",
       "disposition": "modeled",
