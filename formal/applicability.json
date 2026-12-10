@@ -5915,6 +5915,13 @@
       ]
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "4a67d731c7182e51ed71c1aec43ef7a6893838bf35c26759935a812be2278673",
+      "disposition": "presentation",
+      "reason": "#66: Records the reviewed AWS Data Pipeline navigation product (Analytics) so the new model is not untracked navigation debt.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "8370509a28e7d43d0bec3f3a3ca4c63b288c232b2dcd9d1927c1344a7c60d9a9",
       "disposition": "modeled",
