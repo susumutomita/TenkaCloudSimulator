@@ -362,8 +362,9 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			}
 		}
 	}
-	// A raw blob payload with no modeled Content-Type is opaque bytes.
-	if rawBlob && !typed {
+	// CodeArtifact models no Content-Type for an asset download, which is
+	// opaque bytes. Other services keep the protocol's media type.
+	if rawBlob && !typed && model.Metadata.EndpointPrefix == "codeartifact" {
 		media = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", media)
