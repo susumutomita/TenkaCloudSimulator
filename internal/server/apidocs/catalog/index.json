@@ -1255,7 +1255,7 @@
  {
   "model": "xray",
   "official": 38,
-  "operations": 8,
+  "operations": 15,
   "protocol": "rest-json",
   "title": "AWS X-Ray"
  }
