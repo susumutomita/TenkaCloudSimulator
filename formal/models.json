@@ -51673,7 +51673,7 @@
       "id": "BeanstalkEnvironmentDeployments",
       "model": "formal/BeanstalkEnvironmentDeployments.tla",
       "config": "formal/BeanstalkEnvironmentDeployments.cfg",
-      "bounds": "One environment in one Region and an isolated peer Region, a clock of five ticks with a two-tick deployment window, create, update and terminate requests with every combination of authorization and validation outcome, two application versions.",
+      "bounds": "One environment in one Region and an isolated peer Region, a clock of five ticks with a two-tick deployment window, create, update and terminate requests with every combination of authorization and validation outcome, two application versions, and observations of reported health, visible events and the default environment listing.",
       "properties": [
         "TypeOK",
         "NeverHealthy",
@@ -51685,7 +51685,7 @@
         "TerminatedUnlisted",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/beanstalk_environments.go",
         "internal/aws/catalog/beanstalk_environments_test.go",
@@ -51776,8 +51776,19 @@
           "id": "RefusedCreateStillLaunches",
           "edits": [
             {
-              "old": "ELSE /\\ UNCHANGED <<op,started,version>> /\\ last'=\"refused\"",
-              "new": "ELSE /\\ op'=\"launch\" /\\ started'=clock /\\ version'=version /\\ last'=\"refused\"",
+              "old": "ELSE /\\ UNCHANGED <<op,started,version,events>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ op'=\"launch\" /\\ started'=clock /\\ version'=version /\\ events'=events /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "RefusedUpdateRecordsEvent",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<op,started,before,version,events>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ UNCHANGED <<op,started,before,version>> /\\ events'=events \\cup {Evt(clock,\"INFO\")} /\\ last'=\"refused\"",
               "count": 1
             }
           ],
@@ -51787,8 +51798,8 @@
           "id": "ShowFailureEarly",
           "edits": [
             {
-              "old": "FailureVisible == clock >= started + Window",
-              "new": "FailureVisible == clock >= started",
+              "old": "visible'={e \\in events : e.at <= clock}",
+              "new": "visible'={e \\in events : e.at <= clock + Window}",
               "count": 1
             }
           ],
@@ -51798,8 +51809,8 @@
           "id": "ListTerminatedByDefault",
           "edits": [
             {
-              "old": "ListedByDefault == Status \\notin {\"none\",\"Terminated\"}",
-              "new": "ListedByDefault == Status # \"none\"",
+              "old": "(Status \\notin {\"none\",\"Terminated\"})",
+              "new": "(Status # \"none\")",
               "count": 1
             }
           ],
@@ -51809,8 +51820,8 @@
           "id": "TouchPeerRegion",
           "edits": [
             {
-              "old": "/\\ UNCHANGED <<clock,before,peer>>",
-              "new": "/\\ UNCHANGED <<clock,before>> /\\ peer'=\"changed\"",
+              "old": "peer'=peer /\\ UNCHANGED <<clock,before,reported,visible,obs>>",
+              "new": "peer'=\"launch\" /\\ UNCHANGED <<clock,before,reported,visible,obs>>",
               "count": 1
             }
           ],

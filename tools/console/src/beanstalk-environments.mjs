@@ -94,8 +94,9 @@ export async function listAll(request, region, action, input, collection, parse,
 
 export const listEnvironments = (request, region, includeDeleted, signal) =>
   listAll(request, region, 'DescribeEnvironments', {IncludeDeleted: includeDeleted ? 'true' : undefined}, 'Environments', environment, signal);
-export const listEvents = (request, region, name, signal) =>
-  listAll(request, region, 'DescribeEvents', {EnvironmentName: name}, 'Events', event, signal);
+// Events are read by EnvironmentId: names repeat across applications and after a termination.
+export const listEvents = (request, region, environmentId, signal) =>
+  listAll(request, region, 'DescribeEvents', {EnvironmentId: environmentId}, 'Events', event, signal);
 
 export const busyStatuses = ['Launching', 'Updating', 'Terminating'];
 export const healthType = health => ({Green: 'success', Yellow: 'warning', Red: 'error'}[health] || 'pending');

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -196,7 +198,7 @@ func TestBeanstalkEnvironmentRefusalsChangeNothing(t *testing.T) {
 	for _, pairs := range [][]string{
 		{"EnvironmentName", "shop-prod", "TemplateName", "t"}, {"EnvironmentName", "shop-prod", "SolutionStackName", "s"}, {"EnvironmentName", "shop-prod", "PlatformArn", "arn:aws:elasticbeanstalk:us-east-1::platform/P"},
 		{"EnvironmentName", "shop-prod", "OptionSettings.member.1.Namespace", "n", "OptionSettings.member.1.OptionName", "o", "OptionSettings.member.1.Value", "v"},
-		{"EnvironmentName", "shop-prod", "VersionLabel", "v9"}, {"EnvironmentName", "missing", "Description", "x"}, {"Description", "x"},
+		{"EnvironmentName", "shop-prod", "VersionLabel", "v9"}, {"EnvironmentName", "missing", "Description", "x"},
 		{"EnvironmentName", "shop-prod", "Tier.Name", "Worker", "Tier.Type", "SQS/HTTP"}, {"EnvironmentName", "shop-prod", "Description", strings.Repeat("d", 201)},
 		{"ApplicationName", "other", "EnvironmentName", "shop-prod", "Description", "x"},
 	} {
@@ -204,13 +206,22 @@ func TestBeanstalkEnvironmentRefusalsChangeNothing(t *testing.T) {
 			t.Errorf("UpdateEnvironment %v: %d %s", pairs, reply.status, reply.raw)
 		}
 	}
-	for _, pairs := range [][]string{{}, {"EnvironmentName", "missing"}, {"EnvironmentId", "e-aaaaaaaaaa"}} {
+	expectFault(t, h.beanstalk("TerminateEnvironment"), 400, "MissingRequiredParameter")
+	expectFault(t, h.beanstalk("UpdateEnvironment", "Description", "x"), 400, "MissingRequiredParameter")
+	for _, pairs := range [][]string{{"EnvironmentName", "missing"}, {"EnvironmentId", "e-aaaaaaaaaa"}} {
 		expectFault(t, h.beanstalk("TerminateEnvironment", pairs...), 400, "InvalidParameterValue")
 	}
 	if after := count(); after != before {
 		t.Fatalf("a refused update or termination changed state: %v then %v", before, after)
 	}
-	for _, pairs := range [][]string{{"IncludedDeletedBackTo", "2026-01-01T00:00:00Z"}, {"NextToken", "garbage"}, {"MaxRecords", "0"}} {
+	// IncludedDeletedBackTo without IncludeDeleted is accepted and has no effect; an empty list filters nothing.
+	if got := h.environments("IncludedDeletedBackTo", "2026-01-01T00:00:00Z"); len(got) != 1 {
+		t.Errorf("IncludedDeletedBackTo alone: %d", len(got))
+	}
+	if got := h.beanstalk("DescribeEnvironments", "EnvironmentNames", "").result(t, "DescribeEnvironments").get("Environments").all("member"); len(got) != 1 {
+		t.Errorf("an empty EnvironmentNames list selected %d environments", len(got))
+	}
+	for _, pairs := range [][]string{{"NextToken", "garbage"}, {"MaxRecords", "0"}} {
 		if reply := h.beanstalk("DescribeEnvironments", pairs...); reply.status != 400 {
 			t.Errorf("DescribeEnvironments %v: %d", pairs, reply.status)
 		}
@@ -593,5 +604,46 @@ func TestBeanstalkConcurrentEnvironmentWritesNeverFail(t *testing.T) {
 	}
 	if got := strconv.Itoa(counts[200]); got == "0" {
 		t.Fatal("no request succeeded")
+	}
+}
+
+// A storage fault at any step leaves neither a half-written environment nor
+// events without their environment: the row and its events commit together.
+func TestBeanstalkEnvironmentWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	cases := map[string]func(h *harness) queryReply{
+		"create": func(h *harness) queryReply {
+			return h.beanstalk("CreateEnvironment", envPairs("shop-new", "VersionLabel", "v1")...)
+		},
+		"update": func(h *harness) queryReply {
+			return h.beanstalk("UpdateEnvironment", "EnvironmentName", "shop-prod", "VersionLabel", "v2", "Description", "d")
+		},
+		"terminate": func(h *harness) queryReply {
+			return h.beanstalk("TerminateEnvironment", "EnvironmentName", "shop-prod")
+		},
+	}
+	for name, call := range cases {
+		t.Run(name, func(t *testing.T) {
+			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+				engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{elasticBeanstalk})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.engine = engine
+				beanstalkFixture(h)
+				h.beanstalk("CreateEnvironment", envPairs("shop-prod")...).result(t, "CreateEnvironment")
+				h.now = h.now.Add(beanstalkWindow)
+				return func(context.Context) error {
+					r := call(h)
+					if r.status == 200 {
+						return nil
+					}
+					if r.status != 500 {
+						t.Fatalf("storage fault misreported: %d %s", r.status, r.raw)
+					}
+					return fmt.Errorf("%s: %s", name, r.raw)
+				}
+			})
+		})
 	}
 }

@@ -8793,6 +8793,7 @@ REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
     'TerminateWithoutPermission',
     'CreateInvalidEnvironment',
     'RefusedCreateStillLaunches',
+    'RefusedUpdateRecordsEvent',
     'ShowFailureEarly',
     'ListTerminatedByDefault',
     'TouchPeerRegion',

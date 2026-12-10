@@ -180,11 +180,13 @@ func beanstalkTier(input map[string]any) error {
 	return invalid("Tier must be WebServer with Type Standard, or Worker with Type SQS/HTTP.")
 }
 
+// beanstalkTarget requires one of the two identifiers; the pinned model's
+// member documentation names the error MissingRequiredParameter.
 func beanstalkTarget(operation string, input map[string]any) error {
 	_, byID := input["EnvironmentId"].(string)
 	_, byName := input["EnvironmentName"].(string)
 	if !byID && !byName {
-		return invalid("Specify EnvironmentId or EnvironmentName.")
+		return &fault{kind: "missing", code: "MissingRequiredParameter", message: operation + " needs EnvironmentId or EnvironmentName."}
 	}
 	return nil
 }
@@ -201,15 +203,6 @@ func beanstalkUpdateEnvironment(input map[string]any) error {
 
 func beanstalkTerminateEnvironment(input map[string]any) error {
 	return beanstalkTarget("TerminateEnvironment", input)
-}
-
-func beanstalkDescribeEnvironments(input map[string]any) error {
-	if _, ok := input["IncludedDeletedBackTo"]; ok {
-		if deleted, _ := input["IncludeDeleted"].(bool); !deleted {
-			return invalid("IncludedDeletedBackTo applies only with IncludeDeleted set to true.")
-		}
-	}
-	return nil
 }
 
 func beanstalkDescribeEvents(input map[string]any) error {
@@ -542,8 +535,8 @@ func (q *request) beanstalkDescribeEnvironments() (map[string]any, error) {
 		return set
 	}
 	ids, names := want("EnvironmentIds"), want("EnvironmentNames")
-	_, byID := q.input["EnvironmentIds"]
-	_, byName := q.input["EnvironmentNames"]
+	// An empty list selects nothing to filter by, as if the member were absent.
+	byID, byName := len(ids) > 0, len(names) > 0
 	version, hasVersion := q.input["VersionLabel"].(string)
 	includeDeleted, _ := q.input["IncludeDeleted"].(bool)
 	since, hasSince := q.input["IncludedDeletedBackTo"].(time.Time)

@@ -73,8 +73,10 @@ test('events are read for one environment and keep their order and severity', as
     form = new URLSearchParams(options.body);
     return reply(result('DescribeEvents', '<Events><member><EventDate>2026-11-06T12:00:10.000Z</EventDate><Message>Failed to launch environment</Message><Severity>ERROR</Severity></member><member><EventDate>2026-11-06T12:00:00.000Z</EventDate><Message>createEnvironment is starting.</Message><Severity>INFO</Severity><VersionLabel>v1</VersionLabel></member></Events>'));
   };
-  const {items} = await listEvents(request, 'us-east-1', 'shop-prod');
-  assert.equal(form.get('EnvironmentName'), 'shop-prod');
+  const {items} = await listEvents(request, 'us-east-1', 'e-abcdefghij');
+  // Two environments can share a name (another application, or after a termination): ask by identifier.
+  assert.equal(form.get('EnvironmentId'), 'e-abcdefghij');
+  assert.equal(form.has('EnvironmentName'), false);
   assert.deepEqual(items.map(item => item.severity), ['ERROR', 'INFO']);
   assert.equal(items[1].version, 'v1');
 });

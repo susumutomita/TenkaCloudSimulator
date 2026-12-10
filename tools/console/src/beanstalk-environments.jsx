@@ -44,7 +44,7 @@ export default function BeanstalkEnvironments({request, region, t, busy, write})
   useEffect(() => {
     if (!selected) {setEvents([]); return undefined;}
     const controller = new AbortController();
-    listEvents(request, region, selected.name, controller.signal)
+    listEvents(request, region, selected.id, controller.signal)
       .then(({items}) => {if (!controller.signal.aborted) setEvents(items);})
       .catch(e => {if (!controller.signal.aborted) setError(e.message);});
     return () => controller.abort();
