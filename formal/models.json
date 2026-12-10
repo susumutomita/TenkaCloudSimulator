@@ -54030,6 +54030,584 @@
       ]
     },
     {
+      "id": "ManagedFlinkApplications",
+      "model": "formal/ManagedFlinkApplications.tla",
+      "config": "formal/ManagedFlinkApplications.cfg",
+      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, and a reopen step.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "PeerFrame",
+        "StaleNeverCommits",
+        "CreateStartsAtOne",
+        "UpdateAdvancesByOne",
+        "DeleteNeedsMatchingStamp",
+        "DeleteRemovesVersions",
+        "VersionsContiguous"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "source_scope": [
+        "formal/ManagedFlinkApplications.tla",
+        "formal/ManagedFlinkApplications.cfg",
+        "internal/aws/catalog/flink.go",
+        "internal/aws/catalog/flink_test.go",
+        "internal/aws/catalog/models/kinesisanalyticsv2.json",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/kinesisanalyticsv2.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptStaleVersion",
+          "edits": [
+            {
+              "old": "/\\ cur=ver[r] /\\ ver[r]<MaxVersion",
+              "new": "/\\ ver[r]<MaxVersion",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleNeverCommits"
+        },
+        {
+          "id": "UpdateEveryRegion",
+          "edits": [
+            {
+              "old": "[ver EXCEPT ![r]=nextVer]",
+              "new": "[q \\in Regions |-> IF k=\"update\" THEN nextVer ELSE IF q=r THEN nextVer ELSE ver[q]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "KeepVersionsOnDelete",
+          "edits": [
+            {
+              "old": "[] OTHER -> {}",
+              "new": "[] OTHER -> hist[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemovesVersions"
+        },
+        {
+          "id": "SkipVersionNumber",
+          "edits": [
+            {
+              "old": "k=\"update\" -> ver[r]+1 [] OTHER -> 0",
+              "new": "k=\"update\" -> ver[r]+2 [] OTHER -> 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateAdvancesByOne"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "ok == want",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "RecreateExistingApplication",
+          "edits": [
+            {
+              "old": "k=\"create\" -> ver[r]=0",
+              "new": "k=\"create\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateStartsAtOne"
+        },
+        {
+          "id": "CreateStartsAtTwo",
+          "edits": [
+            {
+              "old": "nextVer == CASE k=\"create\" -> 1 [] k=\"update\"",
+              "new": "nextVer == CASE k=\"create\" -> 2 [] k=\"update\"",
+              "count": 1
+            },
+            {
+              "old": "nextHist == CASE k=\"create\" -> {1} [] k=\"update\"",
+              "new": "nextHist == CASE k=\"create\" -> {1,2} [] k=\"update\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateStartsAtOne"
+        },
+        {
+          "id": "DeleteWithoutMatchingStamp",
+          "edits": [
+            {
+              "old": "[] OTHER -> ver[r]>0 /\\ stamp",
+              "new": "[] OTHER -> ver[r]>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteNeedsMatchingStamp"
+        }
+      ]
+    },
+    {
+      "id": "BeanstalkEnvironmentDeployments",
+      "model": "formal/BeanstalkEnvironmentDeployments.tla",
+      "config": "formal/BeanstalkEnvironmentDeployments.cfg",
+      "bounds": "One environment in one Region and an isolated peer Region, a clock of five ticks with a two-tick deployment window, create, update and terminate requests with every combination of authorization and validation outcome, two application versions, and observations of reported health, visible events and the default environment listing.",
+      "properties": [
+        "TypeOK",
+        "NeverHealthy",
+        "FailedUpdateKeepsVersion",
+        "RefusedFrame",
+        "OnlyReadyChanges",
+        "OnlyLegitimateChanges",
+        "FailureNotEarly",
+        "TerminatedUnlisted",
+        "FailureAtWindowEnd",
+        "RegionIsolation",
+        "StatusChangesAtWindowEnd",
+        "OnlyStartAndOutcomeEvents"
+      ],
+      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request and that an accepted request records only its start event and that one outcome event, that the status leaves Launching, Updating or Terminating exactly when that outcome event becomes due, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/beanstalk_environments.go",
+        "internal/aws/catalog/beanstalk_environments_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/elasticbeanstalk.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/elasticbeanstalk.json",
+        "test/e2e/beanstalk_environments.py",
+        "tools/console/src/beanstalk-environments.jsx",
+        "tools/console/src/beanstalk-environments.mjs",
+        "tools/console/test/beanstalk-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "ReportHealthyEnvironment",
+          "edits": [
+            {
+              "old": "IF Status=\"Ready\" THEN \"Red\" ELSE \"Grey\"",
+              "new": "IF Status=\"Ready\" THEN \"Green\" ELSE \"Grey\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverHealthy"
+        },
+        {
+          "id": "DeployFailedVersion",
+          "edits": [
+            {
+              "old": "/\\ version'=version /\\ last'=\"accepted\"",
+              "new": "/\\ version'=v /\\ last'=\"accepted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedUpdateKeepsVersion"
+        },
+        {
+          "id": "UpdateBusyEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ valid /\\ Status=\"Ready\"",
+              "new": "IF permit /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyReadyChanges"
+        },
+        {
+          "id": "TerminateBusyEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ Status=\"Ready\"",
+              "new": "IF permit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyReadyChanges"
+        },
+        {
+          "id": "TerminateWithoutPermission",
+          "edits": [
+            {
+              "old": "IF permit /\\ Status=\"Ready\"",
+              "new": "IF Status=\"Ready\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "CreateInvalidEnvironment",
+          "edits": [
+            {
+              "old": "IF permit /\\ valid\n        THEN /\\ op'=\"launch\"",
+              "new": "IF permit\n        THEN /\\ op'=\"launch\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "RefusedCreateStillLaunches",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<op,started,version,events>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ op'=\"launch\" /\\ started'=clock /\\ version'=version /\\ events'=events /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "RefusedUpdateRecordsEvent",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<op,started,before,version,events>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ UNCHANGED <<op,started,before,version>> /\\ events'=events \\cup {Evt(clock,\"INFO\")} /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ShowFailureEarly",
+          "edits": [
+            {
+              "old": "visible'={e \\in events : e.at <= clock}",
+              "new": "visible'={e \\in events : e.at <= clock + Window}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureNotEarly"
+        },
+        {
+          "id": "ListTerminatedByDefault",
+          "edits": [
+            {
+              "old": "(Status \\notin {\"none\",\"Terminated\"})",
+              "new": "(Status # \"none\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedUnlisted"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "peer'=peer /\\ UNCHANGED <<clock,before,reported,visible,obs>>",
+              "new": "peer'=\"launch\" /\\ UNCHANGED <<clock,before,reported,visible,obs>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "CreateFailsWithoutWaiting",
+          "edits": [
+            {
+              "old": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "UpdateFailsWithoutWaiting",
+          "edits": [
+            {
+              "old": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "CreateStartsAtOrigin",
+          "edits": [
+            {
+              "old": "THEN /\\ op'=\"launch\" /\\ started'=clock",
+              "new": "THEN /\\ op'=\"launch\" /\\ started'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "FinishBeforeWindowEnds",
+          "edits": [
+            {
+              "old": "Done == clock >= started + Window",
+              "new": "Done == clock >= started + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusChangesAtWindowEnd"
+        },
+        {
+          "id": "FinishAfterWindowEnds",
+          "edits": [
+            {
+              "old": "Done == clock >= started + Window",
+              "new": "Done == clock >= started + Window + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusChangesAtWindowEnd"
+        },
+        {
+          "id": "CreateReportsEarlyFailure",
+          "edits": [
+            {
+              "old": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\"), Evt(clock+Window,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStartAndOutcomeEvents"
+        },
+        {
+          "id": "UpdateReportsEarlyFailure",
+          "edits": [
+            {
+              "old": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\"), Evt(clock+Window,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStartAndOutcomeEvents"
+        }
+      ]
+    },
+    {
+      "id": "ManagedBlockchainFabric",
+      "model": "formal/ManagedBlockchainFabric.tla",
+      "config": "formal/ManagedBlockchainFabric.cfg",
+      "bounds": "Two isolated Regions, each with at most one Fabric network of either edition and its first member and at most three peer nodes; authorization and validation outcomes for node creation and member deletion, and node deletion.",
+      "properties": [
+        "TypeOK",
+        "NodeLimit",
+        "NoOrphans",
+        "FailedWriteFrame",
+        "CascadeDelete",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
+      "source_scope": [
+        "internal/aws/catalog/managedblockchain.go",
+        "internal/aws/catalog/managedblockchain_node.go",
+        "internal/aws/catalog/managedblockchain_test.go",
+        "internal/aws/catalog/models/managedblockchain.json",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/managedblockchain.json",
+        "test/e2e/managedblockchain_fabric.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/managedblockchain-fabric.jsx",
+        "tools/console/src/managedblockchain-fabric.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/managedblockchain-fabric.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreNodeLimit",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r] < Limit(net[r])\n  IN",
+              "new": "LET ok == auth /\\ valid\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodeLimit"
+        },
+        {
+          "id": "CommitDeniedNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r]",
+              "new": "LET ok == valid /\\ nodes[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r]",
+              "new": "LET ok == auth /\\ nodes[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteMemberKeepsNodes",
+          "edits": [
+            {
+              "old": "nodes'=[nodes EXCEPT ![r]=IF ok THEN 0 ELSE nodes[r]]",
+              "new": "nodes'=nodes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteMemberKeepsNetwork",
+          "edits": [
+            {
+              "old": "net'=[net EXCEPT ![r]=IF ok THEN \"none\" ELSE net[r]]",
+              "new": "net'=net",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CascadeDelete"
+        },
+        {
+          "id": "DeleteMemberIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == auth\n",
+              "new": "LET ok == TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteNodeTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "nodes'=[nodes EXCEPT ![r]=nodes[r]-1]",
+              "new": "nodes'=[nodes EXCEPT ![r]=nodes[r]-1, ![Other(r)]=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "CreateNetworkTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "net'=[net EXCEPT ![r]=e]",
+              "new": "net'=[net EXCEPT ![r]=e, ![Other(r)]=e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
+    },
+    {
+      "id": "SimpleWorkflowExecution",
+      "model": "formal/SimpleWorkflowExecution.tla",
+      "config": "formal/SimpleWorkflowExecution.cfg",
+      "bounds": "Two runs sharing one workflowId, one decision task and one activity task per run, at most two activity tasks scheduled and two finished per run, and the actions start, poll, signal or activity completion, schedule, close decision and terminate.",
+      "properties": [
+        "TypeOK",
+        "OneOpenPerWorkflowId",
+        "ClosedHasNoOpenTasks",
+        "HeldEventNeedsOpenDecision",
+        "NoEventLostToClose",
+        "ActivityTokenSingleUse"
+      ],
+      "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/swf.go",
+        "internal/aws/catalog/swf_decide.go",
+        "internal/aws/catalog/swf_exec.go",
+        "internal/aws/catalog/swf_state.go",
+        "internal/aws/catalog/swf_tasks.go",
+        "internal/aws/catalog/swf_types.go",
+        "internal/aws/catalog/swf_test.go",
+        "internal/aws/catalog/models/swf.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/swf.json",
+        "test/e2e/swf_workflow.py"
+      ],
+      "mutants": [
+        {
+          "id": "AllowSecondOpenRun",
+          "edits": [
+            {
+              "old": "/\\ st[r]=\"none\" /\\ \\A s \\in Runs : st[s]#\"open\"",
+              "new": "/\\ st[r]=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneOpenPerWorkflowId"
+        },
+        {
+          "id": "TerminateKeepsActivityTask",
+          "edits": [
+            {
+              "old": "TerminatedActivity(r) == \"none\"",
+              "new": "TerminatedActivity(r) == act[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClosedHasNoOpenTasks"
+        },
+        {
+          "id": "HoldEventWithoutDecisionTask",
+          "edits": [
+            {
+              "old": "pend'=[pend EXCEPT ![r]=(dec[r]=\"started\")]",
+              "new": "pend'=[pend EXCEPT ![r]=TRUE]",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "HeldEventNeedsOpenDecision"
+        },
+        {
+          "id": "CloseDespiteHeldEvent",
+          "edits": [
+            {
+              "old": "Unhandled(r) == pend[r]",
+              "new": "Unhandled(r) == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEventLostToClose"
+        },
+        {
+          "id": "ReuseActivityToken",
+          "edits": [
+            {
+              "old": "/\\ act'=[act EXCEPT ![r]=\"none\"] /\\ fin'=[fin EXCEPT ![r]=fin[r]+1]",
+              "new": "/\\ act'=[act EXCEPT ![r]=\"started\"] /\\ fin'=[fin EXCEPT ![r]=fin[r]+1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActivityTokenSingleUse"
+        }
+      ]
+    },
+    {
       "id": "UserNotificationsDelivery",
       "model": "formal/UserNotificationsDelivery.tla",
       "config": "formal/UserNotificationsDelivery.cfg",

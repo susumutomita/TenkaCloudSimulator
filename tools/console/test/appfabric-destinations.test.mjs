@@ -71,3 +71,130 @@ test('an empty ingestion lists nothing and refusals are shown as the service rep
   const endless=async()=>({ok:true,status:200,json:async()=>({ingestionDestinations:[{arn:d1}],nextToken:String(Math.random())})});
   await assert.rejects(listDestinations(endless,region,ingestion),/more pages than an ingestion can hold/);
 });
+
+// The generic catalog lists ingestion destinations inside an ingestion inside
+// an app bundle. The catalog is bundled from its JSX with the real helper
+// modules and driven through a small hook runtime that reruns an effect when
+// its dependencies change; Cloudscape components become plain named elements.
+async function mountCatalog(request) {
+  const {build} = await import('esbuild');
+  const {fileURLToPath} = await import('node:url');
+  const {readFileSync} = await import('node:fs');
+  const {outputFiles} = await build({
+    absWorkingDir:fileURLToPath(new URL('..',import.meta.url)), entryPoints:['src/catalog.jsx'],
+    bundle:true, platform:'node', format:'cjs', write:false, loader:{'.css':'empty'},
+    external:['react','react-dom','react/jsx-runtime','@cloudscape-design/*'],
+    plugins:[{name:'locale',setup(b){
+      b.onResolve({filter:/\/i18n\.jsx$/},()=>({path:'i18n',namespace:'locale'}));
+      b.onLoad({filter:/.*/,namespace:'locale'},()=>({contents:'export const useLocale=()=>({t:en=>en});',loader:'js'}));
+    }}],
+  });
+  let slots=[], cursor=0, effects=[];
+  const same=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>Object.is(x,b[i]));
+  const react={
+    createElement:(type,props,...children)=>type?.name==='CatalogViewBody'?type({...props,children}):{type,props:{...props,children:children.flat(Infinity)}},
+    Fragment:'fragment',
+    useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};return [slots[i].value,v=>{slots[i].value=typeof v==='function'?v(slots[i].value):v}]},
+    useRef(value){const i=cursor++;return slots[i]||(slots[i]={current:value})},
+    useMemo(fn,deps){const i=cursor++;if(!slots[i]||!deps||!same(slots[i].deps,deps))slots[i]={deps,value:fn()};return slots[i].value},
+    useCallback(fn,deps){return react.useMemo(()=>fn,deps)},
+    useLayoutEffect(fn,deps){react.useEffect(fn,deps)},
+    useEffect(fn,deps){const i=cursor++;if(!slots[i]||!deps||!same(slots[i].deps,deps)){const old=slots[i];slots[i]={deps,cleanup:old?.cleanup};effects.push(()=>{old?.cleanup?.();slots[i].cleanup=fn()})}},
+  };
+  const module={exports:{}};
+  Function('require','module','exports',outputFiles[0].text)(id=>id==='react'?react:id.startsWith('@cloudscape-design/components/')?{__esModule:true,default:id.split('/').pop()}:{},module,module.exports);
+  const props={region,request,catalog:{descriptors:'/descriptors'},onSaving:()=>{}};
+  let tree;
+  const render=()=>{for(let pass=0;pass<5;pass++){cursor=0;tree=module.exports.default(props);if(!effects.length)break;for(const effect of effects.splice(0))effect()}return tree};
+  const settle=async()=>{for(let i=0;i<12;i++){await new Promise(resolve=>setImmediate(resolve));render()}};
+  const walk=(node,out)=>{
+    if(Array.isArray(node))node.forEach(item=>walk(item,out));
+    else if(node&&typeof node==='object'&&'props' in node){out.push(node);for(const value of Object.values(node.props))walk(value,out)}
+    return out;
+  };
+  const nodes=(...from)=>walk(from.length?from[0]:render(),[]);
+  const text=node=>[node].flat(Infinity).map(n=>typeof n==='string'?n:n&&typeof n==='object'&&'props' in n?text(n.props.children):'').join('');
+  const select=label=>nodes().find(n=>n.type==='form-field'&&n.props.label===label)?.props.children.find(n=>n?.type==='select');
+  render();await settle();
+  return {nodes,text,select,settle,
+    async tab(kind){nodes().find(n=>n.type==='tabs').props.onChange({detail:{activeTabId:kind}});await settle()},
+    async choose(label,value){select(label).props.onChange({detail:{selectedOption:{value}}});await settle()},
+    table:()=>nodes().find(n=>n.type==='table'),
+    async click(name,within=nodes()){const button=within.find(n=>n.type==='button'&&text(n.props.children)===name);assert.ok(button&&!button.props.disabled,name);button.props.onClick();await settle()},
+  };
+}
+
+test('the catalog lists, deletes and creates ingestion destinations within the chosen app bundle and ingestion',async()=>{
+  const {readFileSync} = await import('node:fs');
+  const descriptor=JSON.parse(readFileSync(new URL('../tests/fixtures/catalog-descriptors.json',import.meta.url),'utf8')).services.find(s=>s.model==='appfabric');
+  const base='arn:aws:appfabric:us-east-1:000000000000:appbundle/';
+  const b1=base+bundle, b2=base+'55555555-5555-4555-8555-555555555555';
+  const i1=b1+'/ingestion/'+id, i2=b2+'/ingestion/66666666-6666-4666-8666-666666666666';
+  const owned={[b1]:[i1],[b2]:[i2]};
+  let destinations={[i1]:[i1+'/ingestiondestination/33333333-3333-4333-8333-333333333333'],[i2]:[i2+'/ingestiondestination/44444444-4444-4444-8444-444444444444']};
+  const sent=[];
+  const request=async(path,options)=>{
+    if(path==='/descriptors')return {ok:true,json:async()=>({services:[descriptor]})};
+    // Each path segment is one URI member, so an ARN arrives encoded in one segment.
+    const segments=path.split('?')[0].split('/').slice(1).map(decodeURIComponent);
+    sent.push(options.method+' /'+segments.join('/'));
+    const json=value=>({ok:true,status:200,text:async()=>JSON.stringify(value)});
+    const [root,bundleArn,ingestions,ingestion,list,destination,...rest]=segments;
+    if(root==='appbundles'&&segments.length===1)return json({appBundleSummaryList:[{arn:b1},{arn:b2}]});
+    if(root==='appbundles'&&ingestions==='ingestions'&&segments.length===3&&owned[bundleArn])return json({ingestions:owned[bundleArn].map(arn=>({arn}))});
+    if(root==='appbundles'&&ingestions==='ingestions'&&list==='ingestiondestinations'&&!rest.length&&owned[bundleArn]?.includes(ingestion)){
+      if(options.method==='GET'&&!destination)return json({ingestionDestinations:destinations[ingestion].map(arn=>({arn}))});
+      if(options.method==='DELETE'){destinations={...destinations,[ingestion]:destinations[ingestion].filter(arn=>arn!==destination)};return json({})}
+    }
+    // What the service answers for a path whose bundle or ingestion is missing or not its owner.
+    throw Error('Request failed for '+options.method+' '+path);
+  };
+  const ui=await mountCatalog(request);
+  assert.deepEqual(sent.splice(0),['GET /appbundles']);
+  await ui.tab('ingestionDestination');
+  assert.deepEqual(sent.splice(0),['GET /appbundles','GET /appbundles/'+b1+'/ingestions','GET /appbundles/'+b1+'/ingestions/'+i1+'/ingestiondestinations']);
+  assert.deepEqual(ui.select('App bundle').props.options.map(o=>o.value),[b1,b2]);
+  assert.equal(ui.select('App bundle').props.selectedOption.value,b1);
+  assert.deepEqual(ui.select('Ingestion').props.options.map(o=>o.value),[i1]);
+  assert.deepEqual(ui.table().props.items,[{arn:destinations[i1][0]}]);
+  // The bundle is chosen, not typed as a list member.
+  assert.equal(ui.nodes().some(n=>n.props?.controlId==='catalog-scope-appBundleIdentifier'),false);
+  await ui.choose('App bundle',b2);
+  assert.deepEqual(sent.splice(0),['GET /appbundles','GET /appbundles/'+b2+'/ingestions','GET /appbundles/'+b2+'/ingestions/'+i2+'/ingestiondestinations']);
+  assert.deepEqual(ui.select('Ingestion').props.options.map(o=>o.value),[i2]);
+  const victim=destinations[i2][0];
+  ui.table().props.onSelectionChange({detail:{selectedItems:[ui.table().props.items[0]]}});await ui.settle();
+  await ui.click('Delete');
+  const modal=ui.nodes().find(n=>n.type==='modal');
+  await ui.click('Delete',ui.nodes(modal.props.footer));
+  assert.deepEqual(sent.splice(0),['DELETE /appbundles/'+b2+'/ingestions/'+i2+'/ingestiondestinations/'+victim,
+    'GET /appbundles','GET /appbundles/'+b2+'/ingestions','GET /appbundles/'+b2+'/ingestions/'+i2+'/ingestiondestinations']);
+  assert.deepEqual(ui.table().props.items,[]);
+  assert.ok(ui.nodes().some(n=>n.type==='alert'&&ui.text(n.props.children)==='Resource deleted.'));
+  // The create form asks for neither the bundle nor the ingestion.
+  await ui.click('Create ingestion destination');
+  const fields=ui.nodes().filter(n=>typeof n.props?.controlId==='string'&&n.props.controlId.startsWith('catalog-field-')).map(n=>n.props.controlId);
+  assert.ok(fields.length>0);
+  assert.equal(fields.some(name=>/appBundleIdentifier|ingestionIdentifier/.test(name)),false,fields.join());
+});
+
+test('the ingestion list of the catalog takes the bundle as its parent and offers no grandparent',async()=>{
+  const {readFileSync} = await import('node:fs');
+  const descriptor=JSON.parse(readFileSync(new URL('../tests/fixtures/catalog-descriptors.json',import.meta.url),'utf8')).services.find(s=>s.model==='appfabric');
+  const b1='arn:aws:appfabric:us-east-1:000000000000:appbundle/'+bundle;
+  const sent=[];
+  const request=async(path,options)=>{
+    if(path==='/descriptors')return {ok:true,json:async()=>({services:[descriptor]})};
+    const segments=path.split('?')[0].split('/').slice(1).map(decodeURIComponent);sent.push(options.method+' /'+segments.join('/'));
+    const body=segments.join(' ')==='appbundles'?{appBundleSummaryList:[{arn:b1}]}:segments.join(' ')==='appbundles '+b1+' ingestions'?{ingestions:[{arn}]}:null;
+    if(!body)throw Error('Request failed for '+path);
+    return {ok:true,status:200,text:async()=>JSON.stringify(body)};
+  };
+  const ui=await mountCatalog(request);
+  sent.splice(0);
+  await ui.tab('ingestion');
+  assert.deepEqual(sent,['GET /appbundles','GET /appbundles/'+b1+'/ingestions']);
+  assert.equal(ui.select('App bundle').props.selectedOption.value,b1);
+  assert.equal(ui.nodes().filter(n=>n.type==='form-field'&&n.props.label==='App bundle').length,1);
+  assert.deepEqual(ui.table().props.items,[{arn}]);
+});
