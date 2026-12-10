@@ -158,7 +158,13 @@ func TestLightsailStaticIPLifecycle(t *testing.T) {
 	expect(t, h.lightsail("DeleteDisk", map[string]any{"diskName": "ip-1"}), 400, "NotFoundException")
 	expect(t, h.lightsail("GetStaticIp", map[string]any{"staticIpName": "missing"}), 400, "NotFoundException")
 	expect(t, h.lightsail("ReleaseStaticIp", map[string]any{"staticIpName": "missing"}), 400, "NotFoundException")
-	expect(t, h.lightsail("ReleaseStaticIp", map[string]any{"staticIpName": "ip-1"}), 200, "")
+	released := h.lightsail("ReleaseStaticIp", map[string]any{"staticIpName": "ip-1"})
+	expect(t, released, 200, "")
+	// A static IP is not in one zone, so its release reports the zone "all".
+	if op := released.body["operations"].([]any)[0].(map[string]any); op["operationType"] != "ReleaseStaticIp" || op["resourceType"] != "StaticIp" || op["resourceName"] != "ip-1" || op["status"] != "Succeeded" ||
+		op["location"].(map[string]any)["regionName"] != "us-east-1" || op["location"].(map[string]any)["availabilityZone"] != "all" {
+		t.Fatalf("release operation %v", op)
+	}
 	expect(t, h.lightsail("GetStaticIp", map[string]any{"staticIpName": "ip-1"}), 400, "NotFoundException")
 	// A released address is handed out again.
 	expect(t, h.lightsail("AllocateStaticIp", map[string]any{"staticIpName": "ip-2"}), 200, "")
