@@ -132,6 +132,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('cloudfront', 'Amazon CloudFront', 'networking', route('cloudfront')),
   product('directconnect', 'AWS Direct Connect', 'networking', model('directconnect', 'DescribeDirectConnectGateways')),
   product('globalaccelerator', 'AWS Global Accelerator', 'networking', model('globalaccelerator', 'ListAccelerators')),
+  // https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.update.api.html
+  product('arc-routing-control', 'Amazon Application Recovery Controller routing control', 'networking', model('route53-recovery-cluster', 'ListRoutingControls')),
   product('route53', 'Amazon Route 53', 'networking', route('route53')),
   // EC2 and VPC share a local capability key; their product identities differ.
   product('vpc', 'Amazon VPC', 'networking', route('vpc')),
