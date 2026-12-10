@@ -1010,7 +1010,7 @@
  {
   "model": "repostspace",
   "official": 19,
-  "operations": 12,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS re:Post Private"
  },
