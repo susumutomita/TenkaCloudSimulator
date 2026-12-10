@@ -8170,6 +8170,8 @@ REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
     'tools/console/src/security-ir-cases.jsx',
     'tools/console/src/security-ir-cases.mjs',
     'tools/console/test/security-ir-cases.test.mjs',
+}
+
 BASE_MODELS.add('XRayTraceStore')
 BASE_INVARIANTS['XRayTraceStore'] = {
     'TypeOK',
