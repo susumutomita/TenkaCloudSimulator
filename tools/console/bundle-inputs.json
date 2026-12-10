@@ -37471,6 +37471,82 @@
       ],
       "format": "esm"
     },
+    "src/auditmanager.mjs": {
+      "bytes": 11765,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/auditmanager.jsx": {
+      "bytes": 10998,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/auditmanager.mjs",
+          "kind": "import-statement",
+          "original": "./auditmanager.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/b2bi-jobs.mjs": {
       "bytes": 2434,
       "imports": [],
@@ -41214,7 +41290,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 88507,
+      "bytes": 88714,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41255,6 +41331,16 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/auditmanager.jsx",
+          "kind": "import-statement",
+          "original": "./auditmanager.jsx"
+        },
+        {
+          "path": "src/auditmanager.mjs",
+          "kind": "import-statement",
+          "original": "./auditmanager.mjs"
         },
         {
           "path": "src/b2bi-jobs.jsx",
@@ -45156,7 +45242,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60333
+          "bytesInOutput": 60343
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46776,7 +46862,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 59795
+          "bytesInOutput": 59860
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46795,6 +46881,12 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5436
+        },
+        "src/auditmanager.jsx": {
+          "bytesInOutput": 9831
+        },
+        "src/auditmanager.mjs": {
+          "bytesInOutput": 6370
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4531
@@ -47184,7 +47276,7 @@
           "bytesInOutput": 0
         },
         "src/ssm-documents.jsx": {
-          "bytesInOutput": 7482
+          "bytesInOutput": 7483
         },
         "src/ssm-document-client.mjs": {
           "bytesInOutput": 3411
@@ -47193,16 +47285,16 @@
           "bytesInOutput": 0
         },
         "src/ssm-inventory.jsx": {
-          "bytesInOutput": 4399
+          "bytesInOutput": 4400
         },
         "src/support-console.jsx": {
-          "bytesInOutput": 14854
+          "bytesInOutput": 14859
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8546
+          "bytesInOutput": 8547
         },
         "src/simpledb.jsx": {
-          "bytesInOutput": 18922
+          "bytesInOutput": 18927
         },
         "src/simpledb-client.mjs": {
           "bytesInOutput": 4452
@@ -47211,10 +47303,10 @@
           "bytesInOutput": 0
         },
         "src/route53-console.jsx": {
-          "bytesInOutput": 10103
+          "bytesInOutput": 10104
         }
       },
-      "bytes": 3697184
+      "bytes": 3713474
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

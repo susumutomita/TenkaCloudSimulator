@@ -54606,6 +54606,193 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "AuditManagerAssessmentReport",
+      "model": "formal/AuditManagerAssessmentReport.tla",
+      "config": "formal/AuditManagerAssessmentReport.cfg",
+      "bounds": "One assessment in its home Region and requests signed for a peer Region, two evidence items, a daily quota of one upload over three UTC days, six request kinds with three authorization decisions and a storage outcome, at most two report attempts with a bucket that accepts or refuses the object.",
+      "properties": [
+        "TypeOK",
+        "RefusedRequestFrame",
+        "DailyQuota",
+        "InactiveIsFinal",
+        "InactiveIsReadOnly",
+        "ReportHoldsSelection",
+        "FailedReportLeavesBucket"
+      ],
+      "limits": "The finite model checks that a refused, denied, failed or other-Region request changes nothing, the per-day manual evidence quota across days, that inactive is final and read-only, that a COMPLETE report holds exactly the selected evidence and adds one object, and that a FAILED report leaves the bucket unchanged. It abstracts the HTTP wire, SQLite, the IAM evaluator, Amazon S3, frameworks, controls, evidence folders, pagination and the console; those are exercised by the native Go tests, the console unit test and the boto3 scripts, and the model is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/auditmanager.go",
+        "internal/aws/catalog/auditmanager_assessment.go",
+        "internal/aws/catalog/auditmanager_evidence.go",
+        "internal/aws/catalog/auditmanager_report.go",
+        "internal/aws/catalog/auditmanager_test.go",
+        "internal/aws/catalog/auditmanager_library_test.go",
+        "internal/aws/catalog/auditmanager_assessment_test.go",
+        "internal/aws/catalog/auditmanager_evidence_test.go",
+        "internal/aws/catalog/auditmanager_report_test.go",
+        "internal/aws/catalog/auditmanager_iam_test.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/auditmanager.json",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/auditmanager.json",
+        "test/e2e/auditmanager_report.py",
+        "tools/console/src/auditmanager.jsx",
+        "tools/console/src/auditmanager.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == r=\"home\" /\\ d=\"allow\" /\\ s",
+              "new": "LET ok == r=\"home\" /\\ d # \"implicit\" /\\ s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == r=\"home\" /\\ d=\"allow\" /\\ s",
+              "new": "LET ok == r=\"home\" /\\ d # \"deny\" /\\ s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "d=\"allow\" /\\ s /\\ Guard(k,e)\n",
+              "new": "d=\"allow\" /\\ TRUE /\\ Guard(k,e)\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "ServeAnotherRegion",
+          "edits": [
+            {
+              "old": "LET ok == r=\"home\" /\\",
+              "new": "LET ok == TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "CommitInvalidRequest",
+          "edits": [
+            {
+              "old": "/\\ s /\\ Guard(k,e)\n",
+              "new": "/\\ s /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRequestFrame"
+        },
+        {
+          "id": "DropDailyQuota",
+          "edits": [
+            {
+              "old": " /\\ a.today < Quota",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyQuota"
+        },
+        {
+          "id": "ForgetTodaysUploads",
+          "edits": [
+            {
+              "old": "!.today=@+1",
+              "new": "!.today=@",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DailyQuota"
+        },
+        {
+          "id": "AllowReactivation",
+          "edits": [
+            {
+              "old": "[] k=\"activate\" -> a.status=\"ACTIVE\"",
+              "new": "[] k=\"activate\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InactiveIsFinal"
+        },
+        {
+          "id": "ImportWhenInactive",
+          "edits": [
+            {
+              "old": "k=\"import\" -> a.status=\"ACTIVE\" /\\ e \\notin",
+              "new": "k=\"import\" -> e \\notin",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InactiveIsReadOnly"
+        },
+        {
+          "id": "PublishUnselected",
+          "edits": [
+            {
+              "old": "!.object=a.selected",
+              "new": "!.object=a.stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportHoldsSelection"
+        },
+        {
+          "id": "EmptyReport",
+          "edits": [
+            {
+              "old": "[] OTHER -> a.selected # {}",
+              "new": "[] OTHER -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReportHoldsSelection"
+        },
+        {
+          "id": "WriteBeforeRefusal",
+          "edits": [
+            {
+              "old": "ELSE [a EXCEPT !.report=\"FAILED\", !.made=@+1]",
+              "new": "ELSE [a EXCEPT !.report=\"FAILED\", !.bucket=@+1, !.made=@+1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedReportLeavesBucket"
+        },
+        {
+          "id": "SelectUnstoredEvidence",
+          "edits": [
+            {
+              "old": "[] k=\"select\" -> e \\in a.stored",
+              "new": "[] k=\"select\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }
