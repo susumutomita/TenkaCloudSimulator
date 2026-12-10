@@ -50898,7 +50898,7 @@
       "id": "MWAAEnvironmentRules",
       "model": "formal/MWAAEnvironmentRules.tla",
       "config": "formal/MWAAEnvironmentRules.cfg",
-      "bounds": "Two Regions, two environment names, a limit of one environment per Region, worker ranges and scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), create, update and delete each with an authorization and a storage outcome, a clock of three ticks, and a reopen step.",
+      "bounds": "Two Regions, two environment names, a limit of one environment per Region, a worker range that is ordered or inverted, scheduler counts of one or two, the micro and small classes, two Airflow major-version families (an update keeps its family), create, update and delete each with an authorization and a storage outcome, a time step that changes nothing, and a reopen step.",
       "properties": [
         "TypeOK",
         "CapacityOrdered",
@@ -50910,7 +50910,7 @@
         "DeleteRemoves",
         "VersionFamilyStable"
       ],
-      "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
+      "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
       "source_scope": [
         "internal/aws/catalog/mwaa.go",
         "internal/aws/catalog/services_integration.go",
@@ -50921,7 +50921,7 @@
           "id": "IgnoreCapacityOrder",
           "edits": [
             {
-              "old": "/\\ Valid(lo,hi,cls,sch)",
+              "old": "/\\ Valid(ord,cls,sch)",
               "new": "/\\ (cls=\"micro\" => sch=1)",
               "count": 2
             }
@@ -50932,8 +50932,8 @@
           "id": "AcceptTwoSchedulersOnMicro",
           "edits": [
             {
-              "old": "Valid(lo,hi,cls,sch) == lo <= hi /\\ (cls=\"micro\" => sch=1)",
-              "new": "Valid(lo,hi,cls,sch) == lo <= hi",
+              "old": "Valid(ord,cls,sch) == ord /\\ (cls=\"micro\" => sch=1)",
+              "new": "Valid(ord,cls,sch) == ord",
               "count": 1
             }
           ],

@@ -17,8 +17,9 @@ import (
 // CreateEnvironment and UpdateEnvironment API reference. The pinned botocore
 // model lists an older set (1.10.12 to 2.10.3). Versions the service has
 // deprecated since cannot be told apart from the documentation, so an
-// environment keeps reading with any version it stores. The last entry is the
-// latest version, which is the documented default.
+// environment keeps reading with any version it stores. The user guide lists
+// newer versions (3.3.1, 3.2.1, 2.11.2) that the API reference does not, and
+// they are refused. The last entry is the latest of this list, the default.
 var mwaaAirflowVersions = []string{"2.7.2", "2.8.1", "2.9.2", "2.10.1", "2.10.3", "2.11.0", "3.0.6"}
 
 // mwaaEnvironmentClasses are the "Valid values" of EnvironmentClass.

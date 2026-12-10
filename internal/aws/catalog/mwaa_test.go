@@ -239,6 +239,8 @@ func TestMWAARowsOfTheEarlierReleaseStayReadableAndUpdatable(t *testing.T) {
 	if got := m.call("us-east-1", "GET", "/environments", nil); fmt.Sprint(got.body["Environments"]) != "[old]" {
 		t.Fatalf("list %s", got.raw)
 	}
+	// A row with no stored version cannot be judged for a major-version move.
+	expect(t, m.call("us-east-1", "PATCH", "/environments/old", map[string]any{"AirflowVersion": "2.10.3"}), 200, "")
 	expect(t, m.call("us-east-1", "PATCH", "/environments/old", map[string]any{"DagS3Path": "other"}), 200, "")
 	expect(t, m.call("us-east-1", "PATCH", "/environments/old", map[string]any{"MinWorkers": 3}), 200, "")
 	before := m.snapshot()
