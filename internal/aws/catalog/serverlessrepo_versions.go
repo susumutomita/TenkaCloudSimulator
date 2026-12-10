@@ -273,8 +273,12 @@ func sarParameter(name string, node *yaml.Node) (map[string]any, error) {
 			return nil, invalid("Parameter %s uses the unsupported attribute %q.", name, key)
 		}
 	}
-	kind, ok := sarScalar(entries["Type"])
-	if entries["Type"] == nil || !ok || !slices.Contains(sarParameterTypes, kind) {
+	// A parameter without Type has no entry, so read it only when sent.
+	kind, ok := "", false
+	if entry, sent := entries["Type"]; sent {
+		kind, ok = sarScalar(entry)
+	}
+	if !ok || !slices.Contains(sarParameterTypes, kind) {
 		return nil, invalid("Parameter %s needs a Type of String, Number, List<Number> or CommaDelimitedList.", name)
 	}
 	definition["Type"] = kind

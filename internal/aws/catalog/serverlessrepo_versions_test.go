@@ -317,6 +317,34 @@ func TestServerlessRepositoryParameterBoundsAre32BitIntegers(t *testing.T) {
 	check("read", got.body["version"].(map[string]any))
 }
 
+// A template parameter without Type is refused with the modeled 400 at
+// both operations that read a template, and neither stores anything.
+func TestServerlessRepositoryParameterWithoutTypeIsRefused(t *testing.T) {
+	h := sarHarness(t)
+	count := func(query string) (n int) {
+		if err := h.db.QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	const versionRows = "SELECT count(*) FROM aws_sar_versions"
+	const applicationRows = "SELECT count(*) FROM aws_catalog_resources WHERE service='serverlessrepo'"
+	versions, apps := count(versionRows), count(applicationRows)
+	template := "Parameters:\n  Stage: {Default: dev}\nResources:\n  A:\n    Type: AWS::SNS::Topic\n"
+	for name, r := range map[string]reply{
+		"CreateApplicationVersion": h.rest("serverlessrepo", "PUT", sarPath("/versions/5.0.0"), map[string]any{"templateBody": template}),
+		"CreateApplication":        h.rest("serverlessrepo", "POST", "/applications", map[string]any{"name": "untyped", "author": "a", "description": "d", "semanticVersion": "1.0.0", "templateBody": template}),
+	} {
+		if r.status != 400 || r.code() != "BadRequestException" || !strings.Contains(r.raw, "Parameter Stage needs a Type") {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if count(versionRows) != versions || count(applicationRows) != apps {
+		t.Fatalf("refusals changed state: versions %d->%d applications %d->%d", versions, count(versionRows), apps, count(applicationRows))
+	}
+	expect(t, h.rest("serverlessrepo", "GET", sarPath("?semanticVersion=5.0.0"), nil), 404, "NotFoundException")
+}
+
 func TestServerlessRepositoryLengthsCountCharacters(t *testing.T) {
 	h := sarHarness(t)
 	ok := `{"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`
