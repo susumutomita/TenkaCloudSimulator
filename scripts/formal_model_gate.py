@@ -8772,3 +8772,45 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('CloudSearchIndex')
+BASE_INVARIANTS['CloudSearchIndex'] = {
+    'TypeOK',
+    'DeployOnlyByIndex',
+    'RefusedUploadChangesNothing',
+    'AdmittedUpload',
+    'SearchSeesDeployedOnly',
+    'StaleEndpointRefused',
+    'RecreatedDomainEmpty',
+}
+REQUIRED_MUTANTS['CloudSearchIndex'] = {
+    'DeployOnDefine',
+    'StorePartialBatch',
+    'DeleteWhenRefused',
+    'AcceptStaleGeneration',
+    'AcceptUndeployedField',
+    'IgnoreDeniedUpload',
+    'SearchPendingFields',
+    'SearchStaleEndpoint',
+    'SearchWithoutAuthorization',
+    'KeepDocumentsOnRecreate',
+}
+REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
+    'internal/aws/catalog/cloudsearch.go',
+    'internal/aws/catalog/cloudsearch_domain.go',
+    'internal/aws/catalog/cloudsearch_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/cloudsearch.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/cloudsearch.json',
+    'test/e2e/cloudsearch_documents.py',
+    'tools/console/src/cloudsearch-domain.jsx',
+    'tools/console/src/cloudsearch-domain.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
