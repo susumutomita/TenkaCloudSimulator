@@ -8581,6 +8581,8 @@ REQUIRED_MUTANTS['SignerRevocation'] = {
     'ShowExpiredJob',
 }
 REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
+    'formal/SignerRevocation.tla',
+    'formal/SignerRevocation.cfg',
     'internal/aws/catalog/signer_jobs.go',
     'internal/aws/catalog/signer_jobs_test.go',
     'internal/aws/catalog/services_security.go',

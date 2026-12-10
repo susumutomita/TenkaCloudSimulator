@@ -50912,6 +50912,8 @@
       ],
       "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation.",
       "source_scope": [
+        "formal/SignerRevocation.tla",
+        "formal/SignerRevocation.cfg",
         "internal/aws/catalog/signer_jobs.go",
         "internal/aws/catalog/signer_jobs_test.go",
         "internal/aws/catalog/services_security.go",
