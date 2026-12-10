@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "421a463f8cada008b9ddb015a570323189b57e88a19e97ca77e8927b60145dc0",
+      "sha256": "f099ae6cac838d38bf2d6057f510b0c04d7fd427fae7f7618510dae04fe592a4",
       "disposition": "formal-infrastructure",
-      "reason": "Appends the Outposts site address panel unit test to the existing step \"Check native catalog service panels\"; no other step changes.",
+      "reason": "Appends the Outposts site address panel and list unit tests to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-outposts.md",
-      "sha256": "1106cfe73e67af627a095848b9b25e186eba5e081024585b3670fa661f1d8910",
+      "sha256": "39af6d00f64361e548910c9c7d3e7a4560567bf68f736a960db2bf318973976d",
       "disposition": "documentation",
       "reason": "New document: Outposts operations, addresses, lists and pagination, authorization, earlier rows and checks.",
       "models": []
@@ -39,9 +39,9 @@
     },
     {
       "path": "formal/OutpostsSiteInventory.cfg",
-      "sha256": "fc75cd66516a20f4f3c2a223d3c9db80ac90a833f7a16d816b9dc6ca76349b71",
+      "sha256": "ac504249565fff6032d741f7eb20841f95fe87072fbdad266d3c8c17f18b5b85",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -50,19 +50,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "formal/OutpostsSiteInventory.tla",
-      "sha256": "a89ce66909748565de7197e093c0d69c386deadfea27db15c1d012e23a5d2be0",
+      "sha256": "f3e635bf5150d0bfa91e16f5acf390458d893d86ed14e9845f1006f6996ebed7",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -71,26 +70,100 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e186c20e799e27787d0d277e08df000e0e538a176b10a720caa0783a0a0f9d4f",
+      "sha256": "d3ed9dad1501917679c48fc777352be76d8dc3a1801650efdc8bcc58e4189b1c",
       "disposition": "formal-infrastructure",
-      "reason": "Registers OutpostsSiteInventory with its bounds, properties, source scope and eleven required mutants; no existing model changes.",
+      "reason": "Registers OutpostsSiteInventory with its bounds, properties, source scope and required mutants; no existing model changes.",
       "models": []
+    },
+    {
+      "path": "internal/aws/catalog/describe.go",
+      "sha256": "2c64da8c81acdddb1b924ecdfa815eac19abe30b47c32194bd375eb533bd5b3b",
+      "disposition": "modeled",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
     },
     {
       "path": "internal/aws/catalog/models/outposts.json",
       "sha256": "2b85ea2c4478ab0ad7b482e3aba59b0ae3ab077343d0231f000aa2f811f1fd1a",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -118,19 +191,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/outposts_sites.go",
-      "sha256": "930d94cab9b3704198a7bc3f7c361e0a40848dac126d4f092e9ebeb4f80a3f03",
+      "sha256": "e65a68c4faf8d25e6196254f52290ae31448cd1047e493d50ca0d6aa800afc99",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -139,19 +211,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/outposts_sites_test.go",
-      "sha256": "2d04cae8d10745171f7769211bd3b22f64633bd9a95bc234a7ae36777e7ec746",
+      "sha256": "1ed639122910e67989063e553a28e0f8ec8effed5595a39c1625faba783f84d1",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -160,19 +231,38 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/query_test.go",
+      "sha256": "989b321de2dc7a8ae7e9c938b1d30a4634b02be177bb723a84e9cf2cd7a15d02",
+      "disposition": "modeled",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "models": [
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/review_test.go",
-      "sha256": "2d91fa161d9a254d003ed2995bc47557423f5028343203dfb2bdbba776be56ca",
+      "sha256": "36ea2031bcb3ef3d09993c6614dd5a714f02f8021c259529289502ecdaa37b7e",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -181,11 +271,44 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/securityir.go",
+      "sha256": "6aaa4482b74dbaaaee6590d106f97e75cfc546445dad2ced53b3f1d5efc41e20",
+      "disposition": "modeled",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
+      "models": [
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -193,7 +316,7 @@
       "path": "internal/aws/catalog/selection.json",
       "sha256": "91ea0b91337eb6f7d1a1aac100ad5a0505e17084c419f9b5a9b276b132d34fcf",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -552,11 +675,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -564,7 +686,7 @@
       "path": "internal/aws/catalog/semantics.go",
       "sha256": "39ddc5f8252e2fbee6b9199a5ef459f0a6ddbadcbbf9de8eb14d75804999f2bb",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1037,19 +1159,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "1763915fe13ed81b511f418212ba582ea0f9736ceab654244a415dbfed7f8182",
+      "sha256": "b873d3981d947e1289d8f37384b4c4f8afe97f06c7ab3eb9f63efa2b4da4b243",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1101,11 +1222,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -1113,7 +1233,7 @@
       "path": "internal/aws/catalog/services_compute3_test.go",
       "sha256": "16dd50be3437c1df60dc83bfc3d166d88a9ae30d1fd1569abd6fadfb3cda8a68",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -1122,19 +1242,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/spec.go",
-      "sha256": "b9b7f69d846f064815b076b8341bfdd445c8f4736dd90c7471c98edf01cf8fb8",
+      "sha256": "9df436a05a53ce67c3dc7aeb44da3b82fa5368e2e542823031ef3615ddf95eb7",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1242,11 +1361,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -1254,7 +1372,7 @@
       "path": "internal/aws/catalog/store.go",
       "sha256": "796f53bb104b163a41475c1d1c5fcb185ff03d7b4e13ce0b0908909b20eaddde",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1315,11 +1433,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -1327,7 +1444,7 @@
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "d7d06a346948c2dd16a6d1676dacff3c906339606370126e1ec9ff20f02b7def",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1495,9 +1612,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "eb8d07f5f75076eab09a11644aece928859be9e5676539e082279f417de9d2a9",
+      "sha256": "9fdea50be62ff6dc3d9cde0840f610fd1f00fe8d8dc1162f8bbc019fb40e591f",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -2499,17 +2616,16 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "577cf15f438a8ec62c944fc8d9374bc7afa322420ebb31378857478aff2515df",
+      "sha256": "fe8048113d32e59e6554d388a45bd60534a360a4ec0e7a36fb51b10d0278a8ce",
       "disposition": "formal-infrastructure",
       "reason": "Registers the invariants, mutants and source scope of OutpostsSiteInventory; no existing model changes.",
       "models": []
@@ -2525,7 +2641,7 @@
       "path": "test/e2e/catalog_fixtures/outposts.json",
       "sha256": "6ed1c39d0867925fc7cd79dbd2f800d9b6ad22f877c850987af740aee7acc3ca",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -2534,11 +2650,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -2546,7 +2661,7 @@
       "path": "test/e2e/outposts_inventory.py",
       "sha256": "727d49ec7217d0807cc94d6e5cf67bd38d79d6d5ebcef489fa0f1c79985c623a",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -2555,19 +2670,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "faa82f0a1a7687b7285e249ea933e650784e431af0a1d450e58778590c15e1f2",
+      "sha256": "d08f246661d3b82d328da40ff00971a0cee45b8167321f202526839e144792ba",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2840,19 +2954,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "15f66d53c49e2c290b715b3e50154a88e3b39e60fa455f175d05f42c14d32aca",
+      "sha256": "b213522e0967947417320d1e1c9c691b3c4ddbc4bd8b303aa0803ece5d3b2cdf",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -3125,11 +3238,10 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
@@ -3137,7 +3249,7 @@
       "path": "tools/console/src/catalog.jsx",
       "sha256": "d45f02a258b5eb4992a259ad3b1fda5f2532b52bdfa00ac5b3d39b834c41da3c",
       "disposition": "modeled",
-      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource and IdentityOnly hooks, the findIdentity lookup, the new operations or the Site address panel, and does not change other services.",
+      "reason": "#108: Shared file in this model's scope; for Outposts it adds the AuthorizeResource, Described and IdentityOnly hooks, the findIdentity lookup, modeled error members, the new operations or the Site address panel, and does not change other services.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -3496,19 +3608,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "tools/console/src/outposts-sites.jsx",
-      "sha256": "e7a09addd5847cc0accba42a48330c08830ded0c7ebf3c2e5ed2e58491e7b2c8",
+      "sha256": "3162d8151678955c7a15b358bf5e798feb9b8dd1d3c5b8e50c1bcc96ee3ad924",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -3517,19 +3628,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "tools/console/src/outposts-sites.mjs",
-      "sha256": "53e442f3d382c5e5f6b96928ee98a28a30517857e8769e4f03df5e14104c4766",
+      "sha256": "d7b93ab49e90cce9ceea5c38a3f3fc890a3c5dc23536bca9090769c174e0e927",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -3538,19 +3648,18 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     },
     {
       "path": "tools/console/test/outposts-sites.test.mjs",
-      "sha256": "d92ca2a41b007a8f068f2cf3ae0dace8cab2e70b63b7b3b0d6fcddbdff1cab38",
+      "sha256": "b53511e7bc293dada5d909a852350bd310da4ae144cc29c4d6411e22641d885f",
       "disposition": "modeled",
-      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
       "models": [
         {
           "id": "OutpostsSiteInventory",
@@ -3559,11 +3668,50 @@
             "OutpostNeedsSite",
             "FailedWriteFrame",
             "ReadMatchesStored",
-            "NoInventedLifecycle",
             "PagesCoverOnce",
             "RegionFrame"
           ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that a site reports its stored operating city, that no life cycle status is invented, that a paged list visits each resource once and that another Region is untouched. It abstracts the HTTP wire, SQLite, the address patterns and the console, which are exercised by native tests and SDK clients, and it does not model rows written by earlier versions."
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/tests/fixtures/catalog-descriptors.json",
+      "sha256": "4a1ff1407bade99351001a4551225970f838ecb14910e7fb6f88c82a9f4bede6",
+      "disposition": "modeled",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "models": [
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/tests/outposts-list.test.mjs",
+      "sha256": "42d9f0c62b5ae26806be9edb0a54c5b34b3b45764295fe5b97e5931347f8bf4d",
+      "disposition": "modeled",
+      "reason": "#108: Outposts sites, site addresses, rack properties, Outpost-to-site references, Region isolation and paged lists are governed by OutpostsSiteInventory; the HTTP wire, SQLite, address patterns and the console are exercised by native, SDK and console tests.",
+      "models": [
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
         }
       ]
     }
