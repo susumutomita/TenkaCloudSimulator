@@ -413,6 +413,151 @@
      "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
     }
    },
+   "CreateEnvironmentRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.Namespace$": {
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.OptionName$": {
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.ResourceName$": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.Value$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.Namespace$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.OptionName$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.ResourceName$": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.Key$": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^Tags\\.member\\.[1-9][0-9]*\\.Value$": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "CreateEnvironment",
+      "type": "string"
+     },
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CNAMEPrefix": {
+      "maxLength": 63,
+      "minLength": 4,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "GroupName": {
+      "maxLength": 19,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OperationsRole": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OptionSettings": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "OptionsToRemove": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "PlatformArn": {
+      "type": "string"
+     },
+     "SolutionStackName": {
+      "type": "string"
+     },
+     "Tags": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tier.Name": {
+      "type": "string"
+     },
+     "Tier.Type": {
+      "type": "string"
+     },
+     "Tier.Version": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2010-12-01",
+      "type": "string"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version",
+     "ApplicationName"
+    ],
+    "title": "CreateEnvironment",
+    "type": "object"
+   },
+   "CreateEnvironmentResponse": {
+    "properties": {
+     "CreateEnvironmentResult": {
+      "$ref": "#/components/schemas/EnvironmentDescription",
+      "xml": {
+       "name": "CreateEnvironmentResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "CreateEnvironmentResponse",
+    "type": "object",
+    "xml": {
+     "name": "CreateEnvironmentResponse",
+     "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
+    }
+   },
    "DeleteApplicationRequest": {
     "additionalProperties": false,
     "properties": {
@@ -614,6 +759,360 @@
      "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
     }
    },
+   "DescribeEnvironmentsRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^EnvironmentIds\\.member\\.[1-9][0-9]*$": {
+      "type": "string"
+     },
+     "^EnvironmentNames\\.member\\.[1-9][0-9]*$": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "DescribeEnvironments",
+      "type": "string"
+     },
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EnvironmentIds": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "EnvironmentNames": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "IncludeDeleted": {
+      "type": "boolean"
+     },
+     "IncludedDeletedBackTo": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "MaxRecords": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2010-12-01",
+      "type": "string"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "DescribeEnvironments",
+    "type": "object"
+   },
+   "DescribeEnvironmentsResponse": {
+    "properties": {
+     "DescribeEnvironmentsResult": {
+      "$ref": "#/components/schemas/EnvironmentDescriptionsMessage",
+      "xml": {
+       "name": "DescribeEnvironmentsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribeEnvironmentsResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribeEnvironmentsResponse",
+     "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
+    }
+   },
+   "DescribeEventsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "DescribeEvents",
+      "type": "string"
+     },
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EndTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "EnvironmentId": {
+      "type": "string"
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "MaxRecords": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "PlatformArn": {
+      "type": "string"
+     },
+     "RequestId": {
+      "type": "string"
+     },
+     "Severity": {
+      "enum": [
+       "TRACE",
+       "DEBUG",
+       "INFO",
+       "WARN",
+       "ERROR",
+       "FATAL"
+      ],
+      "type": "string"
+     },
+     "StartTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "const": "2010-12-01",
+      "type": "string"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "DescribeEvents",
+    "type": "object"
+   },
+   "DescribeEventsResponse": {
+    "properties": {
+     "DescribeEventsResult": {
+      "$ref": "#/components/schemas/EventDescriptionsMessage",
+      "xml": {
+       "name": "DescribeEventsResult"
+      }
+     },
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     }
+    },
+    "title": "DescribeEventsResponse",
+    "type": "object",
+    "xml": {
+     "name": "DescribeEventsResponse",
+     "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
+    }
+   },
+   "EnvironmentDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "AbortableOperationInProgress": {
+      "type": "boolean"
+     },
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CNAME": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DateCreated": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "DateUpdated": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "EndpointURL": {
+      "type": "string"
+     },
+     "EnvironmentArn": {
+      "type": "string"
+     },
+     "EnvironmentId": {
+      "type": "string"
+     },
+     "EnvironmentLinks": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentLink",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "Health": {
+      "enum": [
+       "Green",
+       "Yellow",
+       "Red",
+       "Grey"
+      ],
+      "type": "string"
+     },
+     "HealthStatus": {
+      "enum": [
+       "NoData",
+       "Unknown",
+       "Pending",
+       "Ok",
+       "Info",
+       "Warning",
+       "Degraded",
+       "Severe",
+       "Suspended"
+      ],
+      "type": "string"
+     },
+     "OperationsRole": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PlatformArn": {
+      "type": "string"
+     },
+     "Resources": {
+      "$ref": "#/components/schemas/EnvironmentResourcesDescription"
+     },
+     "SolutionStackName": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "Aborting",
+       "Launching",
+       "Updating",
+       "LinkingFrom",
+       "LinkingTo",
+       "Ready",
+       "Terminating",
+       "Terminated"
+      ],
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tier": {
+      "$ref": "#/components/schemas/EnvironmentTier"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnvironmentDescriptionsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Environments": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentDescription",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnvironmentLink": {
+    "additionalProperties": false,
+    "properties": {
+     "EnvironmentName": {
+      "type": "string"
+     },
+     "LinkName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnvironmentResourcesDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "LoadBalancer": {
+      "$ref": "#/components/schemas/LoadBalancerDescription"
+     }
+    },
+    "type": "object"
+   },
+   "EnvironmentTier": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     },
+     "Version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ErrorResponse": {
     "properties": {
      "Error": {
@@ -643,6 +1142,77 @@
      "name": "ErrorResponse",
      "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
     }
+   },
+   "EventDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "EventDate": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     },
+     "PlatformArn": {
+      "type": "string"
+     },
+     "RequestId": {
+      "type": "string"
+     },
+     "Severity": {
+      "enum": [
+       "TRACE",
+       "DEBUG",
+       "INFO",
+       "WARN",
+       "ERROR",
+       "FATAL"
+      ],
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventDescriptionsMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "Events": {
+      "items": {
+       "$ref": "#/components/schemas/EventDescription",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
@@ -685,6 +1255,42 @@
      "name": "ListTagsForResourceResponse",
      "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
     }
+   },
+   "Listener": {
+    "additionalProperties": false,
+    "properties": {
+     "Port": {
+      "type": "integer"
+     },
+     "Protocol": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LoadBalancerDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "Domain": {
+      "type": "string"
+     },
+     "Listeners": {
+      "items": {
+       "$ref": "#/components/schemas/Listener",
+       "xml": {
+        "name": "member"
+       }
+      },
+      "type": "array",
+      "xml": {
+       "wrapped": true
+      }
+     },
+     "LoadBalancerName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    },
    "MaxAgeRule": {
     "additionalProperties": false,
@@ -810,6 +1416,58 @@
      }
     },
     "type": "object"
+   },
+   "TerminateEnvironmentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "const": "TerminateEnvironment",
+      "type": "string"
+     },
+     "EnvironmentId": {
+      "type": "string"
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "ForceTerminate": {
+      "type": "boolean"
+     },
+     "TerminateResources": {
+      "type": "boolean"
+     },
+     "Version": {
+      "const": "2010-12-01",
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "TerminateEnvironment",
+    "type": "object"
+   },
+   "TerminateEnvironmentResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     },
+     "TerminateEnvironmentResult": {
+      "$ref": "#/components/schemas/EnvironmentDescription",
+      "xml": {
+       "name": "TerminateEnvironmentResult"
+      }
+     }
+    },
+    "title": "TerminateEnvironmentResponse",
+    "type": "object",
+    "xml": {
+     "name": "TerminateEnvironmentResponse",
+     "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
+    }
    },
    "UpdateApplicationRequest": {
     "additionalProperties": false,
@@ -978,11 +1636,133 @@
      "name": "UpdateApplicationVersionResponse",
      "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
     }
+   },
+   "UpdateEnvironmentRequest": {
+    "additionalProperties": false,
+    "patternProperties": {
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.Namespace$": {
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.OptionName$": {
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.ResourceName$": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "^OptionSettings\\.member\\.[1-9][0-9]*\\.Value$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.Namespace$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.OptionName$": {
+      "type": "string"
+     },
+     "^OptionsToRemove\\.member\\.[1-9][0-9]*\\.ResourceName$": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "properties": {
+     "Action": {
+      "const": "UpdateEnvironment",
+      "type": "string"
+     },
+     "ApplicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "EnvironmentId": {
+      "type": "string"
+     },
+     "EnvironmentName": {
+      "maxLength": 40,
+      "minLength": 4,
+      "type": "string"
+     },
+     "GroupName": {
+      "maxLength": 19,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OptionSettings": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "OptionsToRemove": {
+      "const": "",
+      "description": "An empty list.",
+      "type": "string"
+     },
+     "PlatformArn": {
+      "type": "string"
+     },
+     "SolutionStackName": {
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tier.Name": {
+      "type": "string"
+     },
+     "Tier.Type": {
+      "type": "string"
+     },
+     "Tier.Version": {
+      "type": "string"
+     },
+     "Version": {
+      "const": "2010-12-01",
+      "type": "string"
+     },
+     "VersionLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Action",
+     "Version"
+    ],
+    "title": "UpdateEnvironment",
+    "type": "object"
+   },
+   "UpdateEnvironmentResponse": {
+    "properties": {
+     "ResponseMetadata": {
+      "$ref": "#/components/schemas/ResponseMetadata"
+     },
+     "UpdateEnvironmentResult": {
+      "$ref": "#/components/schemas/EnvironmentDescription",
+      "xml": {
+       "name": "UpdateEnvironmentResult"
+      }
+     }
+    },
+    "title": "UpdateEnvironmentResponse",
+    "type": "object",
+    "xml": {
+     "name": "UpdateEnvironmentResponse",
+     "namespace": "http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"
+    }
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Elastic Beanstalk API (2010-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Applications and application versions are stored configuration served over the Query protocol: no environment, configuration template, platform version, instance, load balancer, managed action, event or health record exists, and CreateEnvironment, CreateConfigurationTemplate, CreatePlatformVersion, DescribeEnvironments, DescribeEvents, ListAvailableSolutionStacks and every other official operation return UnknownOperationException with HTTP 501. Nothing is deployed. An application version is created without a source: SourceBundle, SourceBuildInformation, BuildConfiguration, Process=true and AutoCreateApplication=true are refused, because the simulator never reads, builds or validates an S3, CodeCommit or CodeBuild source, and the version is the sample application the official operation documents for a request without a source. Versions report no Status, SourceBundle or BuildArn. DeleteApplicationVersion accepts DeleteSourceBundle because no bundle exists to delete. DescribeApplications reports no Versions or ConfigurationTemplates; read versions with DescribeApplicationVersions, which requires ApplicationName (the official operation also lists every application's versions). An unknown name in ApplicationNames, VersionLabels or a lookup fails with InvalidParameterValue, as UpdateApplication documents, instead of being skipped. Application names and version labels are 1 to 100 characters and must not contain a forward slash, which the ARNs arn:aws:elasticbeanstalk:region:account:application/name and applicationversion/application/label would make ambiguous. DeleteApplication removes its versions, accepts TerminateEnvByForce because no environment exists, and does not delete anything from S3. ResourceLifecycleConfig is stored and returned but never applied: no version is deleted by a MaxCountRule or MaxAgeRule, the service role is checked only for the form arn:aws:iam::account:role/name and is never assumed, and rule members are validated only against the official shape. ServiceRole must accompany every VersionLifecycleConfig, in CreateApplication and in each UpdateApplicationResourceLifecycle call, where the official service persists it after the first one. Tags are accepted at CreateApplication and CreateApplicationVersion and read with ListTagsForResource by the ARN of an application or an application version; the response omits ResourceArn. UpdateTagsForResource is not implemented because one request both adds and removes tags, which the catalog's tag operations cannot express, so tags cannot change after creation. An unknown ARN fails with ResourceNotFoundException. Applications are limited to 75 and versions to 100 per application locally; exceeding them, like more than 50 tags in one request or a name that already exists, fails with InvalidParameterValue because TooManyApplicationsException, TooManyApplicationVersionsException and TooManyTagsException are not selectable for those faults.",
+  "description": "Bounded simulator subset of the official AWS Elastic Beanstalk API (2010-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Applications, application versions and environments are stored records served over the Query protocol. Nothing is deployed: no instance, load balancer, platform version, managed action, health report or configuration template exists, and CreateConfigurationTemplate, CreatePlatformVersion, ListAvailableSolutionStacks, DescribeConfigurationSettings, DescribeEnvironmentHealth, DescribeEnvironmentResources, RebuildEnvironment, RestartAppServer, SwapEnvironmentCNAMEs, AbortEnvironmentUpdate, UpdateTagsForResource and every other operation not listed here return UnknownOperationException with HTTP 501. Environments (CreateEnvironment, DescribeEnvironments, UpdateEnvironment, TerminateEnvironment, DescribeEvents) record deployments that always fail, because the simulator runs no instance. CreateEnvironment stores the environment as Launching with Health Grey; after 10 seconds of the engine clock (the simulator's own choice, evaluated on read with no background task) it is Ready with Health Red, the documented colour of an environment that is not responsive, and an ERROR event says the launch failed. UpdateEnvironment with VersionLabel is Updating with Health Grey for the same window and then Ready with Health Red; the environment keeps its previous VersionLabel and an ERROR event names the version that could not be deployed. Description updates apply at once. TerminateEnvironment is Terminating for the window and then Terminated with Health Grey; terminated environments are listed only with IncludeDeleted (IncludedDeletedBackTo compares with the time the termination completed) and their names stay reserved inside the application. Without EnvironmentId and EnvironmentName they fail with MissingRequiredParameter. UpdateEnvironment and TerminateEnvironment require Status Ready and otherwise fail with InvalidParameterValue, which the official operations do not document for this case: the message follows the reference service but the simulator did not verify it against the real service. An environment needs ApplicationName, EnvironmentName (4 to 40 letters, digits and hyphens, not starting or ending with a hyphen, unique among the Region's environments that are not terminated) and exactly one of SolutionStackName and PlatformArn; both are stored as given and never checked against a platform catalog, which does not exist. VersionLabel must name an existing version. Tier accepts WebServer/Standard (the default) and Worker/SQS/HTTP and cannot change; Tier Version is refused. TemplateName, GroupName, CNAMEPrefix, OptionSettings, OptionsToRemove and OperationsRole are refused on create, and TemplateName, SolutionStackName, PlatformArn, GroupName, OptionSettings and OptionsToRemove on update, because the simulator has no configuration, DNS name or role to apply them to; environments report no CNAME, EndpointURL, Resources, EnvironmentLinks, HealthStatus or OperationsRole, and AbortableOperationInProgress is always false because AbortEnvironmentUpdate does not exist. TerminateResources and ForceTerminate are accepted because no resources or environment groups exist. At most 200 environments that are not terminated exist per Region (the documented quota); more fails with TooManyEnvironmentsException. A missing application, version or environment fails with InvalidParameterValue (the model states this for UpdateEnvironment only; for TerminateEnvironment it is unverified). An empty EnvironmentId or EnvironmentName counts as absent. Environment tags set at creation are read with ListTagsForResource by the environment ARN arn:aws:elasticbeanstalk:region:account:environment/application/name. DescribeEnvironments filters by ApplicationName, VersionLabel, EnvironmentIds and EnvironmentNames (unknown names select nothing, and an empty list filters nothing; IncludedDeletedBackTo has an effect only with IncludeDeleted true), returns oldest first, returns every match when MaxRecords is absent and otherwise pages with a NextToken bound to the request that produced it; a token replayed with other filters fails with InvalidParameterValue. DescribeEvents returns events of environments only, newest first, up to 1000 per response with a NextToken for more, for the last six weeks and never before the time they happen; creating or changing applications and versions records none. It filters by ApplicationName, VersionLabel, EnvironmentId, EnvironmentName, Severity (that level and above), StartTime and EndTime; TemplateName, PlatformArn and RequestId are refused, and events carry no RequestId. Event messages are written by the simulator and are not the real service's text. An application version is created without a source: SourceBundle, SourceBuildInformation, BuildConfiguration, Process=true and AutoCreateApplication=true are refused, because the simulator never reads, builds or validates an S3, CodeCommit or CodeBuild source, and the version is the sample application the official operation documents for a request without a source. Versions report no Status, SourceBundle or BuildArn. DeleteApplicationVersion accepts DeleteSourceBundle because no bundle exists to delete, and fails with OperationInProgressFailure while an environment that is not terminated is deployed with the version (the error code is the official operation's only fitting one, not verified against the real message). DescribeApplications reports no Versions or ConfigurationTemplates; read versions with DescribeApplicationVersions, which requires ApplicationName (the official operation also lists every application's versions). An unknown name in ApplicationNames, VersionLabels or a lookup fails with InvalidParameterValue, as UpdateApplication documents, instead of being skipped. Application names and version labels are 1 to 100 characters and must not contain a forward slash, which the ARNs arn:aws:elasticbeanstalk:region:account:application/name and applicationversion/application/label would make ambiguous. DeleteApplication removes its versions, environments and environment events and does not delete anything from S3; while any environment is not terminated it fails with OperationInProgressFailure unless TerminateEnvByForce is true, in which case the environments are removed at once rather than terminated in steps. ResourceLifecycleConfig is stored and returned but never applied: no version is deleted by a MaxCountRule or MaxAgeRule, the service role is checked only for the form arn:aws:iam::account:role/name and is never assumed, and rule members are validated only against the official shape. ServiceRole must accompany every VersionLifecycleConfig, in CreateApplication and in each UpdateApplicationResourceLifecycle call, where the official service persists it after the first one. Tags are accepted at CreateApplication and CreateApplicationVersion and read with ListTagsForResource by the ARN of an application or an application version; the response omits ResourceArn. UpdateTagsForResource is not implemented because one request both adds and removes tags, which the catalog's tag operations cannot express, so tags cannot change after creation. An unknown ARN fails with ResourceNotFoundException. Applications are limited to 75 and versions to 100 per application locally; exceeding them, like more than 50 tags in one request or a name that already exists, fails with InvalidParameterValue because TooManyApplicationsException, TooManyApplicationVersionsException and TooManyTagsException are not selectable for those faults.",
   "title": "AWS Elastic Beanstalk (simulator catalog)",
   "version": "2010-12-01"
  },
@@ -1170,6 +1950,99 @@
      }
     },
     "summary": "CreateApplicationVersion",
+    "tags": [
+     "AWS Elastic Beanstalk"
+    ]
+   }
+  },
+  "/#Action=CreateEnvironment": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML CreateEnvironmentResponse holding the CreateEnvironmentResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticbeanstalkCreateEnvironment",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to AWS Elastic Beanstalk; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticbeanstalk",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticbeanstalk",
+       "enum": [
+        "elasticbeanstalk"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "CreateEnvironment",
+        "ApplicationName": "example",
+        "Version": "2010-12-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/CreateEnvironmentRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateEnvironmentResponse"
+        }
+       }
+      },
+      "description": "XML CreateEnvironmentResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "CreateEnvironment",
     "tags": [
      "AWS Elastic Beanstalk"
     ]
@@ -1546,6 +2419,190 @@
     ]
    }
   },
+  "/#Action=DescribeEnvironments": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribeEnvironmentsResponse holding the DescribeEnvironmentsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticbeanstalkDescribeEnvironments",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to AWS Elastic Beanstalk; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticbeanstalk",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticbeanstalk",
+       "enum": [
+        "elasticbeanstalk"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribeEnvironments",
+        "Version": "2010-12-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeEnvironmentsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeEnvironmentsResponse"
+        }
+       }
+      },
+      "description": "XML DescribeEnvironmentsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribeEnvironments",
+    "tags": [
+     "AWS Elastic Beanstalk"
+    ]
+   }
+  },
+  "/#Action=DescribeEvents": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML DescribeEventsResponse holding the DescribeEventsResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticbeanstalkDescribeEvents",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to AWS Elastic Beanstalk; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticbeanstalk",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticbeanstalk",
+       "enum": [
+        "elasticbeanstalk"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "DescribeEvents",
+        "Version": "2010-12-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/DescribeEventsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/DescribeEventsResponse"
+        }
+       }
+      },
+      "description": "XML DescribeEventsResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "DescribeEvents",
+    "tags": [
+     "AWS Elastic Beanstalk"
+    ]
+   }
+  },
   "/#Action=ListTagsForResource": {
    "post": {
     "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML ListTagsForResourceResponse holding the ListTagsForResourceResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
@@ -1634,6 +2691,98 @@
      }
     },
     "summary": "ListTagsForResource",
+    "tags": [
+     "AWS Elastic Beanstalk"
+    ]
+   }
+  },
+  "/#Action=TerminateEnvironment": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML TerminateEnvironmentResponse holding the TerminateEnvironmentResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticbeanstalkTerminateEnvironment",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to AWS Elastic Beanstalk; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticbeanstalk",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticbeanstalk",
+       "enum": [
+        "elasticbeanstalk"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "TerminateEnvironment",
+        "Version": "2010-12-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/TerminateEnvironmentRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminateEnvironmentResponse"
+        }
+       }
+      },
+      "description": "XML TerminateEnvironmentResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "TerminateEnvironment",
     "tags": [
      "AWS Elastic Beanstalk"
     ]
@@ -1918,6 +3067,98 @@
      "AWS Elastic Beanstalk"
     ]
    }
+  },
+  "/#Action=UpdateEnvironment": {
+   "post": {
+    "description": "POST / with a form-encoded body (the #Action fragment only names this entry and is not sent). Form fields follow the official Query serialization: structure members joined with \".\", list elements numbered from 1 under their element name (for example Tags.Tag.1.Key), map entries as entry.N.key and entry.N.value, and an empty list as an empty field. The response is an XML UpdateEnvironmentResponse holding the UpdateEnvironmentResult element and ResponseMetadata/RequestId; errors are ErrorResponse/Error/Code with the official error code.",
+    "operationId": "elasticbeanstalkUpdateEnvironment",
+    "parameters": [
+     {
+      "description": "Routes this unsigned first-party request to AWS Elastic Beanstalk; without it an unsigned form POST is not routed here. SDKs use the SigV4 credential scope instead.",
+      "example": "elasticbeanstalk",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "elasticbeanstalk",
+       "enum": [
+        "elasticbeanstalk"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "example": {
+        "Action": "UpdateEnvironment",
+        "Version": "2010-12-01"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/UpdateEnvironmentRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateEnvironmentResponse"
+        }
+       }
+      },
+      "description": "XML UpdateEnvironmentResponse with the projected official output shape."
+     },
+     "400": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."
+     },
+     "403": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "AccessDenied from local identity policy evaluation."
+     },
+     "404": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Modeled not-found fault."
+     },
+     "501": {
+      "content": {
+       "text/xml": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "UnknownOperationException: official operation not implemented by the simulator."
+     }
+    },
+    "summary": "UpdateEnvironment",
+    "tags": [
+     "AWS Elastic Beanstalk"
+    ]
+   }
   }
  },
  "servers": [
@@ -1928,7 +3169,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Elastic Beanstalk API (2010-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Applications and application versions are stored configuration served over the Query protocol: no environment, configuration template, platform version, instance, load balancer, managed action, event or health record exists, and CreateEnvironment, CreateConfigurationTemplate, CreatePlatformVersion, DescribeEnvironments, DescribeEvents, ListAvailableSolutionStacks and every other official operation return UnknownOperationException with HTTP 501. Nothing is deployed. An application version is created without a source: SourceBundle, SourceBuildInformation, BuildConfiguration, Process=true and AutoCreateApplication=true are refused, because the simulator never reads, builds or validates an S3, CodeCommit or CodeBuild source, and the version is the sample application the official operation documents for a request without a source. Versions report no Status, SourceBundle or BuildArn. DeleteApplicationVersion accepts DeleteSourceBundle because no bundle exists to delete. DescribeApplications reports no Versions or ConfigurationTemplates; read versions with DescribeApplicationVersions, which requires ApplicationName (the official operation also lists every application's versions). An unknown name in ApplicationNames, VersionLabels or a lookup fails with InvalidParameterValue, as UpdateApplication documents, instead of being skipped. Application names and version labels are 1 to 100 characters and must not contain a forward slash, which the ARNs arn:aws:elasticbeanstalk:region:account:application/name and applicationversion/application/label would make ambiguous. DeleteApplication removes its versions, accepts TerminateEnvByForce because no environment exists, and does not delete anything from S3. ResourceLifecycleConfig is stored and returned but never applied: no version is deleted by a MaxCountRule or MaxAgeRule, the service role is checked only for the form arn:aws:iam::account:role/name and is never assumed, and rule members are validated only against the official shape. ServiceRole must accompany every VersionLifecycleConfig, in CreateApplication and in each UpdateApplicationResourceLifecycle call, where the official service persists it after the first one. Tags are accepted at CreateApplication and CreateApplicationVersion and read with ListTagsForResource by the ARN of an application or an application version; the response omits ResourceArn. UpdateTagsForResource is not implemented because one request both adds and removes tags, which the catalog's tag operations cannot express, so tags cannot change after creation. An unknown ARN fails with ResourceNotFoundException. Applications are limited to 75 and versions to 100 per application locally; exceeding them, like more than 50 tags in one request or a name that already exists, fails with InvalidParameterValue because TooManyApplicationsException, TooManyApplicationVersionsException and TooManyTagsException are not selectable for those faults.",
+   "description": "Bounded simulator subset of the official AWS Elastic Beanstalk API (2010-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Applications, application versions and environments are stored records served over the Query protocol. Nothing is deployed: no instance, load balancer, platform version, managed action, health report or configuration template exists, and CreateConfigurationTemplate, CreatePlatformVersion, ListAvailableSolutionStacks, DescribeConfigurationSettings, DescribeEnvironmentHealth, DescribeEnvironmentResources, RebuildEnvironment, RestartAppServer, SwapEnvironmentCNAMEs, AbortEnvironmentUpdate, UpdateTagsForResource and every other operation not listed here return UnknownOperationException with HTTP 501. Environments (CreateEnvironment, DescribeEnvironments, UpdateEnvironment, TerminateEnvironment, DescribeEvents) record deployments that always fail, because the simulator runs no instance. CreateEnvironment stores the environment as Launching with Health Grey; after 10 seconds of the engine clock (the simulator's own choice, evaluated on read with no background task) it is Ready with Health Red, the documented colour of an environment that is not responsive, and an ERROR event says the launch failed. UpdateEnvironment with VersionLabel is Updating with Health Grey for the same window and then Ready with Health Red; the environment keeps its previous VersionLabel and an ERROR event names the version that could not be deployed. Description updates apply at once. TerminateEnvironment is Terminating for the window and then Terminated with Health Grey; terminated environments are listed only with IncludeDeleted (IncludedDeletedBackTo compares with the time the termination completed) and their names stay reserved inside the application. Without EnvironmentId and EnvironmentName they fail with MissingRequiredParameter. UpdateEnvironment and TerminateEnvironment require Status Ready and otherwise fail with InvalidParameterValue, which the official operations do not document for this case: the message follows the reference service but the simulator did not verify it against the real service. An environment needs ApplicationName, EnvironmentName (4 to 40 letters, digits and hyphens, not starting or ending with a hyphen, unique among the Region's environments that are not terminated) and exactly one of SolutionStackName and PlatformArn; both are stored as given and never checked against a platform catalog, which does not exist. VersionLabel must name an existing version. Tier accepts WebServer/Standard (the default) and Worker/SQS/HTTP and cannot change; Tier Version is refused. TemplateName, GroupName, CNAMEPrefix, OptionSettings, OptionsToRemove and OperationsRole are refused on create, and TemplateName, SolutionStackName, PlatformArn, GroupName, OptionSettings and OptionsToRemove on update, because the simulator has no configuration, DNS name or role to apply them to; environments report no CNAME, EndpointURL, Resources, EnvironmentLinks, HealthStatus or OperationsRole, and AbortableOperationInProgress is always false because AbortEnvironmentUpdate does not exist. TerminateResources and ForceTerminate are accepted because no resources or environment groups exist. At most 200 environments that are not terminated exist per Region (the documented quota); more fails with TooManyEnvironmentsException. A missing application, version or environment fails with InvalidParameterValue (the model states this for UpdateEnvironment only; for TerminateEnvironment it is unverified). An empty EnvironmentId or EnvironmentName counts as absent. Environment tags set at creation are read with ListTagsForResource by the environment ARN arn:aws:elasticbeanstalk:region:account:environment/application/name. DescribeEnvironments filters by ApplicationName, VersionLabel, EnvironmentIds and EnvironmentNames (unknown names select nothing, and an empty list filters nothing; IncludedDeletedBackTo has an effect only with IncludeDeleted true), returns oldest first, returns every match when MaxRecords is absent and otherwise pages with a NextToken bound to the request that produced it; a token replayed with other filters fails with InvalidParameterValue. DescribeEvents returns events of environments only, newest first, up to 1000 per response with a NextToken for more, for the last six weeks and never before the time they happen; creating or changing applications and versions records none. It filters by ApplicationName, VersionLabel, EnvironmentId, EnvironmentName, Severity (that level and above), StartTime and EndTime; TemplateName, PlatformArn and RequestId are refused, and events carry no RequestId. Event messages are written by the simulator and are not the real service's text. An application version is created without a source: SourceBundle, SourceBuildInformation, BuildConfiguration, Process=true and AutoCreateApplication=true are refused, because the simulator never reads, builds or validates an S3, CodeCommit or CodeBuild source, and the version is the sample application the official operation documents for a request without a source. Versions report no Status, SourceBundle or BuildArn. DeleteApplicationVersion accepts DeleteSourceBundle because no bundle exists to delete, and fails with OperationInProgressFailure while an environment that is not terminated is deployed with the version (the error code is the official operation's only fitting one, not verified against the real message). DescribeApplications reports no Versions or ConfigurationTemplates; read versions with DescribeApplicationVersions, which requires ApplicationName (the official operation also lists every application's versions). An unknown name in ApplicationNames, VersionLabels or a lookup fails with InvalidParameterValue, as UpdateApplication documents, instead of being skipped. Application names and version labels are 1 to 100 characters and must not contain a forward slash, which the ARNs arn:aws:elasticbeanstalk:region:account:application/name and applicationversion/application/label would make ambiguous. DeleteApplication removes its versions, environments and environment events and does not delete anything from S3; while any environment is not terminated it fails with OperationInProgressFailure unless TerminateEnvByForce is true, in which case the environments are removed at once rather than terminated in steps. ResourceLifecycleConfig is stored and returned but never applied: no version is deleted by a MaxCountRule or MaxAgeRule, the service role is checked only for the form arn:aws:iam::account:role/name and is never assumed, and rule members are validated only against the official shape. ServiceRole must accompany every VersionLifecycleConfig, in CreateApplication and in each UpdateApplicationResourceLifecycle call, where the official service persists it after the first one. Tags are accepted at CreateApplication and CreateApplicationVersion and read with ListTagsForResource by the ARN of an application or an application version; the response omits ResourceArn. UpdateTagsForResource is not implemented because one request both adds and removes tags, which the catalog's tag operations cannot express, so tags cannot change after creation. An unknown ARN fails with ResourceNotFoundException. Applications are limited to 75 and versions to 100 per application locally; exceeding them, like more than 50 tags in one request or a name that already exists, fails with InvalidParameterValue because TooManyApplicationsException, TooManyApplicationVersionsException and TooManyTagsException are not selectable for those faults.",
    "name": "AWS Elastic Beanstalk"
   }
  ],

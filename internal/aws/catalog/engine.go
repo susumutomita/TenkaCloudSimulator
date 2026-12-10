@@ -268,6 +268,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "elasticbeanstalk" {
+			if _, err := db.Exec(beanstalkSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
 				return nil, err
@@ -809,6 +814,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
+	}
+	if f.kind == "missing" && f.code != "" {
+		// A documented common error that no modeled exception carries.
+		writeErrorFields(w, b.model, f.code, http.StatusBadRequest, f.message, nil)
+		return
 	}
 	name := ""
 	if op != nil {
