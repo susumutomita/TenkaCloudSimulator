@@ -53722,6 +53722,191 @@
           "expect_invariant": "DeniedExportWritesNothing"
         }
       ]
+    },
+    {
+      "id": "B2BITransformerJob",
+      "model": "formal/B2BITransformerJob.tla",
+      "config": "formal/B2BITransformerJob.cfg",
+      "bounds": "One job start with independent authorization, transformer eligibility, input presence, output bucket presence, EDI validity and S3 write outcomes, two Regions, two transformers, two input documents and a three-step clock with a one-step retention, followed by one read.",
+      "properties": [
+        "TypeOK",
+        "AcceptedOnlyIfPermitted",
+        "RefusedStartFrame",
+        "FailedJobNoOutput",
+        "OutputFromInput",
+        "ReadScope",
+        "Retention"
+      ],
+      "limits": "The finite model checks that a start is accepted only when authorized, eligible, given an input and a usable output bucket, that a refused start stores nothing, a failed job writes no output, a succeeded job stores output derived from its own input, a read is scoped to the job's Region and transformer, and a job disappears after one retention period. It abstracts the X12 parser, JSON content, the HTTP wire, SQLite and the frontend, which native tests and SDK clients exercise; it does not model concurrent starts.",
+      "source_scope": [
+        "internal/aws/catalog/b2bi_jobs.go",
+        "internal/aws/catalog/b2bi_x12.go",
+        "internal/aws/catalog/b2bi_jobs_test.go",
+        "internal/aws/b2bi_objects.go",
+        "internal/aws/b2bi_objects_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/b2bi.json",
+        "internal/server/server.go",
+        "test/e2e/b2bi_transform.py",
+        "test/e2e/catalog_fixtures/b2bi.json",
+        "tools/console/src/b2bi-jobs.jsx",
+        "tools/console/src/b2bi-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/B2BITransformerJob.tla",
+        "formal/B2BITransformerJob.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET refused == ~allowed \\/ ~eligible",
+              "new": "LET refused == ~eligible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "RunIneligibleTransformer",
+          "edits": [
+            {
+              "old": "\\/ ~eligible \\/ ~exists",
+              "new": "\\/ ~exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "RunWithoutInput",
+          "edits": [
+            {
+              "old": "\\/ ~exists \\/ ~bucketOk",
+              "new": "\\/ ~bucketOk",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        },
+        {
+          "id": "WriteOutputBeforeStoreFailure",
+          "edits": [
+            {
+              "old": "store'=IF refused THEN store ELSE IF valid THEN input ELSE store",
+              "new": "store'=IF valid /\\ allowed /\\ eligible /\\ exists THEN input ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "KeepJobAfterStoreFailure",
+          "edits": [
+            {
+              "old": "/\\ job'=IF refused THEN job",
+              "new": "/\\ job'=IF refused /\\ ~(valid /\\ ~storeOk) THEN job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "WriteOutputOfFailedJob",
+          "edits": [
+            {
+              "old": "ELSE IF valid THEN input ELSE store",
+              "new": "ELSE input",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobNoOutput"
+        },
+        {
+          "id": "FixedOutput",
+          "edits": [
+            {
+              "old": "[st |-> \"succeeded\", out |-> input,",
+              "new": "[st |-> \"succeeded\", out |-> \"po1\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputFromInput"
+        },
+        {
+          "id": "StoreOtherInput",
+          "edits": [
+            {
+              "old": "ELSE IF valid THEN input ELSE store",
+              "new": "ELSE IF valid THEN \"po1\" ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputFromInput"
+        },
+        {
+          "id": "IgnoreRegion",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.tr=t /\\ now < job.at+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadScope"
+        },
+        {
+          "id": "IgnoreTransformer",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.reg=r /\\ now < job.at+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadScope"
+        },
+        {
+          "id": "NeverExpire",
+          "edits": [
+            {
+              "old": "job.reg=r /\\ job.tr=t /\\ now < job.at+1",
+              "new": "job.reg=r /\\ job.tr=t",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retention"
+        },
+        {
+          "id": "ExpireOneTickLate",
+          "edits": [
+            {
+              "old": "job.tr=t /\\ now < job.at+1",
+              "new": "job.tr=t /\\ now < job.at+2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Retention"
+        },
+        {
+          "id": "RunWithoutOutputBucket",
+          "edits": [
+            {
+              "old": "\\/ ~exists \\/ ~bucketOk \\/ (valid",
+              "new": "\\/ ~exists \\/ (valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedOnlyIfPermitted"
+        }
+      ]
     }
   ]
 }

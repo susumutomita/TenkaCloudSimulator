@@ -372,3 +372,5 @@ The AWS catalog binds regional custom lens ARNs and its existing workload rows i
 ### re:Post Private のアクセス記録
 
 AWS カタログは re:Post Private のスペースとチャンネルの行に、管理者 (`userAdmins`)、スペースのロール (`roles`)、チャンネルのロール (`channelRoles`) を保存します。変更は行の世代を比較する同一トランザクションで書かれ、スペースの削除で一緒に消え、再起動後も残り、リージョンごとに独立します。呼び出し元の認可は、スペース ARN とチャンネル ARN に対する IAM 評価だけです。保存したアクセサー ID はローカルのどの ID にも対応しないため、認可には使いません。ユーザーとグループの区別はできないので、管理者はすべて `userAdmins` に報告します。メールを送る `SendInvites` は送信も記録もせず HTTP 501 のままです。[範囲と制限](../aws-repostspace.md)
+
+AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョンの S3 にある X12 850 004010 の発注書 1 件（64 KiB 以下）を読み、AWS の入門チュートリアルにある purchaseOrder の JSON へ変換して同じリージョンのバケットに書く。ジョブ行と出力オブジェクトは 1 つのトランザクションで保存し、拒否された呼び出しは何も残さない。変換規則は組み込みで、トランスフォーマーに保存された JSONata/XSLT は評価しない。壊れた EDI は failed のジョブとして記録し、出力を書かない。ジョブは 30 日後に参照できなくなる（読み取り時にエンジンの時計で判定する）。[仕様と制限](../aws-b2b-data-interchange.md)

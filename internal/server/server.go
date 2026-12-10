@@ -240,6 +240,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
+	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology

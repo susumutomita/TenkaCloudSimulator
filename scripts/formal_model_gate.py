@@ -9415,3 +9415,53 @@ REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('B2BITransformerJob')
+BASE_INVARIANTS['B2BITransformerJob'] = {
+    'TypeOK',
+    'AcceptedOnlyIfPermitted',
+    'RefusedStartFrame',
+    'FailedJobNoOutput',
+    'OutputFromInput',
+    'ReadScope',
+    'Retention',
+}
+REQUIRED_MUTANTS['B2BITransformerJob'] = {
+    'RunWithoutOutputBucket',
+    'IgnoreDenial',
+    'RunIneligibleTransformer',
+    'RunWithoutInput',
+    'WriteOutputBeforeStoreFailure',
+    'KeepJobAfterStoreFailure',
+    'WriteOutputOfFailedJob',
+    'FixedOutput',
+    'StoreOtherInput',
+    'IgnoreRegion',
+    'IgnoreTransformer',
+    'NeverExpire',
+    'ExpireOneTickLate',
+}
+REQUIRED_SOURCE_SCOPES['B2BITransformerJob'] = {
+    'internal/aws/catalog/b2bi_jobs.go',
+    'internal/aws/catalog/b2bi_x12.go',
+    'internal/aws/catalog/b2bi_jobs_test.go',
+    'internal/aws/b2bi_objects.go',
+    'internal/aws/b2bi_objects_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/b2bi.json',
+    'internal/server/server.go',
+    'test/e2e/b2bi_transform.py',
+    'test/e2e/catalog_fixtures/b2bi.json',
+    'tools/console/src/b2bi-jobs.jsx',
+    'tools/console/src/b2bi-jobs.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/B2BITransformerJob.tla',
+    'formal/B2BITransformerJob.cfg',
+}
