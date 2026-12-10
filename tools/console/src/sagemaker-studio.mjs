@@ -21,7 +21,7 @@ export async function collectPages(fetchPage, list) {
 
 // One row per domain: the connection metadata comes from DescribeDomain, a
 // domain whose description failed keeps its listed identity and says so.
-export function domainRows(listed, described) {
+export function domainRows(listed, described, failures = {}) {
   return listed.map(item => {
     const detail = described[item.DomainId];
     return {
@@ -32,6 +32,7 @@ export function domainRows(listed, described) {
       subnets: Array.isArray(detail?.SubnetIds) ? detail.SubnetIds.join(', ') : '',
       access: detail?.AppNetworkAccessType || '',
       unavailable: !detail,
+      error: detail ? '' : failures[item.DomainId] || '',
     };
   });
 }

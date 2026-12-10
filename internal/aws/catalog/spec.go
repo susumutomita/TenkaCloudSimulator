@@ -107,6 +107,12 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
+	// Hide lists update members the operation always refuses, so the
+	// published edit form does not offer them; Check still refuses them.
+	Hide []string
+	// By restricts the lookup to the stored "name" or "id" only, for an
+	// operation whose official lookup member is exactly that one value.
+	By string
 	// Match lists input members that, when supplied, must equal the stored
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).

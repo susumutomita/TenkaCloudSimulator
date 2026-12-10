@@ -364,3 +364,147 @@ func TestSageMakerStudioConcurrentWritersNeverFail(t *testing.T) {
 		}
 	}
 }
+
+// A project is looked up by its name and a domain by its ID only: another
+// resource whose name equals this one's ID must never be reached.
+func TestSageMakerStudioLookupsUseOnlyTheOfficialIdentifier(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	alpha := h.json1("sagemaker", "CreateProject", map[string]any{"ProjectName": "Alpha"})
+	expect(t, alpha, 200, "")
+	shadow := str(alpha.body["ProjectId"])
+	expect(t, h.json1("sagemaker", "CreateProject", map[string]any{"ProjectName": shadow}), 200, "")
+	// The ID of Alpha is not a project name, so Alpha cannot be reached through it.
+	got := h.json1("sagemaker", "DescribeProject", map[string]any{"ProjectName": shadow})
+	expect(t, got, 200, "")
+	if got.body["ProjectName"] != shadow || got.body["ProjectArn"] == alpha.body["ProjectArn"] {
+		t.Fatalf("name lookup returned another project: %v", got.body)
+	}
+	expect(t, h.json1("sagemaker", "UpdateProject", map[string]any{"ProjectName": shadow, "ProjectDescription": "shadow"}), 200, "")
+	expect(t, h.json1("sagemaker", "DeleteProject", map[string]any{"ProjectName": shadow}), 200, "")
+	if r := h.json1("sagemaker", "DescribeProject", map[string]any{"ProjectName": "Alpha"}); r.status != 200 || r.body["ProjectDescription"] != nil {
+		t.Fatalf("deleting by a colliding name touched Alpha: %s", r.raw)
+	}
+	expect(t, h.json1("sagemaker", "DeleteProject", map[string]any{"ProjectName": shadow}), 400, "ResourceNotFoundException")
+	// A project named like a domain ID does not make the domain reachable by name.
+	made := h.json1("sagemaker", "CreateDomain", domainInput(map[string]any{"DomainName": "d-shadow"}))
+	expect(t, made, 200, "")
+	for _, op := range []string{"DescribeDomain", "DeleteDomain"} {
+		expect(t, h.json1("sagemaker", op, map[string]any{"DomainId": "d-shadow"}), 400, "ResourceNotFound")
+	}
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": "d-shadow", "SubnetIds": []any{"subnet-9"}}), 400, "ResourceNotFound")
+	expect(t, h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": made.body["DomainId"]}), 200, "")
+}
+
+func TestSageMakerDomainVPCRules(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	bare := map[string]any{"DomainName": "bare", "AuthMode": "IAM", "DefaultUserSettings": map[string]any{}}
+	vpcOnly := map[string]any{"DomainName": "vpc", "AuthMode": "IAM", "AppNetworkAccessType": "VpcOnly", "DefaultUserSettings": map[string]any{}}
+	before := sageMakerRows(t, h)
+	expect(t, h.json1("sagemaker", "CreateDomain", vpcOnly), 400, "ValidationException")
+	vpcOnly["VpcId"] = "vpc-1"
+	expect(t, h.json1("sagemaker", "CreateDomain", vpcOnly), 400, "ValidationException")
+	if sageMakerRows(t, h) != before {
+		t.Fatal("a refused VpcOnly domain was stored")
+	}
+	// PublicInternetOnly (the default) may omit the VPC settings.
+	made := h.json1("sagemaker", "CreateDomain", bare)
+	expect(t, made, 200, "")
+	id := made.body["DomainId"]
+	got := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id})
+	if got.body["AppNetworkAccessType"] != "PublicInternetOnly" || got.body["TagPropagation"] != "DISABLED" {
+		t.Fatalf("documented defaults missing: %v", got.body)
+	}
+	// VpcOnly needs a VPC after the update, and a VpcId can be added once.
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "AppNetworkAccessType": "VpcOnly"}), 400, "ValidationException")
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "VpcId": "vpc-1", "SubnetIds": []any{"subnet-1"}, "AppNetworkAccessType": "VpcOnly"}), 200, "")
+	got = h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id})
+	if got.body["VpcId"] != "vpc-1" || got.body["AppNetworkAccessType"] != "VpcOnly" {
+		t.Fatalf("update on a domain created without VPC: %v", got.body)
+	}
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "VpcId": "vpc-2"}), 400, "ValidationException")
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "VpcId": "vpc-1"}), 200, "")
+	// DefaultUserSettings is replaced as sent; TagPropagation DISABLED is accepted.
+	expect(t, h.json1("sagemaker", "UpdateDomain", map[string]any{"DomainId": id, "TagPropagation": "DISABLED", "DefaultUserSettings": map[string]any{"ExecutionRole": "arn:aws:iam::000000000000:role/a"}}), 200, "")
+	if s := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": id}).body["DefaultUserSettings"].(map[string]any); len(s) != 1 {
+		t.Fatalf("settings %v", s)
+	}
+}
+
+func TestSageMakerStudioDefaultPageSizeAndLimits(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	for i := 0; i < 10; i++ {
+		expect(t, h.json1("sagemaker", "CreateDomain", domainInput(map[string]any{"DomainName": fmt.Sprintf("d%d", i)})), 200, "")
+	}
+	// The eleventh domain exceeds the documented limit of ten per Region and changes nothing.
+	before := sageMakerRows(t, h)
+	expect(t, h.json1("sagemaker", "CreateDomain", domainInput(map[string]any{"DomainName": "eleven"})), 400, "ResourceLimitExceeded")
+	expect(t, sageMakerIn(h, "ap-northeast-1", "CreateDomain", domainInput(nil)), 200, "")
+	if sageMakerRows(t, h) == before {
+		t.Fatal("the other Region has its own limit")
+	}
+	first := h.json1("sagemaker", "ListDomains", map[string]any{})
+	if len(first.body["Domains"].([]any)) != 10 || str(first.body["NextToken"]) != "" {
+		t.Fatalf("ten domains fit one page: %s", first.raw)
+	}
+	// Add one more in the same Region by removing nothing: pages hold 10 by default.
+	for i := 0; i < 12; i++ {
+		expect(t, h.json1("sagemaker", "CreateProject", map[string]any{"ProjectName": fmt.Sprintf("p%d", i)}), 200, "")
+	}
+	if got := h.json1("sagemaker", "ListProjects", map[string]any{}).body["ProjectSummaryList"].([]any); len(got) != 12 {
+		t.Fatalf("projects have no documented default page size below the simulator's: %d", len(got))
+	}
+	if got := h.json1("sagemaker", "ListDomains", map[string]any{"MaxResults": 100}).body["Domains"].([]any); len(got) != 10 {
+		t.Fatalf("MaxResults above the default %d", len(got))
+	}
+	if r := h.json1("sagemaker", "ListDomains", map[string]any{"MaxResults": 101}); r.status != 400 {
+		t.Fatalf("MaxResults above the model maximum: %s", r.raw)
+	}
+}
+
+func TestSageMakerProjectsLimitAndSortDefaults(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	expect(t, h.json1("sagemaker", "ListProjects", map[string]any{"SortBy": "CreationTime", "SortOrder": "Ascending"}), 200, "")
+	expect(t, h.json1("sagemaker", "ListProjects", map[string]any{"SortBy": "Name"}), 400, "ValidationException")
+	expect(t, h.json1("sagemaker", "ListProjects", map[string]any{"SortOrder": "Descending"}), 400, "ValidationException")
+	for i := 0; i < 500; i++ {
+		if _, err := h.db.Exec(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('sagemaker','us-east-1','project','',?,?,?,'{}','{}',?,1)`,
+			fmt.Sprintf("p-%012d", i), fmt.Sprintf("seed%d", i), fmt.Sprintf("arn:aws:sagemaker:us-east-1:000000000000:project/seed%d", i), 1000+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, h.json1("sagemaker", "CreateProject", map[string]any{"ProjectName": "over"}), 400, "ResourceLimitExceeded")
+	expect(t, sageMakerIn(h, "ap-northeast-1", "CreateProject", map[string]any{"ProjectName": "over"}), 200, "")
+}
+
+// The published edit forms offer neither the members an update always refuses
+// nor members of other resources.
+func TestSageMakerUpdateFormsHideRefusedMembers(t *testing.T) {
+	h := newHarness(t, sageMaker)
+	b := h.binding("sagemaker")
+	for _, c := range []struct {
+		op, kind string
+		hidden   []string
+		shown    []string
+	}{
+		{"UpdateProject", "project", []string{"Tags", "ServiceCatalogProvisioningUpdateDetails", "TemplateProvidersToUpdate"}, []string{"ProjectDescription"}},
+		{"UpdateDomain", "domain", []string{"DomainSettingsForUpdate", "DefaultSpaceSettings"}, []string{"SubnetIds", "VpcId", "DefaultUserSettings"}},
+	} {
+		var op *Op
+		for i := range b.spec.Ops {
+			if b.spec.Ops[i].Name == c.op {
+				op = &b.spec.Ops[i]
+			}
+		}
+		got := strings.Join(b.editable(op, b.spec.resource(c.kind)), ",")
+		for _, name := range c.hidden {
+			if strings.Contains(got, name) {
+				t.Fatalf("%s offers refused member %s: %s", c.op, name, got)
+			}
+		}
+		for _, name := range c.shown {
+			if !strings.Contains(got, name) {
+				t.Fatalf("%s lost editable member %s: %s", c.op, name, got)
+			}
+		}
+	}
+}

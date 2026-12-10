@@ -145,6 +145,17 @@ func find(q querier, service, region, kind, parent, identifier string) (row, err
 	return found[0], nil
 }
 
+// findBy resolves an identifier that names the stored name or the stored
+// identifier only, for operations whose official lookup member is exactly one
+// of them: another resource whose name equals this one's ID is never matched.
+func findBy(q querier, service, region, kind, parent, identifier, column string) (row, error) {
+	if column != "name" && column != "id" {
+		return row{}, errors.New("unknown lookup column " + column)
+	}
+	r, err := scanRow(q.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? AND "+column+"=? ORDER BY seq LIMIT 1", service, region, kind, parent, identifier))
+	return r, err
+}
+
 func findARN(q querier, service, arn string) (row, error) {
 	return scanRow(q.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND arn=?", service, arn))
 }

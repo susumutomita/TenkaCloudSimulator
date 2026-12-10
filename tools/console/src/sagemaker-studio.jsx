@@ -24,11 +24,11 @@ export default function SageMakerStudio({region, call, projects, domains}) {
     try {
       const listedProjects = await collectPages(input => call(projects.list, input), projects.list);
       const listedDomains = await collectPages(input => call(domains.list, input), domains.list);
-      const described = {};
+      const described = {}, failures = {};
       for (const item of listedDomains.rows) {
-        try {described[item.DomainId] = await call(domains.read, {[domains.read.lookup]: item.DomainId});} catch {/* shown as unavailable */}
+        try {described[item.DomainId] = await call(domains.read, {[domains.read.lookup]: item.DomainId});} catch (err) {failures[item.DomainId] = err.message;}
       }
-      if (epoch.current === mine) setView({projects: listedProjects, domains: listedDomains, rows: domainRows(listedDomains.rows, described)});
+      if (epoch.current === mine) setView({projects: listedProjects, domains: listedDomains, rows: domainRows(listedDomains.rows, described, failures)});
     } catch (err) {
       if (epoch.current === mine) {setView(null); setError(err.message);}
     } finally {
@@ -58,7 +58,7 @@ export default function SageMakerStudio({region, call, projects, domains}) {
           {id: 'name', header: t('Name', '名前'), cell: r => r.name, minWidth: 140},
           {id: 'id', header: t('Domain ID', 'ドメイン ID'), cell: r => r.id, minWidth: 160},
           {id: 'status', header: t('Status', 'ステータス'), cell: r => r.status, minWidth: 110},
-          {id: 'vpc', header: t('VPC', 'VPC'), cell: r => r.unavailable ? t('Unavailable', '取得不可') : r.vpc || '-', minWidth: 140},
+          {id: 'vpc', header: t('VPC', 'VPC'), cell: r => r.unavailable ? t('Unavailable', '取得不可') + (r.error ? ': ' + r.error : '') : r.vpc || '-', minWidth: 140},
           {id: 'subnets', header: t('Subnets', 'サブネット'), cell: r => r.subnets || '-', minWidth: 160},
           {id: 'access', header: t('App network access', 'アプリのネットワークアクセス'), cell: r => r.access || '-', minWidth: 180},
         ]}/>

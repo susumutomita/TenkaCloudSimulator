@@ -545,6 +545,8 @@ func (q *request) lookup() (row, *row, error) {
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
 		}
+	} else if q.op.By != "" {
+		found, err = findBy(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier, q.op.By)
 	} else {
 		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	}

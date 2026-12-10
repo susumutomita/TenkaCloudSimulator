@@ -9,7 +9,7 @@ Each team runs its own process, SQLite database and token authority. Records are
 | Resource | Operations | Behaviour |
 | --- | --- | --- |
 | Project | CreateProject, DescribeProject, ListProjects, UpdateProject, DeleteProject | The ARN is `arn:aws:sagemaker:<region>:<account>:project/<name>`, `ProjectId` is `p-` plus 12 lowercase letters or digits, and `ProjectStatus` is `CreateCompleted` because there is nothing to provision. Update changes `ProjectDescription` and `LastModifiedTime` only. Delete removes the record at once. |
-| Domain | CreateDomain, DescribeDomain, ListDomains, UpdateDomain, DeleteDomain | The ARN is `arn:aws:sagemaker:<region>:<account>:domain/<DomainId>`, `DomainId` is `d-` plus 12 lowercase letters or digits, and `Status` is `InService`. The stored connection metadata is `VpcId`, `SubnetIds`, `AppNetworkAccessType`, `AppSecurityGroupManagement` and `DefaultUserSettings` with only `ExecutionRole` and `SecurityGroups`. Update replaces each member it receives and applies at once. Delete accepts `RetentionPolicy` (no file system exists to retain or delete) and removes the record. |
+| Domain | CreateDomain, DescribeDomain, ListDomains, UpdateDomain, DeleteDomain | The ARN is `arn:aws:sagemaker:<region>:<account>:domain/<DomainId>`, `DomainId` is `d-` plus 12 lowercase letters or digits, and `Status` is `InService`. The stored connection metadata is `VpcId`, `SubnetIds`, `AppNetworkAccessType`, `AppSecurityGroupManagement` and `DefaultUserSettings` with only `ExecutionRole` and `SecurityGroups`. `AppNetworkAccessType` defaults to `PublicInternetOnly` and `TagPropagation` to `DISABLED`; `VpcOnly` needs `VpcId` and `SubnetIds` when the domain is created and after every update. Update replaces each member it receives (so a `DefaultUserSettings` sent without `SecurityGroups` drops the stored ones), applies at once, may add a `VpcId` to a domain that has none and never changes an existing one. Delete accepts `RetentionPolicy` (no file system exists to retain or delete) and removes the record. |
 | Tags | AddTags, DeleteTags, ListTags | Work on project and domain ARNs as on the other SageMaker records. `Tags` on CreateProject and CreateDomain are stored. |
 
 Every other SageMaker operation, including CreatePresignedDomainUrl, user profiles, spaces, apps, training, processing, transform, tuning and labeling jobs, models, endpoints, notebook instances, pipelines, feature groups and the model registry, returns HTTP 501 `UnknownOperationException`.
@@ -20,11 +20,11 @@ A request the simulator would have to ignore is refused with HTTP 400 `Validatio
 
 - Projects: `ServiceCatalogProvisioningDetails`, `ServiceCatalogProvisioningUpdateDetails`, `TemplateProviders` and `TemplateProvidersToUpdate` (no product or template is provisioned), and `Tags` on UpdateProject (use AddTags and DeleteTags).
 - Domains: `AuthMode` `SSO` (there is no IAM Identity Center), `DomainSettings`, `DomainSettingsForUpdate`, `DefaultSpaceSettings`, `KmsKeyId`, `HomeEfsFileSystemKmsKeyId`, `TagPropagation` `ENABLED`, and every `DefaultUserSettings` member other than `ExecutionRole` and `SecurityGroups`. Those members would configure Studio applications, encryption or propagation that nothing performs.
-- Lists: `NameContains`, `CreationTimeAfter`, `CreationTimeBefore`, `SortBy` and `SortOrder` on ListProjects, and a `MaxResults` below 1 or a token that belongs to another operation, Region or request.
+- Lists: `NameContains`, `CreationTimeAfter` and `CreationTimeBefore` on ListProjects, and `SortBy` or `SortOrder` other than the defaults `CreationTime` and `Ascending`, and a `MaxResults` below 1 or a token that belongs to another operation, Region or request.
 
 Responses never carry members the simulator cannot back: no `ServiceCatalogProvisionedProductDetails`, `TemplateProviderDetails`, `CreatedBy`, `Url`, `HomeEfsFileSystemId` or IAM Identity Center member.
 
-The VPC, subnets, security groups, execution role and KMS references are stored as given and are not checked against Amazon EC2 or IAM. A duplicate project name returns `ConflictException`, which CreateProject does not model. A missing project returns `ResourceNotFoundException` and a missing domain returns `ResourceNotFound`, both with HTTP 400. Domain names need not be unique. At most 100 projects and 100 domains per Region is the simulator's own limit, not a documented quota. Lists return pages in creation order with the simulator's own `NextToken`; the default page size is 100, the simulator's own choice, capped by the model's `MaxResults` maximum where it has one.
+The VPC, subnets, security groups, execution role and KMS references are stored as given and are not checked against Amazon EC2 or IAM. A project is found by `ProjectName` only and a domain by `DomainId` only, never by another identifier or an ARN, so a resource whose name equals another's ID cannot shadow it. A duplicate project name returns `ConflictException`, which CreateProject does not model. A missing project returns `ResourceNotFoundException` and a missing domain returns `ResourceNotFound`, both with HTTP 400. Domain names need not be unique. At most 500 projects and 10 domains per Region return `ResourceLimitExceeded` beyond it; these come from the SageMaker endpoints and quotas page as quoted in review, not read here, and the 2-domain quota some Regions have is not applied. Lists return pages in creation order with the simulator's own `NextToken`. The ListDomains default page size is 10 as the pinned model states (equal to the domain limit); ListProjects has no documented default, so its pages hold up to 100, the simulator's choice, capped by the model's `MaxResults` maximum where it has one.
 
 ## Authorization
 
@@ -37,8 +37,9 @@ Open **AWS service catalog**, select **Amazon SageMaker**. The **Projects and do
 ## Not verified
 
 - The real error code for a duplicate project name, and whether a project must carry provisioning details or template providers. The model requires only `ProjectName`.
-- Whether `VpcId` and `SubnetIds` are required for a domain outside SageMaker Unified Studio, and how UpdateDomain merges `DefaultUserSettings`. The simulator keeps both optional and replaces what it receives.
-- Any account quota on projects or domains.
+- How UpdateDomain merges `DefaultUserSettings`; the simulator replaces it as sent.
+- Whether SageMaker keeps the case of a project name in its ARN; the simulator does.
+- The domain quota of 2 in some Regions.
 
 ## Checks
 

@@ -8577,6 +8577,7 @@ REQUIRED_MUTANTS['SageMakerStudio'] = {
     'DeleteAcrossRegions',
     'ListAcrossRegions',
     'ListWhenDenied',
+    'DeleteByIdOrName',
 }
 REQUIRED_SOURCE_SCOPES['SageMakerStudio'] = {
     'internal/aws/catalog/services_ml.go',

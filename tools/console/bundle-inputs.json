@@ -37761,12 +37761,12 @@
       "format": "esm"
     },
     "src/sagemaker-studio.mjs": {
-      "bytes": 1665,
+      "bytes": 1738,
       "imports": [],
       "format": "esm"
     },
     "src/sagemaker-studio.jsx": {
-      "bytes": 4915,
+      "bytes": 4992,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44891,10 +44891,10 @@
           "bytesInOutput": 812
         },
         "src/sagemaker-studio.jsx": {
-          "bytesInOutput": 3849
+          "bytesInOutput": 3908
         },
         "src/sagemaker-studio.mjs": {
-          "bytesInOutput": 677
+          "bytesInOutput": 711
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -45134,7 +45134,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3509174
+      "bytes": 3509267
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

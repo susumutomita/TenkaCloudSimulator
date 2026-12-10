@@ -31,8 +31,10 @@ test('a repeated token or an endless list stops and reports an incomplete walk',
 test('domain rows take connection metadata from the description and mark a failed description', () => {
   const rows = domainRows([{DomainId: 'd-a', DomainName: 'one', Status: 'InService'}, {DomainId: 'd-b', DomainName: 'two', Status: 'InService'}],
     {'d-a': {Status: 'InService', VpcId: 'vpc-1', SubnetIds: ['s-1', 's-2'], AppNetworkAccessType: 'VpcOnly'}});
-  assert.deepEqual(rows[0], {id: 'd-a', name: 'one', status: 'InService', vpc: 'vpc-1', subnets: 's-1, s-2', access: 'VpcOnly', unavailable: false});
+  assert.deepEqual(rows[0], {id: 'd-a', name: 'one', status: 'InService', vpc: 'vpc-1', subnets: 's-1, s-2', access: 'VpcOnly', unavailable: false, error: ''});
   assert.equal(rows[1].unavailable, true);
+  assert.equal(rows[1].error, '');
+  assert.equal(domainRows([{DomainId: 'd-b'}], {}, {'d-b': 'Access denied'})[0].error, 'Access denied');
   assert.equal(rows[1].vpc, '');
 });
 

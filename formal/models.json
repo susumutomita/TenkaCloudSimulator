@@ -50898,7 +50898,7 @@
       "id": "SageMakerStudio",
       "model": "formal/SageMakerStudio.tla",
       "config": "formal/SageMakerStudio.cfg",
-      "bounds": "Two Regions, two project names, at most four created projects, an authorization decision, a request with or without provisioning members, create, delete and list.",
+      "bounds": "Two Regions, two project names where one equals the first generated project ID, at most four created projects, an authorization decision, a request with or without provisioning members, create, delete and list.",
       "properties": [
         "TypeOK",
         "UniqueName",
@@ -50909,7 +50909,7 @@
         "RegionIsolation",
         "DeniedListDisclosesNothing"
       ],
-      "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation.",
+      "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/services_ml.go",
         "internal/aws/catalog/sagemaker_studio_test.go",
@@ -51002,6 +51002,17 @@
             }
           ],
           "expect_invariant": "DeniedListDisclosesNothing"
+        },
+        {
+          "id": "DeleteByIdOrName",
+          "edits": [
+            {
+              "old": "gone == {x \\in rows : x.region=r /\\ x.name=n}",
+              "new": "gone == {x \\in rows : x.region=r /\\ (x.name=n \\/ x.id=n)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsScoped"
         }
       ]
     }
