@@ -2353,9 +2353,11 @@
   ],
   "serverlessrepo": [
     "CreateApplication",
+    "CreateApplicationVersion",
     "DeleteApplication",
     "GetApplication",
     "GetApplicationPolicy",
+    "ListApplicationVersions",
     "ListApplications",
     "PutApplicationPolicy",
     "UpdateApplication"

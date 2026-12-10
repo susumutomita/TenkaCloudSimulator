@@ -407,7 +407,7 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 		t.Fatalf("created %v", created.body)
 	}
 	expect(t, h.rest("serverlessrepo", "POST", "/applications", app), 409, "ConflictException")
-	for member, value := range map[string]any{"semanticVersion": "1.0.0", "templateBody": "{}", "templateUrl": "https://example.invalid/t", "sourceCodeUrl": "https://example.invalid/s",
+	for member, value := range map[string]any{"semanticVersion": "1.0.0", "templateBody": "{}", "templateUrl": "https://example.invalid/t", "sourceCodeUrl": "https://example.invalid/s", "sourceCodeArchiveUrl": "https://example.invalid/z",
 		"licenseBody": "text", "licenseUrl": "https://example.invalid/l", "readmeBody": "text", "readmeUrl": "https://example.invalid/r"} {
 		other := map[string]any{"name": "other", "author": "alice-dev", "description": "d", member: value}
 		expect(t, h.rest("serverlessrepo", "POST", "/applications", other), 400, "BadRequestException")
@@ -435,7 +435,7 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 	if got.body["applicationId"] != id || got.body["description"] != "greets" {
 		t.Fatalf("get %v", got.body)
 	}
-	expect(t, h.rest("serverlessrepo", "GET", path+"?semanticVersion=1.0.0", nil), 400, "BadRequestException")
+	expect(t, h.rest("serverlessrepo", "GET", path+"?semanticVersion=1.0.0", nil), 404, "NotFoundException")
 	expect(t, h.rest("serverlessrepo", "GET", "/applications/"+compute3EscapeARN(id+"x"), nil), 404, "NotFoundException")
 	list := h.rest("serverlessrepo", "GET", "/applications", nil)
 	expect(t, list, 200, "")
@@ -477,8 +477,7 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 	expect(t, h.rest("serverlessrepo", "GET", policyPath, nil), 404, "NotFoundException")
 
 	// Unbound operations answer 501.
-	expect(t, h.rest("serverlessrepo", "PUT", path+"/versions/1.0.0", map[string]any{"templateBody": "{}"}), 501, "UnknownOperationException")
-	expect(t, h.rest("serverlessrepo", "GET", path+"/versions", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("serverlessrepo", "GET", path+"/dependencies", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("serverlessrepo", "POST", path+"/unshare", map[string]any{"organizationId": "o-1"}), 501, "UnknownOperationException")
 }
 

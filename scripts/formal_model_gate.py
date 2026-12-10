@@ -8860,3 +8860,44 @@ REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('ServerlessRepoVersions')
+BASE_INVARIANTS['ServerlessRepoVersions'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'AtomicCreate',
+    'NoDuplicates',
+    'BoundedVersions',
+    'NoOrphans',
+    'LatestIsNewest',
+}
+REQUIRED_MUTANTS['ServerlessRepoVersions'] = {
+    'CommitRefusedAdd',
+    'AcceptDuplicateVersion',
+    'ExceedVersionLimit',
+    'KeepVersionsAfterDelete',
+    'CreateWithoutFirstVersion',
+    'CreateApplicationDespiteInvalidTemplate',
+    'ReportOldestAsLatest',
+    'StoreWhenDenied',
+}
+REQUIRED_SOURCE_SCOPES['ServerlessRepoVersions'] = {
+    'internal/aws/catalog/serverlessrepo_versions.go',
+    'internal/aws/catalog/serverlessrepo_versions_test.go',
+    'internal/aws/catalog/services_compute3.go',
+    'internal/aws/catalog/services_compute3_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/serverlessrepo.json',
+    'internal/server/apidocs/catalog/serverlessrepo.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/serverlessrepo.json',
+    'test/e2e/serverlessrepo_versions.py',
+    'tools/console/src/serverlessrepo-versions.jsx',
+    'tools/console/src/serverlessrepo-versions.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/serverlessrepo-versions.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

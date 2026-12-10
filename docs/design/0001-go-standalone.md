@@ -338,6 +338,10 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3・DynamoDB・IAM・EC2 など独自ストアを持つサービスは索引対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
 
+### Serverless Application Repository のバージョン
+
+AWS catalog は SAR のアプリケーション行に加え、SQLite の `aws_sar_versions` にアプリケーションごとのバージョンを保存する。`CreateApplication` は最初のバージョンを同じトランザクションで作成し、`CreateApplicationVersion` は SemVer と JSON/YAML の `TemplateBody` を検証してから `ParameterDefinitions` と `RequiredCapabilities` を導出して保存する（本文は保持しない）。解釈できないテンプレート、S3 URL、重複バージョン、上限超過は何も保存せず拒否する。アプリケーション削除はバージョンを連鎖削除する。シミュレーターの CloudFormation には change set もテンプレート URL もないため、`CreateCloudFormationChangeSet` / `CreateCloudFormationTemplate` / `GetCloudFormationTemplate` は 501 のままで、実在しない識別子は返さない。[範囲と制限](../aws-serverlessrepo.md)
+
 ### Well-Architected workload reviews
 
 The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
