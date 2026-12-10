@@ -439,6 +439,7 @@ func TestArtifactDocumentsFileIsRefusedWhole(t *testing.T) {
 		"timestamp finer than a ms":     report(`,"periodEnd":"2026-01-01T00:00:00.0001Z"`),
 		"timestamp without a zone":      report(`,"createdAt":"2026-01-01T00:00:00"`),
 		"sequence number zero":          report(`,"sequenceNumber":0`),
+		"sequence number text":          report(`,"sequenceNumber":"7"`),
 		"report listed twice":           `{"reports":[` + artifactReportJSON(artifactReportA, 1, "") + `,` + artifactReportJSON(artifactReportA, 2, "") + `]}`,
 		"too many reports":              many("reports", 301, func(i int) string { return artifactReportJSON(fmt.Sprintf("report-%016d", i), 1, "") }),
 		"too many agreements":           many("customerAgreements", 301, artifactAgreementJSON),

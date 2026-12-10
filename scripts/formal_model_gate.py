@@ -9696,6 +9696,7 @@ REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
     'ReturnAnotherVersion',
     'AuthorizeWildcardForHeldReport',
     'AuthorizeHeldVersionDespiteRequest',
+    'LeaveTokenPositionPastTheFile',
 }
 REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
     'internal/aws/catalog/artifact_documents.go',

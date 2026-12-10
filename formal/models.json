@@ -54755,6 +54755,17 @@
             }
           ],
           "expect_invariant": "CheckedResource"
+        },
+        {
+          "id": "LeaveTokenPositionPastTheFile",
+          "edits": [
+            {
+              "old": "/\\ tokAfter'=IF more THEN end ELSE 0",
+              "new": "/\\ tokAfter'=IF more THEN end ELSE N + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
         }
       ]
     }
