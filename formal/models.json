@@ -54332,6 +54332,131 @@
           "expect_invariant": "FailureAtWindowEnd"
         }
       ]
+    },
+    {
+      "id": "ManagedBlockchainFabric",
+      "model": "formal/ManagedBlockchainFabric.tla",
+      "config": "formal/ManagedBlockchainFabric.cfg",
+      "bounds": "Two isolated Regions, each with at most one Fabric network of either edition and its first member and at most three peer nodes; authorization and validation outcomes for node creation and member deletion, and node deletion.",
+      "properties": [
+        "TypeOK",
+        "NodeLimit",
+        "NoOrphans",
+        "FailedWriteFrame",
+        "CascadeDelete",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
+      "source_scope": [
+        "internal/aws/catalog/managedblockchain.go",
+        "internal/aws/catalog/managedblockchain_node.go",
+        "internal/aws/catalog/managedblockchain_test.go",
+        "internal/aws/catalog/models/managedblockchain.json",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/managedblockchain.json",
+        "test/e2e/managedblockchain_fabric.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/managedblockchain-fabric.jsx",
+        "tools/console/src/managedblockchain-fabric.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/managedblockchain-fabric.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreNodeLimit",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r] < Limit(net[r])\n  IN",
+              "new": "LET ok == auth /\\ valid\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodeLimit"
+        },
+        {
+          "id": "CommitDeniedNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r]",
+              "new": "LET ok == valid /\\ nodes[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidNode",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ valid /\\ nodes[r]",
+              "new": "LET ok == auth /\\ nodes[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteMemberKeepsNodes",
+          "edits": [
+            {
+              "old": "nodes'=[nodes EXCEPT ![r]=IF ok THEN 0 ELSE nodes[r]]",
+              "new": "nodes'=nodes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteMemberKeepsNetwork",
+          "edits": [
+            {
+              "old": "net'=[net EXCEPT ![r]=IF ok THEN \"none\" ELSE net[r]]",
+              "new": "net'=net",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CascadeDelete"
+        },
+        {
+          "id": "DeleteMemberIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == auth\n",
+              "new": "LET ok == TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteNodeTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "nodes'=[nodes EXCEPT ![r]=nodes[r]-1]",
+              "new": "nodes'=[nodes EXCEPT ![r]=nodes[r]-1, ![Other(r)]=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "CreateNetworkTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "net'=[net EXCEPT ![r]=e]",
+              "new": "net'=[net EXCEPT ![r]=e, ![Other(r)]=e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

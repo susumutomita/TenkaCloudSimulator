@@ -1573,7 +1573,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", flinkModel, arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "managedblockchain", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", flinkModel, arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}

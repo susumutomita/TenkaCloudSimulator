@@ -149,6 +149,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "managedblockchain" {
+			if _, err := db.Exec(mbSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
@@ -397,6 +402,9 @@ func (b *binding) signingName() string {
 
 func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
+	if err == nil && spec.Model == "managedblockchain" {
+		relaxManagedBlockchainARNPattern(model)
+	}
 	if err != nil {
 		return nil, err
 	}
