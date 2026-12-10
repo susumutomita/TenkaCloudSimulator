@@ -54606,6 +54606,131 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ComputeOptimizerEnrollment",
+      "model": "formal/ComputeOptimizerEnrollment.tla",
+      "config": "formal/ComputeOptimizerEnrollment.cfg",
+      "bounds": "Two Regions, an operator file with one instance recommendation in each Region, the statuses Inactive and Active, a clock of at most three ticks, and enrollment updates (valid or invalid, allowed or denied), recommendation reads (allowed or denied) and clock steps.",
+      "properties": [
+        "TypeOK",
+        "RecommendationsNeedOptIn",
+        "ServedFromOwnRegionOnly",
+        "RefusedChangesNothing",
+        "DeniedLearnsNothing",
+        "RegionsAreIsolated",
+        "RepeatKeepsTimestamp",
+        "NeverOptedInHasNoTimestamp"
+      ],
+      "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/computeoptimizer.go",
+        "internal/aws/catalog/computeoptimizer_file.go",
+        "internal/aws/catalog/computeoptimizer_test.go",
+        "internal/aws/catalog/models/compute-optimizer.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/computeoptimizer_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/compute-optimizer.json",
+        "test/e2e/compute_optimizer.py",
+        "test/e2e/compute_optimizer_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/compute-optimizer.jsx",
+        "tools/console/src/compute-optimizer.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/compute-optimizer.test.mjs",
+        "formal/ComputeOptimizerEnrollment.tla",
+        "formal/ComputeOptimizerEnrollment.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ServeWithoutOptIn",
+          "edits": [
+            {
+              "old": "ELSE IF status[r] # \"Active\"\n",
+              "new": "ELSE IF FALSE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecommendationsNeedOptIn"
+        },
+        {
+          "id": "ServeWholeFile",
+          "edits": [
+            {
+              "old": "{e \\in File : e.region = r}",
+              "new": "File",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedFromOwnRegionOnly"
+        },
+        {
+          "id": "WriteBeforeAuthorization",
+          "edits": [
+            {
+              "old": "IF valid THEN \"denied\" ELSE \"invalid\", {}, \"none\")\n          /\\ UNCHANGED <<status,updated>>",
+              "new": "IF valid THEN \"denied\" ELSE \"invalid\", {}, \"none\")\n          /\\ status' = [status EXCEPT ![r] = s] /\\ updated' = [updated EXCEPT ![r] = 3]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "OptInCheckBeforeAuthorization",
+          "edits": [
+            {
+              "old": "THEN last' = Seen(\"read\", r, \"denied\", {}, \"none\")",
+              "new": "THEN last' = Seen(\"read\", r, \"denied\", {}, status[r])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "UpdateEveryRegion",
+          "edits": [
+            {
+              "old": "ELSE /\\ status' = [status EXCEPT ![r] = s]",
+              "new": "ELSE /\\ status' = [x \\in Regions |-> s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionsAreIsolated"
+        },
+        {
+          "id": "StampRepeatedStatus",
+          "edits": [
+            {
+              "old": "THEN /\\ last' = Seen(\"update\", r, \"repeat\", {}, s)\n          /\\ UNCHANGED <<status,updated>>",
+              "new": "THEN /\\ last' = Seen(\"update\", r, \"repeat\", {}, s)\n          /\\ updated' = [updated EXCEPT ![r] = clock] /\\ UNCHANGED status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RepeatKeepsTimestamp"
+        },
+        {
+          "id": "ActivateWithoutTimestamp",
+          "edits": [
+            {
+              "old": "          /\\ updated' = [updated EXCEPT ![r] = clock]\n          /\\ last' = Seen(\"update\", r, \"changed\", {}, s)",
+              "new": "          /\\ UNCHANGED updated\n          /\\ last' = Seen(\"update\", r, \"changed\", {}, s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverOptedInHasNoTimestamp"
+        }
+      ]
     }
   ]
 }

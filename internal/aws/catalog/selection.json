@@ -720,6 +720,11 @@
     "UntagResource",
     "UpdateFlywheel"
   ],
+  "compute-optimizer": [
+    "GetEC2InstanceRecommendations",
+    "GetEnrollmentStatus",
+    "UpdateEnrollmentStatus"
+  ],
   "config": [
     "DeleteRetentionConfiguration",
     "DeleteStoredQuery",

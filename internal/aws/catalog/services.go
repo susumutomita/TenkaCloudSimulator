@@ -28,7 +28,7 @@ func Services() []*Service {
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
 		awsOrganizations, accountManagement, billingConductor, budgets, chatbot, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
-		proton, resilienceHub, resourceExplorer, savingsPlans, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
+		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,

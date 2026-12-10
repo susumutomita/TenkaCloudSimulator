@@ -9674,3 +9674,53 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('ComputeOptimizerEnrollment')
+BASE_INVARIANTS['ComputeOptimizerEnrollment'] = {
+    'TypeOK',
+    'RecommendationsNeedOptIn',
+    'ServedFromOwnRegionOnly',
+    'RefusedChangesNothing',
+    'DeniedLearnsNothing',
+    'RegionsAreIsolated',
+    'RepeatKeepsTimestamp',
+    'NeverOptedInHasNoTimestamp',
+}
+REQUIRED_MUTANTS['ComputeOptimizerEnrollment'] = {
+    'ServeWithoutOptIn',
+    'ServeWholeFile',
+    'WriteBeforeAuthorization',
+    'OptInCheckBeforeAuthorization',
+    'UpdateEveryRegion',
+    'StampRepeatedStatus',
+    'ActivateWithoutTimestamp',
+}
+REQUIRED_SOURCE_SCOPES['ComputeOptimizerEnrollment'] = {
+    'internal/aws/catalog/computeoptimizer.go',
+    'internal/aws/catalog/computeoptimizer_file.go',
+    'internal/aws/catalog/computeoptimizer_test.go',
+    'internal/aws/catalog/models/compute-optimizer.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/computeoptimizer_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/compute-optimizer.json',
+    'test/e2e/compute_optimizer.py',
+    'test/e2e/compute_optimizer_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/compute-optimizer.jsx',
+    'tools/console/src/compute-optimizer.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/compute-optimizer.test.mjs',
+    'formal/ComputeOptimizerEnrollment.tla',
+    'formal/ComputeOptimizerEnrollment.cfg',
+}
