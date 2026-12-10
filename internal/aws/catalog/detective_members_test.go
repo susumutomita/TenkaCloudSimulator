@@ -517,6 +517,11 @@ func TestDetectiveRegionsAreIsolated(t *testing.T) {
 		expect(t, h.detectiveIn("ap-northeast-1", "POST", path, input), 404, "ResourceNotFoundException")
 	}
 	expect(t, h.detectiveIn("ap-northeast-1", "GET", "/tags/"+east, nil), 404, "ResourceNotFoundException")
+	// The same graph identifier under another account is another, unknown graph.
+	foreign := strings.Replace(east, ":000000000000:", ":111122223333:", 1)
+	expect(t, h.detective("/graph/members/list", map[string]any{"GraphArn": foreign}), 404, "ResourceNotFoundException")
+	expect(t, h.detective("/graph/removal", map[string]any{"GraphArn": foreign}), 404, "ResourceNotFoundException")
+	expect(t, h.detectiveIn("us-east-1", "GET", "/tags/"+foreign, nil), 404, "ResourceNotFoundException")
 	if detectiveDump(t, h.db) != before {
 		t.Fatal("a request through another Region changed stored state")
 	}
