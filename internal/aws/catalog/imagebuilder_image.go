@@ -71,13 +71,27 @@ func ibCreatePipeline(q *request) (map[string]any, error) {
 	return q.ibEncode(map[string]any{"clientToken": q.input["clientToken"], "imagePipelineArn": arn})
 }
 
-// ibNextBuild returns the build number a new image of this recipe receives.
+// ibBuildSchema keeps, per Region and recipe version (the "name/version/"
+// prefix of its images), the highest build number ever issued, so deleting
+// the newest image never hands its number, and its ARN, to the next build.
+const ibBuildSchema = `CREATE TABLE IF NOT EXISTS aws_imagebuilder_builds(
+ region TEXT NOT NULL, prefix TEXT NOT NULL, last INTEGER NOT NULL CHECK(last > 0),
+ PRIMARY KEY(region, prefix))`
+
+// ibNextBuild returns the build number a new image of this recipe receives:
+// one more than the highest number issued, whether or not that image remains.
+// Images stored before the mark existed count through their rows.
 func ibNextBuild(db querier, region, prefix string) (int, error) {
 	builds, err := list(db, "imagebuilder", region, "image", "")
 	if err != nil {
 		return 0, err
 	}
-	next := 1
+	var last int
+	err = db.QueryRow("SELECT last FROM aws_imagebuilder_builds WHERE region=? AND prefix=?", region, prefix).Scan(&last)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	next := last + 1
 	for _, b := range builds {
 		if strings.HasPrefix(b.ID, prefix) && ibBuild(b) >= next {
 			next = ibBuild(b) + 1
@@ -88,7 +102,12 @@ func ibNextBuild(db querier, region, prefix string) (int, error) {
 
 // ibImageTarget is the IAM resource of the image a recipe would produce next.
 // An ARN that is not a recipe of this Region is evaluated on the image family.
+// A retry whose client token already answered is evaluated on the image the
+// first request created, which is the image the retry returns.
 func (q *request) ibImageTarget(recipe string) (string, error) {
+	if arn, err := q.ibReplayedImage(); err != nil || arn != "" {
+		return arn, err
+	}
 	id, ok := q.ibParse("imageRecipe", recipe)
 	if !ok || len(strings.Split(id, "/")) != 2 {
 		return q.ibARN("image", "*"), nil
@@ -100,6 +119,24 @@ func (q *request) ibImageTarget(recipe string) (string, error) {
 	return q.ibARN("image", id+"/"+strconv.Itoa(next)), nil
 }
 
+// ibReplayedImage is the image an earlier request of this operation created
+// with the same client token and parameters, or "". It reads outside the write
+// transaction, which looks the token up again and refuses a different answer.
+func (q *request) ibReplayedImage() (string, error) {
+	token, _ := q.input["clientToken"].(string)
+	if token == "" {
+		return "", nil
+	}
+	var previous, arn string
+	err := q.e.store.db.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",
+		"imagebuilder", q.region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && previous != fingerprint(q.input, "clientToken") {
+		// A changed request is evaluated as a new build and refused as a mismatch.
+		return "", nil
+	}
+	return arn, err
+}
+
 // ibBuildImage stores a new image build version. target is the build ARN that
 // was authorized; a concurrent build that took the number makes the request
 // fail rather than create an image that was not authorized.
@@ -109,6 +146,9 @@ func (q *request) ibBuildImage(target string, pipeline *row, recipe, infrastruct
 	var arn string
 	err := q.commit(func(tx *sql.Tx) error {
 		replay, err := q.ibReplay(tx, token, sum)
+		if err == nil && replay != "" && replay != target {
+			return &fault{kind: "conflict", code: "ResourceInUseException", message: "Another request used this client token during the request; retry it."}
+		}
 		if err != nil || replay != "" {
 			arn = replay
 			return err
@@ -166,6 +206,9 @@ func (q *request) ibBuildImage(target string, pipeline *row, recipe, infrastruct
 		}
 		r.Document = doc
 		if err := insertNewResource(tx, q.ibRes("image"), &r, nil); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO aws_imagebuilder_builds VALUES(?,?,?) ON CONFLICT(region, prefix) DO UPDATE SET last=max(last, excluded.last)", q.region, prefix, build); err != nil {
 			return err
 		}
 		if err := q.ibRecord(tx, token, sum, r.ARN); err != nil {

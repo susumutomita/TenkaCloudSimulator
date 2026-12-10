@@ -153,11 +153,16 @@ def main(selected=None):
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
-    own = [f for f in fixtures if f not in borrowed and f not in metered]
+    savings = [f for f in fixtures if f.stem == 'savingsplans']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
             run_group([fixture], FLAGS)
+    if savings:
+        from savings_plans import offerings_flags
+        with offerings_flags() as flags:
+            run_group(savings, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -213,9 +218,15 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'xray':
                     from xray_traces import fixture_values
                     saved.update(fixture_values())
+                if model == 'savingsplans':
+                    from savings_plans import fixture_values
+                    saved.update(fixture_values())
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'managedblockchain':
+                    # Generated per run so no literal password sits in the fixture.
+                    saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

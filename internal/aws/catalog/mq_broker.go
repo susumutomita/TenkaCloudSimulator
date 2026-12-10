@@ -315,7 +315,7 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 			}
 			live++
 			if b.CreatorRequestId != "" && old.CreatorRequestId == b.CreatorRequestId {
-				if old.Fingerprint != b.Fingerprint && old.Fingerprint != mqLegacyFingerprint(q.input) {
+				if old.Fingerprint != b.Fingerprint && old.Fingerprint != mqLegacyFingerprint(q.input) && old.Fingerprint != mqZoneSentFingerprint(q.input) {
 					return mqConflict("The CreatorRequestId was used with different parameters.")
 				}
 				out = map[string]any{"BrokerArn": r.ARN, "BrokerId": r.ID}
@@ -637,10 +637,11 @@ func mqTags(q *request) (map[string]any, error) {
 // A value that the simulator accepts and then stores and reports exactly as
 // it does an omitted member counts as omitted, so a replay that adds or drops
 // it repeats the same request: AuthenticationStrategy SIMPLE and
-// AutoMinorVersionUpgrade true (the defaults the model documents), a Logs
-// that turns no logging on, empty Tags and SubnetIds, DataReplicationMode
-// NONE, and a user's ConsoleAccess false and empty Groups. Values that are
-// refused never reach the comparison.
+// AutoMinorVersionUpgrade true (the defaults the model documents), a
+// MaintenanceWindowStartTime TimeZone of UTC (the documented default and the
+// only zone accepted) or empty, a Logs that turns no logging on, empty Tags
+// and SubnetIds, DataReplicationMode NONE, and a user's ConsoleAccess false
+// and empty Groups. Values that are refused never reach the comparison.
 func mqReplayIdentity(input map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, member := range []string{"BrokerName", "EngineType", "EngineVersion", "HostInstanceType", "DeploymentMode", "PubliclyAccessible",
@@ -664,6 +665,18 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 	if subnets, ok := out["SubnetIds"].([]any); ok && len(subnets) == 0 {
 		delete(out, "SubnetIds")
 	}
+	if window, ok := out["MaintenanceWindowStartTime"].(map[string]any); ok {
+		if zone, sent := window["TimeZone"].(string); sent && (zone == "" || zone == "UTC") {
+			// Copy the window: the input is still read after the identity.
+			kept := map[string]any{}
+			for k, v := range window {
+				if k != "TimeZone" {
+					kept[k] = v
+				}
+			}
+			out["MaintenanceWindowStartTime"] = kept
+		}
+	}
 	users := []any{}
 	list, _ := input["Users"].([]any)
 	for _, item := range list {
@@ -679,6 +692,20 @@ func mqReplayIdentity(input map[string]any) map[string]any {
 	}
 	out["Users"] = users
 	return out
+}
+
+// mqZoneSentFingerprint is the replay fingerprint a broker created before a
+// UTC or empty TimeZone counted as omitted carries: the identity above with
+// MaintenanceWindowStartTime as sent. Such a row keeps answering an identical
+// replay with the same broker. Accepting it on a newer row widens nothing:
+// this form equals a normalised identity only for a request that sends no
+// such TimeZone, whose own normalised identity is the same.
+func mqZoneSentFingerprint(input map[string]any) string {
+	out := mqReplayIdentity(input)
+	if window, ok := input["MaintenanceWindowStartTime"]; ok {
+		out["MaintenanceWindowStartTime"] = window
+	}
+	return fingerprint(out)
 }
 
 // mqLegacyFingerprint is the replay fingerprint a broker created before the

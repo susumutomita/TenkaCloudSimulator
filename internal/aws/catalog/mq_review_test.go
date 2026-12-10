@@ -252,6 +252,9 @@ func TestMQCreateBrokerReplayComparesEveryNonSecretMember(t *testing.T) {
 		"Tags":                    {nil, map[string]any{"tags": map[string]any{}}, map[string]any{"tags": map[string]any{"team": "a"}}},
 		"Users.ConsoleAccess":     {nil, map[string]any{"users": users(map[string]any{"consoleAccess": false})}, map[string]any{"users": users(map[string]any{"consoleAccess": true})}},
 		"Users.Groups":            {nil, map[string]any{"users": users(map[string]any{"groups": []string{}})}, map[string]any{"users": users(map[string]any{"groups": []string{"admins"}})}},
+		"MaintenanceWindowStartTime": {map[string]any{"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "01:00"}},
+			map[string]any{"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "01:00", "timeZone": "UTC"}},
+			map[string]any{"maintenanceWindowStartTime": map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "02:00", "timeZone": "UTC"}}},
 	}
 	for name, c := range defaults {
 		if _, ok := compared[name]; !ok {
@@ -325,6 +328,87 @@ func TestMQReplayCountsDataReplicationModeNoneAsOmitted(t *testing.T) {
 	}
 	crdr := mqBrokerInput("added", map[string]any{"creatorRequestId": "r-added", "dataReplicationMode": "CRDR"})
 	expect(t, l.call("POST", "/v1/brokers", crdr), 400, "BadRequestException")
+}
+
+// TestMQReplayCountsAUTCOrEmptyTimeZoneAsOmitted pins that a maintenance
+// window's TimeZone of UTC (the documented default and the only zone
+// accepted) or empty is stored and reported like an omitted one, so naming it
+// or dropping it on a replay with the same CreatorRequestId repeats the request.
+func TestMQReplayCountsAUTCOrEmptyTimeZoneAsOmitted(t *testing.T) {
+	l := newMQLab(t)
+	window := func(zone any, tod string) map[string]any {
+		w := map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": tod}
+		if zone != nil {
+			w["timeZone"] = zone
+		}
+		return map[string]any{"maintenanceWindowStartTime": w}
+	}
+	for _, zone := range []string{"UTC", ""} {
+		for _, c := range []struct {
+			name          string
+			first, replay any
+		}{{"added", nil, zone}, {"dropped", zone, nil}} {
+			token := "zone-" + c.name + "-" + zone
+			first := mqBrokerInput("z"+c.name+zone, window(c.first, "01:00"))
+			first["creatorRequestId"] = token
+			replay := mqBrokerInput("z"+c.name+zone, window(c.replay, "01:00"))
+			replay["creatorRequestId"] = token
+			created := l.call("POST", "/v1/brokers", first)
+			expect(t, created, 200, "")
+			again := l.call("POST", "/v1/brokers", replay)
+			if expect(t, again, 200, ""); again.body["brokerId"] != created.body["brokerId"] {
+				t.Fatalf("TimeZone %q %s: the replay created another broker: %s", zone, c.name, again.raw)
+			}
+			described := l.call("GET", "/v1/brokers/"+str(created.body["brokerId"]), nil)
+			if w := afMap(described.body["maintenanceWindowStartTime"]); w["timeZone"] != "UTC" || w["timeOfDay"] != "01:00" {
+				t.Fatalf("TimeZone %q %s: described window %s", zone, c.name, described.raw)
+			}
+			other := mqBrokerInput("z"+c.name+zone, window(zone, "02:00"))
+			other["creatorRequestId"] = token
+			got := l.call("POST", "/v1/brokers", other)
+			if expect(t, got, 409, "ConflictException"); !strings.Contains(got.raw, "CreatorRequestId") {
+				t.Fatalf("TimeZone %q %s: the conflict is not the replay comparison: %s", zone, c.name, got.raw)
+			}
+		}
+	}
+	expect(t, l.call("POST", "/v1/brokers", mqBrokerInput("ztokyo", window("Asia/Tokyo", "01:00"))), 400, "BadRequestException")
+}
+
+// TestMQReplayStillMatchesABrokerStoredBeforeTheTimeZoneRule pins that a broker
+// row written before a UTC or empty TimeZone counted as omitted still answers
+// an identical replay with the same broker. Each document is the stored row
+// exactly as commit 11b0059 wrote it for the same request (read back from the
+// table after CreateBroker); its Fingerprint hashed the window as sent. For
+// such a row, dropping the TimeZone is still a different request.
+func TestMQReplayStillMatchesABrokerStoredBeforeTheTimeZoneRule(t *testing.T) {
+	for _, c := range []struct {
+		name, zone, doc string
+	}{
+		{"zone-utc", "UTC", `{"AutoMinorVersionUpgrade":true,"CreatedMS":1793966400000,"CreatorRequestId":"zone-utc","DeploymentMode":"SINGLE_INSTANCE","EngineType":"ACTIVEMQ","EngineVersion":"5.17.6","Fingerprint":"e515a4ee0681603ba3006d1934301d4b5f306732e1cab24ceefddb1dfed26c9a","HostInstanceType":"mq.t3.micro","Maintenance":{"DayOfWeek":"MONDAY","TimeOfDay":"01:00","TimeZone":"UTC"},"Phase":"creating","PubliclyAccessible":false,"Since":1793966400000,"SubnetIds":["subnet-1"]}`},
+		{"zone-empty", "", `{"AutoMinorVersionUpgrade":true,"CreatedMS":1793966400000,"CreatorRequestId":"zone-empty","DeploymentMode":"SINGLE_INSTANCE","EngineType":"ACTIVEMQ","EngineVersion":"5.17.6","Fingerprint":"d2bbb688de6e96ab5816e0529d1694d90bea6707c1b94e46d0a91ba30adf829b","HostInstanceType":"mq.t3.micro","Maintenance":{"DayOfWeek":"MONDAY","TimeOfDay":"01:00","TimeZone":"UTC"},"Phase":"creating","PubliclyAccessible":false,"Since":1793966400000,"SubnetIds":["subnet-1"]}`},
+	} {
+		l := newMQLab(t)
+		input := func(zone any) map[string]any {
+			w := map[string]any{"dayOfWeek": "MONDAY", "timeOfDay": "01:00"}
+			if zone != nil {
+				w["timeZone"] = zone
+			}
+			return mqBrokerInput(c.name, map[string]any{"creatorRequestId": c.name, "maintenanceWindowStartTime": w})
+		}
+		created := l.call("POST", "/v1/brokers", input(c.zone))
+		expect(t, created, 200, "")
+		if _, err := l.db.Exec("UPDATE aws_catalog_resources SET document=? WHERE kind='broker'", c.doc); err != nil {
+			t.Fatal(err)
+		}
+		again := l.call("POST", "/v1/brokers", input(c.zone))
+		if expect(t, again, 200, ""); again.body["brokerId"] != created.body["brokerId"] {
+			t.Fatalf("%s: the replay created another broker", c.name)
+		}
+		expect(t, l.call("POST", "/v1/brokers", input(nil)), 409, "ConflictException")
+		changed := input(c.zone)
+		changed["hostInstanceType"] = "mq.m5.large"
+		expect(t, l.call("POST", "/v1/brokers", changed), 409, "ConflictException")
+	}
 }
 
 // TestMQReplayStillMatchesABrokerStoredBeforeTheOmittedValueRule pins that a

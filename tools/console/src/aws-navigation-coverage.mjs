@@ -50,6 +50,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('emr', 'Amazon EMR', 'analytics', model('emr', 'ListSecurityConfigurations'),
     model('emr-containers', 'ListVirtualClusters'), model('emr-serverless', 'ListApplications')),
   product('glue', 'AWS Glue', 'analytics', model('glue', 'GetDatabases')),
+  product('managed-flink', 'Amazon Managed Service for Apache Flink', 'analytics', model('kinesisanalyticsv2', 'ListApplications')),
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
@@ -59,12 +60,14 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('sns', 'Amazon SNS', 'integration', route('sns')),
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
+  product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),
   product('cost-explorer', 'AWS Cost Explorer', 'cloud-financial-management', model('ce', 'GetCostAndUsage', 'catalog-panel')),
+  product('savings-plans', 'Savings Plans', 'cloud-financial-management', model('savingsplans', 'DescribeSavingsPlans', 'catalog-panel')),
   // Data Exports contains the Legacy CUR export, but its two simulator
   // model bindings differ in Region and delivery behavior.
   // https://docs.aws.amazon.com/cur/latest/userguide/dataexports-manage.html

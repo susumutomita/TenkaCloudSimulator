@@ -899,3 +899,103 @@ func TestImageBuilderStartRefusesAPipelineDeletedAndRecreatedDuringTheRequest(t 
 		t.Fatal("the start built from the replaced pipeline:", l.raw)
 	}
 }
+
+// Build numbers are never reused: deleting the newest image of a recipe
+// version does not give its number, and so its ARN, to the next build.
+func TestImageBuilderDeletedBuildNumbersAreNotReused(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	base := "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/"
+	create := func(token string) string {
+		t.Helper()
+		r := h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": token})
+		expect(t, r, 200, "")
+		return str(r.body["imageBuildVersionArn"])
+	}
+	if got := create("a"); got != base+"1" {
+		t.Fatal(got)
+	}
+	h.now = h.now.Add(time.Hour)
+	expect(t, h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": base + "1"}), 200, "")
+	if got := create("b"); got != base+"2" {
+		t.Fatalf("after deleting build 1 the next build is %s, want %s2", got, base)
+	}
+	// The mark is stored, so it survives a restart.
+	engine, err := New(h.db, h.engine.cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	h.now = h.now.Add(time.Hour)
+	expect(t, h.ib("DeleteImage", map[string]any{"imageBuildVersionArn": base + "2"}), 200, "")
+	if got := create("c"); got != base+"3" {
+		t.Fatalf("after a restart the next build is %s, want %s3", got, base)
+	}
+}
+
+// A retry with a client token that already answered is authorized on the
+// image the first request created, the one it returns, not on the next build.
+func TestImageBuilderCreateImageRetryIsAuthorizedOnTheFirstImage(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	first := "arn:aws:imagebuilder:us-east-1:000000000000:image/base/2.1.0/1"
+	document, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "imagebuilder:CreateImage", "Resource": first}}})
+	policy, err := core.ParsePolicy(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, target string) (string, error) {
+		return core.Evaluate(policy, action, target), nil
+	}
+	in := map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "once"}
+	r := h.ib("CreateImage", in)
+	expect(t, r, 200, "")
+	if str(r.body["imageBuildVersionArn"]) != first {
+		t.Fatal(r.raw)
+	}
+	again := h.ib("CreateImage", in)
+	expect(t, again, 200, "")
+	if again.raw != r.raw {
+		t.Fatalf("the retry answered %s, want %s", again.raw, r.raw)
+	}
+	in["clientToken"] = "other"
+	expect(t, h.ib("CreateImage", in), 403, "AccessDeniedException")
+	var images int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='imagebuilder' AND kind='image'").Scan(&images); err != nil || images != 1 {
+		t.Fatalf("%d images %v", images, err)
+	}
+}
+
+// If the client token answers another image in the write transaction than the
+// one authorized before it, the request is refused and writes nothing.
+func TestImageBuilderCreateImageRefusesATokenStoredDuringAuthorization(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	in := map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "race"}
+	authorize := h.engine.cfg.Authorize
+	var during func()
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, target string) (string, error) {
+		if hook := during; action == "imagebuilder:CreateImage" && hook != nil {
+			during = nil
+			hook()
+		}
+		return authorize(ctx, principal, action, target)
+	}
+	// While build 1 is authorized, other requests take build 1 and then store
+	// this token with build 2.
+	during = func() {
+		expect(t, h.ib("CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "other"}), 200, "")
+		expect(t, h.ib("CreateImage", in), 200, "")
+	}
+	expect(t, h.ib("CreateImage", in), 400, "ResourceInUseException")
+	var images int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='imagebuilder' AND kind='image'").Scan(&images); err != nil || images != 2 {
+		t.Fatalf("%d images %v", images, err)
+	}
+	// The retry is authorized on build 2 and returns it.
+	r := h.ib("CreateImage", in)
+	expect(t, r, 200, "")
+	if !strings.HasSuffix(str(r.body["imageBuildVersionArn"]), "/2.1.0/2") {
+		t.Fatal(r.raw)
+	}
+}

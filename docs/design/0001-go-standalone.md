@@ -10,12 +10,24 @@ Amazon SageMaker のプロジェクトとドメインは、リージョンごと
 
 EC2 Image Builder は、コンポーネント、イメージレシピ、インフラストラクチャ設定、イメージパイプライン、イメージをチームごとの SQLite に保存し、イメージのビルド状態を時計から読み取り時に計算する。インスタンスの起動、コンポーネントの実行、配布、AMI の作成は行わず、`AVAILABLE` のイメージも `outputResources` を持たない。ワークフロー、コンテナレシピ、インポート、更新操作は HTTP 501 で拒否する。[操作と制限](../aws-imagebuilder.md)
 
+AWS Elastic Beanstalk は、アプリケーションとバージョンに加えて環境を、チームごとの SQLite にリージョン別に保存する。シミュレーターはインスタンスを実行しないため、環境の起動と更新は常に失敗として記録する。状態は保存した直近の操作とエンジンの時計から読み取り時に求め、バックグラウンド処理を持たない。構成テンプレート、プラットフォーム、DNS 名、設定オプションは 501 または検証エラーで拒否する。[環境のライフサイクル](../aws-elasticbeanstalk.md)
+
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 AWS Resource Access Manager は、シミュレーターのアカウントが所有するリソース共有に、12 桁のアカウント ID のプリンシパルを関連付ける。新しいプリンシパルごとに保留中の招待を 1 件作り、承諾と拒否はそのアカウント宛ての招待にだけ働く。リソース ARN、権限、組織のプリンシパルは拒否し、実際には何も共有しない。共有の削除はプリンシパルと招待を同じトランザクションで消す。[仕様と制限](../aws-resource-access-manager.md)
 
 AWS App Runner のサービスは、チームごとの SQLite に設定と操作履歴を保存する。操作は固定の 3 秒間 IN_PROGRESS となり、ステータスは最新の操作とエンジンクロックから読み取り時に導出する（バックグラウンド処理なし）。イメージの取得・ビルド・実行は行わず、ソースコードリポジトリは拒否する。[状態モデルと制限](../aws-apprunner.md)
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
+
+AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
+
+AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob の一つのトランザクションで完了または ERROR になり、失敗時は S3 にもアセットにも何も残さない。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。[仕様と上限](../aws-data-exchange.md)
+
+AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
+
+Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
+
+Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
@@ -26,6 +38,10 @@ AWS Outposts は、サイトと Outpost を SQLite の保存レコードとし�
 Amazon MQ は、ブローカーの設定とライフサイクルだけをチームごとの SQLite に保存する。設定のリビジョン、ブローカー、ActiveMQ ユーザーを扱い、ブローカーの状態は保存せず読み取り時のエンジン時計から評価する。ブローカーのエンドポイント、Web コンソール URL、メッセージ転送は提供せず、パスワードは検証後に破棄する。メッセージ配送は未実装で、LDAP、CloudWatch ログ、データレプリケーションは拒否する。[仕様](../aws-mq.md)
 
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
+
+AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチョン、インジェスチョン送信先を設定情報としてリージョンごとの SQLite に保存する。認証情報は検証後に破棄し、接続・収集の開始・ユーザーアクセス確認は 501 で拒否する。子リソースは所有する親の下だけで参照でき、削除は依存先を先に削除した場合に限る。[保存と制限の仕様](../aws-appfabric.md)
+
+Amazon Managed Service for Apache Flink は、アプリケーション・バージョン・タグを制御プレーンのメタデータとしてチームごとの SQLite に保存する。Flink エンジンは組み込まず、ジョブも実行しないため、アプリケーションは常に READY のままで、StartApplication・StopApplication・RollbackApplication とスナップショット系操作（Flink のセーブポイントが必要）は HTTP 501 の UnknownOperationException を返す。ApplicationConfiguration と CloudWatchLoggingOptions は読む処理がないため UnsupportedOperationException で拒否し、UpdateApplication は CurrentApplicationVersionId を要求して実行ロールの置換のみを新しいバージョンとして記録する（ランタイム変更は公式のアップグレード経路を実装していないため拒否）。SQL-1_0 と FLINK-1_6/1_8/1_11 は AWS が新規作成を終了した日付（2025-10-15、2024-11-05）を根拠に拒否し、SQL アプリケーションへのバージョン操作も公式モデルどおり拒否する。DeleteApplication は SDK が秒単位で送る CreateTimestamp との一致を要求し、バージョンとタグをまとめて削除する。1 アプリケーションのタグは公式どおり 50 まで、1 リージョン 100 アプリケーションは公式 quota 記載どおりの上限、1 アプリケーション 1000 バージョンは公式に記載がないシミュレーター独自の上限で、公式 quota や状態遷移表で確認できなかった点は docs/aws-managed-flink.md に列挙している。有限モデル ManagedFlinkApplications は拒否時の無変更・リージョン分離・古いバージョンの拒否・バージョン番号の連続・削除時の整合を検査するが、実装の証明ではない。
 
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
 
@@ -367,3 +383,7 @@ The AWS catalog binds regional custom lens ARNs and its existing workload rows i
 ### re:Post Private のアクセス記録
 
 AWS カタログは re:Post Private のスペースとチャンネルの行に、管理者 (`userAdmins`)、スペースのロール (`roles`)、チャンネルのロール (`channelRoles`) を保存します。変更は行の世代を比較する同一トランザクションで書かれ、スペースの削除で一緒に消え、再起動後も残り、リージョンごとに独立します。呼び出し元の認可は、スペース ARN とチャンネル ARN に対する IAM 評価だけです。保存したアクセサー ID はローカルのどの ID にも対応しないため、認可には使いません。ユーザーとグループの区別はできないので、管理者はすべて `userAdmins` に報告します。メールを送る `SendInvites` は送信も記録もせず HTTP 501 のままです。[範囲と制限](../aws-repostspace.md)
+
+### B2B Data Interchange のトランスフォーマージョブ
+
+AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョンの S3 にある X12 850 004010 の発注書 1 件（64 KiB 以下）を読み、AWS の入門チュートリアルにある purchaseOrder の JSON へ変換して同じリージョンのバケットに書く。ジョブ行と出力オブジェクトは 1 つのトランザクションで保存し、拒否された呼び出しは何も残さない。変換規則は組み込みで、トランスフォーマーに保存された JSONata/XSLT は評価しない。壊れた EDI は failed のジョブとして記録し、出力を書かない。ジョブは 30 日後に参照できなくなる（読み取り時にエンジンの時計で判定する）。[仕様と制限](../aws-b2b-data-interchange.md)

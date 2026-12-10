@@ -6,7 +6,7 @@ func Services() []*Service {
 		// Developer tools and application services.
 		amplify, codeConnections, ecr, stepFunctions,
 		// Analytics.
-		athena, dataExchange, entityResolution, glue, kinesis, openSearch,
+		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
 		// Application integration and messaging.
 		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice,
 		// Compute, containers and developer tools.
@@ -28,7 +28,7 @@ func Services() []*Service {
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
 		awsOrganizations, accountManagement, billingConductor, budgets, chatbot, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
-		proton, resilienceHub, resourceExplorer, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
+		proton, resilienceHub, resourceExplorer, savingsPlans, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
@@ -39,6 +39,6 @@ func Services() []*Service {
 		batch, outposts, pcs, serverlessRepo,
 		healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, workMail, rePostPrivate,
-		networkFirewall,
+		networkFirewall, simpleWorkflow,
 	}
 }

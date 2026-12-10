@@ -153,11 +153,12 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 }
 
 // errorMembers adds the modeled exception members that the official shapes
-// require beside message, for Security Incident Response and Outposts only. Members a
-// failure cannot truthfully fill are left out.
+// require beside message, for Security Incident Response, Outposts, Entity
+// Resolution and AWS Data Exchange only. Members a failure cannot truthfully
+// fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -165,6 +166,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 		if _, ok := shape.Members[name]; ok {
 			out[name] = value
 		}
+	}
+	if b.spec.Model != "security-ir" {
+		return out
 	}
 	if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
 		out["reason"] = "OTHER"

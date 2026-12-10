@@ -231,6 +231,50 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 	}
 }
 
+// An empty array holds no leaf. Inside an array of objects it counts as
+// absent, as in event-ruler 2.3.0 (StructuredFinder and ACFinder give the
+// results below), both in the element being matched and in the other
+// elements that an unbound exists:false looks at. Outside an array of
+// objects the simulator keeps counting it as present (docs/aws-eventbridge.md).
+func TestEventPatternEmptyArrayInsideAnObjectArrayIsAbsent(t *testing.T) {
+	event := `{"detail":{"rows":[{"code":"a","x":[]},{"code":"b"}],"nest":[{"x":[[]]},{"y":1}],"pair":[{"x":[]},{"x":"v"}],"top":[],"solo":{"x":[]}}}`
+	doc, err := parseEventDocument(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		pattern string
+		want    bool
+	}{
+		// The other element's [] does not make rows.x present.
+		{`{"detail":{"rows":{"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"rows":{"x":[{"exists":true}]}}}`, false},
+		// The bound element's own [] is absent as well.
+		{`{"detail":{"rows":{"code":["a"],"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"rows":{"code":["a"],"x":[{"exists":true}]}}}`, false},
+		{`{"detail":{"rows":{"code":["b"],"x":[{"exists":false}]}}}`, true},
+		// A nested empty array offers no leaf either.
+		{`{"detail":{"nest":{"x":[{"exists":false}]}}}`, true},
+		{`{"detail":{"nest":{"x":[{"exists":true}]}}}`, false},
+		// A value in another element still makes the field present.
+		{`{"detail":{"pair":{"x":[{"exists":false}]}}}`, false},
+		{`{"detail":{"pair":{"x":[{"exists":true}]}}}`, true},
+		// Outside an array of objects the documented choice holds.
+		{`{"detail":{"top":[{"exists":true}]}}`, true},
+		{`{"detail":{"top":[{"exists":false}]}}`, false},
+		{`{"detail":{"solo":{"x":[{"exists":true}]}}}`, true},
+		{`{"detail":{"solo":{"x":[{"exists":false}]}}}`, false},
+	} {
+		pattern, err := parseEventPattern(c.pattern)
+		if err != nil {
+			t.Fatalf("%s: %v", c.pattern, err)
+		}
+		if got := eventMatches(pattern, doc); got != c.want {
+			t.Errorf("%s: matched %v, want %v", c.pattern, got, c.want)
+		}
+	}
+}
+
 func TestEventPatternRefusesOperatorsOutsideTheSubset(t *testing.T) {
 	refused := []string{
 		`not json`, `[1]`, `{}`, `{"a":"x"}`, `{"a":[]}`, `{"a":{}}`, `{"a":[1]} {"b":[2]}`,

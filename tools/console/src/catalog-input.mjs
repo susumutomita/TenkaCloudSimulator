@@ -214,3 +214,21 @@ export function queryEntries(form, shapes, name, value, prefix, flattened = fals
       form.append(prefix, text(value));
   }
 }
+
+// A resource whose parent is itself listed under a parent needs that
+// grandparent both to list its parents and to address itself: AppFabric lists
+// ingestions per app bundle, and every ingestion destination operation names
+// the bundle beside the ingestion. Only such resources have an ancestry; the
+// member is the one the parent's list takes for the grandparent.
+export function catalogAncestry(service, resource) {
+  const kinds = service?.resources || [];
+  const parent = resource?.parent ? kinds.find(r => r.kind === resource.parent) : null;
+  const member = parent?.operations?.list?.parent;
+  const top = member && parent.parent ? kinds.find(r => r.kind === parent.parent) : null;
+  return top?.operations?.list ? {resource: top, member} : null;
+}
+
+// The grandparent input of an operation that takes the ancestry's member.
+export function ancestorInput(ancestry, op, value) {
+  return ancestry && value && (op?.members || []).some(m => m.name === ancestry.member) ? {[ancestry.member]: value} : {};
+}
