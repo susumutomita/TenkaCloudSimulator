@@ -21,58 +21,32 @@ var auroraDSQL = &Service{
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "GetClusterOutput", Summary: "ClusterSummary", ID: "alnum:26",
 			ARN:       "arn:{partition}:dsql:{region}:{account}:cluster/{id}",
-			ARNMember: "arn", IDMember: "identifier", Limit: 20,
-			Generate: map[string]any{"status": "CREATING", "creationTime": "$now",
-				"encryptionDetails": map[string]any{"encryptionType": "AWS_OWNED_KMS_KEY", "encryptionStatus": "ENABLED"}}},
+			ARNMember: "arn", IDMember: "identifier", Limit: 20},
 	},
+	// dsqlWorkflow serves every operation. The cluster operations keep no Handle
+	// so that the generated console still lists, reads, edits and deletes them.
 	Ops: []Op{
-		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: dsqlCreateCluster},
+		{Name: "CreateCluster", Kind: Create, Resource: "cluster"},
 		{Name: "GetCluster", Kind: Read, Resource: "cluster", Lookup: "identifier"},
 		{Name: "ListClusters", Kind: List, Resource: "cluster"},
-		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "identifier", Check: dsqlClusterOptions,
-			Fields: []string{"deletionProtectionEnabled", "encryptionDetails"}, Accept: []string{"clientToken"}},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "identifier", Accept: []string{"clientToken"}, Set: map[string]any{"status": "DELETING"}},
+		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "identifier",
+			Fields: []string{"deletionProtectionEnabled", "kmsEncryptionKey", "multiRegionProperties"}, Accept: []string{"clientToken"}},
+		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "identifier", Accept: []string{"clientToken"}},
+		{Name: "PutClusterPolicy", Kind: Put, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
+		{Name: "GetClusterPolicy", Kind: Read, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
+		{Name: "DeleteClusterPolicy", Kind: Delete, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Clusters are configuration records that stay CREATING: no PostgreSQL-compatible database, endpoint, connection, authentication token or VPC endpoint exists, endpoint is never returned, and GetVpcEndpointServiceName returns UnknownOperationException with HTTP 501.",
-		"Deletion protection is not enforced, so CreateCluster requires deletionProtectionEnabled false and enabling it is refused. Multi-Region peering (multiRegionProperties) and resource-based policies (policy, PutClusterPolicy, GetClusterPolicy and DeleteClusterPolicy) are not implemented.",
-		"kmsEncryptionKey accepts AWS_OWNED_KMS_KEY or a KMS key ARN, stored in encryptionDetails without contacting KMS; key IDs and aliases are refused. Client tokens on UpdateCluster and DeleteCluster are accepted without replaying earlier responses.",
+		"Clusters are configuration records: no PostgreSQL-compatible database, SQL endpoint, connection, authentication token or VPC endpoint exists. The endpoint member is never returned, because no host would answer, and GetVpcEndpointServiceName stays unimplemented and answers HTTP 501 UnknownOperationException.",
+		"The lifecycle follows the simulator clock and is evaluated when a request arrives: each asynchronous step (CREATING or UPDATING to ACTIVE, encryptionStatus UPDATING to ENABLED, DELETING to removal) takes a fixed 2 seconds, a simulator choice because AWS documents no duration. IDLE, INACTIVE, FAILED and DELETED are never produced. UpdateCluster and DeleteCluster are refused with ConflictException while the cluster is CREATING or UPDATING, an UpdateCluster that names no change is refused, at most 20 clusters exist per Region and a further CreateCluster is refused with ServiceQuotaExceededException, which carries only a message and none of the modeled quota members, and a cluster holds at most 50 tags although the official model allows 200.",
+		"deletionProtectionEnabled defaults to true, and DeleteCluster on a protected cluster is refused with ValidationException reason deletionProtectionEnabled. Client tokens on CreateCluster, UpdateCluster, DeleteCluster, PutClusterPolicy and DeleteClusterPolicy replay the stored result for the same input for 24 hours and are refused with ConflictException for a different input. A client token is scoped to the Region and the operation, not to the calling principal: a principal that is allowed to call the operation and repeats another principal's token with the same input receives the stored result, including the cluster's identifier and ARN.",
+		"kmsEncryptionKey accepts AWS_OWNED_KMS_KEY, or the key ID or key ARN of an enabled key of the same account and Region in the simulator's native KMS. A missing, disabled or pending-deletion key and an alias are refused. The key is checked only when it is assigned: disabling it later does not change encryptionStatus, and nothing is encrypted. Records created before this check keep the key ARN they stored. kms:* permissions on the key are not evaluated: a caller that is allowed dsql:CreateCluster or dsql:UpdateCluster can assign any enabled key of the same account and Region, and the refusal message distinguishes a missing key from a disabled or pending-deletion key.",
+		"A multi-Region cluster is two peered clusters and a witness Region in three different simulator Regions of one account. A cluster created with a witness Region is PENDING_SETUP; when two such clusters with the same witness name each other through CreateCluster and UpdateCluster, both become CREATING and then ACTIVE. multiRegionProperties can change only in PENDING_SETUP. Deleting one ACTIVE peer leaves it PENDING_DELETE until the other is deleted, and then both are removed. No data is replicated and the witness Region holds nothing. dsql:PutMultiRegionProperties and dsql:PutWitnessRegion are evaluated on the cluster ARN, dsql:AddPeerCluster on the cluster ARN and each newly named peer ARN, and dsql:RemovePeerCluster on each removed peer ARN. The second dsql:PutWitnessRegion evaluation in the witness Region, the dsql:WitnessRegion condition key and dsql:GetCluster on UpdateCluster are not evaluated.",
+		"A cluster has one resource-based policy, which is stored and returned but never evaluated for an access decision: only identity policies decide. It must be a 2012-10-17 policy whose statements have Effect, Principal, Action and Resource; service principals, NotPrincipal, NotResource, NotAction, policy variables and an Allow statement with a wildcard principal are refused. policyVersion starts at 1, a simulator choice, and increases by one with every PutClusterPolicy, also after DeleteClusterPolicy. A stale expectedPolicyVersion is refused with ConflictException. The lockout safety check refuses a policy whose Deny statements cover the caller for both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy unless bypassPolicyLockoutSafetyCheck is true; a condition on such a statement is counted as met.",
 	},
-}
-
-func dsqlCreateCluster(input map[string]any) error {
-	if input["deletionProtectionEnabled"] != false {
-		return Failure("ValidationException", "Set deletionProtectionEnabled to false: the simulator does not enforce deletion protection.")
-	}
-	return dsqlClusterOptions(input)
-}
-
-// dsqlClusterOptions refuses options the simulator cannot honor and stores
-// the requested key as the official encryptionDetails member.
-func dsqlClusterOptions(input map[string]any) error {
-	if input["deletionProtectionEnabled"] == true {
-		return Failure("ValidationException", "Deletion protection is not enforced by the simulator.")
-	}
-	if _, ok := input["multiRegionProperties"]; ok {
-		return Failure("ValidationException", "Multi-Region clusters are not supported by the simulator.")
-	}
-	key, ok := input["kmsEncryptionKey"].(string)
-	if !ok {
-		return nil
-	}
-	delete(input, "kmsEncryptionKey")
-	details := map[string]any{"encryptionType": "AWS_OWNED_KMS_KEY", "encryptionStatus": "ENABLED"}
-	if key != "AWS_OWNED_KMS_KEY" {
-		if !strings.HasPrefix(key, "arn:") || !strings.Contains(key, ":kms:") {
-			return Failure("ValidationException", "Specify kmsEncryptionKey as AWS_OWNED_KMS_KEY or a KMS key ARN; the simulator does not resolve key IDs or aliases.")
-		}
-		details = map[string]any{"encryptionType": "CUSTOMER_MANAGED_KMS_KEY", "kmsKeyArn": key, "encryptionStatus": "ENABLED"}
-	}
-	input["encryptionDetails"] = details
-	return nil
 }
 
 var timestreamWrite = &Service{
@@ -476,14 +450,22 @@ var glacier = &Service{
 		{Name: "CreateVault", Kind: Put, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierVaultName},
 		{Name: "DescribeVault", Kind: Read, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
 		{Name: "ListVaults", Kind: List, Resource: "vault", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierListVaults},
-		{Name: "DeleteVault", Kind: Delete, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
+		{Name: "DeleteVault", Kind: Delete, Resource: "vault", Lookup: "vaultName", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount, CheckDelete: glacierVaultDeletable},
+		{Name: "UploadArchive", Kind: Native, Handle: glacierUploadArchive, Check: glacierVaultName, BodyLimit: glacierArchiveBytes},
+		{Name: "DeleteArchive", Kind: Native, Handle: glacierDeleteArchive, Check: glacierVaultName},
+		{Name: "InitiateJob", Kind: Native, Handle: glacierInitiateJob, Check: glacierVaultName},
+		{Name: "DescribeJob", Kind: Native, Handle: glacierDescribeJob, Check: glacierVaultName},
+		{Name: "ListJobs", Kind: Native, Handle: glacierListJobs, Check: glacierVaultName},
+		{Name: "GetJobOutput", Kind: Native, Handle: glacierGetJobOutput, Check: glacierVaultName},
 		{Name: "GetDataRetrievalPolicy", Kind: Read, Resource: "dataRetrievalPolicy", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierAccount},
 		{Name: "SetDataRetrievalPolicy", Kind: Put, Resource: "dataRetrievalPolicy", From: "Policy", Accept: []string{"accountId"}, Fixed: glacierCaller, Check: glacierRetrievalPolicy},
 	},
 	Bounds: []string{
-		"Vaults are empty configuration records: no archive is uploaded, stored, inventoried or retrieved, NumberOfArchives and SizeInBytes stay zero, and UploadArchive, InitiateJob, multipart upload and provisioned capacity APIs return UnknownOperationException with HTTP 501.",
-		"accountId must be - or the simulator account. CreateVault is idempotent for an existing vault. ListVaults returns vaults in creation order rather than ASCII order, up to 100 per page, and its limit member is refused.",
-		"Vault tags, access policies, notifications and Vault Lock are not implemented. Before SetDataRetrievalPolicy, GetDataRetrievalPolicy returns a policy without rules instead of the account default, and the stored policy limits no retrieval.",
+		"UploadArchive stores the request body in the vault and returns a new 138-character archive ID each time. x-amz-sha256-tree-hash is required and must equal the SHA-256 tree hash of the body; x-amz-content-sha256 is compared with the body when it is sent, and a request without it is accepted because the simulator does not verify request signatures. An archive description has at most 1,024 printable ASCII characters. Simulator limits, not AWS quotas: an archive holds 1 byte to 4 MiB, a vault 100 archives and 50 jobs, and a Region 32 MiB of archives and held job output together. A request beyond a limit is refused with InvalidParameterValueException. DeleteArchive succeeds for any archive ID that is not in the vault. A literal UNSIGNED-PAYLOAD value of x-amz-content-sha256 is refused with InvalidParameterValueException. An UploadArchive body of up to 4 MiB is read into memory before the request is authorized, and concurrent uploads are not capped, so memory use grows with the number of in-flight uploads.",
+		"InitiateJob starts an archive-retrieval or an inventory-retrieval job. No job runs in the background: a job is InProgress until the simulator clock passes a simulator delay (Expedited 2 seconds, Standard 5, Bulk 10, inventory 5; not AWS timings), then Succeeded, and 24 hours later the job and its output are gone. No local job fails. An archive retrieval copies the requested bytes when it is initiated, so deleting the archive afterwards changes neither a job in progress nor a completed one, and a job for an archive that is not in the vault is refused with ResourceNotFoundException. RetrievalByteRange must be megabyte aligned. Select jobs, CSV inventories, InventoryRetrievalParameters, SNSTopic, OutputLocation and members that belong to the other job type are refused. GetJobOutput is refused with InvalidParameterValueException until the job has succeeded; Range accepts only bytes=start-end inside the output, and x-amz-sha256-tree-hash is returned only for tree-hash aligned ranges. ListJobs returns jobs in creation order with limit 1 to 50, and a marker continues only the same vault and filters.",
+		"The vault inventory is taken when an inventory-retrieval job is initiated, not daily: after an upload or delete, or the first time, DescribeVault and ListVaults then report its date, NumberOfArchives and SizeInBytes, where SizeInBytes is the sum of archive sizes without per-archive overhead. Without a write since the last inventory its date is kept. DeleteVault is refused with InvalidParameterValueException while the vault holds an archive or was written since its last inventory; deleting a vault removes its jobs.",
+		"A BytesPerHour data retrieval policy is enforced for Standard archive retrievals: InitiateJob is refused with PolicyEnforcedException when the bytes of Standard retrievals initiated in the last hour of the simulator clock by jobs that still exist, plus the new job, exceed it. FreeTier and None limit nothing because the simulator has no free tier allowance. Before SetDataRetrievalPolicy, GetDataRetrievalPolicy returns a policy without rules instead of the account default.",
+		"accountId must be - or the simulator account. CreateVault is idempotent for an existing vault. ListVaults returns vaults in creation order rather than ASCII order, up to 100 per page, and its limit member is refused. Multipart upload, vault tags, access policies, notifications, Vault Lock and provisioned capacity return UnknownOperationException with HTTP 501. Vault archives are separate from Amazon S3 objects: an S3 storage class never creates a vault archive, and a vault archive never appears in a bucket.",
 	},
 }
 
@@ -530,8 +512,8 @@ func glacierRetrievalPolicy(input map[string]any) error {
 	_, bytes := rule["BytesPerHour"]
 	switch rule["Strategy"] {
 	case "BytesPerHour":
-		if !bytes {
-			return Failure("InvalidParameterValueException", "The BytesPerHour strategy requires BytesPerHour.")
+		if limit, _ := rule["BytesPerHour"].(int64); limit < 1 {
+			return Failure("InvalidParameterValueException", "The BytesPerHour strategy requires a BytesPerHour of at least 1.")
 		}
 	case "FreeTier", "None":
 		if bytes {

@@ -37,13 +37,6 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		input map[string]any
 		code  string
 	}{
-		{"dsql unprotected", dsqlCreateCluster, map[string]any{"deletionProtectionEnabled": false}, ""},
-		{"dsql default protection", dsqlCreateCluster, map[string]any{}, "ValidationException"},
-		{"dsql enable protection", dsqlClusterOptions, map[string]any{"deletionProtectionEnabled": true}, "ValidationException"},
-		{"dsql multi-Region", dsqlClusterOptions, map[string]any{"multiRegionProperties": map[string]any{}}, "ValidationException"},
-		{"dsql owned key", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": "AWS_OWNED_KMS_KEY"}, ""},
-		{"dsql key ARN", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": keyARN}, ""},
-		{"dsql key alias", dsqlClusterOptions, map[string]any{"kmsEncryptionKey": "alias/app"}, "ValidationException"},
 		{"timestream tables of a database", timestreamListTables, map[string]any{"DatabaseName": "db"}, ""},
 		{"timestream tables of the Region", timestreamListTables, map[string]any{}, "ValidationException"},
 		{"memorydb description only", memoryDBSubnets, map[string]any{"Description": "d"}, ""},
@@ -135,11 +128,6 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 
 func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 	keyARN := "arn:aws:kms:us-east-1:000000000000:key/k"
-	input := map[string]any{"kmsEncryptionKey": keyARN}
-	_ = dsqlClusterOptions(input)
-	if details := input["encryptionDetails"].(map[string]any); details["kmsKeyArn"] != keyARN || details["encryptionType"] != "CUSTOMER_MANAGED_KMS_KEY" || input["kmsEncryptionKey"] != nil {
-		t.Fatalf("dsql key %v", input)
-	}
 	subnets := map[string]any{"SubnetIds": []any{"subnet-a"}}
 	_ = memoryDBSubnets(subnets)
 	if list := subnets["Subnets"].([]any); len(list) != 1 || list[0].(map[string]any)["Identifier"] != "subnet-a" || subnets["SubnetIds"] != nil {
@@ -187,14 +175,14 @@ func TestDataCheckHooksStoreOfficialMembers(t *testing.T) {
 
 func TestDataServicesServeOfficialProtocols(t *testing.T) {
 	h := dataHarness(t)
-	created := h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "kmsEncryptionKey": "arn:aws:kms:us-east-1:000000000000:key/k", "tags": map[string]any{"a": "b"}})
+	created := h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "kmsEncryptionKey": "AWS_OWNED_KMS_KEY", "tags": map[string]any{"a": "b"}})
 	expect(t, created, 200, "")
 	id := str(created.body["identifier"])
 	if len(id) != 26 || created.body["arn"] != "arn:aws:dsql:us-east-1:000000000000:cluster/"+id {
 		t.Fatalf("dsql identity %v", created.body)
 	}
 	got := h.rest("dsql", "GET", "/cluster/"+id, nil)
-	if got.body["encryptionDetails"].(map[string]any)["encryptionType"] != "CUSTOMER_MANAGED_KMS_KEY" || got.body["endpoint"] != nil {
+	if got.body["encryptionDetails"].(map[string]any)["encryptionType"] != "AWS_OWNED_KMS_KEY" || got.body["endpoint"] != nil {
 		t.Fatalf("dsql cluster %v", got.body)
 	}
 	expect(t, h.rest("dsql", "POST", "/cluster", map[string]any{"deletionProtectionEnabled": false, "policy": "{}"}), 400, "ValidationException")

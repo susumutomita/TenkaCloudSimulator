@@ -34,6 +34,9 @@ type request struct {
 	input            map[string]any
 	ctx              context.Context
 	w                http.ResponseWriter
+	// header holds the request headers for a service handler that verifies a
+	// documented header outside the official input shape.
+	header http.Header
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -85,6 +88,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "servicediscovery" && q.op.Kind != Tag && q.op.Kind != Untag && q.op.Kind != ListTags {
 		return q.cloudMapWorkflow()
+	}
+	if q.b.spec.Model == "dsql" {
+		return q.dsqlWorkflow()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -953,6 +959,13 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.checkRefs(res, r.Document); err != nil {
 		return nil, err
 	}
+	var authorityKey *pcaKeyMaterial
+	if r.Service == "acm-pca" {
+		// Generate the key pair after authorization and outside the write transaction.
+		if authorityKey, err = pcaNewAuthority(r.Document); err != nil {
+			return nil, err
+		}
+	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
 	tx, err := q.beginMutation()
@@ -1031,6 +1044,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if authorityKey != nil {
+		if err := authorityKey.store(tx, r.ARN); err != nil {
 			return nil, err
 		}
 	}
@@ -1307,7 +1325,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1328,7 +1346,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "wellarchitected", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor":
+	case "kafka", "wellarchitected", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql":
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1384,6 +1402,9 @@ func (q *request) remove() (map[string]any, error) {
 	res := q.resource()
 	if err := q.checkToken(res, r); err != nil {
 		return nil, err
+	}
+	if r.Service == "acm-pca" && pcaStatus(r.Document, q.now()) == "ACTIVE" {
+		return nil, pcaState("An ACTIVE certificate authority cannot be deleted; set its Status to DISABLED with UpdateCertificateAuthority first.")
 	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err
@@ -1699,6 +1720,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
+	}
+	if q.b.spec.Model == "acm-pca" {
+		doc["Status"] = pcaStatus(doc, q.now())
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.

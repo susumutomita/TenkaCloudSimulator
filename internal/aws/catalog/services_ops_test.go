@@ -352,7 +352,7 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 		t.Fatalf("group update %v", got)
 	}
 	expect(t, h.rest("xray", "POST", "/GetGroup", map[string]any{"GroupName": "missing"}), 400, "InvalidRequestException")
-	expect(t, h.rest("xray", "POST", "/CreateSamplingRule", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("xray", "POST", "/SamplingTargets", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("xray", "POST", "/DeleteGroup", map[string]any{"GroupName": "errors"}), 200, "")
 }
 
