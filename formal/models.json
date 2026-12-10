@@ -50893,6 +50893,130 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "SignerRevocation",
+      "model": "formal/SignerRevocation.tla",
+      "config": "formal/SignerRevocation.cfg",
+      "bounds": "One signing profile with at most two signatures, one tracked signing job, a clock of five steps with a two-step job retention, and every combination of authorization, validation and storage outcome for sign, revoke-job, revoke-profile and cancel.",
+      "properties": [
+        "TypeOK",
+        "KeyStable",
+        "SignOnlyActive",
+        "RevocationRecordKept",
+        "RevokedOnlyFromActive",
+        "RevokedStays",
+        "FailedWriteFrame",
+        "StatusMatchesState",
+        "ExpiredNotShown"
+      ],
+      "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/signer_jobs.go",
+        "internal/aws/catalog/signer_jobs_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/signer.json",
+        "test/e2e/catalog_fixtures/signer.json",
+        "test/e2e/signer_signature.py",
+        "tools/console/src/signer-jobs.jsx",
+        "tools/console/src/signer-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RegenerateKeyPerSignature",
+          "edits": [
+            {
+              "old": "key'=IF ok /\\ signs=0 THEN 1 ELSE key",
+              "new": "key'=IF ok THEN signs+1 ELSE key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyStable"
+        },
+        {
+          "id": "SignWithCanceledProfile",
+          "edits": [
+            {
+              "old": "profile=\"active\" /\\ signs < 2",
+              "new": "profile # \"revoked\" /\\ signs < 2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignOnlyActive"
+        },
+        {
+          "id": "OverwriteRevocationRecord",
+          "edits": [
+            {
+              "old": "job=\"signed\" /\\ Visible",
+              "new": "job # \"none\" /\\ Visible",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevocationRecordKept"
+        },
+        {
+          "id": "RevokeCanceledProfile",
+          "edits": [
+            {
+              "old": "profile=\"active\"\n  IN /\\ op'=\"revokeProfile\"",
+              "new": "profile # \"revoked\"\n  IN /\\ op'=\"revokeProfile\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedOnlyFromActive"
+        },
+        {
+          "id": "CancelRevokedProfile",
+          "edits": [
+            {
+              "old": "profile=\"active\"\n  IN /\\ op'=\"cancel\"",
+              "new": "profile # \"canceled\"\n  IN /\\ op'=\"cancel\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedStays"
+        },
+        {
+          "id": "SignDespiteRefusal",
+          "edits": [
+            {
+              "old": "job'=IF ok /\\ job=\"none\" THEN \"signed\" ELSE job",
+              "new": "job'=IF job=\"none\" THEN \"signed\" ELSE job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReportRevocationAtTheEffectiveTime",
+          "edits": [
+            {
+              "old": "t > effective), job|->(job=\"revoked\" /\\ Visible)]\n",
+              "new": "t >= effective), job|->(job=\"revoked\" /\\ Visible)]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMatchesState"
+        },
+        {
+          "id": "ShowExpiredJob",
+          "edits": [
+            {
+              "old": "shown'=IF Visible THEN",
+              "new": "shown'=IF job # \"none\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredNotShown"
+        }
+      ]
     }
   ]
 }

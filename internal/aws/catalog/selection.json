@@ -2430,10 +2430,16 @@
   ],
   "signer": [
     "CancelSigningProfile",
+    "DescribeSigningJob",
+    "GetRevocationStatus",
     "GetSigningProfile",
+    "ListSigningJobs",
     "ListSigningProfiles",
     "ListTagsForResource",
     "PutSigningProfile",
+    "RevokeSignature",
+    "RevokeSigningProfile",
+    "SignPayload",
     "TagResource",
     "UntagResource"
   ],

@@ -8557,3 +8557,42 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('SignerRevocation')
+BASE_INVARIANTS['SignerRevocation'] = {
+    'TypeOK',
+    'KeyStable',
+    'SignOnlyActive',
+    'RevocationRecordKept',
+    'RevokedOnlyFromActive',
+    'RevokedStays',
+    'FailedWriteFrame',
+    'StatusMatchesState',
+    'ExpiredNotShown',
+}
+REQUIRED_MUTANTS['SignerRevocation'] = {
+    'RegenerateKeyPerSignature',
+    'SignWithCanceledProfile',
+    'OverwriteRevocationRecord',
+    'RevokeCanceledProfile',
+    'CancelRevokedProfile',
+    'SignDespiteRefusal',
+    'ReportRevocationAtTheEffectiveTime',
+    'ShowExpiredJob',
+}
+REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
+    'internal/aws/catalog/signer_jobs.go',
+    'internal/aws/catalog/signer_jobs_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/signer.json',
+    'test/e2e/catalog_fixtures/signer.json',
+    'test/e2e/signer_signature.py',
+    'tools/console/src/signer-jobs.jsx',
+    'tools/console/src/signer-jobs.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
