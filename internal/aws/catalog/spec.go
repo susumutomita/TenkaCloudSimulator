@@ -53,9 +53,16 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read/Put to its resolved parent's ARN.
-	// The child ARN remains an internal storage identity, not an IAM target.
+	// AuthorizeParent binds a child Read, Put, Create or List to its resolved
+	// parent's ARN. The child ARN remains an internal storage identity, not an
+	// IAM target.
 	AuthorizeParent bool
+	// Ancestor names the input member that identifies the parent's own
+	// parent (for a destination under an ingestion, the app bundle). The
+	// resolved parent must belong to it, or the request fails as not found,
+	// so a child can never be reached through another ancestor. The ARN
+	// template may then use {grandparent}.
+	Ancestor string
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
 	// Touch lists stored members set to the current time by this operation.

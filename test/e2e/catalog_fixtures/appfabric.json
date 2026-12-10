@@ -7,10 +7,24 @@
   {"op": "create_ingestion", "args": {"appBundleIdentifier": "${bundle}", "app": "OKTA", "tenantId": "example.okta.com", "ingestionType": "auditLog"}, "save": {"ingestion": "ingestion.arn"}, "expect": {"ingestion.state": "disabled", "ingestion.appBundleArn": "${bundle}"}},
   {"op": "get_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "expect": {"ingestion.app": "OKTA", "ingestion.tenantId": "example.okta.com"}},
   {"op": "list_ingestions", "args": {"appBundleIdentifier": "${bundle}"}, "expect": {"ingestions#count": 1, "ingestions[0].state": "disabled"}},
+  {"op": "create_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "app": "OKTA", "authType": "apiKey", "credential": {"apiKeyCredential": {"apiKey": "local-test-key"}}, "tenant": {"tenantIdentifier": "example.okta.com", "tenantDisplayName": "Example"}, "tags": [{"key": "team", "value": "b"}]}, "save": {"authorization": "appAuthorization.appAuthorizationArn"}, "expect": {"appAuthorization.status": "PendingConnect", "appAuthorization.appBundleArn": "${bundle}", "appAuthorization.tenant.tenantIdentifier": "example.okta.com"}},
+  {"op": "get_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}"}, "expect": {"appAuthorization.appAuthorizationArn": "${authorization}", "appAuthorization.authType": "apiKey"}},
+  {"op": "list_app_authorizations", "args": {"appBundleIdentifier": "${bundle}"}, "expect": {"appAuthorizationSummaryList#count": 1, "appAuthorizationSummaryList[0].status": "PendingConnect"}},
+  {"op": "update_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}", "credential": {"apiKeyCredential": {"apiKey": "rotated-local-key"}}, "tenant": {"tenantIdentifier": "example.okta.com", "tenantDisplayName": "Renamed"}}, "expect": {"appAuthorization.status": "PendingConnect", "appAuthorization.tenant.tenantDisplayName": "Renamed"}},
+  {"op": "update_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}", "credential": {"oauth2Credential": {"clientId": "c", "clientSecret": "s"}}}, "error": "ValidationException"},
+  {"op": "connect_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "app": "NOTANAPP", "authType": "apiKey", "credential": {"apiKeyCredential": {"apiKey": "k"}}, "tenant": {"tenantIdentifier": "t", "tenantDisplayName": "t"}}, "error": "ValidationException"},
+  {"op": "create_ingestion_destination", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}", "processingConfiguration": {"auditLog": {"schema": "ocsf", "format": "json"}}, "destinationConfiguration": {"auditLog": {"destination": {"s3Bucket": {"bucketName": "audit-fixture", "prefix": "okta"}}}}, "tags": [{"key": "team", "value": "c"}]}, "save": {"destination": "ingestionDestination.arn"}, "expect": {"ingestionDestination.ingestionArn": "${ingestion}"}},
+  {"op": "get_ingestion_destination", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}", "ingestionDestinationIdentifier": "${destination}"}, "expect": {"ingestionDestination.destinationConfiguration.auditLog.destination.s3Bucket.bucketName": "audit-fixture"}},
+  {"op": "list_ingestion_destinations", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "expect": {"ingestionDestinations#count": 1, "ingestionDestinations[0].arn": "${destination}"}},
+  {"op": "update_ingestion_destination", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}", "ingestionDestinationIdentifier": "${destination}", "destinationConfiguration": {"auditLog": {"destination": {"firehoseStream": {"streamName": "audit-stream"}}}}}, "expect": {"ingestionDestination.destinationConfiguration.auditLog.destination.firehoseStream.streamName": "audit-stream"}},
+  {"op": "delete_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "error": "ValidationException"},
+  {"op": "delete_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}"}, "error": "ValidationException"},
   {"op": "tag_resource", "args": {"resourceArn": "${ingestion}", "tags": [{"key": "stage", "value": "dev"}]}},
   {"op": "untag_resource", "args": {"resourceArn": "${ingestion}", "tagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${bundle}"}, "expect": {"tags#count": 1, "tags[0].key": "team"}},
   {"op": "start_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "stop_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "delete_app_bundle", "args": {"appBundleIdentifier": "${bundle}"}, "error": "ConflictException"},
   {"op": "get_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException"},
   {"op": "create_app_bundle", "args": {"customerManagedKeyIdentifier": "00000000-0000-4000-8000-000000000000"}, "error": "ValidationException"}
@@ -19,10 +33,14 @@
   {"op": "list_app_bundles", "args": {}, "expect": {"appBundleSummaryList#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "expect": {"ingestion.arn": "${ingestion}"}}
+  {"op": "get_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}, "expect": {"ingestion.arn": "${ingestion}", "ingestion.state": "disabled"}},
+  {"op": "get_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}"}, "expect": {"appAuthorization.status": "PendingConnect", "appAuthorization.tenant.tenantDisplayName": "Renamed"}},
+  {"op": "get_ingestion_destination", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}", "ingestionDestinationIdentifier": "${destination}"}, "expect": {"ingestionDestination.arn": "${destination}"}}
  ],
  "cleanup": [
+  {"op": "delete_ingestion_destination", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}", "ingestionDestinationIdentifier": "${destination}"}},
   {"op": "delete_ingestion", "args": {"appBundleIdentifier": "${bundle}", "ingestionIdentifier": "${ingestion}"}},
+  {"op": "delete_app_authorization", "args": {"appBundleIdentifier": "${bundle}", "appAuthorizationIdentifier": "${authorization}"}},
   {"op": "delete_app_bundle", "args": {"appBundleIdentifier": "${bundle}"}},
   {"op": "list_app_bundles", "args": {}, "expect": {"appBundleSummaryList#count": 0}}
  ]

@@ -278,7 +278,7 @@ func (q *request) members() map[string]any {
 
 // passive reports input members that carry no state change of their own.
 func (q *request) passive(key string) bool {
-	if key == q.op.Lookup || key == q.op.Parent || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
+	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
 	for _, member := range q.op.LookupAlt {
@@ -493,9 +493,13 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 		replacer = append(replacer, match[0], value)
 	}
 	if parent != nil {
-		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name)
+		grandparent := parent.Parent
+		if grandparent == "" {
+			grandparent = "*"
+		}
+		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name, "{grandparent}", grandparent)
 	} else {
-		replacer = append(replacer, "{parent}", "*", "{parentName}", "*")
+		replacer = append(replacer, "{parent}", "*", "{parentName}", "*", "{grandparent}", "*")
 	}
 	return strings.NewReplacer(replacer...).Replace(res.ARN)
 }
@@ -507,7 +511,23 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, "", identifier)
+	ancestorID := ""
+	if q.op.Ancestor != "" {
+		ancestorRes := q.b.spec.resource(parentRes.Parent)
+		ancestorIdentifier, _ := q.input[q.op.Ancestor].(string)
+		ancestor, err := find(q.e.store.db, q.b.spec.Model, q.region, ancestorRes.Kind, "", ancestorIdentifier)
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := q.authorize(q.formatARN(ancestorRes, ancestorIdentifier, ancestorIdentifier, nil)); err != nil {
+				return nil, err
+			}
+			return nil, q.missingResource(ancestorRes.Kind, ancestorIdentifier, fmt.Sprintf("The %s %s does not exist.", ancestorRes.Kind, ancestorIdentifier))
+		}
+		if err != nil {
+			return nil, err
+		}
+		ancestorID = ancestor.ID
+	}
+	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
 			return nil, err
@@ -1556,6 +1576,9 @@ func (q *request) list() (map[string]any, error) {
 	}
 	inputToken, outputToken, limitKey := q.pagination()
 	consumed := map[string]bool{q.op.Parent: true, inputToken: true, limitKey: true}
+	if q.op.Ancestor != "" {
+		consumed[q.op.Ancestor] = true
+	}
 	mskClusters := q.b.spec.Model == "kafka" && q.op.Name == "ListClusters"
 	if mskClusters {
 		consumed["ClusterNameFilter"] = true
@@ -1585,6 +1608,9 @@ func (q *request) list() (map[string]any, error) {
 	listResource := q.formatARN(res, "*", "*", parent)
 	if q.op.ListRequiresWildcard {
 		listResource = "*"
+	}
+	if q.op.AuthorizeParent && parent != nil && parent.ARN != "" {
+		listResource = parent.ARN
 	}
 	if handled, err := q.authorizePCS(listResource, parent); handled {
 		if err != nil {

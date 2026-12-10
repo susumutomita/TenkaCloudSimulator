@@ -38497,6 +38497,57 @@
       ],
       "format": "esm"
     },
+    "src/appfabric-destinations.mjs": {
+      "bytes": 5113,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/appfabric-destinations.jsx": {
+      "bytes": 3181,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/appfabric-destinations.mjs",
+          "kind": "import-statement",
+          "original": "./appfabric-destinations.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/codeartifact-packages.mjs": {
       "bytes": 4288,
       "imports": [],
@@ -39408,7 +39459,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 77485,
+      "bytes": 77863,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39544,6 +39595,16 @@
           "path": "src/repostspace-access.mjs",
           "kind": "import-statement",
           "original": "./repostspace-access.mjs"
+        },
+        {
+          "path": "src/appfabric-destinations.jsx",
+          "kind": "import-statement",
+          "original": "./appfabric-destinations.jsx"
+        },
+        {
+          "path": "src/appfabric-destinations.mjs",
+          "kind": "import-statement",
+          "original": "./appfabric-destinations.mjs"
         },
         {
           "path": "src/codeartifact-packages.jsx",
@@ -41612,7 +41673,7 @@
           "bytesInOutput": 359
         },
         "node_modules/@cloudscape-design/components/button/internal.js": {
-          "bytesInOutput": 4709
+          "bytesInOutput": 4712
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
           "bytesInOutput": 398
@@ -41876,7 +41937,7 @@
           "bytesInOutput": 41
         },
         "node_modules/@cloudscape-design/components/button/icon-helper.js": {
-          "bytesInOutput": 549
+          "bytesInOutput": 551
         },
         "node_modules/@cloudscape-design/components/spinner/internal.js": {
           "bytesInOutput": 449
@@ -41897,7 +41958,7 @@
           "bytesInOutput": 12244
         },
         "node_modules/@cloudscape-design/components/button/style.js": {
-          "bytesInOutput": 2431
+          "bytesInOutput": 2432
         },
         "node_modules/@cloudscape-design/components/button/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
@@ -41912,7 +41973,7 @@
           "bytesInOutput": 133
         },
         "node_modules/@cloudscape-design/components/internal/components/visual-context/index.js": {
-          "bytesInOutput": 416
+          "bytesInOutput": 419
         },
         "node_modules/@cloudscape-design/components/internal/context/link-default-variant-context.js": {
           "bytesInOutput": 76
@@ -44780,7 +44841,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 53602
+          "bytesInOutput": 53729
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -44877,6 +44938,12 @@
         },
         "src/repostspace-access.mjs": {
           "bytesInOutput": 2011
+        },
+        "src/appfabric-destinations.jsx": {
+          "bytesInOutput": 2364
+        },
+        "src/appfabric-destinations.mjs": {
+          "bytesInOutput": 2781
         },
         "src/codeartifact-packages.jsx": {
           "bytesInOutput": 4030
@@ -45062,7 +45129,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3504296
+      "bytes": 3509577
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

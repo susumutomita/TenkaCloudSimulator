@@ -1,0 +1,89 @@
+package catalog
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Quotas published on https://docs.aws.amazon.com/general/latest/gr/appfabric.html
+// (none is adjustable): application bundles per account and Region, application
+// authorizations and ingestions per account and Region, and ingestion
+// destinations per ingestion. The simulator holds one account, and every
+// authorization and ingestion belongs to the single bundle, so the per-parent
+// counts of the catalog equal the account counts.
+const (
+	appFabricBundleQuota        = 1
+	appFabricAuthorizationQuota = 50
+	appFabricIngestionQuota     = 50
+	appFabricDestinationQuota   = 5
+)
+
+// appFabricApps are the application names the official CreateAppAuthorization
+// and CreateIngestion documentation lists as valid values of "app".
+var appFabricApps = []string{"SLACK", "ASANA", "JIRA", "M365", "M365AUDITLOGS", "ZOOM", "ZENDESK", "OKTA", "GOOGLE", "DROPBOX", "SMARTSHEET", "CISCO"}
+
+var appFabricBounds = []string{
+	"App bundles, app authorizations, ingestions and ingestion destinations are configuration metadata. No SaaS application, Amazon S3 bucket or Amazon Data Firehose stream is contacted, no audit log is collected or delivered, and destination bucket and stream names are not resolved.",
+	"An app authorization stays in PendingConnect: ConnectAppAuthorization, which would exchange OAuth2 codes or validate keys against the application, is not implemented. Credentials are checked against authType and then discarded; they are never stored or returned. UpdateAppAuthorization sets the status back to PendingConnect as documented. The OAuth2 authUrl and the persona are not reported.",
+	"Ingestions stay disabled and an ingestion destination reports no status: StartIngestion, StopIngestion, StartUserAccessTasks and BatchGetUserAccessTasks are not implemented and return UnknownOperationException with HTTP 501. An ingestion needs no matching app authorization to be created.",
+	"The app name must be one of the values the official documentation lists. The simulator limits one account to the published quotas of one app bundle, 50 app authorizations, 50 ingestions and 5 ingestion destinations per ingestion in a Region, and does not restrict Regions. Deleting an app bundle needs every authorization and ingestion deleted first, deleting an authorization needs every ingestion of the same app and tenant deleted first, and deleting an ingestion needs its destinations deleted first; the last two refusals are ValidationException because the official operations model no ConflictException. Creating a child resource, and listing children, is authorized against the parent ARN.",
+	"Customer managed keys must be given as key ARNs; no encryption is performed.",
+}
+
+func appFabricAppName(input map[string]any) error {
+	app, _ := input["app"].(string)
+	for _, known := range appFabricApps {
+		if app == known {
+			return nil
+		}
+	}
+	return Failure("ValidationException", fmt.Sprintf("The app must be one of %s.", strings.Join(appFabricApps, ", ")))
+}
+
+// appFabricCredential requires the credential union to hold the member of the
+// authorization type, as the official documentation asks.
+func appFabricCredential(authType string, credential map[string]any) error {
+	member := map[string]string{"oauth2": "oauth2Credential", "apiKey": "apiKeyCredential"}[authType]
+	if _, ok := credential[member]; !ok {
+		return Failure("ValidationException", fmt.Sprintf("An app authorization of type %s requires %s.", authType, member))
+	}
+	return nil
+}
+
+func appFabricAuthorizationCreate(input map[string]any) error {
+	if err := appFabricAppName(input); err != nil {
+		return err
+	}
+	authType, _ := input["authType"].(string)
+	credential, _ := input["credential"].(map[string]any)
+	return appFabricCredential(authType, credential)
+}
+
+func appFabricIngestionCreate(input map[string]any) error { return appFabricAppName(input) }
+
+func appFabricAuthorizationUpdate(document, supplied map[string]any) error {
+	credential, ok := supplied["credential"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	authType, _ := document["authType"].(string)
+	return appFabricCredential(authType, credential)
+}
+
+// appFabricAuthorizationDelete refuses while an ingestion of the same bundle
+// names the app and tenant of the authorization.
+func appFabricAuthorizationDelete(tx querier, auth row) error {
+	app, _ := auth.Document["app"].(string)
+	tenant, _ := auth.Document["tenant"].(map[string]any)
+	tenantID, _ := tenant["tenantIdentifier"].(string)
+	ingestions, err := list(tx, auth.Service, auth.Region, "ingestion", auth.Parent)
+	if err != nil {
+		return err
+	}
+	for _, ingestion := range ingestions {
+		if ingestion.Document["app"] == app && ingestion.Document["tenantId"] == tenantID {
+			return &fault{kind: "dependents", message: "An ingestion of this app and tenant still exists; delete it first."}
+		}
+	}
+	return nil
+}
