@@ -1,172 +1,105 @@
 {
   "version": 1,
-  "base_sha": "6db34f3537f98806de3c9629a287fa3248fd4f0a",
+  "base_sha": "9760380f2e1f3219246883794f4529988d7de252",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "fbdd3a98347ccf12ee8118b3bbb3cd82037b4d61a946db27af773ab7a759239f",
+      "sha256": "ed6cc7ed6954fb7cc22f146cb3eb770e7953afff7c24f805586b9c2ab02764fe",
       "disposition": "formal-infrastructure",
-      "reason": "Runs the new ARC console helper unit test in the existing AWS console coverage step; no gate is removed.",
+      "reason": "Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "d4f8671e11a603bf0cb5c3fb72d62715a518be41be8eabc14cc8298faf8ef8ae",
+      "sha256": "436995d463c2a0bd3a2b72bf46f585439fe6b5d10aaec698f80b70d60631f7b6",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-arc.md",
-      "sha256": "4e837ee46559e4a3494b0368b1a0f0ef96453aa8e56b606a682d22be4a52d279",
-      "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "fa33aad435344b90d58b4d727087c0c9de79375c48b29bf3b4b32b3cacc02b81",
+      "sha256": "93d03feb6defbb959d9dbf0c8b4aa561e2f27f429593d19475af07c30e8293a0",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-incident-manager.md",
+      "sha256": "514e72105460e7507b9bd008417e1045b4f114afe7411565f5e8472281051d1a",
+      "disposition": "documentation",
+      "reason": "Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0feaff9f6862f991ec820ebf2f90221232fd116c909bdf0fd2037cd4a8f7260c",
+      "sha256": "14ed7b080d1feee40e6d17a81910905fdcead8c5d700a6fe46f71d26e1b2a1d7",
       "disposition": "documentation",
-      "reason": "Documents the ARC routing control subset, its decisions and limits.",
+      "reason": "Documents the Incident Manager workflow, its limits and the decisions AWS documentation does not confirm.",
       "models": []
     },
     {
-      "path": "formal/ARCSafetyRules.cfg",
-      "sha256": "01d5b0eb961165638d84eae84146b79e3918e9a49424cd8bf3c42aba3fdc73b0",
+      "path": "formal/IncidentManagerRecords.cfg",
+      "sha256": "b0487f608051b102a6e19c902d220a6018b3bfaa5a88a60e8b74481e88d2329a",
       "disposition": "modeled",
-      "reason": "TLC configuration of ARCSafetyRules.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "formal/ARCSafetyRules.tla",
-      "sha256": "a21bddc1148f6f0a82268aa6812809112b54658c69d0147f9955f7611c6dd2a8",
+      "path": "formal/IncidentManagerRecords.tla",
+      "sha256": "113caa47b21969bda85ac3a66486003f5983c7461f674675693972ba861574b2",
       "disposition": "modeled",
-      "reason": "New finite model of the safety rule decision.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e7a7c157d4ab06288aa45de39b08fe41c90fb95c72638b2d5c67109f0dc182cc",
+      "sha256": "854700015d4a576cbc69d00105b752096f12a41444ce70ac16d0f99b87857ef8",
       "disposition": "formal-infrastructure",
-      "reason": "Registers ARCSafetyRules with properties, limits, scope and seven mutants.",
+      "reason": "Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/arc.go",
-      "sha256": "095eae1134f17d093a566447d41193f6df1a05f0fe031cc383d7b6ab66cf306f",
+      "path": "internal/aws/catalog/models/ssm-incidents.json",
+      "sha256": "7f9305017996f2d07a0a277aa4f0e2d0a67c6c2404c862255314c8112df07981",
       "disposition": "modeled",
-      "reason": "Adds the ARC control plane state tables, ARN parsing, quotas, tags and the control panel and routing control operations; the safety rule decision it feeds is modeled by ARCSafetyRules.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_cluster.go",
-      "sha256": "e34b4e621ec6fbefd09ff74a8f17c454758c5e6849ae374b32d76dad2399ecd5",
-      "disposition": "modeled",
-      "reason": "Adds the route53-recovery-cluster operations and the rule evaluation, wait period and override decision that ARCSafetyRules models.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_rules.go",
-      "sha256": "d0b2fc9c9024a512b168ee03c20521602ed4f9d4a856d8bfdaf65ff4432d646f",
-      "disposition": "modeled",
-      "reason": "Adds safety rule creation, validation, update and deletion for assertion and gating rules.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/arc_test.go",
-      "sha256": "e24642ad4c43e782177b0967d28ae709465c065187631fcb980b60725169c412",
-      "disposition": "modeled",
-      "reason": "Native tests of wire shapes, refusals without side effects, quotas, IAM, pagination, restart, storage faults and legacy rows.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "62b4181bca9bb6284a0620e16ad32f2cbc00aed573ad64c08ce777e31194b557",
-      "disposition": "modeled",
-      "reason": "Creates the ARC tables at startup and writes the data plane error members; no other service changes.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -183,557 +116,32 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "SARPolicyAuthorizationTarget",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "ResolvedParentTarget",
-            "NoUnpermittedEffects",
-            "PermittedBehavior",
-            "ReadPreservesStoredPolicy"
-          ],
-          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
-        },
-        {
-          "id": "RDSPrivatePostgresTopology",
-          "properties": [
-            "LocalStartupRequired",
-            "AuthorityBeforeNative",
-            "LegacyConfigurationPreserved",
-            "OwnedTopologyBeforeWrite",
-            "AtomicRefusal",
-            "ConfigurationOnly"
-          ],
-          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
-        },
-        {
-          "id": "RDSOwnedGenerationFence",
-          "properties": [
-            "LaunchNeedsCommittedAuthority",
-            "AttachNeedsCurrent",
-            "FencedGenerationCannotChange",
-            "UncertainCleanupRemainsFenced",
-            "NoPublishedEndpoint",
-            "InvalidModifyKeepsOwner"
-          ],
-          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
-        },
-        {
-          "id": "ServiceQuotaDiscovery",
-          "properties": [
-            "ReadPreservesFrame",
-            "ReadProjectionCorrect",
-            "PeerPreserved",
-            "RestartPreservesFrame"
-          ],
-          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
-        },
-        {
-          "id": "ServiceQuotaRequests",
-          "properties": [
-            "Admissions",
-            "CommitFrame",
-            "StoredFields",
-            "Capacity",
-            "Visibility",
-            "Lookup",
-            "PageScope",
-            "PrivateStage",
-            "ContenderFrame",
-            "RestartFrame"
-          ],
-          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
-        },
-        {
-          "id": "CodeCommitGitReferences",
-          "properties": [
-            "AtomicVisibility",
-            "PeerFrame",
-            "LegacyMetadataPreserved",
-            "CASExpectedParent",
-            "DefaultBranchCorrect",
-            "ForkIsolation",
-            "HistoryRetained",
-            "LifetimeIsolation",
-            "ReferenceIntegrity",
-            "ReadExact"
-          ],
-          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
-        },
-        {
-          "id": "CodeStarBranchNotificationDelivery",
-          "properties": [
-            "ListReadFrame",
-            "ListReadResult",
-            "RetryEligibility",
-            "GitAdmission",
-            "GitAtomicFailure",
-            "GitCommitExact",
-            "EventExact",
-            "WorkerDecision",
-            "AtMostOnce",
-            "PublicationAtomic",
-            "FailureHasNoPublication",
-            "TargetRetirement",
-            "PeerAndGitFrame",
-            "RestartExact",
-            "RuleChangeAtomic"
-          ],
-          "limits": "The model checks safety for one event and a finite set of single-condition observations per operation. One receipt per target represents one event identity. Matching and immutable identities abstract exact ARNs, repository UUIDs, subscription IDs, event JSON, Git objects and SQLite foreign keys. A captured publisher must use the same current rule-owner policy snapshot for both queues. Temporary denies defer a target; changed captured identities cannot publish it. A tick represents elapsed native retry time without a real clock or fairness guarantee. Local limits of 2,048 pending targets and 20 destinations are represented by capacity boundaries and two queues. Actual SDK, two team databases, concurrent SQLite writes, cancellation timing, cryptographic identities, rule request validation, full IAM and external delivery are outside this finite check. The read projection distinguishes service selection, store availability, ordinary actor, wildcard IAM List permission, region, matching filter and scoped cursor. A read preserves the actual modeled Git and publication frame even after denial, disabling or deletion. Native routing and request parsing, token HMAC/encoding and multi-page issuance, complete filter grammar and other rule API admission remain separate checks."
-        },
-        {
-          "id": "SESLocalDomainProof",
-          "properties": [
-            "ReadCurrentProof",
-            "Rights",
-            "RefusalFrame",
-            "ReadRestartFrame",
-            "PeerIdentityFrame",
-            "FreshGeneration",
-            "DeleteFrame",
-            "AbortVisible",
-            "PhysicalZoneCapture",
-            "DNSWriteFrame"
-          ],
-          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
-        },
-        {
-          "id": "SESLocalMailbox",
-          "properties": [
-            "Publication",
-            "ContentBinding",
-            "UnpublishedFrame",
-            "Admission",
-            "NoFalseAck",
-            "Capacity",
-            "Deletion",
-            "ReadProjection"
-          ],
-          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
-        },
-        {
-          "id": "KinesisVideoRetention",
-          "properties": [
-            "ReplyKind",
-            "FragmentNumber",
-            "FragmentTimecode",
-            "RefusedFrame",
-            "RetentionVersion",
-            "ReturnedMedia",
-            "RetainedRows",
-            "PeerRows"
-          ],
-          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
-        },
-        {
-          "id": "Cloud9Memberships",
-          "properties": [
-            "Admission",
-            "RefusalFrame",
-            "OwnerIdentity",
-            "DurableIdentity",
-            "Cleanup",
-            "LiveOperations"
-          ],
-          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
-        },
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        },
-        {
-          "id": "CURReportDelivery",
-          "properties": [
-            "AuthorizedDelivery",
-            "RefusalPreservesFrame",
-            "NoForeignAdoption",
-            "PublishedFilesAgree",
-            "Reproducible",
-            "DeleteRetainsFiles",
-            "PeerAndWorkloadPreserved",
-            "RestartKeepsDelivery",
-            "ReadLatestDefinition"
-          ],
-          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
-        },
-        {
-          "id": "CostExplorerMeasuredQueries",
-          "properties": [
-            "CaptureAtomic",
-            "PeerIsolation",
-            "ReadFrame",
-            "Admission",
-            "MissingDay",
-            "DailyValue",
-            "TagValue",
-            "ForecastValue"
-          ],
-          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
-        },
-        {
-          "id": "BudgetUsageThreshold",
-          "properties": [
-            "Admitted",
-            "ActualSpend",
-            "StrictBoundary",
-            "DeliveryOnce",
-            "SentUntilRollover",
-            "PendingOnly",
-            "NoIAMChange",
-            "MonthReset",
-            "OnlyObservedRead",
-            "AtomicRefusal",
-            "DeleteCleanup",
-            "NewGeneration",
-            "PeerIsolated",
-            "RestartPreserves"
-          ],
-          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "TimestreamRecordLifecycle",
-          "properties": [
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "CloudControlParameterRequest",
-          "properties": [
-            "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
-          ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
-        },
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "DeletionGuard",
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "RejectedUnchanged"
-          ],
-          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
-        },
-        {
-          "id": "StandaloneAccountProfile",
-          "properties": [
-            "CreationHistory",
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
             "FailedWriteFrame",
-            "NameOnly",
-            "CompleteReplacement",
-            "OneAlternate",
-            "LocalRead",
-            "PrivateRead",
-            "PeerFrame"
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "FirehoseS3Delivery",
-          "properties": [
-            "Admission",
-            "BufferedOrder",
-            "PeerIsolation",
-            "FirstVisible",
-            "FailureFrame",
-            "ExactInternalRetry",
-            "GenerationBound",
-            "ProducerReplay",
-            "Retirement",
-            "MixedRetention"
-          ],
-          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
-        },
-        {
-          "id": "KinesisStreamRecords",
-          "properties": [
-            "BatchAgreement",
-            "IteratorAgreement",
-            "RestartKeepsPosition",
-            "RetentionAgreement",
-            "ScopedRecordView"
-          ],
-          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
-        },
-        {
-          "id": "ApplicationScalingWorker",
-          "properties": [
-            "Authority",
-            "ExclusiveOwner",
-            "ClockDoesNotExecute",
-            "ReadKeepsWork",
-            "RestartKeepsWork",
-            "RefusalPreservesStore",
-            "ExpiredScheduleRecorded",
-            "ExactWorkerTarget",
-            "OnlyWorkerAtDue",
-            "SelectedWorkIsDue",
-            "PendingOnly",
-            "ScheduledPublication",
-            "MetricPublication",
-            "ActivityMatches",
-            "PeerAndDimension",
-            "DeregisterKeepsTable"
-          ],
-          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
-        },
-        {
-          "id": "ConductorPricingMembership",
-          "properties": [
-            "StagedInvisible",
-            "PeerOwned",
-            "Admission",
-            "ReverseCoherent",
-            "CountsCoherent",
-            "CreateReceipt",
-            "ReplayReply"
-          ],
-          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
-        },
-        {
-          "id": "WellArchitectedMilestones",
-          "properties": [
-            "DeniedAtomic",
-            "PeerFrame",
-            "NoForeignRead",
-            "PublishedBeforeAttach",
-            "LiveSelection",
-            "FirstSnapshot",
-            "DistinctMilestones",
-            "CleanReassociation",
-            "Cleanup",
-            "PositiveOperations"
-          ],
-          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
-        },
-        {
-          "id": "XRayTraceStore",
-          "properties": [
-            "RefusedFrame",
-            "FullFrame",
-            "StoredDocument",
-            "RegionFrame",
-            "SegmentCap",
-            "TraceCap",
-            "NoExpiredRead",
-            "PrivateRead",
-            "RegionRead",
-            "DefaultRule",
-            "RuleCap"
-          ],
-          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
-        },
-        {
-          "id": "GlacierArchiveJobs",
-          "properties": [
-            "RefusalFrame",
-            "OutputOnlyFromHeldJob",
-            "PopulatedVaultKept",
-            "RetrievalNeedsArchive",
-            "JobsKeepTheirCopy",
-            "IdempotentCreate",
-            "InventoryCurrent",
-            "DeletedVaultIsEmpty",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
-        },
-        {
-          "id": "PrivateCALifecycle",
-          "properties": [
-            "ActiveIssuer",
-            "RootSelfIssue",
-            "ProvenRequester",
-            "UniqueSerials",
-            "ActiveOwnsCertificate",
-            "RevokedStays",
-            "RevokedWereIssued",
-            "RevokeFrame",
-            "DeleteRemovesKey",
-            "DeleteOnlyInactive",
-            "LegacyNeverSigns",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
-        },
-        {
-          "id": "DSQLClusterPeering",
-          "properties": [
-            "ProtectedNeverDeleted",
-            "MutualActive",
-            "RefusedFrame",
-            "StaleFrame",
-            "VersionMonotonic",
-            "PolicyNeedsCluster"
-          ],
-          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
-        },
-        {
-          "id": "SecurityIRCases",
-          "properties": [
-            "FailedWriteFrame",
-            "QuotaBound",
-            "CreateNeedsActiveMembership",
-            "ClosedIsFinal",
-            "DocumentedTransitions",
-            "CloseIsClosed",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/route53-recovery-cluster.json",
-      "sha256": "9b05a0b81167dc2f58fe53d73e6f9933f513022ac6da8bbe3b0378074c60b931",
-      "disposition": "modeled",
-      "reason": "Embedded pinned botocore data plane model subset generated by tools/awsmodels/extract.py.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/route53-recovery-control-config.json",
-      "sha256": "4f774f49e60820f2eb820a436ce4a70390db15bfdacf4664148527ad4a7c065c",
-      "disposition": "modeled",
-      "reason": "Embedded pinned botocore control plane model subset regenerated with the new operations.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "716b86fb19769906f18ea1663f0f74833fde5ed9bf463ba74da574b39f7ee188",
+      "sha256": "f4fe08f9b2664826a01e1bd47c6ae26c960119ebdc5209488a4c4991a053c779",
       "disposition": "modeled",
-      "reason": "Selects the control plane operations and the four data plane operations for extraction.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -752,6 +160,7 @@
         {
           "id": "SESLocalDomainProof",
           "properties": [
+            "TypeOK",
             "ReadCurrentProof",
             "Rights",
             "RefusalFrame",
@@ -768,6 +177,7 @@
         {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -805,13 +215,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -828,6 +240,7 @@
         {
           "id": "TimestreamRecordLifecycle",
           "properties": [
+            "TypeOK",
             "VersionAgreement",
             "CommittedCount",
             "PeerFrame",
@@ -839,6 +252,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -853,6 +267,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -870,6 +285,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -884,6 +300,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -893,6 +310,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -904,6 +322,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -926,6 +345,7 @@
         {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -939,6 +359,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -955,6 +376,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -972,6 +394,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -987,6 +410,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -1005,6 +429,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1017,6 +442,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -1030,6 +456,7 @@
         {
           "id": "ARCSafetyRules",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "AtomicApply",
             "AssertionGuard",
@@ -1037,18 +464,34 @@
             "WaitGuard"
           ],
           "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "213d69da33de299d58647e6d82796e71109d6e2d0563992b17ea78a1ca929e29",
+      "path": "internal/aws/catalog/services_ops.go",
+      "sha256": "f217de2511279f61c3d849c131b595dccd9caf424dbccec365210c073c7bee02",
       "disposition": "modeled",
-      "reason": "Gives ARC the cancelable transaction and creates and removes the default control panel with its cluster in the cluster transaction.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
           "properties": [
+            "TypeOK",
             "AuthorizationFirst",
             "ReplayNoDuplicate",
             "FailureFrame",
@@ -1065,138 +508,9 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "ECSTaskRevisionLifecycle",
-          "properties": [
-            "CommitRequiresAdmission",
-            "HistoryImmutable",
-            "RevisionIdentity",
-            "CleanupExact"
-          ],
-          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
-        },
-        {
-          "id": "SARPolicyAuthorizationTarget",
-          "properties": [
-            "ResolvedParentTarget",
-            "NoUnpermittedEffects",
-            "PermittedBehavior",
-            "ReadPreservesStoredPolicy"
-          ],
-          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
-        },
-        {
-          "id": "RDSPrivatePostgresTopology",
-          "properties": [
-            "LocalStartupRequired",
-            "AuthorityBeforeNative",
-            "LegacyConfigurationPreserved",
-            "OwnedTopologyBeforeWrite",
-            "AtomicRefusal",
-            "ConfigurationOnly"
-          ],
-          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
-        },
-        {
-          "id": "RDSOwnedGenerationFence",
-          "properties": [
-            "LaunchNeedsCommittedAuthority",
-            "AttachNeedsCurrent",
-            "FencedGenerationCannotChange",
-            "UncertainCleanupRemainsFenced",
-            "NoPublishedEndpoint",
-            "InvalidModifyKeepsOwner"
-          ],
-          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
-        },
-        {
-          "id": "ServiceQuotaDiscovery",
-          "properties": [
-            "ReadPreservesFrame",
-            "ReadProjectionCorrect",
-            "PeerPreserved",
-            "RestartPreservesFrame"
-          ],
-          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
-        },
-        {
-          "id": "ServiceQuotaRequests",
-          "properties": [
-            "Admissions",
-            "CommitFrame",
-            "StoredFields",
-            "Capacity",
-            "Visibility",
-            "Lookup",
-            "PageScope",
-            "PrivateStage",
-            "ContenderFrame",
-            "RestartFrame"
-          ],
-          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
-        },
-        {
-          "id": "CodeCommitGitReferences",
-          "properties": [
-            "AtomicVisibility",
-            "PeerFrame",
-            "LegacyMetadataPreserved",
-            "CASExpectedParent",
-            "DefaultBranchCorrect",
-            "ForkIsolation",
-            "HistoryRetained",
-            "LifetimeIsolation",
-            "ReferenceIntegrity",
-            "ReadExact"
-          ],
-          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
-        },
-        {
-          "id": "SESLocalDomainProof",
-          "properties": [
-            "ReadCurrentProof",
-            "Rights",
-            "RefusalFrame",
-            "ReadRestartFrame",
-            "PeerIdentityFrame",
-            "FreshGeneration",
-            "DeleteFrame",
-            "AbortVisible",
-            "PhysicalZoneCapture",
-            "DNSWriteFrame"
-          ],
-          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
-        },
-        {
-          "id": "SESLocalMailbox",
-          "properties": [
-            "Publication",
-            "ContentBinding",
-            "UnpublishedFrame",
-            "Admission",
-            "NoFalseAck",
-            "Capacity",
-            "Deletion",
-            "ReadProjection"
-          ],
-          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
-        },
-        {
-          "id": "KinesisVideoRetention",
-          "properties": [
-            "ReplyKind",
-            "FragmentNumber",
-            "FragmentTimecode",
-            "RefusedFrame",
-            "RetentionVersion",
-            "ReturnedMedia",
-            "RetainedRows",
-            "PeerRows"
-          ],
-          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
-        },
-        {
           "id": "Cloud9Memberships",
           "properties": [
+            "TypeOK",
             "Admission",
             "RefusalFrame",
             "OwnerIdentity",
@@ -1207,20 +521,9 @@
           "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
         },
         {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        },
-        {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -1249,66 +552,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "RefusalFrame",
-            "PeerFrame",
-            "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
-          ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
-        },
-        {
-          "id": "TimestreamRecordLifecycle",
-          "properties": [
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudMapHTTPRegistry",
-          "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
-          ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "PCSQueueAssociations",
-          "properties": [
-            "DeletionGuard",
-            "NoDanglingReferences",
-            "SameScope",
-            "DeniedUnchanged",
-            "CanceledUnchanged",
-            "RejectedUnchanged"
-          ],
-          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
-        },
-        {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -1321,35 +573,9 @@
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
-          "id": "FirehoseS3Delivery",
-          "properties": [
-            "Admission",
-            "BufferedOrder",
-            "PeerIsolation",
-            "FirstVisible",
-            "FailureFrame",
-            "ExactInternalRetry",
-            "GenerationBound",
-            "ProducerReplay",
-            "Retirement",
-            "MixedRetention"
-          ],
-          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
-        },
-        {
-          "id": "KinesisStreamRecords",
-          "properties": [
-            "BatchAgreement",
-            "IteratorAgreement",
-            "RestartKeepsPosition",
-            "RetentionAgreement",
-            "ScopedRecordView"
-          ],
-          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
-        },
-        {
           "id": "ConductorPricingMembership",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "Admission",
@@ -1363,6 +589,7 @@
         {
           "id": "ConductorGroupBilling",
           "properties": [
+            "TypeOK",
             "StagedInvisible",
             "PeerOwned",
             "GroupAdmission",
@@ -1381,6 +608,7 @@
         {
           "id": "WellArchitectedMilestones",
           "properties": [
+            "TypeOK",
             "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
@@ -1397,6 +625,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -1412,258 +641,131 @@
           "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
         },
         {
-          "id": "GlacierArchiveJobs",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "RefusalFrame",
-            "OutputOnlyFromHeldJob",
-            "PopulatedVaultKept",
-            "RetrievalNeedsArchive",
-            "JobsKeepTheirCopy",
-            "IdempotentCreate",
-            "InventoryCurrent",
-            "DeletedVaultIsEmpty",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
-        },
-        {
-          "id": "PrivateCALifecycle",
-          "properties": [
-            "ActiveIssuer",
-            "RootSelfIssue",
-            "ProvenRequester",
-            "UniqueSerials",
-            "ActiveOwnsCertificate",
-            "RevokedStays",
-            "RevokedWereIssued",
-            "RevokeFrame",
-            "DeleteRemovesKey",
-            "DeleteOnlyInactive",
-            "LegacyNeverSigns",
-            "RefusalFrame"
-          ],
-          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
-        },
-        {
-          "id": "DSQLClusterPeering",
-          "properties": [
-            "ProtectedNeverDeleted",
-            "MutualActive",
-            "RefusedFrame",
-            "StaleFrame",
-            "VersionMonotonic",
-            "PolicyNeedsCluster"
-          ],
-          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
-        },
-        {
-          "id": "SecurityIRCases",
-          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
             "FailedWriteFrame",
-            "QuotaBound",
-            "CreateNeedsActiveMembership",
-            "ClosedIsFinal",
-            "DocumentedTransitions",
-            "CloseIsClosed",
-            "PeerFrame"
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services.go",
-      "sha256": "655b9f3f5ed52cc4726b8152a0a53470d6ebcd6eacb314504165b1c7f8fda946",
+      "path": "internal/aws/catalog/services_ops_test.go",
+      "sha256": "e4b2a87d786deb0b00f332420a974d49cd69da1bf1b379d902773ec0f24114b2",
       "disposition": "modeled",
-      "reason": "Registers the route53-recovery-cluster service.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "WellArchitectedMilestones",
           "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "MigrationHubTracking",
-          "properties": [
-            "RefusalFrame",
+            "TypeOK",
+            "DeniedAtomic",
             "PeerFrame",
             "NoForeignRead",
-            "ActualInventory",
-            "LinksRequireInventory",
-            "History",
-            "ReportedApplication",
-            "ImportCleanup",
-            "PositiveOperations",
-            "Cleanup"
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
           ],
-          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         },
         {
-          "id": "TimestreamRecordLifecycle",
+          "id": "XRayTraceStore",
           "properties": [
-            "VersionAgreement",
-            "CommittedCount",
-            "PeerFrame",
-            "ScopedSnapshot",
-            "RetiredSnapshot"
-          ],
-          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
-        },
-        {
-          "id": "CloudControlParameterRequest",
-          "properties": [
-            "Admission",
-            "DurableToken",
-            "PendingInvisible",
-            "RecoveryFrame",
-            "PeerIsolation",
-            "NativeEffect",
-            "TerminalResult",
-            "IdempotentReply",
-            "ReadBoundary",
-            "ProgressBoundary",
-            "WriteOnlyDescription"
-          ],
-          "limits": "Finite request, row, version, permission and projection abstraction. Excludes SQL engine, scheduling fairness, IAM policy text, HTTP, wall-clock expiry, page tokens, browser timing and arbitrary interference."
-        },
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "RefusalAtomic",
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt",
-            "NativeGeneration",
-            "OneCorrectParent",
-            "MembershipHistory",
-            "NoOrphanAttachments"
-          ],
-          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "OrganizationsSCP",
-          "properties": [
-            "MemberDecision",
-            "ManagementDecision",
-            "UnknownPrincipalDenied"
-          ],
-          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
-        },
-        {
-          "id": "ApplicationScalingWorker",
-          "properties": [
-            "Authority",
-            "ExclusiveOwner",
-            "ClockDoesNotExecute",
-            "ReadKeepsWork",
-            "RestartKeepsWork",
-            "RefusalPreservesStore",
-            "ExpiredScheduleRecorded",
-            "ExactWorkerTarget",
-            "OnlyWorkerAtDue",
-            "SelectedWorkIsDue",
-            "PendingOnly",
-            "ScheduledPublication",
-            "MetricPublication",
-            "ActivityMatches",
-            "PeerAndDimension",
-            "DeregisterKeepsTable"
-          ],
-          "limits": "Checks finite transition safety for authorization, dimension ownership, scheduling, metric checkpoints, capacity and activity publication. Metric inputs summarize the immediately preceding native CloudWatch series; case classes stand in for its closed buckets, percentage arithmetic, cooldown durations and IAM decisions. No Go/SQLite or real-time refinement, progress, clock precision, dashboard, transport, IAM parser, or numeric-rate proof. Production SDK, native clock/worker, cancellation, restart and two-team checks provide separate evidence."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
+            "TypeOK",
             "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_network.go",
-      "sha256": "30e2649cdd96faceb33e25766bc5d791666b9353473a4f2d795792088ffe1440",
+      "path": "internal/aws/catalog/ssm_incidents.go",
+      "sha256": "adde0e85741244b41b3ebf34deffca8843a9d5d926683893caa4071c81461315",
       "disposition": "modeled",
-      "reason": "Binds the new control plane operations, lowers the cluster limit to the documented 2, and adds the data plane specification and bounds.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ssm_incidents_test.go",
+      "sha256": "bdbea872e6e52820b7c618694eef1999492605d3cae6cc30905bfe54cf5c0682",
+      "disposition": "modeled",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "models": [
         {
-          "id": "CloudMapHTTPRegistry",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "InvisibleStage",
-            "PeerIdentity",
-            "RegisteredState",
-            "AtomicReceipt",
-            "DiscoveryRevision",
-            "ScopedDiscovery",
-            "ParentDeletion",
-            "DelayedHealth"
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
-        },
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "cd002235d2f60c7ba300ab30a965b9126a368e7607298d89c4b398789c01c96d",
+      "sha256": "a335e95058c9abdd7400651bfa16cf8176b75fa2b9ef075a278b7d52019bdb08",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1693,13 +795,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubTracking",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "PeerFrame",
             "NoForeignRead",
@@ -1716,6 +820,7 @@
         {
           "id": "OrganizationsMembership",
           "properties": [
+            "TypeOK",
             "RefusalAtomic",
             "OtherTeamPreserved",
             "ActualDirectory",
@@ -1730,6 +835,7 @@
         {
           "id": "OrganizationsSCP",
           "properties": [
+            "TypeOK",
             "MemberDecision",
             "ManagementDecision",
             "UnknownPrincipalDenied"
@@ -1739,6 +845,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -1756,6 +863,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -1771,6 +879,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -1789,6 +898,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -1797,32 +907,57 @@
             "PolicyNeedsCluster"
           ],
           "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "internal/server/apidocs/catalog/route53-recovery-cluster.json",
-      "sha256": "141540289b655405830b42f006ccf1f7f3feb9094f6588c09f4ce1acc8244f49",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/route53-recovery-control-config.json",
-      "sha256": "0cc20dd7c7725dcbb5224568b27a9f7270cecba7f789ef990f394e375b0abb3d",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
+      "path": "internal/server/apidocs/catalog/ssm-incidents.json",
+      "sha256": "184fb949544e455e29396d8841b37a93d5f1639bc09d35f4fad751bacf84f1e4",
+      "disposition": "modeled",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3c5327874f2d5f37a4ac1cc26abc5e2e56b768d1a6b09215b7f9d171519b7f1f",
+      "sha256": "dd7bb4979574397bdc2cd9310b413acdb9e92a202ef1137863c231123176ac8b",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedDisplay",
             "FreshEmissionHistory",
             "ReturnedARNMatches",
@@ -1833,6 +968,7 @@
         {
           "id": "SakuraDisksViewEpoch",
           "properties": [
+            "TypeOK",
             "AcceptedReadScope",
             "SuccessfulReadOnly",
             "RenderedScopeBound",
@@ -1852,6 +988,7 @@
         {
           "id": "DynamoDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoStalePublication",
             "ReadGenerationVerified",
             "DisplayedKeyBound",
@@ -1867,6 +1004,7 @@
         {
           "id": "SecretMetadataViewEpoch",
           "properties": [
+            "TypeOK",
             "MetadataRequestsOnly",
             "CursorRequestBound",
             "NoStaleCallbackAcceptance",
@@ -1885,6 +1023,7 @@
         {
           "id": "KMSAliasesViewEpoch",
           "properties": [
+            "TypeOK",
             "CurrentListOutcome",
             "NoCachedRowsOnFailure",
             "CurrentTargetMetadata",
@@ -1901,6 +1040,7 @@
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -1912,6 +1052,7 @@
         {
           "id": "LoginInputIntent",
           "properties": [
+            "TypeOK",
             "NoEmptyPOST",
             "NoPOSTWhileBlocked",
             "StaleFileCompletionFrame",
@@ -1925,6 +1066,7 @@
         {
           "id": "S3MultipartConsolePaging",
           "properties": [
+            "TypeOK",
             "OnlyCanonicalRows",
             "OnlyProgressingCursor",
             "OnlyCompleteListing",
@@ -1935,6 +1077,7 @@
         {
           "id": "S3MultipartPartReceipt",
           "properties": [
+            "TypeOK",
             "ConfirmedReadback",
             "CurrentViewNotice",
             "NoMutationReplay"
@@ -1944,6 +1087,7 @@
         {
           "id": "LambdaLogTailDisclosure",
           "properties": [
+            "TypeOK",
             "ResponseOptIn",
             "ResponseSync",
             "ResponseAuthorized",
@@ -1956,6 +1100,7 @@
         {
           "id": "TerminalClientEpoch",
           "properties": [
+            "TypeOK",
             "ReceiptEvidence",
             "SocketEvidence",
             "SingleOpen",
@@ -1969,6 +1114,7 @@
         {
           "id": "EC2SecurityGroupConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRequest",
             "ReadOnlyOperation",
             "OnlyCurrentScope",
@@ -1980,6 +1126,7 @@
         {
           "id": "CloudDNSConsoleScope",
           "properties": [
+            "TypeOK",
             "CapabilityAuthorized",
             "OnlyCurrentDiscovery",
             "OnlyCurrentReadVisible",
@@ -1990,6 +1137,7 @@
         {
           "id": "SakuraServerReadEpoch",
           "properties": [
+            "TypeOK",
             "NoUnadvertisedMount",
             "OnlyCurrentResult",
             "NoDifferentServer"
@@ -1999,6 +1147,7 @@
         {
           "id": "AzureBlobRowDownload",
           "properties": [
+            "TypeOK",
             "RowIsRequestTarget",
             "CurrentDownloadOnly",
             "SuccessfulBytesOnly"
@@ -2008,6 +1157,7 @@
         {
           "id": "AzureQueueOwnerAccess",
           "properties": [
+            "TypeOK",
             "FixedParticipant",
             "OnlyCurrentDiscovery",
             "NewestObservationRetained",
@@ -2022,6 +1172,7 @@
         {
           "id": "SNSConsoleResponseAdmission",
           "properties": [
+            "TypeOK",
             "MountRequiresCapabilityAndNoHandoff",
             "KeyedOwnerMatchesScope",
             "OnlyOneCurrentFlight",
@@ -2035,6 +1186,7 @@
         {
           "id": "SimpleDBConsoleEpoch",
           "properties": [
+            "TypeOK",
             "VisibleRequiresCapability",
             "OnlyCurrentScopeVisible",
             "SingleCurrentChain",
@@ -2046,6 +1198,7 @@
         {
           "id": "EC2RouteTableConsoleEpoch",
           "properties": [
+            "TypeOK",
             "EligibleRead",
             "FixedRead",
             "CurrentIdentity",
@@ -2065,6 +1218,7 @@
         {
           "id": "SimpleDBSelectConsoleEpoch",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "BoundedReadRequest",
             "SingleCurrentRead",
@@ -2095,6 +1249,7 @@
         {
           "id": "EC2TemplatePreviewEpoch",
           "properties": [
+            "TypeOK",
             "OrdinaryPreview",
             "BoundedDraft",
             "FixedDeclarationRead",
@@ -2110,6 +1265,7 @@
         {
           "id": "EC2DetachedNetworkConsole",
           "properties": [
+            "TypeOK",
             "AdmittedNativeOnly",
             "OnlyCurrentScope",
             "VerifiedWriteOnly",
@@ -2122,6 +1278,7 @@
         {
           "id": "EC2InternetGatewayLifecycle",
           "properties": [
+            "TypeOK",
             "Authorized",
             "TaggedCreation",
             "NativeOwnership",
@@ -2136,6 +1293,7 @@
         {
           "id": "EC2InternetGatewayInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounded",
             "PageFenced",
@@ -2147,6 +1305,7 @@
         {
           "id": "EC2InternetGatewayAttachment",
           "properties": [
+            "TypeOK",
             "OneGatewayPerVPC",
             "ExactMutation",
             "Authority",
@@ -2159,6 +1318,7 @@
         {
           "id": "EC2NativeDefaultRouteLifecycle",
           "properties": [
+            "TypeOK",
             "OwnedGraph",
             "GrantAndScope",
             "AtomicEffect",
@@ -2170,6 +1330,7 @@
         {
           "id": "EC2NativeIPv4RouteSet",
           "properties": [
+            "TypeOK",
             "OwnedCanonical",
             "PerTableLimit",
             "AtomicClass",
@@ -2182,6 +1343,7 @@
         {
           "id": "EC2RouteTableInventoryPages",
           "properties": [
+            "TypeOK",
             "PageAuthorized",
             "PageBounds",
             "ScopedContinuation",
@@ -2194,6 +1356,7 @@
         {
           "id": "EC2NativeRouteAssociationReplacement",
           "properties": [
+            "TypeOK",
             "ExactOutcome",
             "NoEffectOnRefusal",
             "OneExplicit",
@@ -2207,6 +1370,7 @@
         {
           "id": "EC2NativeSubnetPublicIPv4",
           "properties": [
+            "TypeOK",
             "ExactAdmission",
             "RefusalNoEffect",
             "ExactPreference",
@@ -2219,6 +1383,7 @@
         {
           "id": "EC2DetachedSecurityGroupRules",
           "properties": [
+            "TypeOK",
             "OwnershipFrame",
             "DirectionBounds",
             "ExactTransition"
@@ -2228,6 +1393,7 @@
         {
           "id": "EC2NativeVPCMainRoute",
           "properties": [
+            "TypeOK",
             "AtomicPairedSlot",
             "OwnedLocalOnly",
             "NoImplicitWire",
@@ -2243,6 +1409,7 @@
         {
           "id": "EC2InstanceStackConsole",
           "properties": [
+            "TypeOK",
             "QualifiedMutation",
             "SingleMutation",
             "ReceiptBelongsToView",
@@ -2254,6 +1421,7 @@
         {
           "id": "EC2VPCCreateForm",
           "properties": [
+            "TypeOK",
             "PairedNeedsOperator",
             "InvalidDraftNeverWrites",
             "NativeAndStackRemainDistinct",
@@ -2265,6 +1433,7 @@
         {
           "id": "EC2RegionalSubnetConsole",
           "properties": [
+            "TypeOK",
             "OnlyNativeParentWrites",
             "ConfirmedInventoryBeforeWrite",
             "ReadbackBeforeDetail",
@@ -2276,6 +1445,7 @@
         {
           "id": "EC2VpcConsoleNavigation",
           "properties": [
+            "TypeOK",
             "AdvertisedOnly",
             "CurrentRegionAndView",
             "VerifiedDisplay",
@@ -2287,6 +1457,7 @@
         {
           "id": "EC2VpcResourceMap",
           "properties": [
+            "TypeOK",
             "AssociationQualityExact",
             "ExplicitNeedsEvidence",
             "MainNeedsWitness",
@@ -2299,6 +1470,7 @@
         {
           "id": "EC2DetachedNetworkACLRules",
           "properties": [
+            "TypeOK",
             "ScopeFrame",
             "OnlyEditablePersisted",
             "AtomicGeneration",
@@ -2311,6 +1483,7 @@
         {
           "id": "EC2NativeVPCTags",
           "properties": [
+            "TypeOK",
             "ExactNativeAdmission",
             "ExactTagEffect",
             "AtomicTagCommit",
@@ -2324,6 +1497,7 @@
         {
           "id": "EC2NativeSubnetTags",
           "properties": [
+            "TypeOK",
             "SubnetAndParentFences",
             "SingleDocumentCommit",
             "UnchangedNetworkFrame",
@@ -2337,6 +1511,7 @@
         {
           "id": "ScalingPlanConsole",
           "properties": [
+            "TypeOK",
             "OnlyCurrentReplyPublishes",
             "SuccessRequiresAck",
             "RetryRequiresNamedRefresh"
@@ -2346,6 +1521,7 @@
         {
           "id": "CloudFrontConsoleEpoch",
           "properties": [
+            "TypeOK",
             "CurrentContent",
             "CurrentReceipt",
             "ProtectedDownload",
@@ -2379,6 +1555,7 @@
         {
           "id": "ALBConsoleWorkflow",
           "properties": [
+            "TypeOK",
             "ReadAdmission",
             "TruthfulHealth",
             "DeniedProjection",
@@ -2399,6 +1576,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -2415,6 +1593,7 @@
         {
           "id": "NotificationRuleConsole",
           "properties": [
+            "TypeOK",
             "ReadFrame",
             "CanceledRead",
             "ScopeReset",
@@ -2441,6 +1620,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -2464,6 +1644,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -2492,13 +1673,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -2511,6 +1694,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -2525,6 +1709,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -2542,6 +1727,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -2558,6 +1744,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -2572,6 +1759,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -2583,6 +1771,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -2605,6 +1794,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -2615,6 +1805,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -2624,6 +1815,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -2637,6 +1829,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -2650,6 +1843,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -2667,6 +1861,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -2682,6 +1877,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -2700,6 +1896,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -2712,6 +1909,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -2721,89 +1919,71 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8020b2585febee0402eeb3b9bdd06de4a309fc838d2b314977a023fd22c48cc3",
+      "sha256": "6f3e8ddecf9f23158507f5fc4f04edaa606f8690998eb6bd157359bf7f7953f4",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the protected inventory entries of ARCSafetyRules; no existing gate is weakened.",
+      "reason": "Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "8ccd080143e5b710a19f737a75ce0e5046d017c03b7305aa134be07d082badbc",
+      "sha256": "1234608696d7a1c033121c02b50faeb3a0cd085f3e8961093ad78f9938828cf4",
       "disposition": "formal-infrastructure",
-      "reason": "Adds ARCSafetyRules to the expected registry.",
+      "reason": "Registers the IncidentManagerRecords model in the gate and runs the new console unit test; no existing check is removed or weakened.",
       "models": []
     },
     {
-      "path": "test/e2e/arc_failover.py",
-      "sha256": "c7c2040f7d0265064839abcc43e6970ecba636521eca17dbb419efd76361436f",
+      "path": "test/e2e/catalog_fixtures/ssm-incidents.json",
+      "sha256": "3fa6852aa010dfa717b79a0e3dde0f4c4eca9583cf523fc02c00caea0e9877e2",
       "disposition": "modeled",
-      "reason": "boto3 workflow against the built binary: blocked updates, override, wait period and a restart.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
-          "id": "ARCSafetyRules",
+          "id": "IncidentManagerRecords",
           "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
           ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/route53-recovery-cluster.json",
-      "sha256": "2c02fba5e86fd0c68284853cacae398d787ede45c66744c7633525324d5d6e52",
-      "disposition": "modeled",
-      "reason": "Fixture lifecycle of the data plane operations with restart and team isolation.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/route53-recovery-control-config.json",
-      "sha256": "2cdb9890c3427c31e2a335c0c819c308bdf2d869debebc35649f0759c77b5ad1",
-      "disposition": "modeled",
-      "reason": "Fixture lifecycle of the new control plane operations; the former HTTP 501 expectation for control panels is replaced.",
-      "models": [
-        {
-          "id": "ARCSafetyRules",
-          "properties": [
-            "RefusedFrame",
-            "AtomicApply",
-            "AssertionGuard",
-            "GateGuard",
-            "WaitGuard"
-          ],
-          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "75cd2079be7f22307639d1c523ff81cb96e34a51b433a394ee52c370672474a2",
+      "sha256": "77500d31cb204692586baae8473604d7dc370f8f8aa3f88523e7ef22ca01692f",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -2815,6 +1995,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -2838,6 +2019,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -2850,6 +2032,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -2864,6 +2047,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -2880,6 +2064,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -2894,6 +2079,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -2905,6 +2091,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -2915,6 +2102,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -2924,6 +2112,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -2937,6 +2126,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -2950,6 +2140,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -2967,6 +2158,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -2982,6 +2174,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3000,6 +2193,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3012,6 +2206,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -3021,18 +2216,34 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "adc116d8f20c16f4b02a5b06ece12dab8d5e7de9b5a3c554d0c1e5b939b17cdb",
+      "sha256": "81d5b38791f6c353afc004262b3a4f66c939f5985b15ed4fce96ae8730c124b9",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -3044,6 +2255,7 @@
         {
           "id": "GCPInterconnectLocationDirectory",
           "properties": [
+            "TypeOK",
             "ReadAgreement",
             "PublishedOnly",
             "ScopedLinks",
@@ -3067,6 +2279,7 @@
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3079,6 +2292,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3093,6 +2307,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3109,6 +2324,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3123,6 +2339,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3134,6 +2351,7 @@
         {
           "id": "RegionalLicenseView",
           "properties": [
+            "TypeOK",
             "SwitchClears",
             "RejectedFrame",
             "ConfirmedRead",
@@ -3144,6 +2362,7 @@
         {
           "id": "GCPErrorReportingView",
           "properties": [
+            "TypeOK",
             "OwnerView",
             "NoForeignEdit",
             "AcknowledgedOnly"
@@ -3153,6 +2372,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3166,6 +2386,7 @@
         {
           "id": "EC2NativeVPCDeleteReview",
           "properties": [
+            "TypeOK",
             "OtherFrame",
             "ReviewedOnly",
             "CleanStart",
@@ -3179,6 +2400,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3196,6 +2418,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -3211,6 +2434,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3229,6 +2453,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3241,6 +2466,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -3250,39 +2476,34 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "tools/console/src/arc-routing.jsx",
-      "sha256": "5f5fa858c23cd7c99af0e8709c21e3289a42b087c799ab8be328eae58a7c8d88",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/arc-routing.mjs",
-      "sha256": "4bb59a1ba3b0c622effdbd9a4f0cec374009d6398642740811a7217afd877cfa",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "5c5bbe6f3b9bea2cc7380d8d907caed042ad96a57de68694a3672b6d5a1a5f89",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
-    },
-    {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "af324263260bf1d440ebcc0e009190b80e4275996975128e7bb31942af7883c5",
+      "sha256": "15f8df1db5c732d5b7ee10ba8d383febb0362bd7cd21fd09845691bc1b67ee64",
       "disposition": "modeled",
-      "reason": "Generated or shared artifact that carries the ARC change: console panel registration, bundle or catalog code in the declared scope of the bound models; their limits apply.",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
           "properties": [
+            "TypeOK",
             "NoUnmountedAcceptance",
             "OnlyCurrentReplies",
             "SingleWriter",
@@ -3314,6 +2535,7 @@
         {
           "id": "CodeCommitConsoleIntent",
           "properties": [
+            "TypeOK",
             "ChoiceAndParent",
             "PhysicalAdmission",
             "NoReplay",
@@ -3330,6 +2552,7 @@
         {
           "id": "KinesisVideoConsole",
           "properties": [
+            "TypeOK",
             "OneCommand",
             "PhysicalSend",
             "RetiredReply",
@@ -3359,6 +2582,7 @@
         {
           "id": "CURReportDelivery",
           "properties": [
+            "TypeOK",
             "AuthorizedDelivery",
             "RefusalPreservesFrame",
             "NoForeignAdoption",
@@ -3387,13 +2611,15 @@
             "DeleteCleanup",
             "NewGeneration",
             "PeerIsolated",
-            "RestartPreserves"
+            "RestartPreserves",
+            "TypeOK"
           ],
           "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
         },
         {
           "id": "MigrationHubInventoryView",
           "properties": [
+            "TypeOK",
             "CurrentScope",
             "MatchingResponse",
             "SuccessfulRead",
@@ -3406,6 +2632,7 @@
         {
           "id": "CloudMapHTTPRegistry",
           "properties": [
+            "TypeOK",
             "InvisibleStage",
             "PeerIdentity",
             "RegisteredState",
@@ -3420,6 +2647,7 @@
         {
           "id": "CloudControlParameterRequest",
           "properties": [
+            "TypeOK",
             "Admission",
             "DurableToken",
             "PendingInvisible",
@@ -3437,6 +2665,7 @@
         {
           "id": "ECRTagMutabilitySetting",
           "properties": [
+            "TypeOK",
             "DarkHostRemainsDark",
             "OnlyPlainSelection",
             "RequestAllowed",
@@ -3453,6 +2682,7 @@
         {
           "id": "StandaloneAccountProfile",
           "properties": [
+            "TypeOK",
             "CreationHistory",
             "FailedWriteFrame",
             "NameOnly",
@@ -3467,6 +2697,7 @@
         {
           "id": "KinesisStreamRecords",
           "properties": [
+            "TypeOK",
             "BatchAgreement",
             "IteratorAgreement",
             "RestartKeepsPosition",
@@ -3478,6 +2709,7 @@
         {
           "id": "ApplicationScalingWorker",
           "properties": [
+            "TypeOK",
             "Authority",
             "ExclusiveOwner",
             "ClockDoesNotExecute",
@@ -3500,6 +2732,7 @@
         {
           "id": "WellArchitectedReviewView",
           "properties": [
+            "TypeOK",
             "MatchingView",
             "ImmutableSelection",
             "CurrentReply",
@@ -3513,6 +2746,7 @@
         {
           "id": "XRayTraceStore",
           "properties": [
+            "TypeOK",
             "RefusedFrame",
             "FullFrame",
             "StoredDocument",
@@ -3530,6 +2764,7 @@
         {
           "id": "GlacierArchiveJobs",
           "properties": [
+            "TypeOK",
             "RefusalFrame",
             "OutputOnlyFromHeldJob",
             "PopulatedVaultKept",
@@ -3545,6 +2780,7 @@
         {
           "id": "PrivateCALifecycle",
           "properties": [
+            "TypeOK",
             "ActiveIssuer",
             "RootSelfIssue",
             "ProvenRequester",
@@ -3563,6 +2799,7 @@
         {
           "id": "DSQLClusterPeering",
           "properties": [
+            "TypeOK",
             "ProtectedNeverDeleted",
             "MutualActive",
             "RefusedFrame",
@@ -3575,6 +2812,7 @@
         {
           "id": "SecurityIRCases",
           "properties": [
+            "TypeOK",
             "FailedWriteFrame",
             "QuotaBound",
             "CreateNeedsActiveMembership",
@@ -3584,15 +2822,92 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
         }
       ]
     },
     {
-      "path": "tools/console/test/arc-routing.test.mjs",
-      "sha256": "afef8718fd2378ba72beefda39584805d10e9b16e184b9bbad58fcb2d7923d45",
-      "disposition": "presentation",
-      "reason": "ARC console panel, helper or regenerated API reference/bundle for the new operations.",
-      "models": []
+      "path": "tools/console/src/incident-manager.jsx",
+      "sha256": "2fbbd74379a37e7ffd174cb8c09ad3915c4300fed73169329fbcab2a4867146e",
+      "disposition": "modeled",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/incident-manager.mjs",
+      "sha256": "1b70ae659ae8b4f5b103560333bf0892a3894ac082d4185b8af372b97f05c9d7",
+      "disposition": "modeled",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/incident-manager.test.mjs",
+      "sha256": "58e13e883420481d2a8a9f74a19363b5012e48f53f197fe003b413e69c00751b",
+      "disposition": "modeled",
+      "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
+      "models": [
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        }
+      ]
     }
   ]
 }
