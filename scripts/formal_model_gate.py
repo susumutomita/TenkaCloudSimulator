@@ -8472,4 +8472,5 @@ REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'test/e2e/pcs_queue_associations.py',
 }
