@@ -11,21 +11,21 @@
     },
     {
       "path": "README.md",
-      "sha256": "8deef6db23213ce4b80ebea119c710145c050bd9d085ff95816ae22b6e9fd63c",
+      "sha256": "276fe3d0848838917e3974a0fdef391d6666b35e5a5b97ce1ef7e74eed6fb818",
       "disposition": "documentation",
       "reason": "Documents the App Runner service lifecycle, its limits and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "docs/aws-apprunner.md",
-      "sha256": "d7e0fa8cfd8e26a7a018ffbea2689b1a22524830245f762875e6db010bb89057",
+      "sha256": "b669ce83963ef2920a7bf429badd2d03fa143156fcf32ba08600e94e50bc5a4b",
       "disposition": "documentation",
       "reason": "Documents the App Runner service lifecycle, its limits and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "3ecb04642836df21f938f929a6b9cc043a88f193a6b125800a16f9b3254aea4f",
+      "sha256": "b30d076f8f1e66adca7225ba73dcf016bbe59ee1efbd2d0e9a2ab421af7ce6bd",
       "disposition": "documentation",
       "reason": "Documents the App Runner service lifecycle, its limits and the regenerated catalog table.",
       "models": []
@@ -54,13 +54,13 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
     {
       "path": "formal/AppRunnerServiceLifecycle.tla",
-      "sha256": "ce5897ccabbc60996ce06ce0e0acd1fd0db36df1a0fbf6d1c672ac3457aef939",
+      "sha256": "0e0839fbfdd21be32f16a6074c127605ecdd5c36068fd65a53f469aaa607075e",
       "disposition": "modeled",
       "reason": "The App Runner service lifecycle (derived status, documented transitions, delete finality, configuration protection, Region isolation) is implemented, bound, tested or presented by this path. The listed models govern the applicable state path; shared files also belong to the other listed models, whose behaviour this change leaves unchanged.",
       "models": [
@@ -75,20 +75,20 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "892ab3034f00bc507addd4426688215f6d0823f5e5bed3c02cc6bac680ccf805",
+      "sha256": "afb9c3158d6c26ab4ac86ba4c8bd4e30651103e54fd74146a018de933190f053",
       "disposition": "formal-infrastructure",
       "reason": "Registers AppRunnerServiceLifecycle with its properties, limits, scope and seven mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/apprunner_service.go",
-      "sha256": "a72bb99ebba28c208489ac4edcbd3bc86191b10676ba51adacaadcd94d19c625",
+      "sha256": "3e66537fd31dfd5a8b4ac80ea0c15796b929866c2878a0b9b6ff3d817e654412",
       "disposition": "modeled",
       "reason": "The App Runner service lifecycle (derived status, documented transitions, delete finality, configuration protection, Region isolation) is implemented, bound, tested or presented by this path. The listed models govern the applicable state path; shared files also belong to the other listed models, whose behaviour this change leaves unchanged.",
       "models": [
@@ -103,13 +103,13 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/apprunner_service_test.go",
-      "sha256": "63c6ade336bf16864e80b1a23f8ff0abb59de2d076459d329df0d55c6d05dba4",
+      "sha256": "95d5dc887530f8e643ade52e1591fe0e8e368e9225f0c31e2aec8edc766420f6",
       "disposition": "modeled",
       "reason": "The App Runner service lifecycle (derived status, documented transitions, delete finality, configuration protection, Region isolation) is implemented, bound, tested or presented by this path. The listed models govern the applicable state path; shared files also belong to the other listed models, whose behaviour this change leaves unchanged.",
       "models": [
@@ -124,7 +124,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -696,7 +696,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -736,7 +736,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -1107,7 +1107,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -1592,13 +1592,13 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "0a96f3e6f88927c10ea2d000d622d8732a57f3c84b238178754118bf5dd044ef",
+      "sha256": "5553d2a95668549fd486f4b8475b67d612c250f0f0071aa19f9b9e2cafb877f0",
       "disposition": "modeled",
       "reason": "The App Runner service lifecycle (derived status, documented transitions, delete finality, configuration protection, Region isolation) is implemented, bound, tested or presented by this path. The listed models govern the applicable state path; shared files also belong to the other listed models, whose behaviour this change leaves unchanged.",
       "models": [
@@ -1674,7 +1674,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -1794,13 +1794,13 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/apprunner.json",
-      "sha256": "7da2966c4c59bf9434ede80a9dd3278099d738019f15151d835f29d916411572",
+      "sha256": "aac6977e7c03a379b046f521caee577f1d9a3f3029b4a6d303dde319e4e16ad0",
       "disposition": "presentation",
       "reason": "Console panel, generated bundle or API reference for the App Runner service operations; no state rule lives here.",
       "models": []
@@ -3000,7 +3000,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
@@ -3021,7 +3021,7 @@
             "ConfigInUseProtected",
             "PeerFrame"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
         }
       ]
     },
