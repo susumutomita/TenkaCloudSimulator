@@ -3,6 +3,13 @@
   "base_sha": "f2cafe5efc403be47fdb26b8f39d057f4f36fc69",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "8bf198d455c2a48c51c3e5c511f84a0ef8bdb4fcbb5fff3247e3b2cd8b25942e",
+      "disposition": "formal-infrastructure",
+      "reason": "Runs the Security Incident Response panel unit test in the console test job; no existing step or gate is removed or changed.",
+      "models": []
+    },
+    {
       "path": "README.md",
       "sha256": "e23f2ec0c4aec18f78ad8ccfcf330c5a93d47a3c9c28ab48a308e353126508b9",
       "disposition": "documentation",
@@ -18,14 +25,14 @@
     },
     {
       "path": "docs/aws-security-incident-response.md",
-      "sha256": "2fe7a1e3641543e381ac159af3dc35adbb71594cdc52664d6cc3a9b840122757",
+      "sha256": "0fc8f5d7b4459c511d4c50b85cbe31d848199f8ebb5774ac0f31888f2b640ff3",
       "disposition": "documentation",
       "reason": "Documents the self-managed case workflow, resolver decision, limits, error members and the rules the simulator chose without official confirmation.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "87cb2db36a374c3b6c9bde9039f0bcb67ec64ccff9e11b6af2bf0ef3e5e8cb08",
+      "sha256": "29d81ccb9ccc009f38653d6f4fbd7ef12047ef0500d64ab84f88b89bb57a724f",
       "disposition": "documentation",
       "reason": "Records that Security Incident Response stores self-managed cases per Region and refuses AWS-supported cases, comments and attachments.",
       "models": []
@@ -54,7 +61,7 @@
     },
     {
       "path": "formal/SecurityIRCases.tla",
-      "sha256": "ab067e57bf02f5cab825b92ed8a9dc2064e1514237bf184631265d0f7e76502b",
+      "sha256": "183628acc95dd0680954e53b7b39a5f82a2c33901417fe0ae05aaa149b58928d",
       "disposition": "modeled",
       "reason": "Finite model of case creation, status moves and closing.",
       "models": [
@@ -632,7 +639,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "b746fd2c028ac7b47b271f7d8bfa50534ee5a8a1857e2f0ee8aa2fb9d3130d9a",
+      "sha256": "65077fe1b4e8b4330e216323c8aec00aa6a755660a96016cfb9bf4f41d3a468c",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -654,7 +661,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir_test.go",
-      "sha256": "48ef02f63ecdeece962995b9e407fa237b0a52aa48f955e07a84d666342fcb5b",
+      "sha256": "52e3ed7d2ab518c8143c932d365c79c47f5f888d5a81a882c30920ec8a93b27c",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -1327,7 +1334,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "51bb46b74edab09f16620d8454c0015d0fa7b90db9c4f60cff3481c3cbd3c9f7",
+      "sha256": "08db511b03cc0260d95bfe35a82ba16e1c649bc36cb0bc87fb6c664cc584e71d",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -1583,14 +1590,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/security-ir.json",
-      "sha256": "d70d2eeca15493617853db486920ed7223c66a8e6407059085ba43a9a1642438",
+      "sha256": "6cfd7827385c5cea9c7afa3d9dd19ad85b8d366847980ff90414e405f1af5a4a",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the six case operations, their examples and the updated bounds; no hand edit.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "7e0fa085523d637f1dc0515401c40c7b37379a916769906993e5c090b4ef9675",
+      "sha256": "dc7a4027f1ee72ffb7c671a4725316a0e63ca70adeb833af9951ed83324da8a7",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -2534,7 +2541,7 @@
     },
     {
       "path": "test/e2e/securityir_cases.py",
-      "sha256": "5385807789105f1f7fb7728f5fb83060fa25fb0d5d9043e1b2dd30627fc8e44a",
+      "sha256": "60e6b7fa7b6f6d46cce80189486466f3fd69a37c2723d23b67eb1b0c4ae3ae62",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -2578,7 +2585,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f61199a76476ecda362065ee941bd8032d24e23ecd647c5bb8c40a8cc56c2f0d",
+      "sha256": "8747113e6d3b5725cd296a35dd2e5bdd48bac20b749e39f237980acf407975d6",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -2757,7 +2764,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5f513b8da4328664090c98ed0f2374e9bac371153c88f8a0700ad497c8543c44",
+      "sha256": "11b7e02f5296b7cc4e4d3a98bbffe20515a45c8e075bb32901b4e95da0592d78",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -3223,7 +3230,7 @@
     },
     {
       "path": "tools/console/src/security-ir-cases.mjs",
-      "sha256": "1b77ec91c83251fa1240153a1f94950e626889ced592d984677b159361bf4e65",
+      "sha256": "2c8e23acfd7de10c10c91065475497002d367c9056ff79e74562578b074480d8",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
@@ -3245,7 +3252,7 @@
     },
     {
       "path": "tools/console/test/security-ir-cases.test.mjs",
-      "sha256": "2fbd7ecc61779266db1edc21b92b73988f3cb4808a301b0976b49e7a5fb4a20a",
+      "sha256": "9c490368eaa6410814b3171a1184c826471d8a233c76f590ee1d6598cbcb6171",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the Security Incident Response case workflow checked by SecurityIRCases.",
       "models": [
