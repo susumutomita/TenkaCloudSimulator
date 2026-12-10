@@ -8460,6 +8460,7 @@ REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/models/acm.json',
     'internal/server/apidocs/catalog/index.json',
     'test/e2e/catalog_fixtures/acm.json',
+    'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/acm_certificates.py',
     'tools/console/test/acm-certificate.test.mjs',
     'tools/console/src/acm-certificate.jsx',

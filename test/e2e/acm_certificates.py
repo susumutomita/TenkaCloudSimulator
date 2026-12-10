@@ -22,6 +22,17 @@ from aws_catalog import Team, refused
 ROOT_TEMPLATE = 'arn:aws:acm-pca:::template/RootCACertificate/V1'
 
 
+def fixture_values():
+    """A self-signed certificate valid for a century and its fresh private key, made for one fixture run."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'imported.fixture.example')])
+    certificate = x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(0x1234) \
+        .not_valid_before(datetime.now(timezone.utc) - timedelta(days=1)).not_valid_after(datetime.now(timezone.utc) + timedelta(days=36500)) \
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName('imported.fixture.example')]), critical=False).sign(key, hashes.SHA256())
+    return {'importCertificate': certificate.public_bytes(serialization.Encoding.PEM).decode().rstrip('\n'),
+            'importKey': key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()}
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)

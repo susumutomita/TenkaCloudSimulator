@@ -255,8 +255,8 @@
   {
    "op": "import_certificate",
    "args": {
-    "Certificate": "-----BEGIN CERTIFICATE-----\nMIIBXzCCAQWgAwIBAgICEjQwCgYIKoZIzj0EAwIwIzEhMB8GA1UEAwwYaW1wb3J0\nZWQuZml4dHVyZS5leGFtcGxlMCAXDTIwMDEwMTAwMDAwMFoYDzIyMjAwMTAxMDAw\nMDAwWjAjMSEwHwYDVQQDDBhpbXBvcnRlZC5maXh0dXJlLmV4YW1wbGUwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASRgadxiHO7eckFyUWvMZgpSOIt8OZLqZNYdocC\nyW7JYMjeGftmzr3Xt3mb0tBJgsnpbGbAqoAACExKf9HofEeNoycwJTAjBgNVHREE\nHDAaghhpbXBvcnRlZC5maXh0dXJlLmV4YW1wbGUwCgYIKoZIzj0EAwIDSAAwRQIh\nALGo/QSN/6SDbLMgv+lBgu/HraKsHCGO3sdfJUkIiJaVAiBn8zyHgfAJPUq7lu28\nq4OBTljPT1hAfePvko9QlP4+Ng==\n-----END CERTIFICATE-----\n",
-    "PrivateKey": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgh3yeQbm3o9gBxbTz\niyJzYAV+yMnFhO6TC2FISP2Wo4ShRANCAASRgadxiHO7eckFyUWvMZgpSOIt8OZL\nqZNYdocCyW7JYMjeGftmzr3Xt3mb0tBJgsnpbGbAqoAACExKf9HofEeN\n-----END PRIVATE KEY-----\n"
+    "Certificate": "${importCertificate}",
+    "PrivateKey": "${importKey}"
    },
    "save": {
     "imported": "CertificateArn"
@@ -288,7 +288,7 @@
     "CertificateArn": "${imported}"
    },
    "expect": {
-    "Certificate": "-----BEGIN CERTIFICATE-----\nMIIBXzCCAQWgAwIBAgICEjQwCgYIKoZIzj0EAwIwIzEhMB8GA1UEAwwYaW1wb3J0\nZWQuZml4dHVyZS5leGFtcGxlMCAXDTIwMDEwMTAwMDAwMFoYDzIyMjAwMTAxMDAw\nMDAwWjAjMSEwHwYDVQQDDBhpbXBvcnRlZC5maXh0dXJlLmV4YW1wbGUwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASRgadxiHO7eckFyUWvMZgpSOIt8OZLqZNYdocC\nyW7JYMjeGftmzr3Xt3mb0tBJgsnpbGbAqoAACExKf9HofEeNoycwJTAjBgNVHREE\nHDAaghhpbXBvcnRlZC5maXh0dXJlLmV4YW1wbGUwCgYIKoZIzj0EAwIDSAAwRQIh\nALGo/QSN/6SDbLMgv+lBgu/HraKsHCGO3sdfJUkIiJaVAiBn8zyHgfAJPUq7lu28\nq4OBTljPT1hAfePvko9QlP4+Ng==\n-----END CERTIFICATE-----"
+    "Certificate": "${importCertificate}"
    }
   },
   {

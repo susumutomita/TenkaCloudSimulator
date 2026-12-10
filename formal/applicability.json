@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4e17ea7308fe3d1d8c24fae1a5347bf86244aaf7e27872b804f541266ff71433",
+      "sha256": "5d6126d75ef28a69f8c1758b8f5c3e6bb108666b6720c951d9cf5c876daac7e6",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ACMCertificates model, its properties, scope and 16 mutants.",
       "models": []
@@ -329,7 +329,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "3eed6243c644fc489b4b93e1c8baa7c9da14c6f175256b1b812ca1f3ca526a70",
+      "sha256": "9a15519999dd5003c7509ba2bedad0ed14b08a4a6318e183028fb7a76e52fa21",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ACMCertificates invariants, mutants and source scope in the protected gate policy.",
       "models": []
@@ -343,7 +343,7 @@
     },
     {
       "path": "test/e2e/acm_certificates.py",
-      "sha256": "13821347f8cfc4d813ca979bd260d0069ff95239c61718860c296d45ca9752ac",
+      "sha256": "b83e0d6b1e781059c5b4a5c1b479acc56666a1e644b15146070fe38d2b7b0229",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
@@ -365,8 +365,31 @@
       ]
     },
     {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "5f0ac12c2b1ac78f2fb64aec7f2d8600c0faaf8db5dba9c197ef7cd45f3e2538",
+      "disposition": "modeled",
+      "reason": "Runs the ACM fixture hook that makes the imported certificate and its key at run time, so no key is stored in the repository.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/catalog_fixtures/acm.json",
-      "sha256": "9f0470022a461e37ec8a8c3ab0147059f4067ee0ba47c97b3dc3a7b29ac0349e",
+      "sha256": "4faf3d31087db9b0bb262846cb008096e0b4c16fe94979bb68c86fd9117a387c",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the ACM certificate workflow whose key custody, issuance guards, import checks, export rules and refusal frame ACMCertificates models; X.509, encryption and the wire are covered by native tests, the SDK script with OpenSSL and the console test.",
       "models": [
