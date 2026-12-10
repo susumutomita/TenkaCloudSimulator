@@ -2278,12 +2278,18 @@
   ],
   "security-ir": [
     "CancelMembership",
+    "CloseCase",
+    "CreateCase",
     "CreateMembership",
+    "GetCase",
     "GetMembership",
+    "ListCases",
     "ListMemberships",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateCase",
+    "UpdateCaseStatus",
     "UpdateMembership"
   ],
   "securityhub": [

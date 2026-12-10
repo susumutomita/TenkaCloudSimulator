@@ -321,18 +321,105 @@ func TestRePostAccessSurvivesRestart(t *testing.T) {
 	okay(t, rpCall(h, "us-east-1", "PATCH", "/spaces/"+space+"/roles", map[string]any{"accessorIds": []any{"u1"}, "role": "EXPERT"}))
 }
 
-// A row written before access records existed has none of the members.
+// The previous version stored a space and a channel without any access
+// member. Plant rows in that exact shape, bypassing the new handlers.
 func TestRePostAccessReadsRowsWrittenBeforeAccessRecordsExisted(t *testing.T) {
 	h := businessHarness(t, rePostPrivate)
-	space, channel := rpSpace(t, h, "us-east-1", "team")
-	for _, q := range []string{`UPDATE aws_catalog_resources SET document=json_remove(document,'$.roles','$.userAdmins','$.channelRoles')`} {
-		if _, err := h.db.Exec(q); err != nil {
-			t.Fatal(err)
+	const space, channel = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", "abcdefghijklmnopqrstuvwx"
+	spaceARN := "arn:aws:repostspace:us-east-1:000000000000:space/" + space
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range []row{
+		{Service: "repostspace", Region: "us-east-1", Kind: "space", ID: space, Name: "old", ARN: spaceARN, Tags: map[string]string{}, Seq: 1,
+			Document: map[string]any{"spaceId": space, "arn": spaceARN, "name": "old", "status": "CREATING", "configurationStatus": "UNCONFIGURED", "tier": "BASIC", "userCount": json.Number("0"), "contentSize": json.Number("0"), "createDateTime": "2026-11-01T00:00:00Z"}},
+		{Service: "repostspace", Region: "us-east-1", Kind: "channel", Parent: space, ID: channel, Name: "general", ARN: spaceARN + "/channel/" + channel, Tags: map[string]string{}, Seq: 2,
+			Document: map[string]any{"spaceId": space, "channelId": channel, "channelName": "general", "channelStatus": "CREATED", "createDateTime": "2026-11-01T00:00:00Z", "userCount": json.Number("0"), "groupCount": json.Number("0")}},
+	} {
+		if err := insertRow(tx, r); err != nil {
+			t.Fatal(i, err)
 		}
+	}
+	if _, err := tx.Exec("UPDATE aws_catalog_sequence SET next=3 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rpCall(h, "us-east-1", "GET", "/spaces/"+space, nil); got.status != 200 || got.body["roles"] != nil || got.body["userAdmins"] != nil {
+		t.Fatalf("old space %d %v", got.status, got.body)
 	}
 	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", map[string]any{"accessorIds": []any{"u1"}, "role": "EXPERT"}))
 	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/channels/"+channel+"/roles", map[string]any{"accessorIds": []any{"u1"}, "channelRole": "ASKER"}))
 	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/admins/a", nil))
+	got := rpCall(h, "us-east-1", "GET", "/spaces/"+space, nil)
+	if fmt.Sprint(got.body["roles"]) != "map[u1:[EXPERT]]" || len(items(t, got, "userAdmins")) != 1 || got.body["name"] != "old" {
+		t.Fatalf("old space after grants %v", got.body)
+	}
+	if croles := rpRolesOf(t, h, "us-east-1", "/spaces/"+space+"/channels/"+channel, "channelRoles"); fmt.Sprint(croles) != "map[u1:[ASKER]]" {
+		t.Fatalf("old channel after grant %v", croles)
+	}
+}
+
+// A batch that would pass the accessor limit is refused as a whole.
+func TestRePostAccessRefusedBatchWritesNothing(t *testing.T) {
+	h := businessHarness(t, rePostPrivate)
+	space, channel := rpSpace(t, h, "us-east-1", "team")
+	ids := func(prefix string, n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = fmt.Sprint(prefix, i)
+		}
+		return out
+	}
+	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", map[string]any{"accessorIds": ids("r", rePostAccessorsPerMap-1), "role": "EXPERT"}))
+	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/channels/"+channel+"/roles", map[string]any{"accessorIds": ids("c", rePostAccessorsPerMap-1), "channelRole": "ASKER"}))
+	before := func() string {
+		var out string
+		if err := h.db.QueryRow("SELECT group_concat(arn||generation||document) FROM aws_catalog_resources").Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	snapshot := before()
+	for _, c := range []struct{ path, member, role string }{
+		{"/spaces/" + space + "/roles", "role", "EXPERT"},
+		{"/spaces/" + space + "/channels/" + channel + "/roles", "channelRole", "ASKER"},
+	} {
+		got := rpCall(h, "us-east-1", "POST", c.path, map[string]any{"accessorIds": []any{"new-1", "new-2"}, c.member: c.role})
+		if got.status != 400 || got.code() != "ValidationException" {
+			t.Fatalf("%s: %d %s", c.path, got.status, got.raw)
+		}
+		if after := before(); after != snapshot {
+			t.Fatalf("%s: refused batch changed the record", c.path)
+		}
+	}
+	// A batch that stays within the limit still succeeds.
+	okay(t, rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", map[string]any{"accessorIds": []any{"new-1"}, "role": "EXPERT"}))
+}
+
+// A change to the record between the read and the write refuses the call.
+func TestRePostAccessConcurrentChangeRefusesTheCallAndWritesNothing(t *testing.T) {
+	h := businessHarness(t, rePostPrivate)
+	space, _ := rpSpace(t, h, "us-east-1", "team")
+	inner := h.engine.cfg.Authorize
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "repostspace:BatchAddRole" {
+			if _, err := h.db.Exec("UPDATE aws_catalog_resources SET generation=generation+1 WHERE kind='space'"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return inner(ctx, principal, action, resource)
+	}
+	got := rpCall(h, "us-east-1", "POST", "/spaces/"+space+"/roles", map[string]any{"accessorIds": []any{"u1"}, "role": "EXPERT"})
+	if got.status != 400 || got.code() != "ValidationException" || !strings.Contains(got.raw, "changed concurrently") {
+		t.Fatalf("concurrent change: %d %s", got.status, got.raw)
+	}
+	h.engine.cfg.Authorize = inner
+	if got := rpCall(h, "us-east-1", "GET", "/spaces/"+space, nil); got.body["roles"] != nil {
+		t.Fatalf("refused call wrote %v", got.body)
+	}
 }
 
 func TestRePostAccessWritesAreAtomicUnderStorageFaults(t *testing.T) {
