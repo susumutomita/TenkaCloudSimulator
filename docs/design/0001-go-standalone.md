@@ -28,6 +28,8 @@ Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最�
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
+AWS Marketplace Catalog API は、us-east-1 の AWSMarketplace カタログに限り、SaaSProduct@1.0 エンティティと変更セットをチームごとの SQLite に保存する。StartChangeSet は CreateProduct と UpdateInformation だけを受け付け、それ以外の変更タイプ、エンティティタイプ、Intent VALIDATE は何も保存せず ValidationException で拒否する。変更セットは 10 秒間（シミュレーターの選択）PREPARING のまま対象エンティティをロックし、その間だけ取り消せる。期限後の次のリクエストが注入時計で期限時刻に確定させ、全変更を一括で適用する（SUCCEEDED）か、文書化された非同期エラーで何も適用しない（FAILED）。製品は Draft のまま公開・価格設定・購入されないため、契約（Agreement）とエンタイトルメントは提供しない。リソースポリシー操作は HTTP 501 を返す。[操作と制限](../aws-marketplace-catalog.md)
+
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
 AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)

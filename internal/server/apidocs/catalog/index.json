@@ -777,6 +777,13 @@
   "title": "Amazon Managed Blockchain"
  },
  {
+  "model": "marketplace-catalog",
+  "official": 13,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Marketplace Catalog Service"
+ },
+ {
   "model": "mediaconnect",
   "official": 82,
   "operations": 15,

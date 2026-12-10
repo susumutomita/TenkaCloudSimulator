@@ -303,6 +303,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == mpcModel {
+			if _, err := db.Exec(marketplaceCatalogSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -409,6 +414,9 @@ func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
 	if err == nil && spec.Model == "managedblockchain" {
 		relaxManagedBlockchainARNPattern(model)
+	}
+	if err == nil && spec.Model == mpcModel {
+		relaxMarketplaceCatalogPatterns(model)
 	}
 	if err != nil {
 		return nil, err
@@ -793,6 +801,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
 				}
 				return "aws-global", nil
+			}
+			if b.spec.Model == mpcModel && region != mpcRegion {
+				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
 			}
 			return region, nil
 		}

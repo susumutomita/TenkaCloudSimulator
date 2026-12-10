@@ -54606,6 +54606,114 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "MarketplaceChangeSets",
+      "model": "formal/MarketplaceChangeSets.tla",
+      "config": "formal/MarketplaceChangeSets.cfg",
+      "bounds": "Three change sets over three SaaS product entities, a quota of two open change sets, a preparation window of one tick, a clock of two ticks, valid or failing changes, and the actions start, cancel, settle and tick.",
+      "properties": [
+        "TypeOK",
+        "LockExclusive",
+        "OpenQuota",
+        "OnlySucceededApplied",
+        "CancelledBeforeDue",
+        "SettledAtDue",
+        "TerminalStable"
+      ],
+      "limits": "The finite model checks that an open change set locks its entities, that the open change set quota holds, that only succeeded change sets change an entity and each applies all of its changes, that cancellation happens only before the due time, that settlement records the due time and never runs early, and that a terminal status never changes. It abstracts the HTTP wire, SQLite, validation rules, tags, retention, pagination, authorization and the us-east-1 restriction, which are exercised by native tests and the SDK script, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/marketplace_catalog.go",
+        "internal/aws/catalog/marketplace_changes.go",
+        "internal/aws/catalog/marketplace_entities.go",
+        "internal/aws/catalog/marketplace_catalog_test.go",
+        "internal/aws/catalog/models/marketplace-catalog.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/marketplace-catalog.json",
+        "test/e2e/marketplace_catalog.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreEntityLock",
+          "edits": [
+            {
+              "old": "/\\ \\A o \\in Open : t \\cap target[o] = {}",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LockExclusive"
+        },
+        {
+          "id": "IgnoreOpenQuota",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Open) < MaxOpen",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenQuota"
+        },
+        {
+          "id": "ApplyFailedChangeSet",
+          "edits": [
+            {
+              "old": "IF valid[c] /\\ e \\in target[c]",
+              "new": "IF e \\in target[c]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlySucceededApplied"
+        },
+        {
+          "id": "ApplyCancelledChangeSet",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<target, valid, due, rev, clock>>",
+              "new": "/\\ rev' = [e \\in Entities |-> IF e \\in target[c] THEN rev[e] + 1 ELSE rev[e]] /\\ UNCHANGED <<target, valid, due, clock>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlySucceededApplied"
+        },
+        {
+          "id": "CancelAfterDue",
+          "edits": [
+            {
+              "old": "/\\ status[c] = \"PREPARING\" /\\ clock < due[c]",
+              "new": "/\\ status[c] = \"PREPARING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelledBeforeDue"
+        },
+        {
+          "id": "SettleBeforeDue",
+          "edits": [
+            {
+              "old": "/\\ status[c] = \"PREPARING\" /\\ clock >= due[c]",
+              "new": "/\\ status[c] = \"PREPARING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettledAtDue"
+        },
+        {
+          "id": "SettleCancelledChangeSet",
+          "edits": [
+            {
+              "old": "/\\ status[c] = \"PREPARING\" /\\ clock >= due[c]",
+              "new": "/\\ status[c] \\in {\"PREPARING\", \"CANCELLED\"} /\\ clock >= due[c]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalStable"
+        }
+      ]
     }
   ]
 }
