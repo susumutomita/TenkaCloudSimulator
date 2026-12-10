@@ -1065,6 +1065,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "mwaa" {
+		if err := q.mwaaReferences(tx, r.Document); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
 			return nil, err
@@ -1255,6 +1260,9 @@ func (q *request) update() (map[string]any, error) {
 	r, err = q.prepareUpdateDocument(r, parent)
 	if err != nil {
 		return nil, err
+	}
+	if r.Service == "mwaa" {
+		q.mwaaRecordUpdate(&r)
 	}
 	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {

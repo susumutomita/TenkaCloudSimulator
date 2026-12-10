@@ -50893,6 +50893,129 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "MWAAEnvironmentRules",
+      "model": "formal/MWAAEnvironmentRules.tla",
+      "config": "formal/MWAAEnvironmentRules.cfg",
+      "bounds": "Two Regions, two environment names, a limit of one environment per Region, worker ranges and scheduler counts of one or two, two Airflow version families, create, update and delete each with an authorization and a storage outcome, a clock of three ticks, and a reopen step.",
+      "properties": [
+        "TypeOK",
+        "CapacityOrdered",
+        "VersionSchedulers",
+        "FailedWriteFrame",
+        "RegionIsolation",
+        "RegionLimit",
+        "StatusStaysCreating",
+        "DeleteRemoves"
+      ],
+      "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise.",
+      "source_scope": [
+        "internal/aws/catalog/mwaa.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/semantics.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreCapacityOrder",
+          "edits": [
+            {
+              "old": "/\\ Valid(lo,hi,ver,sch)",
+              "new": "/\\ (ver=\"v1\" => sch=1)",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "CapacityOrdered"
+        },
+        {
+          "id": "AcceptSchedulersAboveOneOnAirflow1",
+          "edits": [
+            {
+              "old": "Valid(lo,hi,ver,sch) == lo <= hi /\\ (ver=\"v1\" => sch=1)",
+              "new": "Valid(lo,hi,ver,sch) == lo <= hi",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionSchedulers"
+        },
+        {
+          "id": "CommitDeniedWrite",
+          "edits": [
+            {
+              "old": "okDelete == allowed /\\ durable /\\ exists",
+              "new": "okDelete == durable /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okUpdate == allowed /\\ durable /\\ exists",
+              "new": "okUpdate == allowed /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplaceExistingName",
+          "edits": [
+            {
+              "old": "okCreate == allowed /\\ durable /\\ ~exists /\\",
+              "new": "okCreate == allowed /\\ durable /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "WriteOtherRegion",
+          "edits": [
+            {
+              "old": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged]",
+              "new": "[] k=\"update\" -> [env EXCEPT ![r][n]=merged, ![Other(r)][n]=merged]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "ExceedRegionLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live(env,r) \\ {n}) < Limit",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RegionLimit"
+        },
+        {
+          "id": "AdvanceStatusWithTime",
+          "edits": [
+            {
+              "old": "/\\ env'=env\n",
+              "new": "/\\ env'=[r \\in Regions |-> [n \\in Names |-> IF ~env[r][n].on THEN Absent ELSE [env[r][n] EXCEPT !.status=\"AVAILABLE\"]]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusStaysCreating"
+        },
+        {
+          "id": "DeleteKeepsRow",
+          "edits": [
+            {
+              "old": "[] OTHER -> [env EXCEPT ![r][n]=Absent]",
+              "new": "[] OTHER -> env",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemoves"
+        }
+      ]
     }
   ]
 }

@@ -8557,3 +8557,33 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that time never advances.
+BASE_MODELS.add('MWAAEnvironmentRules')
+BASE_INVARIANTS['MWAAEnvironmentRules'] = {
+    'TypeOK',
+    'CapacityOrdered',
+    'VersionSchedulers',
+    'FailedWriteFrame',
+    'RegionIsolation',
+    'RegionLimit',
+    'StatusStaysCreating',
+    'DeleteRemoves',
+}
+REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
+    'IgnoreCapacityOrder',
+    'AcceptSchedulersAboveOneOnAirflow1',
+    'CommitDeniedWrite',
+    'CommitAfterStorageFailure',
+    'ReplaceExistingName',
+    'WriteOtherRegion',
+    'ExceedRegionLimit',
+    'AdvanceStatusWithTime',
+    'DeleteKeepsRow',
+}
+REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
+    'internal/aws/catalog/mwaa.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/semantics.go',
+}
