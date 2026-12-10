@@ -226,10 +226,19 @@ func TestCloudSearchIndexFieldLifecycle(t *testing.T) {
 	}
 	expectFault(t, h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "synopsis"), 409, "ResourceNotFound")
 
-	// A field that was never deployed is removed at once.
+	// A field that was never deployed is removed at once: nothing is left to
+	// deploy, so it is reported Active, not pending deletion, and the domain
+	// needs no IndexDocuments for it.
 	h.cs("DefineIndexField", csFieldPairs("draft")...).result(t, "DefineIndexField")
-	if gone := h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "draft").result(t, "DeleteIndexField").get("IndexField"); gone.get("Status", "PendingDeletion").text != "false" {
+	if d := h.csDomain("us-east-1", "movies"); d.get("RequiresIndexDocuments").text != "true" {
+		t.Fatal("a defined draft field does not require IndexDocuments")
+	}
+	if gone := h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "draft").result(t, "DeleteIndexField").get("IndexField"); gone.get("Status", "PendingDeletion").text != "false" ||
+		gone.get("Status", "State").text != "Active" || gone.get("Options", "IndexFieldName").text != "draft" {
 		t.Fatalf("a field that was never deployed is removed at once: %v", gone)
+	}
+	if d := h.csDomain("us-east-1", "movies"); d.get("RequiresIndexDocuments").text != "false" {
+		t.Fatal("a removed draft field still requires IndexDocuments")
 	}
 	if all := h.cs("DescribeIndexFields", "DomainName", "movies").result(t, "DescribeIndexFields").get("IndexFields").all("member"); len(all) != 1 {
 		t.Fatalf("draft field kept: %d", len(all))
@@ -526,6 +535,16 @@ func TestCloudSearchRefusesBadBatchesWithoutStoringAnything(t *testing.T) {
 	}
 	if csRows(t, h.db) != before {
 		t.Fatal("a refused batch stored a document")
+	}
+	// The refusal of an id names every punctuation character an id may hold.
+	if r := h.upload(ep, csBatch(csAdd("a b", map[string]any{"title": "a"}))); r.status != 400 || !strings.Contains(str(r.body["message"]), "1 to 128 characters") {
+		t.Fatalf("bad id: %d %s", r.status, r.raw)
+	} else {
+		for _, c := range strings.Split("_ / # : = ; ? @ & -", " ") {
+			if !strings.Contains(str(r.body["message"]), " "+c) {
+				t.Fatalf("the id refusal does not name %q: %s", c, r.raw)
+			}
+		}
 	}
 	if r := h.csData("POST", "us-east-1", ep.doc+"/2013-01-01/documents/batch", "format=sdk", "application/xml", "<batch/>"); r.status != 400 {
 		t.Fatalf("xml %d", r.status)

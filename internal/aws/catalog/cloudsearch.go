@@ -260,7 +260,6 @@ func (q *request) cloudSearchDelete(domain string) (map[string]any, error) {
 		return nil, invalid("IndexFieldName must name a regular text index field; dynamic field names are not supported.")
 	}
 	var result cloudSearchField
-	deployedBefore := true
 	err := q.commit(func(tx *sql.Tx) error {
 		seq, err := cloudSearchSeq(tx, q.region, domain)
 		if err != nil {
@@ -284,10 +283,11 @@ func (q *request) cloudSearchDelete(domain string) (map[string]any, error) {
 			return nil // Already pending deletion.
 		}
 		if !found.deployed.Valid {
-			deployedBefore = false
+			// A field that was never deployed is removed at once. Nothing is
+			// left to deploy, so its last definition is reported Active and
+			// not pending deletion, as DescribeDomains reports no indexing
+			// needed for it.
 			result.pending = sql.NullString{}
-			result.pendingJSON, result.deployedJSON = nil, found.pendingJSON
-			result.deployed = found.pending
 			_, err = tx.ExecContext(q.ctx, `DELETE FROM aws_cloudsearch_fields WHERE region=? AND domain_seq=? AND name=?`, q.region, seq, name)
 			return err
 		}
@@ -299,12 +299,7 @@ func (q *request) cloudSearchDelete(domain string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := result.status(false)
-	if !deployedBefore {
-		// A field that was never deployed is gone, not pending deletion.
-		out["Status"].(map[string]any)["PendingDeletion"] = false
-	}
-	return map[string]any{"IndexField": out}, nil
+	return map[string]any{"IndexField": result.status(false)}, nil
 }
 
 func (q *request) cloudSearchDescribe(domain string) (map[string]any, error) {

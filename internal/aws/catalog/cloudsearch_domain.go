@@ -319,7 +319,7 @@ func parseCloudSearchBatch(raw []byte) ([]cloudSearchOp, error) {
 			return nil, err
 		}
 		if !cloudSearchDocID.MatchString(op.id) {
-			return nil, bad("A document id is 1 to 128 characters from letters, digits, _ / # : and -.")
+			return nil, bad("A document id is 1 to 128 characters from letters, digits and _ / # : = ; ? @ & -.")
 		}
 		switch kind {
 		case "add":
