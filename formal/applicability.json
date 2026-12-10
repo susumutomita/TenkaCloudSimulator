@@ -84,7 +84,7 @@
     },
     {
       "path": "internal/aws/catalog/arc.go",
-      "sha256": "6076bd6421aae8aae7be14493f05f30a57f9e0904c9abe977b15126c02819ba9",
+      "sha256": "a52fcbecba3bc9d2ae2bdfd70edfa11ef48d343c2c608b8a8adb089790d5dc94",
       "disposition": "modeled",
       "reason": "Adds the ARC control plane state tables, ARN parsing, quotas, tags and the control panel and routing control operations; the safety rule decision it feeds is modeled by ARCSafetyRules.",
       "models": [
@@ -122,7 +122,7 @@
     },
     {
       "path": "internal/aws/catalog/arc_rules.go",
-      "sha256": "53f78703314dee8ef055d61604d0250c6fefb1a5b6790260b46c75e2f135d2ae",
+      "sha256": "d0b2fc9c9024a512b168ee03c20521602ed4f9d4a856d8bfdaf65ff4432d646f",
       "disposition": "modeled",
       "reason": "Adds safety rule creation, validation, update and deletion for assertion and gating rules.",
       "models": [
@@ -141,7 +141,7 @@
     },
     {
       "path": "internal/aws/catalog/arc_test.go",
-      "sha256": "03df700ffb049d351001e2e34da536fc267c4533978f93e47fa75c9629afb83b",
+      "sha256": "6aa48b7b5d5af7af3ea1c50cfcc70423bb6bfb9616b06733e0e979a50f0fc903",
       "disposition": "modeled",
       "reason": "Native tests of wire shapes, refusals without side effects, quotas, IAM, pagination, restart, storage faults and legacy rows.",
       "models": [
