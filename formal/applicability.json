@@ -907,7 +907,7 @@
     },
     {
       "path": "internal/aws/catalog/guardduty_findings.go",
-      "sha256": "7fa4dba0b2b66af69d5fbc252c37404522b77fa08a906457c728f28a32252fcd",
+      "sha256": "b7128599be9cdd6ce8b6d030ea02648b98fbcdb8e16b8ddae98b2e924a924a81",
       "disposition": "modeled",
       "reason": "GuardDuty sample findings, suppression rules, finding criteria and member accounts with tests, fixtures, console panel and generated files (#255).",
       "models": [
@@ -930,7 +930,7 @@
     },
     {
       "path": "internal/aws/catalog/guardduty_findings_test.go",
-      "sha256": "05d687a6cb0d693d939811ed61242713e023f83e0a312d552cccd1139e7832c6",
+      "sha256": "1d2f6c0e401b3ffe8bd903ae21ee169900a64922150e2bbb13233e370d004d86",
       "disposition": "modeled",
       "reason": "GuardDuty sample findings, suppression rules, finding criteria and member accounts with tests, fixtures, console panel and generated files (#255).",
       "models": [
@@ -953,7 +953,7 @@
     },
     {
       "path": "internal/aws/catalog/guardduty_members.go",
-      "sha256": "55cabc51ea698cb3579f7229387eafbcd55cad0f68cf53ae4aa4a0818966d8d3",
+      "sha256": "99ab3a3e44515e155006e7496e67ba1f1b52baf36597352611d40fce85d17208",
       "disposition": "modeled",
       "reason": "GuardDuty sample findings, suppression rules, finding criteria and member accounts with tests, fixtures, console panel and generated files (#255).",
       "models": [
